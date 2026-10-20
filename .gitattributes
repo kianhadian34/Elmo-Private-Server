@@ -1,0 +1,10 @@
+# Normalize line endings across platforms.
+#
+# Text files are stored with LF in the repository and checked out with LF on
+# every OS, including Windows (where core.autocrlf is often true). This keeps a
+# Windows working tree byte-comparable with upstream instead of silently
+# converting to CRLF on checkout.
+#
+# `text=auto` makes Git detect binary content itself, so images and other
+# non-text files (e.g. docs/fox.png) are stored and checked out untouched.
+* text=auto eol=lf
