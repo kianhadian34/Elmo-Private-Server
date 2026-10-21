@@ -161,10 +161,21 @@ fn select_profile(image_size: u64) -> Result<&'static BuildProfile, String> {
 
 /// Check that a site lies wholly inside an image of `image_size` bytes.
 ///
-/// Pure. `usize::MAX`-scale RVAs saturate rather than wrap, so an absurd value is
-/// rejected instead of becoming a small one.
+/// Pure. An RVA whose `rva + len` overflows the address space, or which does not
+/// fit inside `image_size`, is rejected rather than wrapped or saturated.
 pub fn site_bounds(image_size: u64, site: &HookSite) -> Result<(), String> {
-    let end = site.rva.saturating_add(site.sig.len());
+    // `checked_add`, not `saturating_add`: saturation maps an overflowing rva onto
+    // `usize::MAX`, which then passes the `> image_size` comparison whenever
+    // `image_size` is itself near the top of the range. An overflow means the site
+    // cannot fit inside any image, so it is rejected outright (Phase 66).
+    let Some(end) = site.rva.checked_add(site.sig.len()) else {
+        return Err(format!(
+            "{}: rva {:#x} (len {}) overflows the address space",
+            site.name,
+            site.rva,
+            site.sig.len()
+        ));
+    };
 
     if site.rva == 0 || site.sig.is_empty() || end as u64 > image_size {
         return Err(format!(
@@ -289,7 +300,7 @@ mod tests {
 
     #[test]
     fn unknown_size_error_names_the_supported_builds() {
-        let message = select_profile(0x1234).unwrap_err();
+        let message = select_profile(0x1234).err().unwrap();
         assert!(message.contains("cn-4.0.5136"), "got: {message}");
         assert!(message.contains("global-2.0.3936.14631"), "got: {message}");
     }
