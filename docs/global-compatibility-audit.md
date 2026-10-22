@@ -16451,3 +16451,73 @@ bytes" and led to the table discovery.
 Align the server's table set with Global 1186541. The server ships 1,976 table files built against
 the CN schemas; the Global bundle carries 1,515 root tables with matching names. Until they agree,
 the client will keep resolving unknown IDs (`表ID:63408` etc.) after a successful login.
+
+
+---
+
+## Phase 119 — Incident: an empty asset-bundle manifest destroyed the client's local bundles
+
+**Verdict.** Serving `AssetBundles_Windows/{ver}/Version.txt` as an **empty manifest** caused the
+client to prune its local asset bundles. `AssetBundles_Windows` in the Steam-managed installation
+held **13,460 files** earlier in the day and held **87 files (1.4 GB)** afterwards; the files written
+at 13:45 are the client's own recovery download in progress when it was stopped.
+
+This is the second data-destroying mistake in the same session. It follows the same root cause as
+the region-table loss in Phase 118.4: **a placeholder served for a file the client trusts as a
+complete inventory.**
+
+### Evidence
+
+| Observation | Value |
+|---|---|
+| `AssetBundles_Windows` file count, earlier (Phase 118) | 13,460 |
+| Same folder afterwards | **87 files, 1.4 GB** |
+| Folder mtime | 2026-10-22 **13:45:14** |
+| Newest files inside | 13:45:13–14 — client re-download, not our writes |
+| Steam manifest for 3308670 | `StateFlags 4` (Fully Installed), buildid == TargetBuildID |
+| Steam `steamapps/downloading` | empty — Steam itself was not downloading |
+
+The 80 GB figure is the in-game asset payload, which the client fetches itself; Steam only owns the
+~1.4 GB base depot.
+
+### Mechanism
+
+`HotUpdateController.GetAssetBundleFile` answered `Version.txt` with `Results.Text(string.Empty)`
+under the reasoning "no hotfix bundles exist, so an empty manifest is correct". The client treats
+that file as the authoritative list of bundles for the current resource version, so an empty list
+means "nothing exists here" and it removed the bundles not listed. Returning **404** produces the
+harmless behaviour instead: nothing offered, nothing pruned.
+
+### Fix applied
+
+The empty-manifest branch was deleted. `AssetBundles_Windows/{**rest}` now serves a file only when it
+physically exists under the pack root, and answers **404** otherwise. The method carries a comment
+recording why the empty manifest must never return. The server, launcher and client were stopped
+before the change so no further pruning could occur.
+
+### Standing rule adopted from this incident
+
+**Never serve a placeholder for a file the client treats as an inventory.** Manifests
+(`Version.txt`, `Version_Ex1.bin`), pack indexes and table sets are all "complete or nothing" for
+this client. If this server cannot produce the faithful content, it must answer **404** and let the
+client keep what it has. Stubs are acceptable only where absence is tolerated *and verified* on a
+disposable copy — never on the only complete installation.
+
+**Second rule:** destructive-capable serving is exercised against a copy first. `F:\EXILIUM` exists
+for that purpose; the complete installation is never the first test target.
+
+### Migration note (Phase 120 onward)
+
+Work moves to the official standalone launcher and game client. Consequences for the existing code:
+
+- `daiyan-patcher-0.2.0/launcher`: `EXPECTED_TARGET` / `EXPECTED_DIR` are hardcoded to
+  `F:\EXILIUM`; the guard also rejects any path under `steamapps`. Both need updating for the new
+  install root, keeping the same absolute-path and image-verification behaviour.
+- Hook RVAs (`MakeInitialUrl` `0x034E02E0`, `SetRequestHeader` `0x034D82F0`) were verified against
+  the Steam build; a different build may shift them. The patcher's `2/2 hook sites verified` line is
+  the check to run before anything else.
+- The watch-and-inject path exists solely because the HaoPlay SDK hands login to Steam. A standalone
+  client may not need it at all — verify before re-enabling, and keep it off by default because it
+  will inject into any `GF2_Exilium.exe` that appears.
+- Firewall isolation currently targets `F:\EXILIUM\GF2_Exilium.exe`; a new rule for the new client
+  path needs explicit approval.

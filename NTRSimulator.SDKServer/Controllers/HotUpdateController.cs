@@ -39,21 +39,17 @@ namespace NTRSimulator.SDKServer.Controllers
         }
 
         /// <summary>
-        /// Asset-bundle manifests. The client fetches `AssetBundles_Windows/{ver}/Version.txt` to
-        /// learn which hotfix bundles exist; the format is one `{ver}/{name}#hash#size#…` line per
-        /// bundle. An <b>empty</b> manifest means "no hotfix bundles", which is correct for this
-        /// installation: the local `AssetBundles_Windows` buckets are empty and the game's assets
-        /// ship inside StreamingAssets.
+        /// Asset-bundle files. The client treats
+        /// <c>AssetBundles_Windows/{ver}/Version.txt</c> as the authoritative manifest: it pruned
+        /// ~13,400 local bundles when this server answered that path with an <b>empty</b> manifest
+        /// ("no bundles exist"). It must therefore answer <b>404</b> — "nothing to offer" — and
+        /// never an empty manifest. Serving a real manifest requires a faithful file listing, which
+        /// this server cannot produce.
         /// </summary>
         [HttpGet("/AssetBundles_Windows/{**rest}")]
         public IResult GetAssetBundleFile(string rest)
         {
             string name = Path.GetFileName(rest);
-
-            if (name.Equals("Version.txt", StringComparison.OrdinalIgnoreCase))
-            {
-                return Results.Text(string.Empty, "text/plain");
-            }
 
             string path = Path.Join(PackRoot, "AssetBundles", name);
             if (System.IO.File.Exists(path))
