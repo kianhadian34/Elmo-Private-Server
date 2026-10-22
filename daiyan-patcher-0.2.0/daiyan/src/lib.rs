@@ -11,7 +11,7 @@ mod modules;
 mod rvas;
 mod util;
 
-use crate::modules::{Gf2Context, ModuleManager, Network, Tls};
+use crate::modules::{Gf2Context, ModuleManager, Network};
 
 unsafe fn thread_func() {
     while GetModuleHandleA(PCSTR(b"GameAssembly.dll\0".as_ptr())).is_err() {
@@ -26,7 +26,7 @@ unsafe fn thread_func() {
     println!("GameAssembly base: 0x{base:X}");
     println!("SDK target: https://127.0.0.1 (NTRSimulator Kestrel :443)");
 
-    // Identify the build and verify all three hook sites before modifying anything.
+    // Identify the build and verify every hook site before modifying anything.
     // On failure this returns having installed nothing.
     let profile = match rvas::detect(base) {
         Ok(profile) => profile,
@@ -37,28 +37,22 @@ unsafe fn thread_func() {
         }
     };
 
-    println!("[build] {} identified; 3/3 hook sites verified", profile.id);
+    println!("[build] {} identified; 2/2 hook sites verified", profile.id);
     for site in profile.sites() {
         println!("[build]   {:<26} {:#010x}", site.name, site.rva);
     }
 
     let mut module_manager = MODULE_MANAGER.write().unwrap();
-    // Network first: a TLS install failure must not leave a certificate bypass running
-    // without the URL redirection that justifies it. Any failure stops the install.
-    // This is not a rollback: hooks already attached stay attached (Phase 48).
+    // Only URL routing is installed. Certificate validation is deliberately untouched:
+    // the client delegates trust to the Windows root store (Phases 70-73), so the local
+    // server must present a certificate carrying SAN IP:127.0.0.1 that the machine
+    // already trusts. If it does not, the client refuses the connection, which is the
+    // intended fail-closed outcome. Any install failure aborts without rollback (Phase 48).
     if module_manager
         .enable(Gf2Context::<Network>::new(base, profile))
         .is_err()
     {
-        println!("[install] aborted during network hooks; TLS hooks were not attempted");
-        return;
-    }
-
-    if module_manager
-        .enable(Gf2Context::<Tls>::new(base, profile))
-        .is_err()
-    {
-        println!("[install] aborted during TLS hooks; network hooks stay attached, TLS may be partial");
+        println!("[install] aborted during network hooks");
         return;
     }
 

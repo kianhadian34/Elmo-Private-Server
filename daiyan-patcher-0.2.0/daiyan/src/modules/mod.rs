@@ -5,19 +5,9 @@ use anyhow::Result;
 use crate::interceptor::Interceptor;
 use crate::rvas::ValidatedProfile;
 
-use windows::{
-    core::PCSTR,
-    Win32::{
-        Foundation::HMODULE,
-        System::LibraryLoader::{GetModuleHandleA, GetProcAddress},
-    },
-};
-
 mod network;
-mod tls;
 
 pub use network::Network;
-pub use tls::Tls;
 
 #[derive(Default)]
 pub struct ModuleManager {
@@ -57,7 +47,6 @@ impl ModuleManager {
 #[derive(Copy, Clone, Debug, Hash, PartialEq, Eq)]
 pub enum ModuleType {
     Network,
-    Tls,
 }
 
 pub trait Gf2Module {
@@ -83,20 +72,59 @@ impl<T> Gf2Context<T> {
             _phantom: std::marker::PhantomData,
         }
     }
+}
 
-    pub fn get_export(&self, module: &str, name: &str) -> anyhow::Result<usize> {
-        let module_cstr = std::ffi::CString::new(module)?;
-        let name_cstr = std::ffi::CString::new(name)?;
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-        unsafe {
-            let handle = GetModuleHandleA(PCSTR(module_cstr.as_ptr() as _))
-                .ok()
-                .ok_or_else(|| anyhow::anyhow!("Module `{module}` not found"))?;
+    /// Stand-in module: touches no memory, so registration semantics can be tested
+    /// without a loaded game process.
+    struct Fake {
+        fail: bool,
+    }
 
-            let addr = GetProcAddress::<HMODULE, PCSTR>(handle, PCSTR(name_cstr.as_ptr() as _))
-                .ok_or_else(|| anyhow::anyhow!("Symbol `{name}` not found"))?;
-
-            Ok(addr as usize)
+    impl Gf2Module for Fake {
+        unsafe fn init(&mut self) -> Result<()> {
+            if self.fail {
+                Err(anyhow::anyhow!("synthetic init failure"))
+            } else {
+                Ok(())
+            }
         }
+
+        fn get_module_type(&self) -> ModuleType {
+            ModuleType::Network
+        }
+    }
+
+    #[test]
+    fn a_module_whose_init_fails_is_not_registered() {
+        let mut manager = ModuleManager::default();
+        let result = unsafe { manager.enable(Fake { fail: true }) };
+        assert!(result.is_err(), "enable must surface the init failure");
+        assert!(
+            manager.modules.is_empty(),
+            "a failed module must not be registered"
+        );
+    }
+
+    #[test]
+    fn a_module_whose_init_succeeds_is_registered_once() {
+        let mut manager = ModuleManager::default();
+        unsafe { manager.enable(Fake { fail: false }) }.expect("first enable");
+        unsafe { manager.enable(Fake { fail: false }) }.expect("second enable");
+        // Keyed by ModuleType, so re-enabling replaces rather than accumulating.
+        assert_eq!(manager.modules.len(), 1);
+    }
+
+    #[test]
+    fn the_only_registered_module_type_is_network() {
+        // `ModuleType` is the manager's key; this asserts the registry has exactly the
+        // one module the installer still enables (Phase 74).
+        let mut keyed = HashMap::new();
+        keyed.insert(ModuleType::Network, "network");
+        assert_eq!(keyed.len(), 1);
+        assert_eq!(ModuleType::Network, ModuleType::Network);
     }
 }

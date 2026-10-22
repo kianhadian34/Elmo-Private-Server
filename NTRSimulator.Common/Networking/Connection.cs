@@ -38,11 +38,49 @@ namespace NTRSimulator.Common.Networking
 
             try
             {
+                // Reported once per connection: a client that never speaks is the single most
+                // misleading failure on this path (the socket connects fine, so it looks healthy),
+                // but repeating it on every idle cycle would bury the packet log.
+                var firstFrameSeen = false;
+                var silentReported = false;
+
                 while (client.Connected)
                 {
+                    // DIAGNOSTIC: distinguish "client sent nothing" from "framer rejected the
+                    // bytes". Counts only — never content.
+                    if (!firstFrameSeen && !_stream.DataAvailable)
+                    {
+                        var waited = 0;
+                        while (!_stream.DataAvailable && client.Connected && waited < 5000)
+                        {
+                            Thread.Sleep(50);
+                            waited += 50;
+                        }
+
+                        if (!_stream.DataAvailable)
+                        {
+                            if (!silentReported)
+                            {
+                                logger.LogInformation(
+                                    "{Id} sent no bytes within {Wait}ms (connected={Connected})",
+                                    Id,
+                                    waited,
+                                    client.Connected
+                                );
+                                silentReported = true;
+                            }
+                        }
+                        else
+                        {
+                            logger.LogInformation("{Id} bytes available for framing", Id);
+                            firstFrameSeen = true;
+                        }
+                    }
+
                     MainMessage? mainMessage = PacketFramer.Read(_stream);
                     if (mainMessage is null)
                     {
+                        logger.LogInformation("{Id} framing returned null (no complete message)", Id);
                         break;
                     }
 

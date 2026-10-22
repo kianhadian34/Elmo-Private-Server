@@ -59,33 +59,55 @@ Relationship to that commit, exactly:
 - To build the patcher: Rust **≥ 1.80** (`std::sync::LazyLock`), the
   `x86_64-pc-windows-msvc` target, and MSVC build tools with a Windows SDK.
 
-## Build status: blocked, not merely untested
+## Build status: verified in this environment
 
-The server cannot be built from a clean checkout of this repository:
+The server builds here, with the .NET 8 SDK listed above. Three things are worth knowing before the first
+build:
 
-- **`.proto` sources are absent.** `NTRSimulator.Common.Proto` depends on generated
-  Protobuf types whose source files were never committed upstream.
-- **A private NuGet feed is required.** `NuGet.Config` lists
-  `https://git.ely.my.id/api/packages/RaphaeI/nuget/index.json`; restoring
-  `GoogIe.Protobuf 0.1.8` needs credentials for it that are not — and must not be —
-  in this repository.
+- **The `.proto` sources come from a package, not from git.** `GoogIe.Protobuf 0.1.8` ships
+  `content/protos/GF2_deobfuscated.proto` and `content/table_protos/GF2_table_deobfuscated.proto`, and its
+  build target copies them into `NTRSimulator.Common.Proto/` during the build. They are absent from the
+  tree because `.gitignore` excludes `**/*.proto` — by design, not a defect.
+- **The NuGet feed is readable without credentials.** `https://git.ely.my.id/api/packages/RaphaeI/nuget/index.json`
+  served `GoogIe.Protobuf 0.1.8` anonymously when tested here; `NuGet.Config` is sufficient as written.
+- **A clean clone needs two builds.** The proto copy runs in a target that executes during the build, while
+  the `Protobuf` glob is evaluated before it, so the first `dotnet build` fails with
+  `CS0234: The type or namespace name 'Proto' does not exist`. The second build succeeds.
 
-The patcher workspace is self-contained by comparison, but was never compiled here
-because no Rust toolchain was available.
+Observed on this machine (SDK 8.0.426, Windows 11, PostgreSQL 16.15): `dotnet build NTRSimulator.sln` exited
+0 with 0 errors and 78 warnings and produced all nine assemblies; a first run created the `ntrsimulator`
+database and applied 17 migrations. That is a record of one environment, not a guarantee for every clean
+clone — `PcapDotNet 0.10.1` is .NET Framework only (`NU1701`), and `DotNetZip 1.16.0` carries a known
+advisory (`NU1903`).
+
+The patcher workspace is self-contained by comparison. With the toolchain listed above it
+compiles successfully; the most recent build (`cargo build -p daiyan --release`) produced
+`daiyan-patcher-0.2.0/target/release/daiyan.dll`.
 
 ## Security notice
 
-**The patcher disables TLS certificate validation process-wide.**
+**The patcher no longer bypasses certificate validation.**
 
-`daiyan-patcher` installs two `retn` hooks that make certificate validation return
+Earlier versions installed two `retn` hooks that made certificate validation return
 "valid" unconditionally: `UnityEngine.Networking.CertificateHandler.ValidateCertificateNative`
-and `crypt32!CertVerifyCertificateChainPolicy`. Every certificate check the client
-performs will succeed, whatever the certificate is. This is a broad, deliberate
-weakening of transport security, and it is only appropriate on a machine where the
-client talks exclusively to a server you control on `127.0.0.1`.
+and `crypt32!CertVerifyCertificateChainPolicy`. **Both have been removed.** HTTPS from the
+client is now validated the way the engine normally validates it — a chain built against
+the Windows certificate stores, with the requested hostname checked.
 
-Do not run it while browsing, while other applications on the same machine make
-network calls you care about, or on any machine you do not own.
+That turns certificate handling into a server-side requirement:
+
+- **The certificate must be trusted by the machine running the client.** A self-signed
+  development certificate has to be installed into a trust store the client consults
+  (for example `CurrentUser\Root`) before the client will connect.
+- **The certificate must match the identity the client connects to.** Because the SDK
+  host is rewritten to `https://127.0.0.1`, the certificate must carry
+  `SAN IP:127.0.0.1` and be valid for TLS server authentication. A certificate that names
+  only a DNS entry fails hostname validation with `CERT_E_CN_NO_MATCH` (0x800B010F) even
+  when it is fully trusted.
+
+If either condition is unmet the client refuses the connection. That is intentional: the
+patcher no longer masks a certificate failure, so a misconfigured server now fails closed
+instead of silently accepting any certificate.
 
 Other points to be aware of:
 
@@ -113,10 +135,10 @@ Other points to be aware of:
 
 | Claim | Status |
 |---|---|
-| Server builds | **Not attempted** — blocked by missing `.proto` sources and the private feed |
-| Patcher builds | **Not attempted** — no Rust toolchain present |
-| Unit tests (37: 23 `util`, 14 `rvas`) | **Written, never executed** |
-| Hook RVAs and signatures match both client binaries | Verified statically (independent PE parser, 6/6 sites) |
+| Server builds | **Verified in this environment** — `dotnet build NTRSimulator.sln` exits 0; first run applied 17 migrations |
+| Patcher builds | **Verified** — `cargo build -p daiyan --release` exits 0 |
+| Unit tests (41: 23 `util`, 15 `rvas`, 3 `modules`) | **Executed** — 41 passed, 0 failed |
+| Hook RVAs and signatures match both client binaries | Verified statically (independent PE parser; 4/4 sites after the TLS site was removed, 6/6 before) |
 | Patcher behaves correctly at runtime | **Not verified** |
 | In-game validation | **Never performed** |
 

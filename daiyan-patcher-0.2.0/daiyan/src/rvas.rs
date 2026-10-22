@@ -1,6 +1,6 @@
 //! Build profiles for `GameAssembly.dll`.
 //!
-//! A profile pairs the loaded image's `SizeOfImage` with the three hook sites the
+//! A profile pairs the loaded image's `SizeOfImage` with the two hook sites the
 //! patcher uses, each carrying the exact bytes expected at that offset. Every site is
 //! verified before any hook is installed (Phase 46); an unknown build or a single
 //! mismatched signature means zero hooks.
@@ -28,17 +28,12 @@ pub struct BuildProfile {
     pub policy: util::HostPolicy,
     pub make_initial_url: HookSite,
     pub set_request_header: HookSite,
-    pub validate_cert: HookSite,
 }
 
 impl BuildProfile {
-    /// The three sites, in validation order.
-    pub fn sites(&self) -> [&HookSite; 3] {
-        [
-            &self.make_initial_url,
-            &self.set_request_header,
-            &self.validate_cert,
-        ]
+    /// The two sites, in validation order.
+    pub fn sites(&self) -> [&HookSite; 2] {
+        [&self.make_initial_url, &self.set_request_header]
     }
 }
 
@@ -69,9 +64,9 @@ impl std::ops::Deref for ValidatedProfile {
     }
 }
 
-// Signatures recorded in Phases 39-41. The first two prologues are byte-identical in
-// both builds, so they act as an integrity check on the RVA rather than as a build
-// discriminator; the 17-byte TLS stub is the specific one.
+// Signatures recorded in Phases 39-41. Both prologues are byte-identical in the two
+// builds, so they act as an integrity check on the RVA; `SizeOfImage` is what actually
+// discriminates the builds.
 const SIG_MAKE_INITIAL_URL: &[u8] = &[
     0x48, 0x89, 0x4C, 0x24, 0x08, 0x55, 0x56, 0x57, 0x41, 0x56, 0x41, 0x57, 0x48, 0x83, 0xEC, 0x70,
     0x48, 0x8D, 0x6C, 0x24,
@@ -79,10 +74,6 @@ const SIG_MAKE_INITIAL_URL: &[u8] = &[
 const SIG_SET_REQUEST_HEADER: &[u8] = &[
     0x48, 0x89, 0x5C, 0x24, 0x08, 0x48, 0x89, 0x74, 0x24, 0x10, 0x57, 0x48, 0x83, 0xEC, 0x40, 0x49,
     0x8B, 0xF8, 0x48, 0x8B,
-];
-const SIG_VALIDATE_CERT: &[u8] = &[
-    0x48, 0x8B, 0x01, 0x4C, 0x8B, 0x80, 0x88, 0x01, 0x00, 0x00, 0x48, 0xFF, 0xA0, 0x80, 0x01, 0x00,
-    0x00,
 ];
 
 /// CN client `4.0.5136` (Phases 37, 39, 41).
@@ -101,11 +92,6 @@ static CN: BuildProfile = BuildProfile {
         rva: 0x012B_1100,
         sig: SIG_SET_REQUEST_HEADER,
     },
-    validate_cert: HookSite {
-        name: "ValidateCertificateNative",
-        rva: 0x012A_C990,
-        sig: SIG_VALIDATE_CERT,
-    },
 };
 
 /// Global client `2.0.3936.0.14631` (Phases 39, 41).
@@ -123,11 +109,6 @@ static GLOBAL: BuildProfile = BuildProfile {
         name: "SetRequestHeader",
         rva: 0x034D_82F0,
         sig: SIG_SET_REQUEST_HEADER,
-    },
-    validate_cert: HookSite {
-        name: "ValidateCertificateNative",
-        rva: 0x018B_6870,
-        sig: SIG_VALIDATE_CERT,
     },
 };
 
@@ -276,7 +257,7 @@ mod tests {
 
         let global = select_profile(IMAGE_SIZE_GLOBAL).expect("Global size must select a profile");
         assert_eq!(global.id, "global-2.0.3936.14631");
-        assert_eq!(global.validate_cert.rva, 0x018B_6870);
+        assert_eq!(global.set_request_header.rva, 0x034D_82F0);
     }
 
     #[test]
@@ -311,7 +292,7 @@ mod tests {
         assert_ne!(CN.image_size, GLOBAL.image_size);
         assert_ne!(CN.id, GLOBAL.id);
         assert_ne!(CN.make_initial_url.rva, GLOBAL.make_initial_url.rva);
-        assert_ne!(CN.validate_cert.rva, GLOBAL.validate_cert.rva);
+        assert_ne!(CN.set_request_header.rva, GLOBAL.set_request_header.rva);
     }
 
     #[test]
@@ -336,6 +317,23 @@ mod tests {
                 );
                 assert!(!site.sig.is_empty());
             }
+        }
+    }
+
+    #[test]
+    fn every_profile_exposes_only_the_network_sites() {
+        // Phase 74 removed the certificate-validation site. A profile must describe
+        // exactly the hooks the installer still attaches, and no TLS site.
+        for profile in [&CN, &GLOBAL] {
+            let sites = profile.sites();
+            assert_eq!(sites.len(), 2);
+            assert_eq!(sites[0].name, "MakeInitialUrl");
+            assert_eq!(sites[1].name, "SetRequestHeader");
+            assert!(
+                !sites.iter().any(|site| site.name.contains("Cert")),
+                "{} still advertises a certificate hook",
+                profile.id
+            );
         }
     }
 

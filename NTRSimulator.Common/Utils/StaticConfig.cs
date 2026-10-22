@@ -8,6 +8,16 @@ namespace NTRSimulator.Common.Utils
 
         public static string GameServerAddress => $"{GameServerHost}:{GameServerPort}";
 
+        /// <summary>
+        /// Origin of this server's own SDK endpoints, as the client reaches it.
+        ///
+        /// The client's SDK base URL is rewritten to this host by the patcher, and the
+        /// server certificate carries SAN IP:127.0.0.1, so any SDK URL handed back to the
+        /// client must use this origin. Returning publisher URLs here would send the client
+        /// straight past this server and out to the real service.
+        /// </summary>
+        public static string LocalSdkOrigin => $"https://{GameServerHost}";
+
         public static string ResourceDir = Path.Join(Path.GetDirectoryName(AppContext.BaseDirectory), "Resources");
 
         public static string PcapDir = Path.Join(ResourceDir, "Packets");

@@ -19,6 +19,51 @@ namespace NTRSimulator.SDKServer.Controllers
             return Results.Json(CreateConfig());
         }
 
+        /// <summary>
+        /// Config document for the channel-scoped path the client actually calls.
+        ///
+        /// Phase 96 observed the launched client request `POST /configs/10001` and receive an
+        /// empty 200 from the catch-all, after which it stopped and made no further request.
+        /// The path did not exist. This action reuses the same document as `/config` — no
+        /// field, version value or URL is invented for it.
+        ///
+        /// The response shape for this path is **inferred**, not proven: the client's managed
+        /// code and metadata are obfuscated, so the expected contract could not be read out of
+        /// the binary and no specification for it exists in the repository. Only a client
+        /// attempt can confirm whether this document is what it expects here.
+        /// </summary>
+        [HttpPost("/configs/{channelId}")]
+        public async Task<IResult> PostConfigsByChannel(string channelId)
+        {
+            // Phase 99 diagnostics: shape only, no values. Remove with the Diagnostics file.
+            await Diagnostics.ConfigsRequestDiagnostics.LogRequestAsync(HttpContext, channelId);
+            Diagnostics.ConfigsRequestDiagnostics.LogResponse(channelId);
+
+            // Phase 110: the HaoPlay SDK parses this response and sets InterfaceImpl.isInitGetConfigsSuc
+            // from it. `data` must be a list of {k, v, update_time} entries — it iterates the list and
+            // switches on each key. With `data` as an object the SDK's init failed (OnInitFailed);
+            // with this list it reaches "PnSDK - SetLanguage Finished".
+            var config = CreateConfig();
+            var entries = new List<ConfigEntry>();
+            foreach (var entry in config.Data.OriginConfig)
+            {
+                entries.Add(new ConfigEntry(entry.K, entry.V, entry.UpdateTime));
+            }
+
+            entries.Add(new ConfigEntry("trace_id", config.Data.TraceId, 0));
+
+            // The client builds its hot-update download path as ClientRes_Windows/{CodeResVersion}/…
+            // Without this key it uses 0 and re-downloads packs it already has.
+            entries.Add(new ConfigEntry("CodeResVersion", "2.0.3936", 0));
+
+            return Results.Json(new { code = config.Code, msg = config.Msg, data = entries });
+        }
+
+        private sealed record ConfigEntry(
+            [property: System.Text.Json.Serialization.JsonPropertyName("k")] string K,
+            [property: System.Text.Json.Serialization.JsonPropertyName("v")] string V,
+            [property: System.Text.Json.Serialization.JsonPropertyName("update_time")] long UpdateTime);
+
         private static Models.ConfigDto CreateConfig()
         {
             return new Models.ConfigDto
@@ -30,8 +75,8 @@ namespace NTRSimulator.SDKServer.Controllers
                     GameControl = new Models.ConfigDto.GameControlDto
                     {
                         IsAudit = 0,
-                        GateList = $"https://gf2-zoneinfo.sunborngame.com/zone/gatelist?version={StaticConfig.ClientVersion}&type_id=3&game_channel_id=5",
-                        ClientResV1 = $"https://gf2-zoneinfo.sunborngame.com/zone/client_res_v1?type_id=3&version={StaticConfig.ClientVersion}&game_channel_id=5",
+                        GateList = $"{StaticConfig.LocalSdkOrigin}/zone/gatelist?version={StaticConfig.ClientVersion}&type_id=3&game_channel_id=5",
+                        ClientResV1 = $"{StaticConfig.LocalSdkOrigin}/zone/client_res_v1?type_id=3&version={StaticConfig.ClientVersion}&game_channel_id=5",
                     },
                     GameResource = new Models.ConfigDto.GameResourceDto
                     {
@@ -65,7 +110,7 @@ namespace NTRSimulator.SDKServer.Controllers
                         CustomerServiceUrl = "https://gf2-css.sunborngame.com",
                         FcmUrl = "https://gf2-cn-fcm.sunborngame.com",
                         GameName = "少女前线2：追放",
-                        LoginUrl = "https://gf2-zoneinfo.sunborngame.com",
+                        LoginUrl = StaticConfig.LocalSdkOrigin,
                         OssUrl = "https://gf2.oss-cn-beijing.aliyuncs.com",
                         PayUrl = "https://gf2-zonepay.sunborngame.com",
                         RegisterUrl = "https://gf2-cn-plateuser.sunborngame.com",

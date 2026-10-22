@@ -1,7 +1,5 @@
 use anyhow::{bail, Result};
-use ilhook::x64::{
-    CallbackOption, HookFlags, HookPoint, HookType, Hooker, JmpBackRoutine, RetnRoutine,
-};
+use ilhook::x64::{CallbackOption, HookFlags, HookPoint, HookType, Hooker, JmpBackRoutine};
 
 pub struct Interceptor {
     hooks: Vec<HookPoint>,
@@ -23,23 +21,6 @@ impl Interceptor {
 
         let Ok(hook_point) = hooker.hook() else {
             bail!("Failed to attach hook at 0x{addr:X}");
-        };
-
-        self.hooks.push(hook_point);
-        Ok(())
-    }
-
-    pub(crate) unsafe fn replace(&mut self, addr: usize, routine: RetnRoutine) -> Result<()> {
-        let hooker = Hooker::new(
-            addr,
-            HookType::Retn(routine),
-            CallbackOption::None,
-            0,
-            HookFlags::empty(),
-        );
-
-        let Ok(hook_point) = hooker.hook() else {
-            bail!("Failed to replace at 0x{addr:X}");
         };
 
         self.hooks.push(hook_point);
