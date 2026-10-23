@@ -25,10 +25,10 @@ use windows::Win32::System::Threading::{
 /// `lpCurrentDirectory = NULL`, so the target was decided by whatever directory the launcher
 /// happened to be started from — run it from the Steam library and it injected into the
 /// original installation instead of the working copy.
-const EXPECTED_TARGET: &str = r"F:\EXILIUM\GF2_Exilium.exe";
+const EXPECTED_TARGET: &str = r"F:\Exilium Standalone Global\GF2Exilium\GF2 Game\GF2_Exilium.exe";
 
 /// Working directory handed to the child, so its own relative loads are deterministic.
-const EXPECTED_DIR: &str = r"F:\EXILIUM";
+const EXPECTED_DIR: &str = r"F:\Exilium Standalone Global\GF2Exilium\GF2 Game";
 
 const INJECT_DLL: &str = "daiyan.dll";
 
@@ -89,6 +89,13 @@ fn inject_standard(h_target: HANDLE, dll_path: &str) -> bool {
     }
 }
 
+/// Directory the executable must sit in, directly.
+///
+/// `EXILIUM` is the Steam/HaoPlay layout; `GF2 Game` is the standalone launcher's layout
+/// (`F:\Exilium Standalone Global\GF2Exilium\GF2 Game`). Both are checked exactly, and the
+/// `steamapps` rejection below still catches the Steam-managed original regardless.
+const ALLOWED_PARENT_DIRS: [&str; 2] = ["EXILIUM", "GF2 Game"];
+
 /// Structural validation of an already-absolute path. No filesystem access, so it is
 /// deterministic and unit-testable on any machine.
 fn validate_target(path: &Path) -> Result<(), String> {
@@ -123,10 +130,15 @@ fn validate_target(path: &Path) -> Result<(), String> {
         .parent()
         .and_then(|p| p.file_name())
         .and_then(|n| n.to_str())
-        .is_some_and(|n| n.eq_ignore_ascii_case("EXILIUM"));
+        .is_some_and(|n| {
+            ALLOWED_PARENT_DIRS
+                .iter()
+                .any(|allowed| n.eq_ignore_ascii_case(allowed))
+        });
     if !parent_ok {
         return Err(format!(
-            "target is not inside an EXILIUM directory: {}",
+            "target is not inside a recognised install directory ({}): {}",
+            ALLOWED_PARENT_DIRS.join(", "),
             path.display()
         ));
     }

@@ -62,24 +62,40 @@ namespace NTRSimulator.SDKServer.Controllers
             // reports "The current client version is outdated" at "Comparing Version Information...".
             if (!string.IsNullOrEmpty(version))
             {
-                // Echo the client's own version. This is the configuration the client reached the
-                // main menu with: an equal version means no update is pending. Advertising a newer
-                // resource version makes the client decide an update is required, hand off to
-                // Steam and relaunch unpatched (observed: parent became the Steam copy at 10:44).
-                clientRes.Data.ResVersion = version;
-                clientRes.Data.AuditResVersion = version;
-                clientRes.Data.BinaryVersion = version;
+                // ResVersion is not cosmetic. The client derives its resource bucket from the LAST
+                // dotted segment: the official standalone value 2.7.4330.14886.28279 gives bucket
+                // "28279", while echoing the client's own 2.7.4330.0.0 gives bucket "0", which
+                // exists nowhere — the pack download then fails with "Unknown error occurred
+                // during download" while still reporting 0.00MB/0.00MB.
+                //
+                // With no override we keep echoing the client version, which is the configuration
+                // the HaoPlay build reached the main menu with (an equal version means no update is
+                // pending; advertising a newer one makes it hand off to Steam and relaunch
+                // unpatched). The standalone build supplies the official value instead.
+                var resOverride = StaticConfig.ResVersionOverride;
+                var mirroring = !string.IsNullOrEmpty(resOverride);
+                var resVersion = mirroring ? resOverride : version;
+
+                clientRes.Data.ResVersion = resVersion;
+                clientRes.Data.AuditResVersion = resVersion;
+                clientRes.Data.BinaryVersion = mirroring ? StaticConfig.BinaryVersion : version;
                 clientRes.Data.AppVersionCompatible = [version];
-                clientRes.Data.MustUpdateVersionClient = "0";
-                clientRes.Data.MustUpdateVersionBin = "0";
-                clientRes.Data.MustUpdateVersionStc = "0";
+
+                // "0" means "no update required" for the echoed case. When mirroring the official
+                // service we report the client's real installed values, which also means "current".
+                clientRes.Data.MustUpdateVersionClient =
+                    mirroring ? StaticConfig.MustUpdateClientOverride : "0";
+                clientRes.Data.MustUpdateVersionBin =
+                    mirroring ? StaticConfig.MustUpdateBinOverride : "0";
+                clientRes.Data.MustUpdateVersionStc =
+                    mirroring ? StaticConfig.MustUpdateStcOverride : "0";
                 clientRes.Data.PreDownloadResVersion = 0;
 
-                // Real Global table version, read from the official zoneinfo service
-                // (gf2-zoneinfo-intl.haoplay.com): StcVersion 1186541. The client's local set is
-                // 1181802 and lacks Table/GlobalConfigData.bytes, StorePayData.bytes and
-                // GlobalSystemData.bytes, so it must take this version from us.
-                clientRes.Data.StcVersion = "1186541";
+                // Table version comes from StaticConfig (overridable via NTR_STC_VERSION).
+                // For the standalone Global client the official value is 1186541, read from
+                // gf2-zoneinfo-us.sunborngame.com. Its local set is 1181802 and lacks
+                // Table/GlobalConfigData.bytes, StorePayData.bytes and GlobalSystemData.bytes.
+                clientRes.Data.StcVersion = StaticConfig.StcVersion;
 
                 // Opt-in only (NTR_LOCAL_CDN=1): point the client's CDN fetches at this server so
                 // hot-update requests are observable locally. Off by default so the response keeps

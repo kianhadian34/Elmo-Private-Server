@@ -22,21 +22,65 @@ namespace NTRSimulator.Common.Utils
 
         public static string PcapDir = Path.Join(ResourceDir, "Packets");
 
-        public const string ClientVersion = "4.0.5136.0.0";
+        // The values below default to the CN build this server was originally written for. Each can
+        // be overridden per channel without a rebuild, which is what the standalone Global (Mica,
+        // US) client needs: it reports channel 5 and version 2.7.4330, and fetches its packs from
+        // the `-us` CDN rather than the CN one.
 
-        public const string AbResourceVersion = "4.0.5136.13967.27078";
+        public static string ClientVersion =>
+            Environment.GetEnvironmentVariable("NTR_CLIENT_VERSION") ?? "4.0.5136.0.0";
 
-        public const string GameClientVersion = "4.0.5136";
+        public static string AbResourceVersion =>
+            Environment.GetEnvironmentVariable("NTR_RES_VERSION") ?? "4.0.5136.13967.27078";
 
-        public const string StcVersion = "1152911";
+        /// <summary>
+        /// Resource version advertised by <c>/zone/client_res_v1</c>. Empty means "echo the
+        /// client's own version", which is what the HaoPlay build needs.
+        /// </summary>
+        /// <remarks>
+        /// The client derives its resource bucket from the <b>last</b> dotted segment: the official
+        /// standalone value <c>2.7.4330.14886.28279</c> yields bucket <c>28279</c>. Echoing the
+        /// client's own <c>2.7.4330.0.0</c> yields bucket <c>0</c>, which exists nowhere, so the
+        /// pack download fails with "Unknown error occurred during download".
+        /// </remarks>
+        public static string ResVersionOverride =>
+            Environment.GetEnvironmentVariable("NTR_RES_VERSION") ?? string.Empty;
 
-        public const string ResUrlCdn = "https://gf2-cn.cdn.sunborngame.com/game_resources";
+        public static string BinaryVersion =>
+            Environment.GetEnvironmentVariable("NTR_BINARY_VERSION") ?? "4.0.5136.2988";
 
-        public const string ResUrlOss = "https://gf2.oss-cn-beijing.aliyuncs.com/game_resources";
+        /// <summary>
+        /// "Must update to" thresholds advertised to the client. Empty means "0" (no update
+        /// required), which is what the echoed HaoPlay configuration uses.
+        /// </summary>
+        public static string MustUpdateClientOverride =>
+            Environment.GetEnvironmentVariable("NTR_MUST_UPDATE_CLIENT") ?? string.Empty;
+
+        public static string MustUpdateBinOverride =>
+            Environment.GetEnvironmentVariable("NTR_MUST_UPDATE_BIN") ?? string.Empty;
+
+        public static string MustUpdateStcOverride =>
+            Environment.GetEnvironmentVariable("NTR_MUST_UPDATE_STC") ?? string.Empty;
+
+        public static string GameClientVersion =>
+            Environment.GetEnvironmentVariable("NTR_GAME_CLIENT_VERSION") ?? "4.0.5136";
+
+        public static string StcVersion =>
+            Environment.GetEnvironmentVariable("NTR_STC_VERSION") ?? "1152911";
+
+        /// <summary>Directory name of the client's local <c>ClientRes_Windows</c> pack set.</summary>
+        public static string CodeResVersion =>
+            Environment.GetEnvironmentVariable("NTR_CODE_RES_VERSION") ?? "2.0.3936";
+
+        public static string ResUrlCdn =>
+            Environment.GetEnvironmentVariable("NTR_RES_CDN")
+            ?? "https://gf2-cn.cdn.sunborngame.com/game_resources";
+
+        public static string ResUrlOss =>
+            Environment.GetEnvironmentVariable("NTR_RES_OSS")
+            ?? "https://gf2.oss-cn-beijing.aliyuncs.com/game_resources";
 
         public static string StcTableZipUrl => $"{ResUrlCdn}/data/{StcVersion}/bk_stc_pb.zip";
-
-        public const string BinaryVersion = "4.0.5136.2988";
 
         public const string MustUpdateVersionClient = "13407.25794";
 

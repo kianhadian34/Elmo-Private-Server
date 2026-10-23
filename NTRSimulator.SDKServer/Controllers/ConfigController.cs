@@ -43,7 +43,7 @@ namespace NTRSimulator.SDKServer.Controllers
             // from it. `data` must be a list of {k, v, update_time} entries — it iterates the list and
             // switches on each key. With `data` as an object the SDK's init failed (OnInitFailed);
             // with this list it reaches "PnSDK - SetLanguage Finished".
-            var config = CreateConfig();
+            var config = CreateConfig(channelId);
             var entries = new List<ConfigEntry>();
             foreach (var entry in config.Data.OriginConfig)
             {
@@ -52,9 +52,19 @@ namespace NTRSimulator.SDKServer.Controllers
 
             entries.Add(new ConfigEntry("trace_id", config.Data.TraceId, 0));
 
+            // These two were being built in CreateConfig() and then dropped, because only
+            // OriginConfig was serialised. The standalone (Mica) client needs them: without a
+            // client_res_v1 entry it has no resource version to key its hot-update path on and
+            // asks for ClientRes_Windows/0/…, which does not exist anywhere, so the loader fails
+            // with "Unknown error occurred during download".
+            entries.Add(new ConfigEntry("gate_list", config.Data.GameControl.GateList, 0));
+            entries.Add(new ConfigEntry("client_res_v1", config.Data.GameControl.ClientResV1, 0));
+
             // The client builds its hot-update download path as ClientRes_Windows/{CodeResVersion}/…
-            // Without this key it uses 0 and re-downloads packs it already has.
-            entries.Add(new ConfigEntry("CodeResVersion", "2.0.3936", 0));
+            // Without this key it uses 0 and re-downloads packs it already has. The value must be the
+            // directory name the client actually has on disk (2.0.3936 for the HaoPlay build,
+            // 2.7.4330 for the standalone one), so it is configurable rather than hard-coded.
+            entries.Add(new ConfigEntry("CodeResVersion", StaticConfig.CodeResVersion, 0));
 
             return Results.Json(new { code = config.Code, msg = config.Msg, data = entries });
         }
@@ -64,7 +74,7 @@ namespace NTRSimulator.SDKServer.Controllers
             [property: System.Text.Json.Serialization.JsonPropertyName("v")] string V,
             [property: System.Text.Json.Serialization.JsonPropertyName("update_time")] long UpdateTime);
 
-        private static Models.ConfigDto CreateConfig()
+        private static Models.ConfigDto CreateConfig(string channelId = "5")
         {
             return new Models.ConfigDto
             {
@@ -75,8 +85,8 @@ namespace NTRSimulator.SDKServer.Controllers
                     GameControl = new Models.ConfigDto.GameControlDto
                     {
                         IsAudit = 0,
-                        GateList = $"{StaticConfig.LocalSdkOrigin}/zone/gatelist?version={StaticConfig.ClientVersion}&type_id=3&game_channel_id=5",
-                        ClientResV1 = $"{StaticConfig.LocalSdkOrigin}/zone/client_res_v1?type_id=3&version={StaticConfig.ClientVersion}&game_channel_id=5",
+                        GateList = $"{StaticConfig.LocalSdkOrigin}/zone/gatelist?version={StaticConfig.ClientVersion}&type_id=3&game_channel_id={channelId}",
+                        ClientResV1 = $"{StaticConfig.LocalSdkOrigin}/zone/client_res_v1?type_id=3&version={StaticConfig.ClientVersion}&game_channel_id={channelId}",
                     },
                     GameResource = new Models.ConfigDto.GameResourceDto
                     {

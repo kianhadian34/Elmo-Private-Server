@@ -5,10 +5,7 @@ use std::{
 
 use windows::{
     core::s,
-    Win32::System::{
-        LibraryLoader::GetModuleHandleA,
-        Memory,
-    },
+    Win32::System::{LibraryLoader::GetModuleHandleA, Memory},
 };
 
 pub static GAME_ASSEMBLY_BASE: LazyLock<usize> =
@@ -91,13 +88,39 @@ pub const GLOBAL_SDK_HOSTS: [&str; 4] = [
 /// does redirect this host (Phase 44).
 const DENIED_HOSTS: [&str; 1] = ["sentry-oversea.sunborngame.com"];
 
-/// `SizeOfImage` of the two supported `GameAssembly.dll` builds.
+/// `SizeOfImage` of the supported `GameAssembly.dll` builds.
 ///
 /// These are PE image sizes, not file sizes: the CN binary is `94,415,936` B on disk
 /// but `97,984,512` B once loaded, and Global is `78,887,616` B on disk and
 /// `82,317,312` B loaded. Reading the loaded value avoids any file I/O.
 pub const IMAGE_SIZE_CN: u64 = 0x05D7_2000;
 pub const IMAGE_SIZE_GLOBAL: u64 = 0x04E8_1000;
+/// Standalone Global (Mica channel) client `2.7.4330`: `87,980,096` B on disk.
+pub const IMAGE_SIZE_STANDALONE_GLOBAL: u64 = 0x0574_0000;
+
+/// Hosts the standalone Global (Mica, US region) client uses for SDK traffic.
+///
+/// Taken from that client's own log during a clean start: it requests
+/// `gf2-zoneinfo-us.sunborngame.com/zone/gatelist` and `/zone/client_res_v1`, and resolves its
+/// account and payment through the other `-us` hosts below. Exact-hostname matching, never
+/// substring, so a lookalike domain cannot match.
+///
+/// `gf2-us-cdn.sunborngame.com` is deliberately **absent**. It serves bulk asset/table bundles, and
+/// this server cannot yet reproduce them faithfully — intercepting it is how an empty manifest once
+/// pruned ~13,400 local bundles. The client keeps fetching packs from the official CDN until this
+/// server can serve them byte-for-byte.
+pub const MICA_US_SDK_HOSTS: [&str; 4] = [
+    "gf2-zoneinfo-us.sunborngame.com",
+    "gf2-plateuser-us.sunborngame.com",
+    "gf2-customer-sdk-us-api.sunborngame.com",
+    "gf2-zonepay-us.sunborngame.com",
+];
+
+/// Endpoints the standalone policy must never redirect: crash reporting and install telemetry.
+const MICA_US_DENIED_HOSTS: [&str; 2] = [
+    "sentry-oversea.sunborngame.com",
+    "gf2-reportdata-us.sunborngame.com",
+];
 
 /// Which client build a routing decision belongs to.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -106,6 +129,8 @@ pub enum HostPolicy {
     LegacyCn,
     /// Global (HaoPlay) client. Exact-hostname allowlist.
     GlobalHaoplay,
+    /// Standalone Global (Mica, US) client. Exact-hostname allowlist over the `-us` hosts.
+    GlobalMicaUs,
 }
 
 impl HostPolicy {
@@ -125,6 +150,15 @@ impl HostPolicy {
                         .map(is_global_sdk_host)
                         .unwrap_or(false)
             }
+            // Same shape as GlobalHaoplay, over the standalone client's `-us` hosts, plus a
+            // telemetry exclusion for its own reporting endpoint.
+            HostPolicy::GlobalMicaUs => {
+                !is_mica_denied(url)
+                    && host_of(url)
+                        .or_else(|| host_of_bare(url))
+                        .map(is_mica_us_sdk_host)
+                        .unwrap_or(false)
+            }
         }
     }
 
@@ -142,7 +176,8 @@ impl HostPolicy {
 
         match self {
             HostPolicy::LegacyCn => Some(legacy_cn_rewrite(url)),
-            HostPolicy::GlobalHaoplay => {
+            // Both Global policies preserve path, query and fragment; only the host allowlist differs.
+            HostPolicy::GlobalHaoplay | HostPolicy::GlobalMicaUs => {
                 let tail = path_and_query(url)?;
                 let mut new_url = String::with_capacity(LOCAL_SDK_ORIGIN.len() + tail.len());
                 new_url.push_str(LOCAL_SDK_ORIGIN);
@@ -151,7 +186,6 @@ impl HostPolicy {
             }
         }
     }
-
 }
 
 /// Routing policy for this process, recorded once while the hooks are installed.
@@ -253,6 +287,28 @@ fn is_global_sdk_host(host: &str) -> bool {
         .any(|allowed| host.eq_ignore_ascii_case(allowed))
 }
 
+fn is_mica_us_sdk_host(host: &str) -> bool {
+    MICA_US_SDK_HOSTS
+        .iter()
+        .any(|allowed| host.eq_ignore_ascii_case(allowed))
+}
+
+/// Deny list for the standalone policy. Falls back to a substring check when the URL does not
+/// parse, so a malformed telemetry URL cannot slip through.
+fn is_mica_denied(url: &str) -> bool {
+    match host_of(url).or_else(|| host_of_bare(url)) {
+        Some(host) => MICA_US_DENIED_HOSTS
+            .iter()
+            .any(|denied| host.eq_ignore_ascii_case(denied)),
+        None => {
+            let lower = url.to_ascii_lowercase();
+            MICA_US_DENIED_HOSTS
+                .iter()
+                .any(|denied| lower.contains(denied))
+        }
+    }
+}
+
 fn is_denied(url: &str) -> bool {
     match host_of(url).or_else(|| host_of_bare(url)) {
         Some(host) => DENIED_HOSTS
@@ -295,7 +351,10 @@ fn split_host(authority: &str) -> Option<&str> {
     if authority.is_empty() {
         return None;
     }
-    if authority.chars().any(|c| c.is_whitespace() || c.is_control()) {
+    if authority
+        .chars()
+        .any(|c| c.is_whitespace() || c.is_control())
+    {
         return None;
     }
 
@@ -389,8 +448,10 @@ mod tests {
     #[test]
     fn global_drops_port_like_the_original_rewrite() {
         assert_eq!(
-            global_redirect("https://gf2-zoneinfo-jp.haoplay.com:8443/zone/client_res_v1?type_id=3")
-                .as_deref(),
+            global_redirect(
+                "https://gf2-zoneinfo-jp.haoplay.com:8443/zone/client_res_v1?type_id=3"
+            )
+            .as_deref(),
             Some("https://127.0.0.1/zone/client_res_v1?type_id=3")
         );
     }
@@ -559,7 +620,9 @@ mod tests {
     #[test]
     fn cn_legacy_substring_overmatch_is_preserved() {
         // Documented Phase 42 decision: the CN predicate is kept verbatim, over-match included.
-        assert!(should_redirect_url("https://mirror.example/sunborngame.com/x"));
+        assert!(should_redirect_url(
+            "https://mirror.example/sunborngame.com/x"
+        ));
         assert_eq!(
             redirect_url("https://mirror.example/sunborngame.com/x").as_deref(),
             Some("https://127.0.0.1/sunborngame.com/x")
@@ -591,6 +654,9 @@ mod tests {
             global_redirect("https://gf2-zoneinfo.sunborngame.com/zone/gatelist"),
             None
         );
-        assert_eq!(global_redirect("https://gf2-bbs.exiliumgf.com/release"), None);
+        assert_eq!(
+            global_redirect("https://gf2-bbs.exiliumgf.com/release"),
+            None
+        );
     }
 }

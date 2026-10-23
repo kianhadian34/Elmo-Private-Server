@@ -16521,3 +16521,176 @@ Work moves to the official standalone launcher and game client. Consequences for
   will inject into any `GF2_Exilium.exe` that appears.
 - Firewall isolation currently targets `F:\EXILIUM\GF2_Exilium.exe`; a new rule for the new client
   path needs explicit approval.
+
+
+---
+
+## Phase 127 — Standalone Global (Mica) client: RVA identification, the resource-bucket root cause, and the first logged-in session
+
+**Documentation gap (report, not repair).** The last heading in this document before this section is
+`## Phase 119`. Phases 120–126 were executed in session but were never appended; they exist only in
+session history. They are **not** reconstructed here, because inventing a decision record for work that
+was not written at the time is worse than an acknowledged hole. What can be stated from evidence
+carried forward: 120–122 dealt with packet tracing and the table bundles (`1181803`, `1181804`), and
+126 were the initial fingerprint of the standalone install. Treat anything finer as unrecorded.
+
+**Objective.** Port the patcher to the standalone Global client at
+`F:\Exilium Standalone Global\GF2Exilium\GF2 Game` (`2.7.4330.14886.28279.3201`, channel `Mica`,
+region `OverSeas`), which the patcher rejected outright as an unrecognised build, and reach an
+authenticated session on the local server. Out of scope: gameplay correctness, serving the CDN
+locally, and any change to anti-cheat or TLS behaviour.
+
+**Status.** Implemented: yes. Compiled: yes (`dotnet build` 0 errors; `cargo build --release` clean).
+Tests: yes — 41 patcher + 20 launcher, all pass. Executed live: yes, including a full login handshake.
+Committed: **no**.
+
+### P127.1 Evidence
+
+#### Identifying the build and the two hook sites
+
+| Claim | Basis |
+|---|---|
+| Build is unrecognised by the patcher | `unrecognised GameAssembly.dll: SizeOfImage 0x5740000; known builds: cn-4.0.5136 (0x5d72000), global-2.0.3936.14631 (0x4e81000)` |
+| Prologue signatures are not unique in this image | 23 hits for the `MakeInitialUrl` prologue, 253 for `SetRequestHeader` |
+| Method names cannot be resolved from the binary | `SetRequestHeader` appears 3× in `GameAssembly.dll`; `MakeInitialUrl` **0×**; both 0× in `global-metadata.dat` (encrypted) |
+| Plaintext metadata is resident but header-anchored dumping fails | scanned 3,092.8 MB of readable memory; `SetRequestHeader` found at `0x009AB004D800`; `MakeInitialUrl` absent; no `af 1b b1 fa` magic within 512 MB below the anchor |
+| RVAs derived from inter-site distance | reference `cn-4.0.5136` delta `0x8050`; best pair `0x039D7730` / `0x039CF6E0`, delta `0x8050`, relative error `0.000`; same pair also ranked first against the Global delta `0x7FF0` (error `0.003`) |
+
+The distance heuristic is a **hypothesis generator, not proof**: a correct signature at the right RVA
+proves the prologue only. The confirming observation is the rewrite, which cannot happen unless both
+hooks landed on the functions that build and send the URLs.
+
+| Site | Steam `2.0.3936` | Standalone `2.7.4330` |
+|---|---|---|
+| `MakeInitialUrl` | `0x034E02E0` | `0x039D7730` |
+| `SetRequestHeader` | `0x034D82F0` | `0x039CF6E0` |
+
+Runtime confirmation, transcribed from the patcher console:
+
+```
+[build] global-2.7.4330-mica-us identified; 2/2 hook sites verified
+[build]   MakeInitialUrl             0x039d7730
+[build]   SetRequestHeader           0x039cf6e0
+[routing] GlobalMicaUs for global-2.7.4330-mica-us
+[url] https://gf2-zoneinfo-us.sunborngame.com/configs/5
+[url] -> https://127.0.0.1/configs/5
+```
+
+#### The "Download Resources" failure was a version-bucket defect on our side
+
+The client reported `Unknown error occurred during download` at `0.00MB/0.00MB`, and its log carried
+`LuaPack DownLoadFailed!`. Instrumenting the CDN host showed what it was asking for:
+
+```
+GET /prod/ClientRes_Windows/0/A5CFF04BAF8EAC27EF4D4716C075F344.zip  -> 200 (from this server)
+GET /prod/ClientRes_Windows/0/Codes.zip                             -> 200 (from this server)
+```
+
+Two defects in one line: the bucket `0`, and a **200 serving Steam-era packs**. The client derives the
+bucket from the **last dotted segment of `ResVersion`**. Ours echoed the client's own version.
+
+| Field | Official (read directly) | Ours before | Ours now |
+|---|---|---|---|
+| `ResVersion` | `2.7.4330.14886.28279` | `2.7.4330.0.0` | `2.7.4330.14886.28279` |
+| bucket (last segment) | `28279` | `0` (exists nowhere) | `28279` |
+| `BinaryVersion` | `2.7.4330.3201` | `2.7.4330.0.0` | `2.7.4330.3201` |
+| `MustUpdateVersionClient` | `14631.28279` | `0` | `14631.28279` |
+| `MustUpdateVersionBin` | `3201` | `0` | `3201` |
+| `MustUpdateVersionStc` | `1181802` | `0` | `1181802` |
+| `StcVersion` | `1186541` | `1186541` | `1186541` |
+| `ResUrlCdn` | `https://gf2-us-cdn.sunborngame.com/prod` | same | same |
+
+Official values were obtained by requesting
+`https://gf2-zoneinfo-us.sunborngame.com/zone/client_res_v1?type_id=3&version=2.7.4330.0.0&game_channel_id=5`
+directly (`200`, 667 bytes) and `/configs/5` (`200`, 5,266 bytes, 30 entries), rather than guessed.
+
+**Confounder eliminated by A/B.** `InvalidKeyException` on `Assets/ConfigPrefab/Config/ResourceSize.asset`
+(×4) and `当前客户端表格版本：未缓存` appear in the **unpatched** run as well, so neither explains the
+failure. Only the bucket differs between the runs.
+
+**The empty-manifest regression did not recur** because the CDN host is not redirected: the client
+fetched its packs from the official CDN and completed its own update (`Update completed, please restart
+the game`, 100%), which filled `ClientRes_Windows/2.7.4330` from **73 → 1,104 files**.
+
+#### Config contract gaps found
+
+| Claim | Basis |
+|---|---|
+| `/configs/5` returned the CN key set (30-entry official response has no `CodeResVersion`, `gate_list` or `client_res_v1`) | official `/configs/5` compared key-by-key with ours |
+| `gate_list` and `client_res_v1` were built and then dropped | `CreateConfig()` populated `GameControl`, but only `Data.OriginConfig` was serialised |
+| Response grew 13 → 15 entries | `/configs/5` byte size 1,792 → 2,566 |
+
+#### Login: the Mica passport endpoint
+
+Submitting the in-game Sunborn ID form is a **native Unity form**, not a web view, so it reaches the
+hooked stack and the rewritten host.
+
+| Claim | Basis |
+|---|---|
+| Endpoint is `POST /passport/mail_login` | server log `[17:34:27 INF] HttpPost: passport/mail_login` |
+| Request shape | diagnostics on a local probe: `{email:string,password:string}` (field names only; values never logged) |
+| Reply issued a real session | `passport/mail_login issued a session for uid 1`, 537 bytes, 13 data fields |
+| Client then spoke the game protocol | `CS_Login` (msg 10001, payload 319) carrying `stcVersion 1186541` and version string `2.7.4330.14886.28279.3201`; `SC_Login` (10002, 645) echoed `uid "1"` |
+| Session is on this machine | `127.0.0.1:2280 → 127.0.0.1:7001 ESTABLISHED` (game pid 2504 ↔ server pid 19876) |
+| Traffic is bidirectional and clean | 158 packets client→server, 206 server→client, 0 `ERR`/`WRN`/`FTL` lines |
+
+Reported protocols: `SC_PlayerStatusCounterSync` ×43, `CS_StageRecord` ×24 / `SC_StageRecord` ×23,
+`SC_CountSection` ×6, `CS_Plan` ×6 / `SC_Plan` ×5, `SC_PlanActivity` ×4 / `SC_PlanActivity` ×4,
+`SC_TreasureData` ×3.
+
+### P127.2 Changes
+
+| File | Change |
+|---|---|
+| `daiyan/src/rvas.rs` | + `STANDALONE_GLOBAL` profile (`global-2.7.4330-mica-us`, `0x039D7730` / `0x039CF6E0`), `PROFILES` 2 → 3 |
+| `daiyan/src/util.rs` | + `IMAGE_SIZE_STANDALONE_GLOBAL = 0x0574_0000`; + `HostPolicy::GlobalMicaUs` with `MICA_US_SDK_HOSTS` (4) and `MICA_US_DENIED_HOSTS` (2); CDN host deliberately excluded |
+| `launcher/src/main.rs` | `EXPECTED_TARGET` / `EXPECTED_DIR` → standalone root; + `ALLOWED_PARENT_DIRS = ["EXILIUM", "GF2 Game"]`, replacing the hardcoded `EXILIUM` check |
+| `NTRSimulator.Common/Utils/StaticConfig.cs` | `ClientVersion`, `GameClientVersion`, `StcVersion`, `AbResourceVersion`, `BinaryVersion`, `ResUrlCdn`, `ResUrlOss`, `CodeResVersion`, `MustUpdate*` made environment-overridable; CN values remain the defaults |
+| `NTRSimulator.SDKServer/Controllers/ConfigController.cs` | emit `gate_list` + `client_res_v1`; `CodeResVersion` from config; `CreateConfig(channelId)` uses the requested channel |
+| `NTRSimulator.SDKServer/Controllers/ZoneController.cs` | `ResVersion`/`BinaryVersion`/`MustUpdate*` mirror the official service when `NTR_RES_VERSION` is set; echo behaviour retained otherwise; `StcVersion` from config |
+| `NTRSimulator.SDKServer/Controllers/PassportController.cs` | + `POST /passport/mail_login`, issuing a real session through `IAuthService.EmailLogin` with alias fields for the unknown contract |
+
+### P127.3 Deviations and regressions
+
+1. **Diagnostic CDN interception, added then reverted.** To learn the failing URL I temporarily added
+   `gf2-us-cdn.sunborngame.com` to the rewrite list, ran once, read the path, then restored the 4-host
+   list and rebuilt. During that run this server answered two CDN requests with **200 and Steam-era
+   packs** — the exact shape that destroyed bundles in Phase 119. No bundles were lost (the client
+   rejected the content and the folder stayed at 1,104 files), but the risk was real and self-inflicted.
+2. **The launcher deploys the stale payload.** `launcher.exe` injects whatever `daiyan.dll` sits beside
+   the game, not the build output. One run therefore executed an older hook set while I believed the new
+   one was live; hashes differed, which is how it was caught. Deployment is currently a manual `cp`.
+3. **A duplicate `GameServerPort` constant** was introduced into `StaticConfig.cs` while replacing
+   `BinaryVersion` and removed before any build; it never compiled.
+4. **Superseded claim.** The echoed-`ResVersion` behaviour recorded in Phase 119 ("echo the client's own
+   version; equal means no update is pending") is correct for the HaoPlay build and **wrong** for the
+   standalone one. It is retained for the Steam profile via the unset-override path, and superseded for
+   channel 5. This is the second time an echoed version has caused a client-side regression.
+
+### P127.4 Remaining blockers
+
+1. **Phases 120–126 remain unwritten.** The gap is acknowledged, not closed.
+2. **The account is placeholder seed data** — `uid "1"`, name `ntrsimulator`, motto `aaa`, guild
+   `ntrsimulator`. The roster and progression visible in-game do not represent a real profile.
+3. **In-game interactions are unverified.** The reunion-gift panel was displayed, not exercised; any
+   `Claim` or event handler may have no server implementation. Unknown, not failing.
+4. **The server is not offline-capable for packs.** `ResUrlCdn` must remain the official CDN because
+   this server cannot reproduce the bundle set. Going offline requires serving packs byte-for-byte.
+5. **No firewall rule for the new install path.** `NTR-TEST-block-out-GF2` targets `F:\EXILIUM`; the
+   standalone path has no rule. Adding one is a persistent machine change and needs explicit approval.
+6. **`cargo fmt --check` still fails** on pre-existing drift.
+7. **Nothing is committed.** All of the above is working-tree only.
+
+**Redaction.** No credential, token, device id, openId or key from this phase appears in this document;
+the values transcribed during the session were replaced with placeholders. The client's embedded EOS
+`CLIENT_ID`/`CLIENT_SECRET` and the patcher's third-party API key were observed in logs and are
+deliberately absent here.
+
+### P127.5 Bottom line
+
+The patcher now recognises and correctly hooks the standalone Mica build, proved by the rewritten
+`/configs/5` URL rather than by signature verification alone. The long-running "Download Resources"
+failure was never a client defect: the client keys its resource bucket off the last segment of
+`ResVersion`, and echoing its own version produced bucket `0`. With official values mirrored, the client
+updates itself, reaches the title screen, logs in through a newly discovered `/passport/mail_login`, and
+holds a clean session on `127.0.0.1:7001` with 364 packets exchanged and no server-side errors.

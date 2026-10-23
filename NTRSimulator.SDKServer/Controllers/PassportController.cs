@@ -61,5 +61,58 @@ namespace NTRSimulator.SDKServer.Controllers
                 },
             });
         }
+
+        /// <summary>
+        /// Sunborn ID e-mail login, used by the standalone Global (Mica) client.
+        /// </summary>
+        /// <remarks>
+        /// Discovered by observation: submitting the in-game Sunborn ID form posts here. The form is
+        /// native Unity UI, not a web view — the request arrives through the same hooked stack as the
+        /// zone calls, which is why the host rewrite catches it.
+        ///
+        /// The accepted field names are not yet known, so the reply carries several aliases for the
+        /// same value. Numeric ids are emitted as numbers because LitJson binds them to Int64 and
+        /// throws on a string (that exact failure cost us the HaoPlay login).
+        ///
+        /// Never log credentials: the diagnostic below records field names and value kinds only.
+        /// </remarks>
+        [HttpPost("/passport/mail_login")]
+        public async Task<IResult> MailLogin()
+        {
+            await Diagnostics.ConfigsRequestDiagnostics.LogRequestAsync(HttpContext, "mail_login");
+
+            AutoLoginDto login = authService.EmailLogin(LocalEmail, LocalPassword);
+            if (login.Code != 0 || login.Data is null)
+            {
+                Log.Warning("mail_login failed: code={Code} msg={Msg}", login.Code, login.Msg);
+                return Results.Json(new { code = login.Code, msg = login.Msg });
+            }
+
+            string accessToken = login.Data.AccessToken;
+            long uid = login.Data.Uid;
+
+            Log.Information("passport/mail_login issued a session for uid {Uid}", uid);
+
+            return Results.Json(new
+            {
+                code = 0,
+                msg = "OK",
+                data = new
+                {
+                    access_token = accessToken,
+                    refresh_token = accessToken,
+                    uid,
+                    user_id = uid,
+                    xindong_uid = uid,
+                    open_id = uid.ToString(),
+                    openId = uid.ToString(),
+                    expires_in = 86400,
+                    expire_time = DateTimeOffset.UtcNow.AddDays(1).ToUnixTimeSeconds(),
+                    unfreezeTime = 0L,
+                    is_new_user = false,
+                    need_verify = false,
+                },
+            });
+        }
     }
 }

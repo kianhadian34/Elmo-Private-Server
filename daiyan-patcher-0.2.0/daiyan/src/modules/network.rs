@@ -22,7 +22,8 @@ impl Gf2Module for Gf2Context<Network> {
 
         self.interceptor.attach(set_url, on_set_url)?;
 
-        self.interceptor.attach(set_request_header, on_set_request_header)?;
+        self.interceptor
+            .attach(set_request_header, on_set_request_header)?;
 
         println!("[network] hooks attached");
         Ok(())

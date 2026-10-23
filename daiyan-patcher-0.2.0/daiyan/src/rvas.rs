@@ -112,8 +112,43 @@ static GLOBAL: BuildProfile = BuildProfile {
     },
 };
 
+/// Standalone Global client `2.7.4330` (Mica channel, US region).
+///
+/// This build is neither the CN client nor the HaoPlay Steam build: it reports
+/// `ChannelType:Mica`, `RegionServerType:OverSeas` and talks to `sunborngame.com` US hosts.
+///
+/// The RVAs below were not carried over from another profile — they were derived from this
+/// binary. The two prologues are present but not unique (23 and 253 hits), so candidates were
+/// ranked by their inter-site distance against the known layouts. This pair sits in the `il2cpp`
+/// section, in the same relative order, at exactly the CN layout's delta of 0x8050:
+///
+/// ```text
+///   reference cn-4.0.5136:  delta make-set = 0x8050
+///     err = 0.000  make=0x039D7730  set=0x039CF6E0  delta=0x8050
+/// ```
+///
+/// The signature check therefore only proves the prologue, not the identification. The real
+/// confirmation is behavioural: the patcher must log the zone-info URL being rewritten when the
+/// client starts. Until that is observed, treat these RVAs as unconfirmed.
+static STANDALONE_GLOBAL: BuildProfile = BuildProfile {
+    id: "global-2.7.4330-mica-us",
+    client_version: "2.7.4330",
+    image_size: util::IMAGE_SIZE_STANDALONE_GLOBAL,
+    policy: util::HostPolicy::GlobalMicaUs,
+    make_initial_url: HookSite {
+        name: "MakeInitialUrl",
+        rva: 0x039D_7730,
+        sig: SIG_MAKE_INITIAL_URL,
+    },
+    set_request_header: HookSite {
+        name: "SetRequestHeader",
+        rva: 0x039C_F6E0,
+        sig: SIG_SET_REQUEST_HEADER,
+    },
+};
+
 /// All supported builds. Private: a raw profile must not leave this module.
-static PROFILES: [&BuildProfile; 2] = [&CN, &GLOBAL];
+static PROFILES: [&BuildProfile; 3] = [&CN, &GLOBAL, &STANDALONE_GLOBAL];
 
 /// Select the profile whose `SizeOfImage` matches.
 ///
@@ -204,9 +239,8 @@ pub fn site_matches(actual: &[u8], site: &HookSite) -> Result<(), String> {
 ///
 /// This is the **only** place a [`ValidatedProfile`] is constructed (Phase 50).
 pub unsafe fn detect(base: usize) -> Result<ValidatedProfile, String> {
-    let image_size = util::image_size(base).ok_or_else(|| {
-        "GameAssembly.dll: PE headers unreadable or implausible".to_string()
-    })?;
+    let image_size = util::image_size(base)
+        .ok_or_else(|| "GameAssembly.dll: PE headers unreadable or implausible".to_string())?;
 
     let profile = select_profile(image_size)?;
 
@@ -388,7 +422,10 @@ mod tests {
 
         assert_eq!(validated.id, selected.id);
         assert_eq!(validated.get().id, selected.id);
-        assert_eq!(validated.make_initial_url.rva, selected.make_initial_url.rva);
+        assert_eq!(
+            validated.make_initial_url.rva,
+            selected.make_initial_url.rva
+        );
 
         // `Gf2Context::new` receives it twice in `lib.rs`, so it must be Copy.
         let copied = validated;
