@@ -63,6 +63,65 @@ namespace NTRSimulator.SDKServer.Controllers
         }
 
         /// <summary>
+        /// Session refresh used after a successful <c>mail_login</c>.
+        /// </summary>
+        /// <remarks>
+        /// Observed behaviour: once the client holds a stored token it retries <c>auto_login</c> on
+        /// every start (three attempts in the captured run) instead of showing the credential form
+        /// again. Without this route the request fell through to the catch-all, which answers 200
+        /// with no session data, and the client reports "Could not connect to the server" — a
+        /// misleading message for what is really a missing endpoint.
+        /// </remarks>
+        [HttpPost("/passport/auto_login")]
+        public async Task<IResult> AutoLogin()
+        {
+            await Diagnostics.ConfigsRequestDiagnostics.LogRequestAsync(HttpContext, "auto_login");
+
+            AutoLoginDto login = authService.EmailLogin(LocalEmail, LocalPassword);
+            if (login.Code != 0 || login.Data is null)
+            {
+                Log.Warning("auto_login failed: code={Code} msg={Msg}", login.Code, login.Msg);
+                return Results.Json(new { code = login.Code, msg = login.Msg });
+            }
+
+            Log.Information("passport/auto_login resumed a session for uid {Uid}", login.Data.Uid);
+
+            return Results.Json(SessionEnvelope(login));
+        }
+
+        /// <summary>
+        /// Shared success envelope. Alias field names are emitted because the accepted contract for
+        /// this channel has not been read from the client yet; numeric ids stay numeric because
+        /// LitJson binds them to Int64 and throws on a string.
+        /// </summary>
+        private static object SessionEnvelope(AutoLoginDto login)
+        {
+            string accessToken = login.Data!.AccessToken;
+            long uid = login.Data.Uid;
+
+            return new
+            {
+                code = 0,
+                msg = "OK",
+                data = new
+                {
+                    access_token = accessToken,
+                    refresh_token = accessToken,
+                    uid,
+                    user_id = uid,
+                    xindong_uid = uid,
+                    open_id = uid.ToString(),
+                    openId = uid.ToString(),
+                    expires_in = 86400,
+                    expire_time = DateTimeOffset.UtcNow.AddDays(1).ToUnixTimeSeconds(),
+                    unfreezeTime = 0L,
+                    is_new_user = false,
+                    need_verify = false,
+                },
+            };
+        }
+
+        /// <summary>
         /// Sunborn ID e-mail login, used by the standalone Global (Mica) client.
         /// </summary>
         /// <remarks>
@@ -88,31 +147,11 @@ namespace NTRSimulator.SDKServer.Controllers
                 return Results.Json(new { code = login.Code, msg = login.Msg });
             }
 
-            string accessToken = login.Data.AccessToken;
             long uid = login.Data.Uid;
 
             Log.Information("passport/mail_login issued a session for uid {Uid}", uid);
 
-            return Results.Json(new
-            {
-                code = 0,
-                msg = "OK",
-                data = new
-                {
-                    access_token = accessToken,
-                    refresh_token = accessToken,
-                    uid,
-                    user_id = uid,
-                    xindong_uid = uid,
-                    open_id = uid.ToString(),
-                    openId = uid.ToString(),
-                    expires_in = 86400,
-                    expire_time = DateTimeOffset.UtcNow.AddDays(1).ToUnixTimeSeconds(),
-                    unfreezeTime = 0L,
-                    is_new_user = false,
-                    need_verify = false,
-                },
-            });
+            return Results.Json(SessionEnvelope(login));
         }
     }
 }

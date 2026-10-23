@@ -305,6 +305,10 @@ namespace NTRSimulator.GameServer.Handlers
 
         public override void HandleActivityBackOneTimeReward(CS_ActivityBackOneTimeReward request, Connection connection)
         {
+            // Ack-only: SC_ActivityBackOneTimeReward carries no fields (no FieldNumber members in the
+            // generated type), so an empty message is the complete reply. The empty override this
+            // replaces sent nothing at all, and the client's Claim button spun until it timed out.
+            connection.Send(new SC_ActivityBackOneTimeReward());
         }
     }
 }

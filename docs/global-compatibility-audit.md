@@ -16694,3 +16694,101 @@ failure was never a client defect: the client keys its resource bucket off the l
 `ResVersion`, and echoing its own version produced bucket `0`. With official values mirrored, the client
 updates itself, reaches the title screen, logs in through a newly discovered `/passport/mail_login`, and
 holds a clean session on `127.0.0.1:7001` with 364 packets exchanged and no server-side errors.
+
+
+---
+
+## Phase 128 — Persistence and the first working gacha draw
+
+**Objective.** Make the server remember the player between logins, and make one game system
+(gacha) actually complete for the standalone Global client. The player asked for two specific
+outcomes: an account that persists, and a starting state with the two dolls it already owned plus
+effectively unlimited currency so pulls can be paid for. Out of scope: pool fidelity (real rates,
+real reward tables), currency accounting, and the remaining stub handlers.
+
+**Status.** Implemented: yes. Compiled: yes (`dotnet build`, 0 errors, repeatedly). Unit tests:
+**not run for this phase** — the game server has no test project covering handlers. Executed live:
+yes, end to end, including a completed draw and a persisted save. Committed: **no**.
+
+### P128.1 The finding that framed the phase
+
+| Claim | Basis |
+|---|---|
+| No game handler read the database before this phase | `grep -rln "DbContext\|_db\." NTRSimulator.GameServer/Handlers` returned nothing |
+| The schema existed and was unused | tables `Accounts, Guns, Weapons, Items, Costumes`, all keyed by `AccountUid`; EF migrations dated 2026-06-04 → 2026-06-18 |
+| Live census before the change | 1 account (`local@ntr.local`, created by this session's passport stub), 2 guns, 2 weapons, **0 items, 0 costumes** |
+| The login profile was literals | `LoginHandler.cs` — `Uid = 1`, `Name = "ntrsimulator"`, `Level = 60`, `Motto = "aaa"`, `GunNum = 55` |
+| The plumbing was already built | handlers registered `AddScoped` and resolved per packet in a scope; `AddDataLayer` registers the context, repositories and `IAccountService`; `GunHandler` already served the roster from `inventoryService.GetPlayerInventory<GunEntity>` |
+
+So "the server does not remember me" was not a broken subsystem — persistence was never connected to
+anything except the readonly roster path.
+
+### P128.2 Changes
+
+| File | Change |
+|---|---|
+| `LoginHandler.cs` | `User.Uid` = `account.Uid` (was literal `1`); `User.GunNum` = real inventory length (was `55`) |
+| `GachaHandler.cs` | takes `IGunService`, `IInventoryService`, `ITableService`; echoes `request.GachaId`; drops rebuilt from `GunData`; `Relate = 0`; grants + persists each new doll; populates `Gacha`/`GachaDetails`; empty-table guard |
+| `GachaHandler.cs` | diagnostic switch `NTR_GACHA_MINIMAL=1` — sends the acquisition alone, skipping the other ~19 sync messages |
+
+Currency was deliberately left as literals (`ResourceEx[1] = ResourceEx[10] = 123456789`) because the
+player asked for unlimited resources.
+
+### P128.3 The four defects, in the order they were found
+
+Each one masked the next; fixing only the first would not have produced a working draw.
+
+| # | Defect | Evidence | Why it blocked |
+|---|---|---|---|
+| 1 | `GachaId` hardcoded `234001` | `GachaHandler.cs:33` vs request `4101` (field 1, bytes `08 85 20`) | result labelled with a pool the client did not ask for |
+| 2 | all drops rewritten to one doll keeping `Relate = 16…25` | client log `服务器返回[移除]了一个不存在/未存储的人形！ id = 1082` | non-zero `Relate` reads as duplicate-conversion; client tried to remove a doll it never owned |
+| 3 | that doll (`1082`) is a CN id | server log `Gacha drew doll 1082 but no GunData entry exists for it` | nothing to grant, nothing to resolve |
+| 4 | nine drops kept CN item ids (`11030, 11048, 11042, 10631, 11010, 11009, 11039, 11022, 11008`) | identical NRE persisted after (1)–(3) were fixed | client resolves each drop against its own tables and dereferences the null |
+
+Defect 4 was located by bisection, not inspection: with `NTR_GACHA_MINIMAL=1` the `[移除]` complaint
+disappeared entirely (0 occurrences), which proved the drop list and the extra 19 messages were
+separable problems, and that the fault lived inside the acquisition's contents.
+
+### P128.4 Verified outcome
+
+| Marker | Value |
+|---|---|
+| Draw completed | 1 pull → 10 dolls granted and persisted |
+| Database after | **21 dolls** (from 2 before the phase) |
+| `[移除]` complaints | 0 |
+| `NullReferenceException` in the client | 8 → 2 (remaining ones do not block the result screen) |
+| Result screen | opens (player-confirmed) |
+| Roster survives relogin | yes — served by `GunHandler` from the database |
+
+### P128.5 Deviations and known-fake state
+
+1. **Ten dolls per pull.** Making all ten drops real (to eliminate the CN ids) means a 10-pull grants
+   ten characters. That is a placeholder rate, not gacha design; a real implementation rolls materials
+   for the non-character slots.
+2. **`NTR_GACHA_MINIMAL=1` is currently ON** in the launcher script, so the draw sends only the
+   acquisition. The original ~19-message batch is **untested** in this configuration and may be
+   needed for other UI updates.
+3. **The pity counter is client-side.** The banner went 50/50 → 0/50 as draws were consumed; the
+   server now sends `GachaRecord`/`GachaDetails` with `Limit = 50`, but whether the counter resets
+   correctly has not been verified.
+4. **Dead code left in place.** `LoginHandler.cs:318` is a second, fully hardcoded `SC_Login`
+   (`Uid = 2225766`, `Name = "kbjgw"`) that is never sent. Not deleted, to avoid touching scaffolding
+   this phase did not need.
+5. **Two `NullReferenceException`s remain** in the client after a draw. Not investigated.
+
+### P128.6 Remaining blockers
+
+1. Pools are not real: no rate table, no pity logic, no reward-table read.
+2. Currency is a literal; nothing is deducted, so "spending" is cosmetic.
+3. `Items` is still empty — material drops are not modelled at all.
+4. Phases 120–126 remain undocumented (unchanged from Phase 127).
+5. The launcher still deploys whatever `daiyan.dll` sits beside the game rather than the build output.
+6. Nothing in this phase is committed.
+
+### P128.7 Bottom line
+
+The server now has a real save: logins report the account's actual doll count, and draws write to
+`Guns` and survive a restart — the database went from 2 dolls to 21 during testing. Gacha completes
+because four separate CN-era assumptions were removed: the hardcoded pool id, the duplicate-conversion
+`Relate` codes, a character id absent from this build, and nine unresolvable item ids. The system is
+functional but not yet faithful: ten characters per pull, no currency cost, and no materials.

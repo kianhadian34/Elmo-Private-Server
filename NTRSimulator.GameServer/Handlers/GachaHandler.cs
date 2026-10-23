@@ -1,12 +1,19 @@
 ﻿using Google.Protobuf;
 using NTRSimulator.Common.Networking;
 using NTRSimulator.Common.Proto;
+using NTRSimulator.Common.Table;
+using NTRSimulator.Database.Entities;
+using NTRSimulator.GameServer.Services;
 using Serilog;
 using System;
+using System.Linq;
 
 namespace NTRSimulator.GameServer.Handlers
 {
-    public sealed class GachaHandler : GachaHandlerBase
+    public sealed class GachaHandler(
+        IGunService gunService,
+        IInventoryService inventoryService,
+        ITableService tableService) : GachaHandlerBase
     {
         public override void HandleGetGachaCumulativeInfo(CS_GetGachaCumulativeInfo request, Connection connection)
         {
@@ -30,8 +37,29 @@ namespace NTRSimulator.GameServer.Handlers
             
             SC_GachaAcquirement gachaAqu = new SC_GachaAcquirement()
             {
-                GachaId = 234001,
-                Gacha = null,
+                // Echo the pool the client actually drew from. This was hardcoded to 234001, so a
+                // draw on 4101 ("Exclusive Procurement" in the standalone client) came back labelled
+                // with a pool the client had not asked for and the result screen never opened.
+                // Confirmed by byte offset: CS_GachaTentimes carries gachaId in field 1 (4101 observed).
+                GachaId = request.GachaId != 0 ? request.GachaId : 234001,
+                // The client's UI handler for this message dereferences this record and faults with
+                // NullReferenceException when it is null (observed at MJHHAEBLDOG.LFAJKLIMIMO, called
+                // from the SC_GachaAcquirement handler). Sent as null, the draw completed, the pity
+                // counter advanced, and no result screen ever appeared.
+                Gacha = new GachaRecord
+                {
+                    SsrUp = false,
+                    SsrTime = 0,
+                    SrUp = false,
+                    SrTime = 0,
+                    SsrCount = 0,
+                    Limit = 50,
+                },
+                GachaDetails = new GachaDetails
+                {
+                    GroupCounter = { { request.GachaId != 0 ? request.GachaId : 234001, 50 } },
+                    Limit = { { request.GachaId != 0 ? request.GachaId : 234001, 50 } },
+                },
                 Drops =
                 {
                     new UserDropCache()
@@ -1265,18 +1293,76 @@ namespace NTRSimulator.GameServer.Handlers
 
             else
             {
-                const uint newCharId = 1082;
-                const uint newCostumeId = 1108200;
+                // Doll 1082 is a CN id and does not exist in this client's GunData: the grant
+                // logged "no GunData entry exists for it" and the client cannot resolve the
+                // character either. Pick a real doll from the table this build ships, preferring
+                // one the account does not own yet so a draw actually yields something new.
+                List<GunData> allDolls = tableService.GetTable<GunData>();
+                if (allDolls.Count == 0)
+                {
+                    // No character table loaded: answer with an empty acquisition rather than
+                    // indexing into an empty list, which would fault the connection.
+                    Log.Error("Gacha: GunData table is empty; cannot draw");
+                    connection.SendAutoEncrypted<IMessage>(new SC_GachaAcquirement { GachaId = request.GachaId });
+                    return;
+                }
+
+                HashSet<uint> ownedGunIds = connection.Account is { } ownedAccount
+                    ? inventoryService.GetPlayerInventory<GunEntity>(ownedAccount.Uid)
+                        .Select(g => g.GunId).ToHashSet()
+                    : [];
+
+                List<GunData> candidates = allDolls.Where(d => !ownedGunIds.Contains(d.Id)).ToList();
+                List<GunData> pool = candidates.Count > 0 ? candidates : allDolls;
+                List<GunData> drawn = new List<GunData>();
+                while (drawn.Count < 10)
+                {
+                    List<GunData> remaining = pool.Where(d => drawn.All(x => x.Id != d.Id)).ToList();
+                    if (remaining.Count == 0) break;
+                    drawn.Add(remaining[Random.Shared.Next(remaining.Count)]);
+                }
+
+                GunData drawnDoll = drawn[0];
+                uint newCharId = drawnDoll.Id;
+                uint newCostumeId = drawnDoll.GLMMIEHDLEG;
 
                 List<uint> history = new List<uint>();
 
-                foreach (var ch in gachaAqu.Drops)
+                // The drops in this payload were canned for a CN pool: every entry was rewritten
+                // to the same doll while keeping its original Relate value (16..25). A non-zero
+                // Relate tells the client the doll is a DUPLICATE that must already be in the
+                // collection and converted into items, so it tried to remove a doll the account
+                // never had and aborted the result screen with
+                // "服务器返回[移除]了一个不存在/未存储的人形！ id = 1082".
+                //
+                // A genuine new acquisition is Relate = 0; a non-zero value is read as a duplicate
+                // conversion and made the client try to remove a doll it never had.
+                // Rebuild the drop list from characters that exist in this build's tables. The
+                // canned entries carried CN item ids (11030, 11048, 10631, ...) that this client
+                // cannot resolve, which is the remaining null the result UI dereferences.
+                gachaAqu.Drops.Clear();
+                foreach (GunData doll in drawn)
                 {
-                    ch.ItemId = newCharId;
-                    ch.CIPFHAHNMBM = FMMNODBGEJC.Gacha;
-                    history.Add(ch.ItemId);
-                    Log.Information("Got character {char}", ch.ItemId);
+                    gachaAqu.Drops.Add(new UserDropCache
+                    {
+                        ItemId = doll.Id,
+                        ItemNum = 1,
+                        Relate = 0,
+                        CIPFHAHNMBM = FMMNODBGEJC.Gacha,
+                    });
+
+                    history.Add(doll.Id);
+                    Log.Information("Got character {char}", doll.Id);
+
+                    if (connection.Account is { } account && !ownedGunIds.Contains(doll.Id))
+                    {
+                        gunService.AddGun(account.Uid, GunService.CreateDefault(doll, level: 1));
+                        ownedGunIds.Add(doll.Id);
+                        Log.Information("Gacha granted doll {GunId} to uid {Uid} and persisted it", doll.Id, account.Uid);
+                    }
                 }
+
+                gachaAqu.GachaTimes = (uint)gachaAqu.Drops.Count;
 
                 newGun.Gun.Id = newCharId;
                 newGun.Gun.Costume = newCostumeId;
@@ -1286,6 +1372,16 @@ namespace NTRSimulator.GameServer.Handlers
                 gachaAqu.PMJGFLLPIHO.Add(newCharId);
 
                 gachaAquirementResp = gachaAqu;
+            }
+
+            // Diagnostic (NTR_GACHA_MINIMAL=1): send only the acquisition, dropping the other
+            // ~19 sync messages. Used to bisect which message makes the client log
+            // "服务器返回[移除]了一个不存在/未存储的人形". Defaults off.
+            if (Environment.GetEnvironmentVariable("NTR_GACHA_MINIMAL") == "1")
+            {
+                Log.Information("Gacha: minimal reply (acquisition only)");
+                connection.SendAutoEncrypted<IMessage>(gachaAquirementResp);
+                return;
             }
 
             //"9B 00 00 61 0C"

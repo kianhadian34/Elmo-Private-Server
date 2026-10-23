@@ -68,7 +68,7 @@ namespace NTRSimulator.GameServer.Handlers
             {
                 User = new User
                 {
-                    Uid = 1,
+                    Uid = account.Uid,
                     Name = "ntrsimulator",
                     Level = 60,
                     Sex = Sex.Female,
@@ -82,7 +82,10 @@ namespace NTRSimulator.GameServer.Handlers
                     MaxStage = 31065,
                     AchievementLevel = 16843009,
                     CreatTime = 123213123,
-                    GunNum = 55,
+                    // Real collection size. This was 55 against an account holding 2 dolls — a number
+                    // backed by nothing, which is why the collection UI and the gacha disagreed with
+                    // the save. The roster itself is served from the database by GunHandler (CS_Guns).
+                    GunNum = (uint)inventoryService.GetPlayerInventory<GunEntity>(account.Uid).Length,
                     MonthCard = { },
                     NewMedal = { 22081, 22082, 22083, 22084 },
                     AchievementNum = { 73, 95, 120, 108, 78 },
