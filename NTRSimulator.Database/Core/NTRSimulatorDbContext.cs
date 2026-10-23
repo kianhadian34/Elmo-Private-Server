@@ -34,8 +34,18 @@ namespace NTRSimulator.Database.Core
 
         public DbSet<AvgDuoEntity> AvgDuos => Set<AvgDuoEntity>();
 
+        public DbSet<GachaProgressEntity> GachaProgress => Set<GachaProgressEntity>();
+
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
+            // One progress row per account per banner; the shadow FK from the Account navigation is
+            // named AccountUid by convention, as in Guns/Weapons.
+            modelBuilder.Entity<GachaProgressEntity>(e =>
+            {
+                e.HasIndex("AccountUid", nameof(GachaProgressEntity.GachaId)).IsUnique();
+                e.Property(p => p.Id).ValueGeneratedOnAdd();
+            });
+
             modelBuilder.Entity<GunEntity>(e =>
             {
                 e.HasIndex(g => g.GunId);

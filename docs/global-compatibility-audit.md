@@ -16792,3 +16792,104 @@ The server now has a real save: logins report the account's actual doll count, a
 because four separate CN-era assumptions were removed: the hardcoded pool id, the duplicate-conversion
 `Relate` codes, a character id absent from this build, and nine unresolvable item ids. The system is
 functional but not yet faithful: ten characters per pull, no currency cost, and no materials.
+
+
+---
+
+## Phase 129 — Gacha rates: three wrong models, and the retail disclosure as the spec
+
+**Objective.** Make the gacha behave like the retail game for the standard ("Targeted Procurement")
+banners. Scope of this phase: establish what the rules actually are, kill the wrong models, and
+resolve the ids a faithful implementation needs. The draw code is partially built; the rate/pity
+logic described here is **not implemented yet**.
+
+**Status.** Implemented: partial (item track, persistence, guarantee hook). Compiled: yes. Executed
+live: yes, repeatedly. Retail-faithful rates: **not implemented**. Committed: no.
+
+### P129.1 The three models that failed, in order
+
+Recording these because each one produced *valid-looking* output, and the failure mode of a
+plausible-but-wrong model is that it costs several relaunch cycles to disprove.
+
+| # | Model | Symptom | Why it was wrong |
+|---|---|---|---|
+| 1 | Hardcoded CN payload: pool `234001`, doll `1082`, nine CN item ids, `Relate` 16–25 | client logged `服务器返回[移除]了一个不存在/未存储的人形`; result screen never opened | ids from another build's id space (`cn-4.0.5136`); `Relate ≠ 0` reads as duplicate-conversion |
+| 2 | Random dolls from `GunData` | grant worked, screen still blank, same `NullReferenceException` in `LFAJKLIMIMO` | nine of ten drops still carried CN item ids, unresolvable in this client's tables |
+| 3 | Replay `ActivityGachaConfigData 101` (5 groups × 10 = 50 steps) from `4101 % 1000` | screen opened with ten **material** cards, no characters | the activity-gacha track is not the character pool; and `% 1000` was an invented decomposition |
+
+The third model was disproved by the next banner: Phaetusa sends **`168001`**, which appears in **no
+table** — not the server's 1,515, not the client's gacha tables — so `168001 % 1000 = 1` matched
+nothing and the client got an empty reply (blank screen). Rule extracted: when an id is absent from
+every table, stop inventing decompositions.
+
+### P129.2 The spec, from the client's own disclosure screens
+
+Authoritative retail numbers for Targeted Procurement (Phaetusa):
+
+| Tier | Base | Overall incl. guarantees | Notes |
+|---|---|---|---|
+| Elite Doll | 0.6% | 1.89% | 50/50 rate-up: half of Elite pulls are the featured doll |
+| Standard Doll | 3% | 13% (combined with weapons) | |
+| Standard Weapon | 3% | — | |
+| Retired Weapon | — | 85.11% | 1.89 + 13 + 85.11 ≈ 100% |
+
+Mechanics:
+
+1. Every **10th** access guarantees a Standard Doll, Standard Weapon, or Elite Doll.
+2. After **58** consecutive non-Elite accesses the Elite rate ramps each access; **guaranteed by 80**.
+   Counter resets on any Elite.
+3. If the Elite obtained is **not** the featured doll, the **next** Elite is guaranteed featured.
+4. Pity counters are **per access type** and independent.
+5. Per-pull bonus currency: Retired Weapon → 2 Withdrawal Receipts; Standard Doll/Weapon → 12
+   Redundant Pieces; Elite → 60 Redundant Pieces.
+6. Duplicate Doll conversion: Standard, 2nd–7th → 30 Neural Archives each, 8th+ → 18 Redundant
+   Pieces; Elite, 2nd–7th → 30 Neural Archives, 8th+ → 90 Redundant Pieces.
+
+### P129.3 Ids resolved
+
+Display names are **not** in `GunData.Name` (field 2, a localization key). They are in field 5
+(`EnName`, e.g. `PhaetusaSSR`), and their rank is field 15.
+
+| Elite (rank 5) | id | Standard (rank 4) | id |
+|---|---|---|---|
+| Phaetusa | 1060 | Groza | 1017 |
+| Vepley | 1015 | Colphne | 1009 |
+| Peritya | 1021 | Sharkry | 1022 |
+| Tololo | 1025 | Nagant | 1026 |
+| Qiongjiu | 1027 | Nemesis | 1008 |
+| Sabrina | 1029 | Ksenia | 1036 |
+| Mosin-Nagant | 1033 | Littara | 1038 |
+| Faye | 1043 | Cheeta | 1024 |
+
+`Krolik`, listed in the in-game item list, is **absent from this build's roster** (62 rows total).
+
+### P129.4 The join that resolves everything else
+
+`LangPackageTableEnusData` holds `(key, text)`. Weapons are in `GunWeaponData`, whose name field holds
+the same key. Verified end to end: "Retired Graythorn" = lang key `368695`.
+
+### P129.5 Changes
+
+| File | Change |
+|---|---|
+| `GachaHandler.cs` | ten-pull reads `ActivityGachaGroupData`/`ActivityGachaRewardData`, persists step in `GachaProgress`, aggregates item grants (upsert), guarantee hook at track end |
+| `GachaProgressEntity.cs` (new) | per-account, per-banner track position |
+| `NTRSimulatorDbContext.cs` | `GachaProgress` set, unique index on (AccountUid, GachaId) |
+| `20261023190000_AddGachaProgress.cs` (new) | hand-written migration (no `dotnet ef` on this host); model snapshot NOT updated |
+
+### P129.6 Remaining blockers
+
+1. Weapon pool and the three conversion currencies still need the lang-key join run for each name.
+2. `HandleGachaOnetime` is unimplemented — the single **Access** button always fails.
+3. `NTR_GACHA_MINIMAL=1` is still on, so the draw sends only the acquisition message.
+4. Rates, the every-10th floor, 58→80 ramp, featured carry-over, duplicates and bonus grants are all
+   unwritten.
+5. Nothing in this phase is committed; the migration's snapshot gap means a future
+   `dotnet ef migrations add` will misbehave.
+
+### P129.7 Bottom line
+
+The retail disclosure supplied the spec that was missing, and it is now recorded. Three successive
+payload models were wrong in different ways — CN ids, CN item ids inside otherwise-valid drops, and an
+activity-gacha track mistaken for the character pool — and the `%1000` id decomposition is dead. The
+doll pools are resolved to real ids; weapons and currencies resolve through one localization join.
