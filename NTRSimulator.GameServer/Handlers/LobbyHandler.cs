@@ -1,10 +1,14 @@
 ﻿using NTRSimulator.Common.Networking;
 using NTRSimulator.Common.Proto;
+using System.Linq;
+using Serilog;
+using NTRSimulator.GameServer.Services;
+using NTRSimulator.Database.Entities;
 using System;
 
 namespace NTRSimulator.GameServer.Handlers
 {
-    public sealed class LobbyHandler : LobbyHandlerBase
+    public sealed class LobbyHandler(IInventoryService inventoryService) : LobbyHandlerBase
     {
         int lobbyGetBuildInfoCount;
 
@@ -1138,76 +1142,29 @@ namespace NTRSimulator.GameServer.Handlers
 
         public override void HandleLobbyGetGunSetting(CS_LobbyGetGunSetting request, Connection connection)
         {
-            uint nowUnix = (uint)DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            if (connection.Account is null) return;
 
-            connection.Send(1,
-                new SC_LobbyGetGunSetting
+            // Must reflect what the player actually owns. The previous version listed every doll in
+            // GunData (1001-1078) unconditionally, so the client treated unowned dolls as part of the
+            // player's set -- an unowned doll (e.g. 1024 Cheeta) showed up in the crew-deck roster.
+            SC_LobbyGetGunSetting response = new SC_LobbyGetGunSetting();
+            foreach (GunEntity gun in inventoryService.GetPlayerInventory<GunEntity>(connection.Account.Uid))
+            {
+                response.Guns.Add(new JBHAOOEHJOO
                 {
-                    Guns =
-                    {
-                        new JBHAOOEHJOO { GunId = 1001, CostumeId = 1100100, CostumeParts = 0, PFPHNDEDJHN = 0, PFIECLBKOMF = 0 },
-                        new JBHAOOEHJOO { GunId = 1008, CostumeId = 1100800, CostumeParts = 0, PFPHNDEDJHN = 0, PFIECLBKOMF = 0 },
-                        new JBHAOOEHJOO { GunId = 1009, CostumeId = 1100900, CostumeParts = 0, PFPHNDEDJHN = 0, PFIECLBKOMF = 0 },
-                        new JBHAOOEHJOO { GunId = 1013, CostumeId = 1101300, CostumeParts = 0, PFPHNDEDJHN = nowUnix, PFIECLBKOMF = 0 },
-                        new JBHAOOEHJOO { GunId = 1015, CostumeId = 1101500, CostumeParts = 0, PFPHNDEDJHN = nowUnix, PFIECLBKOMF = 0 },
-                        new JBHAOOEHJOO { GunId = 1017, CostumeId = 1101700, CostumeParts = 0, PFPHNDEDJHN = 0, PFIECLBKOMF = 0 },
-                        new JBHAOOEHJOO { GunId = 1021, CostumeId = 1102100, CostumeParts = 0, PFPHNDEDJHN = nowUnix, PFIECLBKOMF = 0 },
-                        new JBHAOOEHJOO { GunId = 1022, CostumeId = 1102200, CostumeParts = 0, PFPHNDEDJHN = 0, PFIECLBKOMF = 0 },
-                        new JBHAOOEHJOO { GunId = 1023, CostumeId = 1102300, CostumeParts = 0, PFPHNDEDJHN = nowUnix, PFIECLBKOMF = 0 },
-                        new JBHAOOEHJOO { GunId = 1024, CostumeId = 1102400, CostumeParts = 0, PFPHNDEDJHN = 0, PFIECLBKOMF = 0 },
-                        new JBHAOOEHJOO { GunId = 1025, CostumeId = 1102501, CostumeParts = 0, PFPHNDEDJHN = nowUnix, PFIECLBKOMF = 0 },
-                        new JBHAOOEHJOO { GunId = 1026, CostumeId = 1102601, CostumeParts = 0, PFPHNDEDJHN = 0, PFIECLBKOMF = 0 },
-                        new JBHAOOEHJOO { GunId = 1027, CostumeId = 1102700, CostumeParts = 0, PFPHNDEDJHN = nowUnix, PFIECLBKOMF = 0 },
-                        new JBHAOOEHJOO { GunId = 1028, CostumeId = 1102800, CostumeParts = 0, PFPHNDEDJHN = 0, PFIECLBKOMF = 0 },
-                        new JBHAOOEHJOO { GunId = 1029, CostumeId = 1102900, CostumeParts = 0, PFPHNDEDJHN = 0, PFIECLBKOMF = 0 },
-                        new JBHAOOEHJOO { GunId = 1032, CostumeId = 1103200, CostumeParts = 0, PFPHNDEDJHN = 0, PFIECLBKOMF = 0 },
-                        new JBHAOOEHJOO { GunId = 1033, CostumeId = 1103300, CostumeParts = 0, PFPHNDEDJHN = 0, PFIECLBKOMF = 0 },
-                        new JBHAOOEHJOO { GunId = 1034, CostumeId = 1103401, CostumeParts = 0, PFPHNDEDJHN = 0, PFIECLBKOMF = 0 },
-                        new JBHAOOEHJOO { GunId = 1035, CostumeId = 1103500, CostumeParts = 0, PFPHNDEDJHN = 0, PFIECLBKOMF = 0 },
-                        new JBHAOOEHJOO { GunId = 1036, CostumeId = 1103600, CostumeParts = 0, PFPHNDEDJHN = 0, PFIECLBKOMF = 0 },
-                        new JBHAOOEHJOO { GunId = 1037, CostumeId = 1103700, CostumeParts = 0, PFPHNDEDJHN = 0, PFIECLBKOMF = 0 },
-                        new JBHAOOEHJOO { GunId = 1038, CostumeId = 1103800, CostumeParts = 0, PFPHNDEDJHN = 0, PFIECLBKOMF = 0 },
-                        new JBHAOOEHJOO { GunId = 1039, CostumeId = 1103901, CostumeParts = 273, PFPHNDEDJHN = 0, PFIECLBKOMF = 0 },
-                        new JBHAOOEHJOO { GunId = 1040, CostumeId = 1104000, CostumeParts = 0, PFPHNDEDJHN = 0, PFIECLBKOMF = 0 },
-                        new JBHAOOEHJOO { GunId = 1041, CostumeId = 1104100, CostumeParts = 0, PFPHNDEDJHN = 0, PFIECLBKOMF = 0 },
-                        new JBHAOOEHJOO { GunId = 1042, CostumeId = 1104200, CostumeParts = 0, PFPHNDEDJHN = 0, PFIECLBKOMF = 0 },
-                        new JBHAOOEHJOO { GunId = 1043, CostumeId = 1104300, CostumeParts = 0, PFPHNDEDJHN = 0, PFIECLBKOMF = 0 },
-                        new JBHAOOEHJOO { GunId = 1044, CostumeId = 1104400, CostumeParts = 0, PFPHNDEDJHN = 0, PFIECLBKOMF = 0 },
-                        new JBHAOOEHJOO { GunId = 1045, CostumeId = 1104500, CostumeParts = 0, PFPHNDEDJHN = 0, PFIECLBKOMF = 0 },
-                        new JBHAOOEHJOO { GunId = 1047, CostumeId = 1104701, CostumeParts = 0, PFPHNDEDJHN = 0, PFIECLBKOMF = 0 },
-                        new JBHAOOEHJOO { GunId = 1048, CostumeId = 1104800, CostumeParts = 0, PFPHNDEDJHN = 0, PFIECLBKOMF = 0 },
-                        new JBHAOOEHJOO { GunId = 1049, CostumeId = 1104900, CostumeParts = 0, PFPHNDEDJHN = 0, PFIECLBKOMF = 0 },
-                        new JBHAOOEHJOO { GunId = 1050, CostumeId = 1105000, CostumeParts = 0, PFPHNDEDJHN = 0, PFIECLBKOMF = 0 },
-                        new JBHAOOEHJOO { GunId = 1051, CostumeId = 1105100, CostumeParts = 0, PFPHNDEDJHN = 0, PFIECLBKOMF = 0 },
-                        new JBHAOOEHJOO { GunId = 1052, CostumeId = 1105203, CostumeParts = 273, PFPHNDEDJHN = 0, PFIECLBKOMF = 0 },
-                        new JBHAOOEHJOO { GunId = 1053, CostumeId = 1105300, CostumeParts = 0, PFPHNDEDJHN = 0, PFIECLBKOMF = 0 },
-                        new JBHAOOEHJOO { GunId = 1054, CostumeId = 1105401, CostumeParts = 273, PFPHNDEDJHN = 0, PFIECLBKOMF = 0 },
-                        new JBHAOOEHJOO { GunId = 1055, CostumeId = 1105500, CostumeParts = 0, PFPHNDEDJHN = 0, PFIECLBKOMF = 0 },
-                        new JBHAOOEHJOO { GunId = 1056, CostumeId = 1105600, CostumeParts = 0, PFPHNDEDJHN = 0, PFIECLBKOMF = 0 },
-                        new JBHAOOEHJOO { GunId = 1057, CostumeId = 1105700, CostumeParts = 0, PFPHNDEDJHN = 0, PFIECLBKOMF = 0 },
-                        new JBHAOOEHJOO { GunId = 1058, CostumeId = 1105800, CostumeParts = 0, PFPHNDEDJHN = 0, PFIECLBKOMF = 0 },
-                        new JBHAOOEHJOO { GunId = 1059, CostumeId = 1105900, CostumeParts = 0, PFPHNDEDJHN = 0, PFIECLBKOMF = 0 },
-                        new JBHAOOEHJOO { GunId = 1060, CostumeId = 1106000, CostumeParts = 0, PFPHNDEDJHN = 0, PFIECLBKOMF = 0 },
-                        new JBHAOOEHJOO { GunId = 1061, CostumeId = 1106100, CostumeParts = 0, PFPHNDEDJHN = 0, PFIECLBKOMF = 0 },
-                        new JBHAOOEHJOO { GunId = 1062, CostumeId = 1106200, CostumeParts = 0, PFPHNDEDJHN = 0, PFIECLBKOMF = 0 },
-                        new JBHAOOEHJOO { GunId = 1063, CostumeId = 1106300, CostumeParts = 0, PFPHNDEDJHN = 0, PFIECLBKOMF = 0 },
-                        new JBHAOOEHJOO { GunId = 1064, CostumeId = 1106400, CostumeParts = 0, PFPHNDEDJHN = 0, PFIECLBKOMF = 0 },
-                        new JBHAOOEHJOO { GunId = 1065, CostumeId = 1106500, CostumeParts = 0, PFPHNDEDJHN = 0, PFIECLBKOMF = 0 },
-                        new JBHAOOEHJOO { GunId = 1066, CostumeId = 1106600, CostumeParts = 0, PFPHNDEDJHN = 0, PFIECLBKOMF = 0 },
-                        new JBHAOOEHJOO { GunId = 1067, CostumeId = 1106700, CostumeParts = 0, PFPHNDEDJHN = 0, PFIECLBKOMF = 0 },
-                        new JBHAOOEHJOO { GunId = 1068, CostumeId = 1106800, CostumeParts = 0, PFPHNDEDJHN = 0, PFIECLBKOMF = 0 },
-                        new JBHAOOEHJOO { GunId = 1069, CostumeId = 1106900, CostumeParts = 0, PFPHNDEDJHN = 0, PFIECLBKOMF = 0 },
-                        new JBHAOOEHJOO { GunId = 1070, CostumeId = 1107000, CostumeParts = 0, PFPHNDEDJHN = 0, PFIECLBKOMF = 0 },
-                        new JBHAOOEHJOO { GunId = 1071, CostumeId = 1107100, CostumeParts = 0, PFPHNDEDJHN = 0, PFIECLBKOMF = 0 },
-                        new JBHAOOEHJOO { GunId = 1072, CostumeId = 1107200, CostumeParts = 0, PFPHNDEDJHN = 0, PFIECLBKOMF = 0 },
-                        new JBHAOOEHJOO { GunId = 1073, CostumeId = 1107300, CostumeParts = 0, PFPHNDEDJHN = 0, PFIECLBKOMF = 0 },
-                        new JBHAOOEHJOO { GunId = 1074, CostumeId = 1107400, CostumeParts = 0, PFPHNDEDJHN = 0, PFIECLBKOMF = 0 },
-                        new JBHAOOEHJOO { GunId = 1075, CostumeId = 1107500, CostumeParts = 0, PFPHNDEDJHN = 0, PFIECLBKOMF = 0 },
-                        new JBHAOOEHJOO { GunId = 1076, CostumeId = 1107600, CostumeParts = 0, PFPHNDEDJHN = 0, PFIECLBKOMF = 0 },
-                        new JBHAOOEHJOO { GunId = 1077, CostumeId = 1107700, CostumeParts = 0, PFPHNDEDJHN = 0, PFIECLBKOMF = 0 },
-                        new JBHAOOEHJOO { GunId = 1078, CostumeId = 1107800, CostumeParts = 0, PFPHNDEDJHN = 0, PFIECLBKOMF = 0 },
-                    },
+                    GunId = gun.GunId,
+                    CostumeId = gun.CostumeId,
+                    CostumeParts = gun.CostumeParts,
+                    PFPHNDEDJHN = 0,
+                    PFIECLBKOMF = 0,
                 });
+            }
+
+            Log.Information("LobbyGetGunSetting: uid {Uid} returning {Count} owned dolls [{Ids}]",
+                connection.Account.Uid, response.Guns.Count,
+                string.Join(",", response.Guns.Select(g => g.GunId)));
+
+            connection.Send(1, response);
         }
 
         public override void HandleLobbyGunCostumeParts(CS_LobbyGunCostumeParts request, Connection connection)

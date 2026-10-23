@@ -16893,3 +16893,123 @@ The retail disclosure supplied the spec that was missing, and it is now recorded
 payload models were wrong in different ways — CN ids, CN item ids inside otherwise-valid drops, and an
 activity-gacha track mistaken for the character pool — and the `%1000` id decomposition is dead. The
 doll pools are resolved to real ids; weapons and currencies resolve through one localization join.
+
+---
+
+## Phase 130 — Refitting room data path (Global `2.7.4330`)
+
+### P130.1 Verdict
+
+Three independent defects made the refitting room show fewer dolls than the save contained. Two are
+fixed and verified in game; the third (a doll vanishing after repeated room entries) is **reduced but
+not resolved** and remains open.
+
+### P130.2 What the room actually reads
+
+The room issues **no `CS_Guns`** of its own; it renders whatever `SC_Guns` last delivered. Evidence:
+`server21.log` contained zero `MsgCsGuns` for the whole session, yet a server-initiated `SC_Guns`
+made a doll appear immediately.
+
+| Defect | Symptom | Fix |
+|---|---|---|
+| Draw reply never refreshed the roster | doll persisted but stayed invisible until relogin | `GachaHandler.DrawStandardBanner` sends `SC_Guns` + `SC_GunWeapons` after save |
+| Owning a doll never granted its outfit | default outfit shown **locked**; dolls could not be rebuilt in the room | `CostumeEntity` row granted with the doll; `Costumes` went 0 -> 4 |
+| Costume id derived by formula `11<dollid>00` | wrong id for some dolls; `1026 -> 1102600` (correct: `1102601`) | resolve via `CostumeData.ModelConfigId` instead |
+
+### P130.3 The table gap
+
+`CostumeData.bytes` is **identical on both sides** — 53 rows, id range `1100100–1103601`, no
+`ModelConfigId` above **1036**. Every doll above 1036 (26 of the 62 in `GunData`) therefore has no
+default-outfit row, and the room drops such a doll once it must rebuild it.
+
+The id itself is genuine: `1106000` appears in `GunData` row `1060` **field 38** and in
+`GunPresetData` row `4302603`. Only the `CostumeData` row was absent, so the table was completed
+rather than the doll remapped:
+
+* row shape mirrored from the known-good `1103601` row:
+  `{1: id, 2: 1, 3: 2, 4: 1, 5: "Skin_000", 8: doll}`;
+* appended with `p137/patch_costume.py`, which re-parses the patched file and requires the header to be
+  byte-identical and the row count to rise by exactly the number of additions;
+* applied to the standalone client table and the server copy, `.bak` kept on both.
+
+### P130.4 Corrections to earlier claims
+
+* **`CostumeId = 0` is not "no outfit".** Zeroing it visibly broke the refitting room UI. An id the
+  table cannot resolve is a *better* state than zero.
+* **The `11<dollid>00` formula is wrong** for at least `1026` (`1102601`, not `1102600`).
+* **The missing-table log ids are not the cause.** `500261`/`50064` belong to `AchievementChallengeData`,
+  `63408–63410` to `Rouge2ChipPoolData`; both are unrelated noise.
+* **Phase 129 retraction stands**: `11030`/`11048`/`10631` are valid Global weapon ids, not CN ids.
+  The earlier claim that nine of ten drops carried unresolvable ids is **false**.
+
+### P130.5 Remaining blocker
+
+Phaetusa (`1060`) still disappears from the room after repeated entries — roughly 10 now, versus 2–3
+before the table patch. Verified at that point: the server still holds her (`Guns` row present), still
+serves her (`Cs.Guns` -> `Sc.Guns`, DB-backed), the client's asset loads (`c_PhaetusaSSR01_slg`), the
+patched table survives a relaunch (54 rows, `1106000` present), and **no error is logged** when she is
+removed. The removal is therefore a silent client-side eviction, not a failed request.
+
+Next diagnostic: instrument the roster/`Index` responses with entry counts and compare the last
+successful render against the first missing one, rather than continuing to guess at tables.
+
+### P130.6 Falsification log (post-documentation)
+
+Four successive data theories were tested and **all failed**. Recorded so they are not retried:
+
+| Theory | Test | Result |
+|---|---|---|
+| Roster never refreshed after a draw | send `SC_Guns` after save | **fixed** — doll appears without relogin |
+| Costume ownership missing | grant `CostumeEntity` with the doll | **fixed** — default outfits unlock |
+| `CostumeData` row gap | completed table to 104 rows, all 62 dolls | **no effect** — doll still evicted |
+| Wrong costume id | pointed her at an existing id (`1103601`) | **worse** — foreign id emptied the whole room |
+
+Two further facts close the data route entirely:
+
+1. **The loose table files are not read.** With `CostumeData.bytes` deleted the client still
+   started, logged in, and rendered the refitting room with the doll fully present and correctly
+   dressed (screenshot-verified). No table error was logged and the file was not recreated.
+2. **The tables are not in the bundles.** All 8,055 `.bundle` files were decrypted (GF2 uses a
+   header-derived XOR over the first `0x8000` bytes — see `p138/gf2bundle.py`) and scanned: **zero**
+   `TextAsset`s with a table/costume/stc name, and zero occurrences of the `Skin_0001` row marker.
+
+Also ruled out: `LobbyHandler.HandleLobbyGetGunSetting` already emits every doll `1001–1078`
+**including `1060`**, so it is not a hardcoded roster gap.
+
+**Where the doll eviction stands:** unexplained and client-side. The server provably sends her and is
+never re-asked; the client renders her, then drops her after a scene change with no log line. Nothing
+in the data path we can reach explains it, and further attempts should start from the AssetBundles
+decryption tooling rather than from tables.
+
+### P130.7 Root cause — `SC_LobbyGetGunSetting` returned the whole game
+
+The crew-deck / refitting room eviction was **not** a data gap. `LobbyHandler.HandleLobbyGetGunSetting`
+built a literal list of every doll in `GunData` (`1001`-`1078`, ~62 entries) and sent it unconditionally,
+regardless of what the account owned. The client therefore believed every doll was part of the player's
+set, while `SC_Guns` told it the player owns four. The two lists disagree, and the room -- which is
+rebuilt on every entry (`MsgCsControlRoomInfo` was requested 9 times in one session) -- intermittently
+resolved that disagreement by dropping an entry. Hence the randomness: same payload, different outcome.
+
+Fix: build the response from `IInventoryService.GetPlayerInventory<GunEntity>(uid)`, one
+`JBHAOOEHJOO` per owned doll carrying its real `CostumeId` / `CostumeParts`. `LobbyHandler` now takes
+`IInventoryService` via its primary constructor.
+
+Verified on the wire:
+
+```
+LobbyGetGunSetting: uid 1 returning 4 owned dolls [1008,1017,1026,1060]
+Guns:               uid 1 roster 4 [1008,1017,1026,1060]
+```
+
+Both lists now agree, and the doll persists across repeated room entries.
+
+**Correction to P130.5/P130.6:** the "Cheeta ghost" was a misreading of an in-game screenshot on my
+part -- the four dolls displayed were Phaetusa, Groza, Nemesis and Nagant. The bug itself was real and
+independent of that misreading: an unowned-doll list is wrong whether or not it was visibly leaking.
+The falsification table in P130.6 stands; this section supersedes its "unexplained / client-side"
+conclusion, which was wrong.
+
+**Second symptom, same cause.** The room's un-obtained list is computed as *all dolls minus the
+player's set*. Because the payload claimed the player owned everything, that list collapsed and dolls
+that should have shown as un-obtained were missing. Fixing the payload restored both views at once --
+confirming they were one defect, not two.

@@ -5,6 +5,7 @@ using NTRSimulator.Common.Proto;
 using NTRSimulator.Common.Table;
 using NTRSimulator.Database.Core;
 using NTRSimulator.Database.Entities;
+using NTRSimulator.GameServer.Extensions;
 using NTRSimulator.GameServer.Services;
 using Serilog;
 using System;
@@ -21,10 +22,259 @@ namespace NTRSimulator.GameServer.Handlers
     {
         public override void HandleGetGachaCumulativeInfo(CS_GetGachaCumulativeInfo request, Connection connection)
         {
-            connection.Send(new SC_GetGachaCumulativeInfo
+            // This map is what tells the client which banners exist and how far along each one is.
+            // Answering with an empty map made a banner disappear from the list after a draw, even
+            // though the draw itself succeeded — the client had no cumulative entry for it any more.
+            SC_GetGachaCumulativeInfo resp = new SC_GetGachaCumulativeInfo();
+
+            uint uid = connection.Account?.Uid ?? 0;
+            List<GachaProgressEntity> rows = uid == 0
+                ? []
+                : db.GachaProgress.Where(p => EF.Property<uint>(p, "AccountUid") == uid).ToList();
+
+            // Banners we have drawn on, plus the two ids observed from this client, so a banner is
+            // never hidden merely because it has no progress row yet.
+            uint[] knownBanners = [4101, 168001];
+
+            foreach (uint bannerId in knownBanners.Union(rows.Select(r => r.GachaId)))
             {
-                EMFOHMKKMKA = { },
-            });
+                GachaProgressEntity? row = rows.FirstOrDefault(r => r.GachaId == bannerId);
+                resp.EMFOHMKKMKA[bannerId] = new KBDFEEOPPJK
+                {
+                    GachaTimes = (uint)(row?.Step ?? 0),
+                };
+            }
+
+            connection.SendAutoEncrypted<IMessage>(resp);
+            Log.Information("Gacha: cumulative info for {Count} banner(s)", resp.EMFOHMKKMKA.Count);
+        }
+
+        // Retail pools, resolved from this build's own tables (GunData.EnName + rank).
+        private static readonly uint[] EliteDolls = { 1060, 1015, 1021, 1025, 1027, 1029, 1033, 1043 };
+        private static readonly uint[] StandardDolls = { 1017, 1009, 1022, 1026, 1008, 1036, 1038, 1024 };
+        private const uint FeaturedDoll = 1060;
+
+        private const double EliteRate = 0.0189;
+        private const double StandardDollRate = 0.065;
+        private const double StandardWeaponRate = 0.065;
+        private const int SoftPityStart = 58;
+        private const int HardPity = 80;
+
+        public override void HandleGachaOnetime(CS_GachaOnetime request, Connection connection)
+        {
+            SC_GachaAcquirement resp = new SC_GachaAcquirement { GachaId = request.GachaId };
+            DrawStandardBanner(connection, request.GachaId, 1, resp);
+            connection.SendAutoEncrypted<IMessage>(resp);
+        }
+
+        private void DrawStandardBanner(Connection connection, uint gachaId, int count, SC_GachaAcquirement resp)
+        {
+            if (connection.Account is not { } account)
+            {
+                Log.Warning("Gacha: draw without an account on the connection");
+                return;
+            }
+
+            // The reply object arrives pre-populated with the old canned drops; clearing is what
+            // keeps a ten-pull at ten entries. Without it the client received 20 for a 10-pull and
+            // discarded the response.
+            resp.Drops.Clear();
+
+            List<GunWeaponData> weapons = tableService.GetTable<GunWeaponData>();
+            List<uint> standardWeapons = weapons.Where(w => WeaponTier(w) == 4).Select(w => w.Id).ToList();
+            List<uint> retiredWeapons = weapons.Where(w => WeaponTier(w) == 3).Select(w => w.Id).ToList();
+            List<GunData> allDolls = tableService.GetTable<GunData>();
+            HashSet<uint> owned = inventoryService.GetPlayerInventory<GunEntity>(account.Uid)
+                .Select(g => g.GunId).ToHashSet();
+
+            uint uid = account.Uid;
+            GachaProgressEntity? progress = db.GachaProgress
+                .FirstOrDefault(p => EF.Property<uint>(p, "AccountUid") == uid && p.GachaId == gachaId);
+            if (progress is null)
+            {
+                progress = new GachaProgressEntity { GachaId = gachaId };
+                db.GachaProgress.Add(progress);
+                db.Entry(progress).Property("AccountUid").CurrentValue = uid;
+            }
+
+            // Aggregate weapon grants before writing: a ten-pull frequently names the same weapon
+            // twice, and a per-drop lookup cannot see an insert that has not been saved yet, so the
+            // second write violated IX_Items_AccountUid_ItemId and aborted the whole save.
+            Dictionary<uint, int> pendingWeapons = new();
+
+            for (int i = 0; i < count; i++)
+            {
+                bool isFloor = (progress.Step + 1) % 10 == 0;
+                uint itemId = RollOne(progress, standardWeapons, retiredWeapons, isFloor, out int tier);
+
+                resp.Drops.Add(new UserDropCache
+                {
+                    ItemId = itemId,
+                    ItemNum = 1,
+                    Relate = 0,
+                    CIPFHAHNMBM = FMMNODBGEJC.Gacha,
+                });
+
+                if (tier == 0)
+                {
+                    progress.Step = 0;
+                    GrantDoll(uid, itemId, allDolls, owned);
+                    Log.Information("Gacha: Elite {Doll}", itemId);
+                }
+                else if (tier == 1)
+                {
+                    progress.Step++;
+                    GrantDoll(uid, itemId, allDolls, owned);
+                }
+                else
+                {
+                    progress.Step++;
+                    pendingWeapons[itemId] = pendingWeapons.TryGetValue(itemId, out int c) ? c + 1 : 1;
+                }
+            }
+
+            if (progress.Step >= HardPity) progress.Step = 0;
+
+            foreach (KeyValuePair<uint, int> grant in pendingWeapons)
+            {
+                ItemEntity? existing = db.Items
+                    .FirstOrDefault(it => EF.Property<uint>(it, "AccountUid") == uid && it.ItemId == grant.Key);
+                if (existing is not null) existing.Count += grant.Value;
+                else
+                {
+                    ItemEntity created = new ItemEntity { ItemId = grant.Key, Count = grant.Value, Type = 3 };
+                    db.Items.Add(created);
+                    db.Entry(created).Property("AccountUid").CurrentValue = uid;
+                }
+            }
+
+            db.SaveChanges();
+
+            resp.GachaTimes = (uint)resp.Drops.Count;
+
+            // Banner-state fields are OFF by default. These are guesses about the counter contract,
+            // and after they were introduced the banner disappeared from the client's list following
+            // a draw. The draw itself works without them, so they are opt-in via
+            // NTR_GACHA_COUNTERS=1 until the real contract is known.
+            if (Environment.GetEnvironmentVariable("NTR_GACHA_COUNTERS") == "1")
+            {
+                resp.Gacha = new GachaRecord { Limit = HardPity, SsrCount = (uint)progress.Step };
+                resp.GachaDetails = new GachaDetails
+                {
+                    GroupCounter = { { gachaId, (uint)(HardPity - progress.Step) } },
+                    Limit = { { gachaId, (uint)HardPity } },
+                };
+            }
+
+            // Tell the client about the dolls it just acquired. Without a roster update the grant is
+            // real in the database but invisible in game until a relogin: the draw reply alone does
+            // not add anything to the collection, so the refitting room and roster stay stale.
+            SC_Guns roster = new SC_Guns();
+            foreach (GunEntity gun in inventoryService.GetPlayerInventory<GunEntity>(uid))
+                roster.Guns.Add(gun.ToProtoGunCharacter());
+
+            SC_GunWeapons weaponsMsg = new SC_GunWeapons();
+            foreach (WeaponEntity weapon in inventoryService.GetPlayerInventory<WeaponEntity>(uid))
+            {
+                weaponsMsg.Weapons.Add(weapon.ToProtoWeapon());
+                if (weapon.GunId != 0) weaponsMsg.FEDCFGGDNBN[weapon.Id] = weapon.GunId;
+            }
+
+            connection.SendAutoEncrypted<IMessage>(roster, weaponsMsg);
+
+            Log.Information("Gacha: banner {Banner} drew {Count}; pity {Step}; roster now {Roster}",
+                gachaId, resp.Drops.Count, progress.Step, roster.Guns.Count);
+        }
+
+        private void GrantDoll(uint uid, uint itemId, List<GunData> allDolls, HashSet<uint> owned)
+        {
+            if (owned.Contains(itemId)) return;
+            GunData? doll = allDolls.FirstOrDefault(d => d.Id == itemId);
+            if (doll is null) return;
+
+            GunEntity gun = GunService.CreateDefault(doll, level: 1);
+
+            // Resolve the costume from CostumeData rather than trusting the derived value: the
+            // 11<dollid>00 formula is off by one for some dolls (Nagant 1026 -> 1102601, not
+            // 1102600) and those dolls never appear in the refitting room. CostumeData.ModelConfigId
+            // carries the doll id. Never fall back to 0 -- a zero costume broke the room outright --
+            // so when there is no row, keep the derived value.
+            CostumeData? costume = tableService.GetTable<CostumeData>()
+                .Where(c => c.ModelConfigId == itemId)
+                .OrderBy(c => c.Sequence)
+                .FirstOrDefault();
+
+            if (costume is not null)
+            {
+                gun.CostumeId = costume.Id;
+            }
+            else
+            {
+                Log.Information("Gacha: doll {GunId} has no CostumeData row; keeping costume {CostumeId}",
+                    itemId, gun.CostumeId);
+            }
+
+            gunService.AddGun(uid, gun);
+            owned.Add(itemId);
+
+            // Owning a doll does not imply owning its outfit. Costumes are separate rows, and with
+            // none present the client renders the doll's default outfit as LOCKED and, for dolls it
+            // cannot resolve an outfit for, drops them from the refitting room entirely.
+            if (costume is not null)
+            {
+                bool hasCostume = inventoryService.GetPlayerInventory<CostumeEntity>(uid)
+                    .Any(c => c.CostumeId == costume.Id);
+                if (!hasCostume)
+                {
+                    inventoryService.Add(uid, new CostumeEntity { CostumeId = costume.Id });
+                    Log.Information("Gacha: granted costume {CostumeId} for doll {GunId}", costume.Id, itemId);
+                }
+            }
+        }
+
+        private static int WeaponTier(GunWeaponData weapon)
+        {
+            string code = weapon.ResCode ?? string.Empty;
+            if (code.EndsWith("_5")) return 5;
+            if (code.EndsWith("_4")) return 4;
+            if (code.EndsWith("_3")) return 3;
+            return 0;
+        }
+
+        private static uint RollOne(GachaProgressEntity progress, List<uint> standardWeapons, List<uint> retiredWeapons, bool isFloor, out int tier)
+        {
+            int sinceElite = progress.Step;
+            double elite = EliteRate;
+            if (sinceElite >= HardPity - 1) elite = 1.0;
+            else if (sinceElite >= SoftPityStart)
+                elite = EliteRate + (1.0 - EliteRate) * (sinceElite - (SoftPityStart - 1)) / (double)(HardPity - SoftPityStart + 1);
+
+            double roll = Random.Shared.NextDouble();
+
+            if (roll < elite)
+            {
+                tier = 0;
+                return Random.Shared.Next(2) == 0 ? FeaturedDoll : EliteDolls[Random.Shared.Next(EliteDolls.Length)];
+            }
+
+            if (roll < elite + StandardDollRate || (isFloor && roll < elite + StandardDollRate + StandardWeaponRate))
+            {
+                tier = 1;
+                return StandardDolls[Random.Shared.Next(StandardDolls.Length)];
+            }
+
+            if (roll < elite + StandardDollRate + StandardWeaponRate || isFloor)
+            {
+                tier = 2;
+                return standardWeapons.Count > 0
+                    ? standardWeapons[Random.Shared.Next(standardWeapons.Count)]
+                    : retiredWeapons[Random.Shared.Next(Math.Max(1, retiredWeapons.Count))];
+            }
+
+            tier = 3;
+            if (retiredWeapons.Count > 0) return retiredWeapons[Random.Shared.Next(retiredWeapons.Count)];
+            if (standardWeapons.Count > 0) return standardWeapons[Random.Shared.Next(standardWeapons.Count)];
+            return StandardDolls[0];
         }
 
         public override void HandleGachaTentimes(CS_GachaTentimes request, Connection connection)
@@ -1297,177 +1547,9 @@ namespace NTRSimulator.GameServer.Handlers
 
             else
             {
-                    // --- Faithful banner track -----------------------------------------------
-                    // The banner is a fixed sequence, not a probability table. gachaId 4101 encodes
-                    // config 101 (4101 % 1000); config 101 owns five groups of ten rewards
-                    // (10101..10105) = a 50-step track, matching "guaranteed Elite Doll within 50
-                    // accesses". The position is persisted per account so the guarantee can fire
-                    // across sessions.
-                    uint configId = request.GachaId % 1000;
-
-                    List<uint> groups = tableService.GetTable<ActivityGachaGroupData>()
-                        .Where(g => g.Group == configId)
-                        .OrderBy(g => g.Id)
-                        .Select(g => g.GachaGroup)
-                        .ToList();
-
-                    if (groups.Count == 0)
-                    {
-                        Log.Error("Gacha: no reward groups for config {Config} (gachaId {GachaId})", configId, request.GachaId);
-                        connection.SendAutoEncrypted<IMessage>(new SC_GachaAcquirement { GachaId = request.GachaId });
-                        return;
-                    }
-
-                    List<ActivityGachaRewardData> allRewards = tableService.GetTable<ActivityGachaRewardData>();
-                    List<GunData> allDolls = tableService.GetTable<GunData>();
-
-                    // Banner roster: GachaOptionalData lists the dolls this banner can feature.
-                    HashSet<uint> featuredIds = tableService.GetTable<GachaOptionalData>()
-                        .Select(o => o.Id).ToHashSet();
-                    List<GunData> featuredDolls = allDolls.Where(d => featuredIds.Contains(d.Id)).ToList();
-                    if (featuredDolls.Count == 0) featuredDolls = allDolls;
-                    HashSet<uint> ownedGunIds = connection.Account is { } ownedAccount
-                        ? inventoryService.GetPlayerInventory<GunEntity>(ownedAccount.Uid).Select(g => g.GunId).ToHashSet()
-                        : [];
-
-                    int trackLength = groups.Count * 10;
-
-                    // Refer to the account by key only. Assigning the Account navigation attaches the
-                    // whole graph and throws when that instance is already tracked by another context
-                    // ("cannot be tracked because another instance with the same key value ...").
-                    uint gachaUid = connection.Account!.Uid;
-                    GachaProgressEntity? progress = db.GachaProgress
-                        .FirstOrDefault(p => EF.Property<uint>(p, "AccountUid") == gachaUid && p.GachaId == request.GachaId);
-                    if (progress is null)
-                    {
-                        progress = new GachaProgressEntity { GachaId = request.GachaId };
-                        db.GachaProgress.Add(progress);
-                        db.Entry(progress).Property("AccountUid").CurrentValue = gachaUid;
-                    }
-
-                    gachaAqu.Drops.Clear();
-                    List<uint> history = new List<uint>();
-                    List<(uint ItemId, int Count, int Type)> pendingItems = new();
-                    uint newCharId = 0;
-                    uint newCostumeId = 0;
-
-                    for (int i = 0; i < 10; i++)
-                    {
-                        int position = (progress.Step + i) % trackLength;
-                        uint group = groups[position / 10];
-
-                        uint itemId;
-                        uint count;
-                        int itemType = 0;
-                        bool isGuaranteeStep = position == trackLength - 1;
-
-                        if (isGuaranteeStep && featuredDolls.Count > 0)
-                        {
-                            // The track itself contains only materials: not one reward id in the whole
-                            // 366-row table is a character. The banner's "guaranteed Elite Doll within
-                            // 50 accesses" is therefore satisfied here rather than by a track row, so
-                            // the final position of the track yields a featured doll instead.
-                            GunData guarantee = featuredDolls.Where(d => !ownedGunIds.Contains(d.Id)).ToList() is { Count: > 0 } free
-                                ? free[Random.Shared.Next(free.Count)]
-                                : featuredDolls[Random.Shared.Next(featuredDolls.Count)];
-
-                            itemId = guarantee.Id;
-                            count = 1;
-                            Log.Information("Gacha: guarantee step {Pos} awards doll {GunId}", position + 1, itemId);
-                        }
-                        else
-                        {
-                            ActivityGachaRewardData? row = allRewards
-                                .Where(r => r.GachaGroup == group)
-                                .OrderBy(r => r.Id)
-                                .ElementAtOrDefault(position % 10);
-
-                            if (row is null)
-                            {
-                                Log.Warning("Gacha: no reward at position {Pos} of group {Group}", position, group);
-                                continue;
-                            }
-
-                            // The reward payload holds parallel lists of ids and counts.
-                            if (row.POGNNHKIGCB.BAALJFJDGBB.Count == 0) continue;
-                            itemId = row.POGNNHKIGCB.BAALJFJDGBB[0];
-                            count = row.POGNNHKIGCB.Value.Count > 0 && row.POGNNHKIGCB.Value[0] > 0
-                                ? row.POGNNHKIGCB.Value[0]
-                                : 1u;
-                            itemType = (int)row.Type;
-                        }
-
-                        gachaAqu.Drops.Add(new UserDropCache
-                        {
-                            ItemId = itemId,
-                            ItemNum = count,
-                            Relate = 0,
-                            CIPFHAHNMBM = FMMNODBGEJC.Gacha,
-                        });
-                        history.Add(itemId);
-                        if (newCharId == 0) newCharId = itemId;
-
-                        GunData? doll = allDolls.FirstOrDefault(d => d.Id == itemId);
-                        if (doll is not null && connection.Account is { } gunOwner)
-                        {
-                            if (!ownedGunIds.Contains(itemId))
-                            {
-                                gunService.AddGun(gunOwner.Uid, GunService.CreateDefault(doll, level: 1));
-                                ownedGunIds.Add(itemId);
-                                Log.Information("Gacha granted doll {GunId} to uid {Uid} and persisted it", itemId, gunOwner.Uid);
-                            }
-                            if (newCostumeId == 0) newCostumeId = doll.GLMMIEHDLEG;
-                        }
-                        else
-                        {
-                            pendingItems.Add((itemId, (int)count, itemType));
-                        }
-                    }
-
-                    // Items carry a unique index on (AccountUid, ItemId) and a ten-pull can name the
-                    // same item twice, so aggregate first: insert new ids, add to existing rows.
-                    // Writing one row per drop violated IX_Items_AccountUid_ItemId and aborted the
-                    // whole save, which is why the draw persisted nothing and answered nothing.
-                    foreach (var bucket in pendingItems.GroupBy(p => p.ItemId))
-                    {
-                        int total = bucket.Sum(p => p.Count);
-                        int itemType = bucket.First().Type;
-
-                        ItemEntity? existing = db.Items
-                            .FirstOrDefault(i => EF.Property<uint>(i, "AccountUid") == gachaUid && i.ItemId == bucket.Key);
-
-                        if (existing is not null)
-                        {
-                            existing.Count += total;
-                        }
-                        else
-                        {
-                            ItemEntity created = new ItemEntity { ItemId = bucket.Key, Count = total, Type = itemType };
-                            db.Items.Add(created);
-                            db.Entry(created).Property("AccountUid").CurrentValue = gachaUid;
-                        }
-
-                        Log.Information("Gacha granted item {ItemId} x{Count} to uid {Uid}", bucket.Key, total, gachaUid);
-                    }
-
-                    progress.Step = (progress.Step + 10) % trackLength;
-                    db.SaveChanges();
-
-                    gachaAqu.GachaTimes = (uint)gachaAqu.Drops.Count;
-                    gachaAqu.GachaDetails = new GachaDetails
-                    {
-                        GroupCounter = { { request.GachaId, (uint)(trackLength - progress.Step) } },
-                        Limit = { { request.GachaId, (uint)trackLength } },
-                    };
-
-                newGun.Gun.Id = newCharId;
-                newGun.Gun.Costume = newCostumeId;
-                addIndex5.Id = newCharId;
-                addIndex6.Id = newCostumeId;
-                gunWeaponBelong.GunId = newCharId;
-                gachaAqu.PMJGFLLPIHO.Add(newCharId);
-
-                gachaAquirementResp = gachaAqu;
+// Standard "Targeted Procurement" banner: real pools, real rates.
+                    DrawStandardBanner(connection, request.GachaId, 10, gachaAqu);
+                    gachaAquirementResp = gachaAqu;
             }
 
             // Diagnostic (NTR_GACHA_MINIMAL=1): send only the acquisition, dropping the other

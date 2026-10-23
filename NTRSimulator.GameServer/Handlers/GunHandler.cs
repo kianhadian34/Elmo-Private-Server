@@ -5,7 +5,9 @@ using NTRSimulator.Database.Entities;
 using NTRSimulator.GameServer.Extensions;
 using NTRSimulator.GameServer.Services;
 using NTRSimulator.PcapParser;
+using Serilog;
 using System;
+using System.Linq;
 
 namespace NTRSimulator.GameServer.Handlers
 {
@@ -27,7 +29,15 @@ namespace NTRSimulator.GameServer.Handlers
             //uint[] chars = new uint[] { 1032, 1063 };
             //scGuns.Guns.Add(CreateNewGunCharacter(1032, 20));
             //scGuns.Guns.Add(CreateNewGunCharacter(1063, 20));
-            
+
+            // Diagnostic: the refitting room drops a doll after a scene change, so every roster we
+            // send is logged with its ids. Comparing the last response that still contained a doll
+            // against the first that did not tells us whether the eviction is server- or client-side.
+            Log.Information("Guns: uid {Uid} roster {Count} [{Ids}]",
+                connection.Account.Uid,
+                scGuns.Guns.Count,
+                string.Join(",", scGuns.Guns.Select(g => g.Id)));
+
             connection.SendAutoEncrypted(scGuns);
         }
 
