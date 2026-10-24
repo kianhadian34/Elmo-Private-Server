@@ -31,6 +31,44 @@ Client tree: `F:/Exilium Standalone Global/GF2Exilium/GF2 Game`. DB: PostgreSQL 
 password in `NTRSimulator/appsettings.json`. Client log: `GF2_Exilium_Data/LocalCache/Log/*.bin_c1`
 (UTF-16LE).
 
+## Restarting game + server (the loop to use for every test)
+
+Every change needs the server restarted, and the client relaunched through the launcher so the hook
+re-injects. These exact commands are proven on this host; run them in this order.
+
+```bash
+# 1. stop everything (MSYS_NO_PATHCONV keeps PowerShell seeing native paths)
+export MSYS_NO_PATHCONV=1
+powershell -NoProfile -Command "Get-Process GF2_Exilium,launcher,NTRSimulator -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id \$_.Id -Force }"
+sleep 3
+
+# 2. build (with the processes stopped, otherwise the DLLs are locked and you get CS errors)
+export PATH="/c/Program Files/dotnet:$PATH"
+cd "C:/Personal Programs/NTRSimulator-main" && dotnet build NTRSimulator.sln | grep -E 'error CS|Build succeeded|Error\(s\)'
+
+# 3. start the server as a TRACKED BACKGROUND PROCESS (never with a bare `&`)
+#    terminal(background=true, command='bash "$HOME/AppData/Local/hermes/cache/scratch/p133/start-server.sh" <logpath>')
+#    then health-check it in a separate call — the server needs ~16 s to bind:
+sleep 16 && python -c "
+import ssl,urllib.request
+ctx=ssl.create_default_context(); ctx.check_hostname=False; ctx.verify_mode=ssl.CERT_NONE
+print(urllib.request.urlopen('https://127.0.0.1/zone/gatelist?version=2.7.4330.0.0&type_id=3&game_channel_id=5', timeout=10, context=ctx).status)"
+
+# 4. relaunch the client (launcher watches for the process and injects daiyan.dll)
+cd "C:/Personal Programs/NTRSimulator-main/daiyan-patcher-0.2.0/target/release"
+./launcher.exe > "<logpath>" 2>&1 &
+sleep 8 && grep -c Injected "<logpath>"     # must print 1
+```
+
+Rules that save time:
+
+- **Never** background with `&` inside a foreground `terminal` call — the tool rejects it. Use
+  `background=true` for anything long-lived, then health-check separately.
+- Killing the server between builds is mandatory; file locks produce ~14 phantom `error CS` lines.
+- The client must be closed before editing anything it loads; the launcher re-injects on relaunch.
+- After a restart, `grep` the new server log for the lines the change is supposed to emit — do not
+  assume it took effect because the build succeeded.
+
 ## Fixed and verified in game this session
 
 1. **Doll invisible after a draw** — the draw reply never refreshed the roster. Now sends
