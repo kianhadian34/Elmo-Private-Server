@@ -35,6 +35,14 @@ Usage:
     # install (backs up to <table>.bak once)
     patch_gacha_duration.py 248001 1810132380 --apply
 
+    # every banner of the given GachaData types, end = now + days (2 years by default)
+    patch_gacha_duration.py --types 3,4 --days 730
+    patch_gacha_duration.py --types 3,4 --days 730 --apply
+
+    # keep one card per character/weapon: close every earlier re-run of the same featured id
+    patch_gacha_duration.py --dedupe --types 3,4
+    patch_gacha_duration.py --dedupe --types 3,4 --apply
+
 Close the client before applying: it holds the table open, and it only re-reads it at startup.
 """
 import os
@@ -184,31 +192,8 @@ def build(version, chunk, entries, order, records):
     return struct.pack('<I', len(header)) + header + bytes(blob)
 
 
-def main():
-    argv = sys.argv[1:]
-    apply_changes = '--apply' in argv
-    path = DEFAULT_TABLE
-    if '--file' in argv:
-        path = argv[argv.index('--file') + 1]
-    args = [a for a in argv if not a.startswith('--') and a != path]
-    if len(args) < 2:
-        raise SystemExit(__doc__)
-    banner, new_end = int(args[0]), int(args[1])
-
-    src, hs, version, chunk, entries, order, records = load(path)
-    print(f'{os.path.basename(path)}: {len(records)} records, header {hs} B, blob {len(src) - 4 - hs} B')
-
-    target = None
-    for idx, rec in enumerate(records):
-        row, _ = unrecord(rec)
-        if row_id(row) == banner:
-            target = idx
-            break
-    if target is None:
-        raise SystemExit(f'banner {banner} not found')
-
-    row, _ = unrecord(records[target])
-    dump(row, f'banner {banner} BEFORE:')
+def set_end_time(row, new_end):
+    """Rewrite f8 (end_time) only. Returns (row bytes, whether the field existed)."""
     out, replaced = [], False
     for f, w, v in parse(row):
         if f == 8 and w == 'v':
@@ -216,26 +201,191 @@ def main():
             replaced = True
         else:
             out.append(enc_v(f, v) if w == 'v' else enc_b(f, v))
-    if not replaced:
-        raise SystemExit('row has no end_time field; refusing to guess where the window lives')
-    new_row = b''.join(out)
-    records[target] = record(new_row)
-    dump(new_row, f'banner {banner} AFTER:')
+    return b''.join(out), replaced
+
+
+def int_fields(row):
+    """varint fields (the tool's parse() labels the wire as 'v' / 'b')."""
+    return {f: v for f, w, v in parse(row) if w == 'v'}
+
+
+def text_fields(row):
+    """byte fields that decode as printable text (f30 is a decimal string, f22/f23/f29 are pools)."""
+    out = {}
+    for f, w, v in parse(row):
+        if w != 'b':
+            continue
+        try:
+            s = v.decode('utf-8')
+        except UnicodeDecodeError:
+            continue
+        if s and s.isprintable():
+            out[f] = s
+    return out
+
+
+def featured_of(ints, texts):
+    """The id a banner is a re-run of: the doll for a character banner, the weapon for a weapon banner."""
+    kind = ints.get(4)
+
+    if kind == 3:
+        if texts.get(30, '').isdigit():
+            return int(texts[30])
+        head = texts.get(22, '').split(',')[0].split(':')
+        return int(head[1]) if len(head) > 1 and head[1].isdigit() else 0
+
+    if kind == 4:
+        head = texts.get(29, '').split(',')[0].split(':')
+        if len(head) > 1 and head[1].isdigit():
+            return int(head[1])
+        head = texts.get(23, '').split(',')[0].split(':')
+        return int(head[1]) if len(head) > 1 and head[1].isdigit() else 0
+
+    return 0
+
+
+def main():
+    argv = sys.argv[1:]
+    apply_changes = '--apply' in argv
+    path = DEFAULT_TABLE
+    if '--file' in argv:
+        path = argv[argv.index('--file') + 1]
+    args = [a for a in argv if not a.startswith('--') and a != path]
+
+    src, hs, version, chunk, entries, order, records = load(path)
+    print(f'{os.path.basename(path)}: {len(records)} records, header {hs} B, blob {len(src) - 4 - hs} B')
+
+    # Three modes:
+    #   <bannerId> <endUnix>                 one banner, explicit end
+    #   --types 3,4 [--days 730]             every row of those types, end = now + days
+    #   --dedupe [--types 3,4]               keep only the newest banner per featured id
+    dedupe = '--dedupe' in argv
+    bulk = '--types' in argv and not dedupe
+    if dedupe:
+        types = {int(t) for t in argv[argv.index('--types') + 1].split(',')} if '--types' in argv else {3, 4}
+
+        groups = {}
+        for idx, rec in enumerate(records):
+            row, _ = unrecord(rec)
+            ints, texts = int_fields(row), text_fields(row)
+            if ints.get(4) not in types:
+                continue
+            key = featured_of(ints, texts)
+            if key == 0:
+                continue
+            groups.setdefault(key, []).append((ints.get(7) or 0, ints.get(1) or 0, idx))
+
+        expired, kept = 0, []
+        for featured, runs in sorted(groups.items()):
+            # Newest run wins: runs sort ascending by (start_time, id), so the last one is the most
+            # recent banner for that character and carries the current pool.
+            runs.sort()
+            kept.append(runs[-1][1])
+            for start, rid, idx in runs[:-1]:
+                row, _ = unrecord(records[idx])
+                closed_at = max(1, (start - 1) if start else 1)
+                new_row, replaced = set_end_time(row, closed_at)
+                if not replaced:
+                    raise SystemExit(f'banner {rid} has no end_time')
+                records[idx] = record(new_row)
+                expired += 1
+
+        print(f'  dedupe: {len(groups)} distinct featured in type {sorted(types)}; '
+              f'{expired} re-run(s) closed, {len(kept)} kept')
+        new_end = 0
+    elif bulk:
+        types = {int(t) for t in argv[argv.index('--types') + 1].split(',')}
+        days = int(argv[argv.index('--days') + 1]) if '--days' in argv else 730
+        new_end = int(time.time()) + days * 86400
+
+        targets, no_window = [], 0
+        for idx, rec in enumerate(records):
+            row, _ = unrecord(rec)
+            fields = {f: v for f, w, v in parse(row) if w == 'v'}
+            if fields.get(4) not in types:
+                continue
+            if 8 in fields:
+                targets.append((idx, fields.get(1)))
+            else:
+                no_window += 1
+        if not targets:
+            raise SystemExit(f'no type-{sorted(types)} row carries an end_time')
+
+        print(f'  bulk: {len(targets)} rows of type {sorted(types)} '
+              f'-> end {new_end} ({time.strftime("%Y-%m-%d", time.gmtime(new_end))} UTC), '
+              f'{no_window} without a window left alone')
+        for idx, rid in targets:
+            row, _ = unrecord(records[idx])
+            new_row, replaced = set_end_time(row, new_end)
+            if not replaced:
+                raise SystemExit(f'banner {rid} has no end_time field')
+            records[idx] = record(new_row)
+    else:
+        if len(args) < 2:
+            raise SystemExit(__doc__)
+        banner, new_end = int(args[0]), int(args[1])
+
+        target = None
+        for idx, rec in enumerate(records):
+            row, _ = unrecord(rec)
+            if row_id(row) == banner:
+                target = idx
+                break
+        if target is None:
+            raise SystemExit(f'banner {banner} not found')
+
+        row, _ = unrecord(records[target])
+        dump(row, f'banner {banner} BEFORE:')
+        new_row, replaced = set_end_time(row, new_end)
+        if not replaced:
+            raise SystemExit('row has no end_time field; refusing to guess where the window lives')
+        records[target] = record(new_row)
+        dump(new_row, f'banner {banner} AFTER:')
 
     data = build(version, chunk, entries, order, records)
     print(f'  file {len(src)} -> {len(data)} B')
 
     open(path + '.patched', 'wb').write(data)
     _s, _h, _v, _c, _e, _o, recs = load(path + '.patched')
-    ok = False
-    for rec in recs:
-        r, _ = unrecord(rec)
-        if row_id(r) == banner:
+
+    if dedupe:
+        now = int(time.time())
+        open_per_featured = {}
+        for rec in recs:
+            row, _ = unrecord(rec)
+            ints, texts = int_fields(row), text_fields(row)
+            if ints.get(4) not in types:
+                continue
+            key = featured_of(ints, texts)
+            if key == 0 or (ints.get(8) or 0) < now:
+                continue
+            open_per_featured[key] = open_per_featured.get(key, 0) + 1
+
+        dupes = [k for k, n in open_per_featured.items() if n > 1]
+        print(f'  VERIFY: {len(open_per_featured)} featured ids still on the rail, {len(dupes)} with >1 card')
+        ok = len(open_per_featured) > 0 and not dupes
+    elif bulk:
+        seen = bad = 0
+        for rec in recs:
+            r, _ = unrecord(rec)
             fields = {f: v for f, w, v in parse(r) if w == 'v'}
-            print('  VERIFY: banner %d start %d (%s) end %d (%s)' % (
-                banner, fields[7], time.strftime('%Y-%m-%d %H:%M', time.gmtime(fields[7])),
-                fields[8], time.strftime('%Y-%m-%d %H:%M', time.gmtime(fields[8]))))
-            ok = fields[8] == new_end
+            if fields.get(4) in types and 8 in fields:
+                seen += 1
+                if fields[8] != new_end:
+                    bad += 1
+        print(f'  VERIFY: {seen} rows re-read, {bad} mismatch, end {new_end} '
+              f'({time.strftime("%Y-%m-%d %H:%M", time.gmtime(new_end))} UTC)')
+        ok = seen > 0 and bad == 0
+    else:
+        ok = False
+        for rec in recs:
+            r, _ = unrecord(rec)
+            if row_id(r) == banner:
+                fields = {f: v for f, w, v in parse(r) if w == 'v'}
+                print('  VERIFY: banner %d start %d (%s) end %d (%s)' % (
+                    banner, fields[7], time.strftime('%Y-%m-%d %H:%M', time.gmtime(fields[7])),
+                    fields[8], time.strftime('%Y-%m-%d %H:%M', time.gmtime(fields[8]))))
+                ok = fields[8] == new_end
     if not ok:
         raise SystemExit('verification failed')
 

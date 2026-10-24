@@ -276,6 +276,14 @@ on the identical client. `NTR_SERVER_TIME=<epoch>` is the intentional override f
 | 147 | A banner's **duration** is one `int64` in the client's region table; Mityl's window widened to 200 days | card reads "Ends in 199 days 23 hours" |
 | 148 | Phaetusa's rules applied to the whole October rotation: featured dolls, per-banner Elite pool, all served | `pools E8+up1077`; 1077 and 1049 dropped; login map carries 4 banners |
 | 149 | Weapon banners modelled ("Military Upgrade"): 0.7 % / 7 % / retired, 75 % rate-up, ramp 50→70, no dolls | `pools E8+up10773/S0/SW18/RW18`; 0 doll drops in 120; lost rate-up delivered the featured weapon next |
+| 150 | **Every banner at once**: all 93 character + 93 weapon rows widened to 2028-10-23 | rail scrolls through the old banners, they render, "Ends in 729 days 23 hours" |
+| 151 | Drops read from the client's own `GachaData` table instead of hand-written lists | `211 banners read`; login map carries 186 counters; `2001 -> 70` / `3001 -> 80` per type |
+| 152 | Character rate-ups: `f30` is a decimal **string**, not a varint — every character banner had `up0` | `pools E8+up1076`; Soppo dropped, roster 22 → 23, pity reset |
+| 153 | Re-runs closed: one card per character/weapon, newest run kept | 186 → 86 cards; `86 featured ids, 0 with >1 card`; server serves 86 |
+
+> **Table trap worth remembering:** `GachaData` stores the featured doll (`f30`) as text, and the weapon
+> featured (`f29`) as a `"5:10763,4:…"` string. Only ids inside the pool strings (`f22`/`f23`) are decimal
+> text too — the numeric fields (`f1`, `f4`, `f7`, `f8`, `f11`) are the varints.
 
 ### Changing a banner's window (P147) — the procedure, proven
 
@@ -345,14 +353,17 @@ Row `248001` in the `us` table, for reference: start `1791464400`, end **now `18
    against disclosed 13.0 % / 13.6 %; a "no Standard in the last 10" model gives 12.1 % / 12.6 % — closer, still
    ~0.9 short. The fix needs a persisted Standard-free streak on `GachaProgress` (column + migration), so it was
    not folded into P149. Elite rates are unaffected and match to two decimals (1.89 % / 2.18 %).
-9. **The draw reply still carries a ~230-entry canned `Guarantee` map** (`GachaHandler.cs:723` ten-pull,
-   `:979` single) that `ApplyPityCounters` only partly overwrites — the same defect P145 removed from
-   `SC_Record`, and it inflates every pull reply to kilobytes. Mechanical deletion, but it edits the reply the
-   client dereferences, so do it as its own change with a pull to verify.
+9. **The draw reply still carries a ~230-entry canned `Guarantee` map** (`GachaHandler.cs` ~`:800` ten-pull,
+   the single-pull twin below it) that `ApplyPityCounters` now overlays with the ~186 served entries — the same
+   defect P145 removed from `SC_Record`, and pure packet weight. Mechanical deletion, but it edits the reply the
+   client dereferences, so do it with a pull to verify.
 10. **The card prints the limit, not the countdown.** With `SC_Record.guarantee[248001] = 60` the card read
    "80 access(es)", and it still read 80 after 130 pulls. P141 saw the number move on Phaetusa (53 → 51, reset
    80), so some surface does read the countdown — which one is unresolved. Also unresolved: the table's
    `ssr_times` is **70** for every character banner while this server sends `CharacterPity` **80**.
+11. **Select banners (types 6/7) and skin gachas (type 9) are not modelled.** 16 + 4 rows are parsed but
+   `GachaBanner.IsModelled` excludes them, so a pull there runs the default engine. The Select banners are a
+   "choose one of the pool" mechanic, not a rate-up banner.
 
 ### Dead ends — do not retry
 

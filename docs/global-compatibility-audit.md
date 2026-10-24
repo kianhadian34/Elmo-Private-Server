@@ -18524,3 +18524,225 @@ In game, on `249001`, 12 ten-pulls = 120 drops:
    come from `f23`, so a table-driven loader would remove that step entirely — `GachaData` is not loaded
    server-side at all yet.
 5. The card's `N access(es)` line still renders the limit rather than the countdown (P148 open item 9).
+
+---
+
+## Phase 150 — every banner at once (the rail, widened)
+
+**Objective.** Make every banner in the build available at the same time instead of one rotation.
+
+**Status.** Done, confirmed by the player: the Procurement rail scrolls and old banners render.
+
+### P150.1 The lever is the window, and nothing else
+
+P147 established that a card exists exactly when its row's `[start_time, end_time]` contains
+`SC_Sync.timestamp`. The table holds **211** rows:
+
+| type | rows | what | window at the time |
+|---|---|---|---|
+| 3 | 93 | character banners | 90 expired, 3 live |
+| 4 | 93 | weapon banners | 90 expired, 3 live |
+| 5 | 2 | standard Procurement (4001, 4101) | none — always live |
+| 1, 2 | 2 | legacy standards (1001, 1101) | none — always live |
+| 6 | 8 | "Select Avatar" banners | 6 expired, 2 future |
+| 7 | 8 | "Select Weapon" banners | 6 expired, 2 future |
+| 8, 9 | 5 | special + 4 skin gachas | all live |
+
+So 186 rows needed their `end_time` moved and nothing else. `patch_gacha_duration.py` grew a bulk mode:
+
+```bash
+python patch_gacha_duration.py --types 3,4 --days 730            # dry run
+python patch_gacha_duration.py --types 3,4 --days 730 --apply
+```
+
+Every type-3 and type-4 row now ends **2028-10-23**, one value for all of them (the file stayed
+107,295 B — the varint width did not change). The 16 Select banners and the 4 skin gachas were left
+alone: their mechanics differ, and neither is modelled server-side yet.
+
+### P150.2 Confirmed
+
+- The client rendered an old banner — *Military Upgrade*, featured weapon "Schlitzohr" — reading
+  **"Ends in 729 days 23 hours"**, which is the new end minus the clock.
+- The player scrolled the rail through the old banners and reports they render correctly.
+
+### P150.3 Caveats
+
+1. **Per region.** Only `us/GachaData.bytes` was widened; `intl/jp/kr/tw/vn` still carry the shipped
+   windows. A resource re-download, or a `stcVersion` bump, restores the shipped table and the patch must be
+   re-applied (`GachaData.bytes.bak` holds the original).
+2. **Visibility is not behaviour.** Widening the rail exposed 179 banners the server had no rules for — the
+   subject of P151.
+
+---
+
+## Phase 151 — the drops now come from the client's own gacha table
+
+**Objective.** Fix the drops. With 186 banners on the rail, the seven hand-registered ones behaved; the rest
+fell through to the default engine, which meant old character banners with no rate-up and old *weapon*
+banners handing out dolls.
+
+**Status.** Implemented and running. Server-side verified; in-game drop verification pending a player pull.
+
+### P151.1 What changed
+
+New `Services/GachaBannerTable.cs` parses `…\LocalCache\Data\Table\us\GachaData.bytes` — the same container
+`TableService` uses, read straight off the client because no copy of this table exists in the server's own
+download directory. Every field the drops need comes from the row:
+
+| Field | Carries | Used for |
+|---|---|---|
+| `f4` | banner type (1/2/3/4/5…) | character vs weapon engine, pity, deck |
+| `f7`/`f8` | window | which banners are served |
+| `f22` | `5:featured:standard…, 4:…` doll pools | Elite standards + 4★ doll pool |
+| `f23` | `5:…, 4:…, 3:…` weapon pools | weapon drops and retired weapons |
+| `f29` | `5:featuredWeapon, 4:w1:w2:w3` | featured weapon + Standard rate-up group |
+| `f30` | featured doll | the character banners' rate-up |
+| `f26`/`f28` | `5:0.5,4:0.5` / `5:0.75,4:0.75` | the disclosed featured share |
+| `f35` | icon/asset name | logging only |
+
+`GachaRules` now asks the table first (`BannerFor`, `FeaturedFor`, `StandardElitesFor`, `WeaponPoolFor`,
+`PityFor`, `FeaturedShareFor`) and falls back to the hand-written lists only if the file cannot be read —
+in which case the server logs one warning with the reason and keeps serving the seven known banners.
+
+`GachaHandler` builds each draw's pools from the row: Elite = `f22`/`f23` `5:` minus the featured id, Standard
+= the banner's own `4:` lists, Retired = `f23` `3:`, featured share from `f26`/`f28`. `ServedBanners` is now
+"every modelled banner whose window contains the clock", so counters exist for the whole rail.
+
+Because that list is ~190 entries, the per-banner lookups were batched into one query
+(`GachaRules.RemainingFor`) — otherwise every login and every pull would have issued ~190 round trips.
+
+### P151.2 Verified so far
+
+| Check | Result |
+|---|---|
+| Build | 0 errors, 77 warnings |
+| Table parsed | `Gacha: 211 banners read from …\us\GachaData.bytes` |
+| Served set | login map carries **186** counters (all type-3/type-4 rows; the four windowless standards are always-live and are not in the map) |
+| Pity by type | log shows `2001 -> 70` (weapon) and `3001 -> 80` (character) — correct per type, from the table's own `f4` |
+| Errors | 0 |
+
+### P151.3 Open
+
+1. **Select banners (types 6/7) and skin gachas (type 9) are not modelled.** Their rows are parsed but
+   `IsModelled` is false, so they are not served: pulling one runs the default engine. 16 + 4 banners.
+2. The every-10 floor is still keyed to total accesses rather than a Standard-free streak (P149 item 1).
+3. Withdrawal Receipts still have no item id (P149 item 2).
+4. The draw reply still carries the upstream ~230-entry canned `Guarantee` map, which now overlaps the ~186
+   served entries; deleting it is worth doing next (it is pure packet weight).
+5. **The table is machine-specific.** `NTR_GACHA_TABLE` overrides the path; the default points at the
+   standalone install. A clone without that install gets the fallback lists and a warning.
+
+---
+
+## Phase 152 — character banners had no rate-up: `f30` is a string
+
+**Objective.** Old character banners never gave their featured doll. Reported against the "Soppo" (`242001`)
+and "Basti" (`195001`) cards.
+
+**Status.** Fixed and confirmed in game: Soppo dropped, the roster grew 22 → 23, and the counter reset.
+
+### P152.1 Symptom
+
+```
+Gacha: banner 195001 drew 10; … pools E8+up0/S9/SW17/RW17
+Gacha: banner 242001 drew 10; … pools E9+up0/S9/SW18/RW18
+```
+
+`up0` — no featured id at all. Weapon banners were fine because their featured comes from `f29` (`5:10763`),
+which the parser already read.
+
+### P152.2 Root cause
+
+`f30`, the featured doll, is stored as a **decimal string**, wire type 2 — `08 c8 98 01`-style text
+`"1071"`, not a varint. `GachaBannerTable.Decode` only accepted `case 30 when wire == 0`, so every
+character banner came out with `Featured = 0`. The consequences compound:
+
+- no 50/50 — the featured doll could only fall out of a uniform pick over the whole Elite pool;
+- no lost-rate-up guarantee — losing never armed `SsrUp`;
+- the logic that removes the featured id from the unfeatured list also did nothing, so the pool was one
+  member wider than the disclosure.
+
+Checked across the table: **93 of 93** character rows carry `f30` as a string, and in 92 of them it equals the
+first id of `f22`'s `5:` list. The exception is `7001` (`f30 = 1029`, pool head `1025`) — which is why the
+pool head is only a fallback and `f30` stays authoritative.
+
+### P152.3 The change
+
+| File | Change |
+|---|---|
+| `Services/GachaBannerTable.cs` | `case 30 when wire == 2` parses the decimal string (the wire-0 branch stays for safety); after the loop, a character row with no `f30` takes `f22`'s `5:` head as its featured doll |
+
+### P152.4 Verified
+
+| Check | Evidence |
+|---|---|
+| Pool now names the rate-up | `pools E8+up1076/S9/SW18/RW18` on `242001` (8 standards + featured 1076) |
+| The doll actually drops | `Gacha: Elite 1076`, `"itemId": 1076` in the drop payloads |
+| The grant lands | roster 22 → 23 |
+| The counter resets on it | `pity 62` → `pity 6` |
+| Build / server | 0 errors, 0 ERR/FTL, `211 banners read` |
+
+### P152.5 Left over
+
+1. Character banners also disclose a **4★ rate-up** (`f27`, e.g. `4:1001:1008`); it is still ignored, so the
+   4★ half of the pool is uniform. Same gap the hardcoded implementation had.
+2. Everything P151 listed: Select/skin banners unmodelled, the every-10 floor keyed to total accesses,
+   Withdrawal Receipts without an id, the canned `Guarantee` map.
+
+---
+
+## Phase 153 — one card per character: closing the re-runs
+
+**Objective.** With every banner open, the rail carried the same character several times — the original run
+plus each re-run.
+
+**Status.** Done. The rail is down from 186 cards to 86, one per character/weapon; confirmed server-side and
+pending a look at the rail.
+
+### P153.1 The duplication, measured
+
+| Type | Rows | Distinct featured ids | Featured ids with >1 banner |
+|---|---|---|---|
+| 3 (character) | 93 | 43 | 34 (up to 3 runs each) |
+| 4 (weapon) | 93 | 43 | 34 |
+
+100 of the 186 cards were re-runs. Example: doll `1052` appeared as `43001` (2025-03-20), `57001`
+(2025-06-12) and `104001` (2026-04-02).
+
+### P153.2 The rule
+
+Keep the **newest** run per featured id — latest `start_time`, tie broken by the higher banner id — and close
+the earlier ones. The newest run is the one whose pools match the current build (its `f22` carries the extra
+standard `1049`, which the March 2025 copy does not).
+
+Closing is done the only way the client understands: `end_time` set to `start_time - 1`, so the row reads as
+"ran then closed" and falls out of every window check. No other field is touched.
+
+```bash
+python patch_gacha_duration.py --dedupe --types 3,4            # dry run
+python patch_gacha_duration.py --dedupe --types 3,4 --apply
+```
+
+The mode groups by the same id the drops use — `f30` for a character banner, `f29`'s `5:` head for a weapon
+banner — so it can never separate a banner from its own rate-up.
+
+### P153.3 Verified
+
+| Check | Result |
+|---|---|
+| Dry run | `86 distinct featured; 100 re-run(s) closed, 86 kept`; `VERIFY: 86 featured ids still on the rail, 0 with >1 card` |
+| File | 107,295 → 107,295 B (the closed values keep the same varint width) |
+| Server after restart | `211 banners read`, login map carries **86** counters (was 186) |
+| Errors | 0 |
+
+Snapshots: `GachaData.bytes.bak` is the shipped original; `GachaData.bytes.pre-dedupe` is the widened
+duplicate-full table, so this step is reversible on its own.
+
+### P153.4 Notes
+
+1. Deduplication is **by featured id**, so two genuinely different banners for the same doll (a themed variant,
+    say) would also collapse to one. Nothing in this build's 93 character rows is a themed variant.
+2. A newer run does not always mean a better pool; if a specific re-run matters, re-open it with the
+   single-banner mode.
+3. This is a client-table change like P147/P150: a resource re-download restores the shipped rows and both
+   patches must be re-applied.
