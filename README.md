@@ -7,12 +7,13 @@ client's SDK traffic to a server running on localhost.
 
 This repository is a private working baseline, not a release.
 
-> ### ⚠️ Status: nothing here has been built, tested, or validated in-game
+> ### Status: built and running against the Global client
 >
-> No build was performed for this baseline. No test was run. The client was never
-> launched against this server. The `daiyan-patcher` workspace has never been
-> compiled on the machine that produced this commit, and its 37 unit tests are
-> written but **unexecuted**. See [Verification status](#verification-status).
+> The current state — what works in game, what is still open, and the exact commands to restart the
+> server and relaunch the client — lives in [`docs/handoff-global-standalone.md`](docs/handoff-global-standalone.md).
+> The phase-by-phase record, with the evidence for each claim, is
+> [`docs/global-compatibility-audit.md`](docs/global-compatibility-audit.md). Read those two before
+> trusting anything in this file's verification table, which records the baseline commit only.
 
 ## Provenance
 
@@ -135,12 +136,12 @@ Other points to be aware of:
 
 | Claim | Status |
 |---|---|
-| Server builds | **Verified in this environment** — `dotnet build NTRSimulator.sln` exits 0; first run applied 17 migrations |
+| Server builds | **Verified** — `dotnet build NTRSimulator.sln` exits 0, 0 errors (re-run 2026-10-24, 77 warnings); first run applied 17 migrations |
 | Patcher builds | **Verified** — `cargo build -p daiyan --release` exits 0 |
-| Unit tests (41: 23 `util`, 15 `rvas`, 3 `modules`) | **Executed** — 41 passed, 0 failed |
+| Unit tests | 61 `#[test]` functions across the workspace (15 `rvas`, 23 `util`, 20 `launcher`, 3 `modules`; counted, not executed in the latest pass). The earlier "41 passed" run predates the launcher tests |
 | Hook RVAs and signatures match both client binaries | Verified statically (independent PE parser; 4/4 sites after the TLS site was removed, 6/6 before) |
-| Patcher behaves correctly at runtime | **Not verified** |
-| In-game validation | **Never performed** |
+| Patcher behaves correctly at runtime | **Verified in practice** — `launcher.exe` verifies target/working dir/dll, injects once, and the patched client logs in (P127 onwards) |
+| In-game validation | **Performed** — see the handoff's landed table (P139–P147) for what was confirmed in game |
 
 ## Upstream README
 

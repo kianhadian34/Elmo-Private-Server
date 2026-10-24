@@ -1,17 +1,19 @@
 # Handoff — Global standalone client (`2.7.4330.14886.28279.3201`)
 
-Last updated: 2026-10-24. Read this first, then `docs/global-compatibility-audit.md` (Phase 131).
+Last updated: 2026-10-24 (after Phase 147). Read this first, then `docs/global-compatibility-audit.md`
+(Phase 147 for banner windows, Phase 146 for the clock/rotation model).
 
 ## Where things stand
 
-- Repo `C:\Personal Programs\NTRSimulator-main`, branch `main`, last pushed commit `fd58dca`.
-- **Uncommitted at handoff:** `GachaHandler.cs` (duplicate→archives, shared cumulative builder, P132
-  rates/floor/pity), `GachaRules.cs` (new, P132), `GunHandler.cs` (`HandleGunUpgrade`, roster logging),
-  `GunService.cs` (`Grade = 0` default), `StaticConfig.cs` + `SyncHandler.cs` + `LoginHandler.cs` +
-  `TimewarpCommand.cs` (pinned seconds server clock, P131), `docs/global-compatibility-audit.md`
-  (P131, P132). Build is clean (0 errors); nothing committed since `fd58dca`.
-- Account `uid 1` was reset to starter: Nemesis `1008` + Groza `1017`, both **Grade 0**, weapons
-  `11009`/`11023` linked, 0 items, 2 costumes. Backup: `scratch/p140/save-backup/`.
+- Repo `C:\Personal Programs\NTRSimulator-main`, branch `main`, last commit `faa61e4` (P146 docs).
+- **Uncommitted at handoff:** `docs/global-compatibility-audit.md` (P147, P148), this file,
+  `patch_gacha_duration.py` (new), `README.md` (status block was stale), and P148's server change —
+  `GachaRules.cs`, `GachaHandler.cs`, `LoginHandler.cs`. Build is clean (**0 errors**, 77 warnings).
+- Account `uid 1` was reset to starter (Nemesis `1008` + Groza `1017`, Grade 0, weapons `11009`/`11023`
+  linked, 0 items, 2 costumes; backup `scratch/p140/save-backup/`), then in P147 pulled **11 times on
+  banner `248001`** (10-pull + single) — `GachaProgress.Step` for `248001` is **20**.
+- The Mityl banner (`248001`) now runs to **2027-05-12** in the client table, and the card shows it
+  (P147). Nothing about that is served by the server.
 
 ### Running it
 
@@ -220,8 +222,9 @@ Rules that save time:
 
 ## Dead ends — do not retry
 
-- `LocalCache/Data/Table/*.bytes` are **not read** by the client: deleting `CostumeData.bytes` changed
-  nothing, no error, file not recreated. All table patching there was inert.
+- Root `LocalCache/Data/Table/*.bytes` are **not read** by the client: deleting `CostumeData.bytes` changed
+  nothing, no error, file not recreated. All table patching there was inert. **Scope: the root directory
+  only** — the client reads the per-region copies (P147).
 - Bundles are not a table source: GF2's XOR is invertible (`scratch/p138/gf2bundle.py`, key =
   `header ^ "UnityFS\0"+version`, first `0x8000` bytes), but all **8,055** bundles were decrypted and
   contain **zero** table `TextAsset`s and no `Skin_0001` marker.
@@ -243,8 +246,9 @@ Rules that save time:
 | `scratch/p140/save-backup/` | CSVs of the pre-reset save |
 | `scratch/p142/gf2_capture.py` | decode a retail/emulator capture: pcapng or pcap → TCP → GF2 main messages → protobuf fields. Handles bare-IP frames from a TUN adapter |
 | `~/mica-pull.pcapng` | retail ten-pull capture (V2Ray TUN, game host `172.65.178.147:7015`) — the source of the P139 contract |
+| `patch_gacha_duration.py` (**repo root**, not scratch — `.gitignore` excludes any `tools/` dir; root is where `proxy.py` lives) | rewrite a banner's `end_time` in `us/GachaData.bytes`; dry-runs, backs up to `.bak`, re-parses what it writes (P147) |
 
-## Resume here — 2026-10-24 session (Phases 139-146)
+## Resume here — 2026-10-24 session (Phases 139-147)
 
 Everything below is verified in game unless marked otherwise. Full reasoning lives in
 `docs/global-compatibility-audit.md` under the matching phase.
@@ -269,18 +273,56 @@ on the identical client. `NTR_SERVER_TIME=<epoch>` is the intentional override f
 | 144 | Weapon drops create `WeaponEntity` instances + `SC_NewGunWeapon`, drop `relate` = instance id | 19 → 120 weapon rows |
 | 145 | Rail is not server-controlled (7 tests) — superseded by 146 | — |
 | 146 | The **clock** selects the rotation | real time → Mityl/Liushih appeared |
+| 147 | A banner's **duration** is one `int64` in the client's region table; Mityl's window widened to 200 days | card reads "Ends in 199 days 23 hours" |
+| 148 | Phaetusa's rules applied to the whole October rotation: featured dolls, per-banner Elite pool, all served | `pools E8+up1077`; 1077 and 1049 dropped; login map carries 4 banners |
+
+### Changing a banner's window (P147) — the procedure, proven
+
+A card's *"Ends in D days H hours"* is `GachaData.end_time − SC_Sync.timestamp`, computed by the client
+from its **own** table. The server cannot move it. The table is the region copy:
+
+```
+…\GF2_Exilium_Data\LocalCache\Data\Table\us\GachaData.bytes      (us = the standalone Global build)
+```
+
+`GachaData.bytes` exists **only** in the region dirs (`intl jp kr tw us vn`); the root
+`LocalCache\Data\Table\` that `TableService` fills has none, which is why the server side never saw these
+windows. `StaticTable.dll.bytes` (the P146.5 guess) holds no table values — only .NET type/field names.
+
+```bash
+# 1. close the client — it holds the table open and only re-reads it at startup
+export MSYS_NO_PATHCONV=1
+powershell -NoProfile -Command "Get-Process GF2_Exilium,launcher -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id \$_.Id -Force }"
+
+# 2. dry run (prints the row before/after, writes <table>.patched), then install
+cd "C:/Personal Programs/NTRSimulator-main"
+python patch_gacha_duration.py 248001 $(( $(date +%s) + 200*86400 ))          # preview
+python patch_gacha_duration.py 248001 $(( $(date +%s) + 200*86400 )) --apply   # backs up to .bak
+
+# 3. relaunch through the launcher; the card picks the new value up at login
+```
+
+Facts that make the tool safe to reuse: header `f3` entries are `{key = (rowId−1)/10, {offset, length}}`,
+records are `0x0A <varint len> <row>`, and the tool rebuilds every offset before installing then re-parses
+what it wrote. Only `f8` changes. It refuses a row with no `end_time`.
+
+Row `248001` in the `us` table, for reference: start `1791464400`, end **now `1810132380`** (2027-05-12
+14:33 UTC), `ssr_times` **70**, Elite pool string `5:1077:1015:1021:1025:10…`, `f32` =
+`MitylSSR01_GunGetShow` → **the featured doll is `1077`**.
 
 ### Open, with the exact next action
 
-1. **Register the current rotation's banners.** Mityl's and Liushih's cards pull, but fall through to the default
-   handling (80 pity, no rate-up, generic pool). Need their banner ids: do one single pull on each card, read
-   `CS_GachaTentimes` from the server log, then add `FeaturedByBanner` entries + `ServedBanners`. Same shape as
-   `{ 168001: 1060 }`.
-2. **Reviving expired banners.** The clock is the only no-patch lever: setting `NTR_SERVER_TIME` inside an
-   expired banner's window brings it back, but the whole rail reverts to that date. Widening a single window in
-   `StaticTable.dll` would keep it visible alongside the current rotation — client patch, not yet attempted.
-   The four-step experiment plan (read countdowns → sample calendar → anchor the schedule in the binary → widen
-   one window) is in audit P146.5. Read it before starting this task.
+1. ~~**Register `248001` (Mityl).**~~ **Closed in P148** — and it did not stop at Mityl: all three character
+   banners on the rail are registered (`ServedBanners` = `168001, 248001, 201001, 209001`), each with its
+   disclosed featured doll (Mityl `1077`, Liushih `1072`, Cheyanne `1070`) and its own Elite pool. No pull was
+   needed on Liushih's card: the dolls came out of `us/GachaData.bytes` (`f30`, `f32`, `f22`). The login
+   guarantee map is now built from `ServedBanners`, so a new banner cannot be left printing "0 access(es)".
+2. **Reviving an expired banner — the lever is located, the demonstration is not done.** The window is
+   `GachaData.end_time` in `us/GachaData.bytes`, and P147 proved it is writable and honoured by the client
+   (Mityl shows 200 days). To bring an expired banner back *alongside* the current rotation, widen its row's
+   `end_time` forward instead of moving the clock — the expired cards already present in the table
+   (`168001`/`162001` end `1780527599`, `169001` shares it) are the candidates. Steps 3–4 of audit P146.5
+   ("anchor the schedule in `StaticTable.dll`") are superseded: the schedule is not in that assembly.
 3. **`SC_PlanActivity` ids are fabricated.** Type 6 sends `63409/63410/63408`, type 5 sends `500261/50064`; none
    exist in any table, and the client logs `StcTableDataMap… 表ID:… 找不到` **546 times per session**. Replace with
    real ids or send empty lists.
@@ -290,12 +332,27 @@ on the identical client. `NTR_SERVER_TIME=<epoch>` is the intentional override f
    Needs a per-doll copy count (archives ÷ 30 already implies it) and a currency for item 47.
 6. **Deviation, deliberate:** item grants use `SC_Items` rather than retail's `SC_UpdateItem { item_id, item_num }`.
    The `SC_Items` path is verified working; switching is a separate change with its own regression surface.
+7. **Weapon banners are not modelled (P148 finding).** `249001`, `202001`, `210001` sit on the rail and are
+   pullable, but nothing in the server reads the banner's type — `GachaData` is not loaded at all — so a pull
+   there runs the character engine (doll pools, character pity, 50/50). **Do not pull on those cards expecting
+   weapons.** Fixing it needs the type (`f4`), the weapon pools (`f23`) and the weapon pity (`f11` = 80).
+8. **The draw reply still carries a ~230-entry canned `Guarantee` map** (`GachaHandler.cs:723` ten-pull,
+   `:979` single) that `ApplyPityCounters` only partly overwrites — the same defect P145 removed from
+   `SC_Record`, and it inflates every pull reply to kilobytes. Mechanical deletion, but it edits the reply the
+   client dereferences, so do it as its own change with a pull to verify.
+9. **The card prints the limit, not the countdown.** With `SC_Record.guarantee[248001] = 60` the card read
+   "80 access(es)", and it still read 80 after 130 pulls. P141 saw the number move on Phaetusa (53 → 51, reset
+   80), so some surface does read the countdown — which one is unresolved. Also unresolved: the table's
+   `ssr_times` is **70** for every character banner while this server sends `CharacterPity` **80**.
 
 ### Dead ends — do not retry
 
-- **Editing `.bytes` tables in `LocalCache/Data/Table`.** The client reads compiled table data from
-  `ClientRes_Windows/2.7.4330/Codes/StaticTable.dll.bytes` (13 MB managed PE). Two structurally-correct row
-  removals changed nothing. If a table must change, the compiled assembly is the target.
+- **Editing `.bytes` tables in the *root* `LocalCache/Data/Table`.** Those are the **server's** download
+  copies (`TableService` fills 1,526 of them, including `GachaTypeListData.bytes`). Deleting
+  `CostumeData.bytes` there changed nothing. That does **not** generalise to the region directories: the
+  client reads `LocalCache/Data/Table/<region>/*.bytes`, and P147 changed a banner window by editing
+  `us/GachaData.bytes`. Corrected in P147 — the old wording of this entry ("if a table must change, the
+  compiled `StaticTable.dll` is the target") is **wrong**.
 - **`CS_Plan` type 22, `SC_GachaList`, the `SC_Record.guarantee` map, `ServedBanners`** — none of them add, remove
   or repoint a Procurement card. Measured, seven ways.
 - **`GachaTypeListData` row removal** — no effect, and the first attempt was also internally invalid: the table

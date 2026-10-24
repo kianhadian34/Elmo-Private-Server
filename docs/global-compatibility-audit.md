@@ -18142,6 +18142,14 @@ been located. If a window's end is a stored 64-bit timestamp, overwriting it wit
 an expired banner visible **alongside** the current rotation, which is the actual goal; that is a client patch,
 not a server feature.
 
+> **Superseded by Phase 147.** The assumption above is wrong: the schedule is **not** in
+> `StaticTable.dll.bytes` (that assembly carries .NET type/field names only). Each window is
+> `GachaData.{start,end}_time` in the client's **per-region** table,
+> `LocalCache/Data/Table/<region>/GachaData.bytes`, and it is a plain `int64` write — done for banner
+> `248001` and verified in game. The experiments below are kept as the record of how the question was framed;
+> step 1 (read the countdowns) is what actually located the value, and steps 3–4 (anchor the schedule in the
+> binary) are unnecessary.
+
 **Experiments to run, cheapest first.**
 
 1. **Read the countdowns.** Every card prints "Ends in D days H hours". At a known clock that gives each window's
@@ -18155,3 +18163,264 @@ not a server feature.
 
 Steps 3–4 are client patches: back up the file first, and expect them to be re-applied after any client update.
 Step 2 is the only lever that needs no patching, and it is also the fallback if 3–4 fail.
+
+---
+
+## Phase 147 — a banner's duration is one int64 in the client's region table
+
+**Objective.** Make the live Mityl character banner (`248001`) last **200 days** instead of the four
+it had left.
+
+**Status.** Done and verified in game. The card now reads *"Ends in 199 days 23 hours"*. The window is
+a single `int64` inside a client table file; no server-side change is involved.
+
+### P147.0 Session baseline (the run every claim below rests on)
+
+| Step | What was run | Result |
+|---|---|---|
+| Orphan cleanup | `Stop-Process` on `GF2_Exilium`, `launcher`, `NTRSimulator` | the previous session had left a patched client running against a **dead** server; all stopped before the build |
+| Build | `dotnet build NTRSimulator.sln` | **0 errors**, 77 warnings |
+| Server | `scratch/p133/start-server.sh` → `scratch/p153/server.log` | TCP `7001`, HTTPS `:443` and `:80`, all handlers registered |
+| Health | `GET /zone/gatelist?version=2.7.4330.0.0&type_id=3&game_channel_id=5` | **HTTP 200**, `{"code":0,"msg":"OK","data":["127.0.0.1:7001"]}` |
+| Client | `daiyan-patcher-0.2.0/target/release/launcher.exe` | target, working dir and dll all verified as `F:\Exilium Standalone Global\GF2Exilium\GF2 Game`; `Injected daiyan.dll` — count 1 |
+| Login | `MsgCsLogin` at 17:46:06 | uid 1, `2.7.4330.14886.28279.3201`, heartbeats at host clock |
+
+The session opened with five banners in `SC_GetGachaCumulativeInfo` — `168001`, `248001`, `162001`,
+`169001`, `4101` — because that map is `ServedBanners ∪ progress rows`, and only `168001` is served.
+
+### P147.1 The countdown is `end_time − SC_Sync.timestamp`, computed by the client
+
+The card read *"Targeted Procurement — Ends in 4 days 8 hours"*. The server clock at that moment was
+`1792851581` (2026-10-24 14:19:41 UTC). The table row for `248001` carries `end_time = 1793228399`
+(2026-10-28 22:59:59 UTC), which is the clock **+ 4 d 8 h 31 m** — the printed line, floored.
+
+That arithmetic match is the proof, not an inference: the countdown is table data minus the clock this
+server supplies. It also explains why no message ever moved it: P145 tested every candidate (registry,
+`SC_GachaList`, `SC_Record.guarantee`, `ServedBanners`) and the *time* was never among them, because it
+is not a server value at all.
+
+### P147.2 The window is in the per-region table, not the compiled assembly
+
+P146.5 expected the schedule in `StaticTable.dll.bytes`. **It is not there.** Negative evidence, all on
+the 12,999,168-byte `LocalCache/…/Codes/StaticTable.dll.bytes`:
+
+| Probe | Result |
+|---|---|
+| Managed PE? | `MZ`, `PE` at 128, `BSJB` metadata at 4,501,632 — yes |
+| `248001` as u32 LE / u64 LE / protobuf varint | 0 / 0 / 0 |
+| the candidate end value as u64 LE | present, but as one of 102 unrelated epoch-shaped constants |
+| `GachaData`, `GachaTypeListData` as ASCII | 0 and 0 |
+| `Mityl` | 2 hits, both **.NET metadata names** (`ActivityMityl`, `store_tag_type_activity_Mityl`) |
+
+The `.u` companions (`…_HUDll.u`, `…_AOT.u`) are 12-byte-header + embedded-PE duplicates of their
+managed twins (P19.2a, P20.5), so they are not an additional data source; they are also locked while the
+client runs.
+
+What the client actually reads is the **region copy** of every data table:
+
+```
+…/GF2_Exilium_Data/LocalCache/Data/Table/<region>/<TableName>.bytes     region ∈ intl jp kr tw us vn
+…/GF2_Exilium_Data/LocalCache/Data/Table/<TableName>.bytes              the server's download dir
+```
+
+`GachaData.bytes` exists **only** in the region directories (`us` = 107,293 B). The root directory —
+1,526 files, which `TableService` fills — has no `GachaData.bytes` at all, which is why the server never
+noticed the banner windows.
+
+**Correction to a recorded dead end.** "The client does not read `LocalCache/Data/Table/*.bytes`" (CostumeData
+deletion, no effect) was measured against the **root** directory. The region subdirectory is read, and that
+is what the Procurement cards render from.
+
+### P147.3 The container, and the row
+
+Same container `TableService` parses:
+
+```text
+[u32 LE headerSize][header protobuf][row blob]
+
+header = { f1: 10, f2: 1, f3: [ { f1: <key>, f2: { f1: <record offset>, f2: <record length> } } ] }
+rows   = 0x0A <varint len> <row protobuf>        (the header length covers prefix + varint)
+key    = (rowId - 1) / 10                        (4300 -> 43001, 16900 -> 169001)
+```
+
+All 211 records in the `us` file were walked: offsets are contiguous from 0 and their lengths sum exactly
+to the blob size, so the index is complete and self-consistent.
+
+Row `248001`, decoded (`GachaData`: f1 id, f4 type, f7 `start_time`, f8 `end_time`, f11 `ssr_times`, f14
+`ssr_up_list`, the rest name/pool/rate strings):
+
+| Field | Value | Reading |
+|---|---|---|
+| f1 | `248001` | banner id — the id `CS_GachaTentimes` carries |
+| f4 | `3` | character banner (`169001` is `4`, a weapon banner) |
+| f7 | `1791464400` | start 2026-10-08 13:00 UTC |
+| f8 | `1793228399` | **end** 2026-10-28 22:59:59 UTC |
+| f11 / f12 | `70` / `10` | the table's own pity limit is **70**, not the 80 this server hardcodes |
+| f22 | `5:1077:1015:1021:1025:10…` | Elite pool: featured **1077** + the seven standards |
+| f27 | `5:1077,4:1001:1008` | rate-up mapping |
+| f30 / f32 | `1077` / `MitylSSR01_GunGetShow` | doll 1077 is Mityl |
+
+So the Elite pool string alone answers the open item the handoff was going to spend two pulls on:
+**banner `248001` features doll `1077`**.
+
+### P147.4 The change (executed)
+
+Tool, kept in the repository so it survives scratch cleanup: `patch_gacha_duration.py`.
+
+```bash
+python patch_gacha_duration.py 248001 $(( $(date +%s) + 200*86400 )) --apply
+```
+
+| | |
+|---|---|
+| File | `…/LocalCache/Data/Table/us/GachaData.bytes` |
+| Backup | `GachaData.bytes.bak` (written once, never overwritten) |
+| Fields touched | `f8` only. Every other field is byte-identical; verified by dumping the row before and after |
+| end_time | `1793228399` → **`1810132380`** (2027-05-12 14:33 UTC = 18:03 local, +200 d from patch time) |
+| Sizes | file 107,293 → 107,295 B; row blob 104,303 B unchanged; header 2,986 → 2,988 B |
+| Verification | the written file is re-parsed by the tool and the row re-read before install; a second dry run against the installed file reproduces `end 1810132380` at the same size |
+
+The header grew exactly 2 bytes for a **cosmetic** reason worth recording: the shipped file omits the
+`f1` (offset) of the entry whose record starts at offset 0 — proto3 default — and the tool writes it
+explicitly (`… 12 05 08 00 10 fa 03` instead of `… 12 03 10 fa 03`). Same values, canonical form; the
+client accepts it. A byte-for-byte header would require preserving omission, which nothing needs.
+
+The client must be closed first: it holds the table open and only re-reads it at startup. Sequence used:
+stop `GF2_Exilium` + `launcher` (server left running) → apply → relaunch `launcher.exe`.
+
+### P147.5 Verified in game
+
+After relaunch: injection count 1, `MsgCsLogin` received, and the card renders
+**"Ends in 199 days 23 hours"** for Mityl (screenshot, 2026-10-24). The table was **not re-fetched** —
+the file is still 107,295 B after startup, so the patch is not being repaired by a resource check.
+
+### P147.6 What this settles, and what it leaves open
+
+Settled:
+
+- A banner's duration is `GachaData.end_time` in the client's region table. Widening it is a **single
+  int64 write**, no IL change, no hook.
+- P146.5's stated goal — keeping an expired banner visible *alongside* the current rotation — now has a
+  located, writable target. It has not yet been demonstrated on an expired row; the mechanism is proven,
+  the demonstration is one command away.
+- `248001 → 1077`, and the table's pity for it is 70.
+
+Open:
+
+1. **`248001` is still not served.** `ServedBanners` is `[168001]` and `SC_Record.guarantee` is built from
+   `4101` + `168001` only, so at login the Mityl card prints **"0 access(es) will guarantee…"** (it showed
+   60 only after a draw reply set it, P141 logic). Registering it needs `FeaturedByBanner` + `ServedBanners`,
+   both now known values.
+2. **Pity 80 vs the table's 70** — `GachaRules.PityByBanner` has no entry for `248001`; the table does.
+3. **Other windows in the same table:** `168001` and `162001` end `1780527599` (2026-06-03 22:59:59 UTC),
+   `169001` (weapon, type 4) shares that window, `4101` carries no start/end at all.
+4. **Only `us` was patched.** `intl/jp/kr/tw/vn` still carry the shipped window; a resource re-download or
+   a `stcVersion` change restores the shipped table and the patch must be re-applied from `.bak`.
+5. The new end is 200 days **from patch time**, not from the banner's original start.
+
+---
+
+## Phase 148 — Phaetusa's rules applied to the October rotation
+
+**Objective.** The Phaetusa banner (`168001`) carries everything tuned in P129–P144 — retail base rates,
+the 10th-access floor, the pity ramp, the curated Elite pool, the featured 50/50 and the lost-50/50 flag.
+Make the banners that are on the rail **now** behave the same way.
+
+**Status.** Done and verified in game: 13 ten-pulls on the live banner, featured and new-standard drops both
+observed, 0 server errors.
+
+### P148.1 What "the Phaetusa rules" actually are, in code
+
+Most of the work from those phases is banner-agnostic and needed nothing:
+
+| Rule | Where it lives | Per-banner? |
+|---|---|---|
+| base rates 0.6 / 3 / 3, 10th-access floor, soft-pity ramp from 58 | `GachaRules` constants + `HandleGachaTentimes` | no |
+| pity limit | `GachaRules.PityFor` | **yes** |
+| featured doll + 50/50 + `SsrUp` after a lost 50/50 | `GachaRules.FeaturedFor`, `GachaProgress.SsrUp` | **yes** |
+| the standards half of the Elite pool | `GachaRules.StandardElites` | **yes — and it turns out to vary by rotation** |
+| which banners get a live counter | `GachaHandler.ServedBanners`, `LoginHandler` guarantee map | **yes** |
+
+So "apply it" reduces to filling in three per-banner inputs. The engine is shared, which is why the ten-pull
+on Mityl behaved exactly like a Phaetusa pull.
+
+### P148.2 The rail, enumerated from the client's own table
+
+The P147 table answers this without a single pull — every row whose `[start_time, end_time]` contains the
+server clock is on the rail (P146's model). At clock `1792853344` the `us/GachaData.bytes` file has **11** such
+rows:
+
+| id | type | window | what it is |
+|---|---|---|---|
+| `248001` | 3 | 2026-10-08 → 2026-10-28 *(now 2027-05-12, P147)* | Mityl — featured **1077** |
+| `201001` | 3 | same | Liushih — featured **1072** |
+| `209001` | 3 | same | Cheyanne — featured **1070** |
+| `249001` | 4 | same | Mityl's weapon banner |
+| `202001` | 4 | same | Liushih's weapon banner |
+| `210001` | 4 | same | Cheyanne's weapon banner |
+| `98001`, `188001`, `221001`, `287001` | 9 | various | skin gachas (Clukay, Loreley, Leva, Springfield) |
+| `99001` | 8 | 2023 → 2099 | — |
+
+Six cards on the rail = the three character banners plus one weapon banner each, which is what the screenshots
+show.
+
+### P148.3 The finding that changed the fix: the Elite pool is not constant
+
+The pool each banner *discloses* is `GachaData.f22`, the `5:` list — featured doll first, then the permanent
+standards:
+
+```text
+168001 (Phaetusa, May)   5:1060:1015:1021:1025:1027:1029:1033:1043         featured + 7
+248001 / 201001 / 209001 5:<id>:1015:1021:1025:1027:1029:1033:1043:1049    featured + 8
+4101 (standard banner)   5:1015:1021:1025:1027:1029:1033:1043:1049         8, no featured
+```
+
+`StandardElites` in `GachaRules` was the Phaetusa-era list of seven, which was right in May and **wrong for
+every banner on the current rail**: doll **1049** joined the permanent pool between the rotations. Copying
+Phaetusa's constant across unchanged would have silently made 1049 unobtainable on Mityl/Liushih/Cheyanne and
+split the disclosed 0.6 % across eight names instead of nine. This also retires P140's "no table field
+separates them" — `f22` is that field; it was found in P147 while locating the banner window.
+
+### P148.4 The change (executed)
+
+| File | Change |
+|---|---|
+| `NTRSimulator.GameServer/Services/GachaRules.cs` | `StandardElitesSeven` / `StandardElitesEight` + `StandardElitesByBanner` (`248001`, `201001`, `209001`, `4101`) and `StandardElitesFor(gachaId)`; `FeaturedByBanner` gains `248001→1077`, `201001→1072`, `209001→1070`; `ElitePoolFor` uses the per-banner list |
+| `NTRSimulator.GameServer/Handlers/GachaHandler.cs` | `ServedBanners` = `[168001, 248001, 201001, 209001]`, made `internal` so login can read the same list; the draw's Elite pool is built from `StandardElitesFor(gachaId)` |
+| `NTRSimulator.GameServer/Handlers/LoginHandler.cs` | `SC_Record.guarantee` is now built from `GachaHandler.ServedBanners` instead of two hardcoded ids, so adding a banner cannot leave the card showing `0 access(es)` (the P147 symptom) |
+
+`168001` stays in `ServedBanners` even though its window closed: pinning `NTR_SERVER_TIME` into May brings the
+banner back and its counter has to be right when it does.
+
+### P148.5 Verified
+
+| Check | Evidence |
+|---|---|
+| Build | `dotnet build NTRSimulator.sln` — **0 errors**, 77 warnings |
+| Login counters | `Login: gacha countdown for uid 1: 168001 -> 76, 248001 -> 60, 201001 -> 80, 209001 -> 80` |
+| The packet actually carries all four | `SC_Record` payload 51 B: `32 06 08 C1 A0 0A 10 4C` (168001,76), `32 06 08 C1 91 0F 10 3C` (248001,60), `32 06 08 A9 A2 0C 10 50` (201001,80), `32 06 08 E9 E0 0C 10 50` (209001,80) |
+| Cumulative map | `Gacha: cumulative info for 7 banner(s)` — the four served plus the three with saved progress |
+| Pool is the eight-name one | `pools E8+up1077/S10/SW61/RW61` on every draw (was `E7+up0/…`) |
+| Featured doll really is in the pool | `itemId 1077` dropped twice in 13 ten-pulls |
+| The new standard is really in the pool | `itemId 1049` dropped twice — impossible before this phase |
+| 50/50 machinery still intact | a lost 50/50 armed `ssrUp: true` on the next reply; the counter reset on the Elite drop |
+| Server health | 0 ERR/FTL across 13 ten-pulls |
+
+### P148.6 Open
+
+1. **The card's number is the limit, not the countdown.** With `SC_Record.guarantee[248001] = 60` the card
+   printed "**80** access(es)", and it still printed 80 after 130 pulls. P141 recorded a number that moved
+   (53 → 51, reset 80) on Phaetusa, so some surface does read the countdown — which one, and why the card does
+   not, is unresolved. Not introduced by this phase (it printed `0` before it, P147).
+2. **Pity 80 vs the table's 70.** `GachaData.ssr_times` is 70 for every character banner in both rotations;
+   this server sends `CharacterPity = 80`. Unconfirmed either way.
+3. **Weapon banners are not modelled.** `249001`, `202001`, `210001` are on the rail and pullable, but no
+   server code reads the banner's type — `GachaData` is not loaded at all — so a pull there runs the character
+   engine (doll pools, character pity). Needs its own phase; do not pull on those expecting weapons.
+4. **The draw reply still carries the upstream canned map.** `SC_GachaAcquirement.Guarantee` is initialised
+   with ~230 hardcoded entries (`GachaHandler.cs:723` for the ten-pull, `:979` for the single) and
+   `ApplyPityCounters` overwrites only the served ones — the same defect P145 removed from `SC_Record`. It
+   inflates every pull reply to kilobytes. Mechanical to delete, but it touches the reply the client
+   dereferences, so it wants its own verified pass.
+5. Skin gachas (type 9) have no handler path at all.
+6. All of this is `us`-region specific (`f22`/`f30` are per-region table values).
