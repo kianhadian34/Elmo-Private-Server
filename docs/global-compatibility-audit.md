@@ -18045,6 +18045,10 @@ The last test is the decisive one: with `{ 170001: ... }` as the only registry e
 still carried `gachaId 168001`. So the card owns its banner id; the server's map supplies only the countdown that
 the card prints. Alva's and Dushevnaya's ids are likewise the client's.
 
+> **Superseded by Phase 146.** The conclusion below is wrong. The rail is not frozen in the client — it is
+> selected by the **server clock**. The client carries the whole shipped schedule, and a clock pinned to
+> 2026-05-23 was showing that week's rotation. See P146.
+
 ### P145.5 Consequence for adding banners
 
 The client decides which cards exist and which banner each one pulls. Adding a limited-banner card therefore
@@ -18067,5 +18071,49 @@ three weapon banners.
 - `SC_Record.guarantee` now carries only the served banner. Behaviour is unchanged (the map is not the registry),
   but it no longer advertises 210 banners this server cannot grant.
 
-
 ---
+
+## Phase 146 — the server clock selects the banner rotation
+
+**Objective.** Settle whether this server can put more limited banners on the Procurement rail.
+
+**Status.** Answered, positively. The rail is not frozen in the client: the **clock** chooses the rotation.
+
+### P146.1 How this was found
+
+Phase 145 tested every message, map and table and concluded the rail was client-owned. That conclusion was
+wrong, and the disproof came from the player: the live service is currently running **Mityl and Liushih**, and
+this server was showing **Phaetusa / Alva / Dushevnaya** on the *identical, current client*. Same client,
+different server, different rotation — so the difference had to be server-supplied.
+
+The one input we had been holding fixed was the clock. `StaticConfig.ServerTimeUnix` was pinned to
+`1779518860` (2026-05-23) in P131 to stop banners vanishing, and that pin was silently acting as a **banner
+selector**: the client carries the whole shipped schedule — every banner the build knows, past and future — and
+lists the entries whose window contains the server clock.
+
+### P146.2 Verified
+
+Setting `NTR_SERVER_TIME=1792847568` (the real current time) and relaunching showed the current live rotation
+(Mityl, Liushih). Nothing else changed: same build, same tables, same messages. Confirmed by the player.
+
+```
+MsgScSync: { "timestamp": "1792847568" }   -> rail = current live rotation
+MsgScSync: { "timestamp": "1779518860" }   -> rail = Phaetusa / Alva / Dushevnaya
+```
+
+### P146.3 Consequence for adding banners
+
+Every banner this client build shipped is available; the server picks the *date*, not the list. So:
+
+- **To show a given limited banner:** set the clock inside its window. `NTR_SERVER_TIME=<epoch>` pins a
+  rotation deliberately.
+- **To show a banner the build does not contain:** still requires client work (art + schedule entry), which is
+  what P145 described — but that is a *new content* problem, not a *showing banners* problem.
+- **What cannot be done:** removing a card. Every in-window entry renders, and the two standard Procurement
+  cards are always in window.
+
+### P146.4 Change
+
+`StaticConfig.ServerTimeUnix` now defaults to the host clock, so the rotation follows the real service;
+`NTR_SERVER_TIME` remains the override for pinning a specific rotation. The P131 unit fix (seconds, never
+milliseconds) stands — that bug is what made pinning seem necessary in the first place.

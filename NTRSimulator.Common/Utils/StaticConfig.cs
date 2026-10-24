@@ -73,24 +73,27 @@ namespace NTRSimulator.Common.Utils
             Environment.GetEnvironmentVariable("NTR_CODE_RES_VERSION") ?? "2.0.3936";
 
         /// <summary>
-        /// Pinned "now" for the game clock, in Unix <b>seconds</b>.
+        /// "Now" for the game clock, in Unix <b>seconds</b>.
         ///
         /// <c>SC_Sync.timestamp</c> is seconds: the client stores it verbatim as
-        /// <c>GF2AccountLoginTS</c> and renders <c>GF2AccountLoginDate 2026-5-23</c> from it. The
-        /// schedule-driven UI (gacha banners, activity plans) is gated on that clock, and everything
-        /// this build's tables contain lives in the 2026-05/06 window, so the clock is pinned inside
-        /// that window instead of following the host clock.
-        /// <c>1779518860 == 2026-05-23 06:47:40 UTC</c>, four days inside the banner window this
-        /// server advertises (1779148800..1780963199).
+        /// <c>GF2AccountLoginTS</c> and renders the login date from it.
         ///
-        /// Sending milliseconds here — the previous heartbeat behaviour — advanced the client's clock
-        /// by a factor of ~1000 and closed every window at once: the banner list rendered at login and
-        /// emptied on the first heartbeat, with no client request in between.
+        /// The clock does more than display a date — it selects the **banner rotation**. The client carries
+        /// the whole shipped schedule (every banner the build knows, past and future); the entries whose
+        /// window contains this value are the ones the Procurement screen lists. That is why a clock pinned
+        /// to 2026-05-23 showed Phaetusa/Alva/Dushevnaya while the live service shows Mityl/Liushih on the
+        /// identical client (docs Phase 146).
+        ///
+        /// Default: follow the host clock, so the rotation matches the real service. <c>NTR_SERVER_TIME</c>
+        /// overrides it, which is how a specific rotation can be pinned on purpose.
+        ///
+        /// Seconds, never milliseconds: sending milliseconds — the previous heartbeat behaviour — advanced
+        /// the client's clock by a factor of ~1000 and closed every window at once.
         /// </summary>
         public static long ServerTimeUnix =>
             long.TryParse(Environment.GetEnvironmentVariable("NTR_SERVER_TIME"), out long pinned) && pinned > 0
                 ? pinned
-                : 1779518860L;
+                : DateTimeOffset.UtcNow.ToUnixTimeSeconds();
 
         public static string ResUrlCdn =>
             Environment.GetEnvironmentVariable("NTR_RES_CDN")
