@@ -41,6 +41,35 @@ namespace NTRSimulator.GameServer.Handlers
 
             connection.Account = account;
 
+            // Every account owns every costume (P154). Option 1 of the two ways to obtain them: the
+            // shop path needs the store wired, this needs one insert per costume and an SC_Index flag.
+            // Runs only when the account is short, so it is a single count on a normal login.
+            if (Environment.GetEnvironmentVariable("NTR_ALL_COSTUMES") != "0")
+            {
+                int owned = inventoryService.GetPlayerInventory<CostumeEntity>(account.Uid).Length;
+                int available = tableService.GetTable<CostumeData>().Count;
+
+                if (owned < available)
+                {
+                    inventoryService.AddAll<CostumeEntity>(account.Uid);
+                    Log.Information("Login: granted all costumes to uid {Uid} ({Before} -> {After})",
+                        account.Uid, owned, tableService.GetTable<CostumeData>().Count);
+                }
+
+                // Accessories are a separate inventory: the "Costume Accessories" grid (Headwear / Top /
+                // Legwear) is fed by CostumePartData, not by the costume grant. Without this the outfit is
+                // owned but every accessory under it stays padlocked (P155).
+                int ownedParts = inventoryService.GetPlayerInventory<CostumePartEntity>(account.Uid).Length;
+                int availableParts = tableService.GetTable<PartsListData>().Count;
+
+                if (ownedParts < availableParts)
+                {
+                    inventoryService.AddAll<CostumePartEntity>(account.Uid);
+                    Log.Information("Login: granted all costume accessories to uid {Uid} ({Before} -> {After})",
+                        account.Uid, ownedParts, tableService.GetTable<PartsListData>().Count);
+                }
+            }
+
             // if this is the first login, give player default guns
             // (this is not the correct place to do this, better to be done at tutorial login instead of normal, not implemented yet)
             if (account.Guns.Count == 0)

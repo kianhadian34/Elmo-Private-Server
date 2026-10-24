@@ -629,22 +629,70 @@ namespace NTRSimulator.GameServer.Handlers
 
         public override void HandleGunCostume(CS_GunCostume request, Connection connection)
         {
-                
-                connection.Send(new SC_GunCostume
-                {
-                    GunId = request.GunId,
-                    CostumeId = request.CostumeId,
-                });
+            // The costume message carries no parts: switching outfit leaves the accessory selection alone.
+            SaveGunCostume(connection, request.GunId, request.CostumeId, null);
+
+            connection.Send(new SC_GunCostume
+            {
+                GunId = request.GunId,
+                CostumeId = request.CostumeId,
+            });
         }
 
         public override void HandleGunCostumeParts(CS_GunCostumeParts request, Connection connection)
         {
+            SaveGunCostume(connection, request.GunId, request.CostumeId, request.CostumeParts);
+
             connection.Send(new SC_GunCostumeParts
             {
                 CostumeId = request.CostumeId,
                 CostumeParts = request.CostumeParts,
                 LLLFHFLGNCH = request.LLLFHFLGNCH,
             });
+        }
+
+        /// <summary>
+        /// Persists the outfit a doll is wearing. The client only *sends* the choice; the gun list it gets at
+        /// login reads <c>Gun.Costume</c> / <c>Gun.CostumeParts</c> straight off these two columns, so
+        /// echoing the request back without saving leaves every doll in its default outfit on the next launch
+        /// (P156).
+        /// </summary>
+        private void SaveGunCostume(Connection connection, uint gunId, uint costumeId, uint? costumeParts)
+        {
+            if (connection.Account is null) return;
+            uint uid = connection.Account.Uid;
+
+            GunEntity? gun = inventoryService.GetPlayerInventory<GunEntity>(uid)
+                .FirstOrDefault(g => g.GunId == gunId);
+
+            if (gun is null)
+            {
+                Log.Warning("GunCostume: uid {Uid} has no doll {Doll}", uid, gunId);
+                return;
+            }
+
+            // 0 is "no outfit override" and is always allowed; anything else has to be owned, otherwise a
+            // client could point a doll at a costume the account never received.
+            if (costumeId != 0 &&
+                !inventoryService.GetPlayerInventory<CostumeEntity>(uid).Any(c => c.CostumeId == costumeId))
+            {
+                Log.Warning("GunCostume: uid {Uid} does not own costume {Costume} (doll {Doll})",
+                    uid, costumeId, gunId);
+                return;
+            }
+
+            if (gun.CostumeId == costumeId && (costumeParts is null || gun.CostumeParts == costumeParts))
+                return;
+
+            gun.CostumeId = costumeId;
+
+            if (costumeParts is uint parts)
+                gun.CostumeParts = parts;
+
+            db.SaveChanges();
+
+            Log.Information("GunCostume: doll {Doll} wearing {Costume}, parts {Parts}",
+                gunId, costumeId, costumeParts is uint p ? p : gun.CostumeParts);
         }
 
         public override void HandleGetGunRemouldingPluginLockPlan(CS_GetGunRemouldingPluginLockPlan request, Connection connection)

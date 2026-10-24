@@ -627,14 +627,18 @@ namespace NTRSimulator.GameServer.Handlers
                 scIndex.Indices[20].Details[weapon.WeaponId] = true;
             }
 
+            // Index assignments are idempotent on purpose: with every costume granted (P154) a duplicate
+            // id here would throw on Add and take the whole index response down.
             foreach (CostumeEntity costume in inventoryService.GetPlayerInventory<CostumeEntity>(connection.Account.Uid))
             {
-                scIndex.Indices[13].Details.Add(costume.CostumeId, true);
+                scIndex.Indices[13].Details[costume.CostumeId] = true;
             }
 
             foreach (CostumePartEntity costumePart in inventoryService.GetPlayerInventory<CostumePartEntity>(connection.Account.Uid))
             {
-                scIndex.Indices[14].Details.Add(costumePart.CostumePartId, false);
+                // true = owned, same as the costume list above. This used to be sent as false, which left
+                // every accessory in the refitting room padlocked even for parts the account had (P155).
+                scIndex.Indices[14].Details[costumePart.CostumePartId] = true;
             }
 
             foreach (BackgroundEntity background in inventoryService.GetPlayerInventory<BackgroundEntity>(connection.Account.Uid))
