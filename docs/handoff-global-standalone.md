@@ -280,6 +280,10 @@ on the identical client. `NTR_SERVER_TIME=<epoch>` is the intentional override f
 | 151 | Drops read from the client's own `GachaData` table instead of hand-written lists | `211 banners read`; login map carries 186 counters; `2001 -> 70` / `3001 -> 80` per type |
 | 152 | Character rate-ups: `f30` is a decimal **string**, not a varint — every character banner had `up0` | `pools E8+up1076`; Soppo dropped, roster 22 → 23, pity reset |
 | 153 | Re-runs closed: one card per character/weapon, newest run kept | 186 → 86 cards; `86 featured ids, 0 with >1 card`; server serves 86 |
+| 154 | Every account owns every costume (login-time grant, `NTR_ALL_COSTUMES=0` disables) | `granted all costumes to uid 1 (25 -> 104)`, 0 errors |
+| 155 | Costume accessories: separate inventory (`PartsListData`, 327 rows) granted at login, and index type 14 now reports `true` instead of `false` | `granted all costume accessories to uid 1 (0 -> 327)`, 327 distinct ids, 0 errors |
+| 156 | Outfit choice persists: `HandleGunCostume` / `HandleGunCostumeParts` save `Guns.CostumeId` + `CostumeParts` instead of only echoing | build 0 errors, 0 ERR/FTL; costume verified in game |
+| 157 | Accessories after relaunch — **open**. Encoding cracked (4 bits/slot, 1-based, head/top/leg); client never reads `costume_parts` (0 refs in `Assembly-CSharp`) | values `274/275/531/787`; every push ignored; speculative pushes reverted |
 
 > **Table trap worth remembering:** `GachaData` stores the featured doll (`f30`) as text, and the weapon
 > featured (`f29`) as a `"5:10763,4:…"` string. Only ids inside the pool strings (`f22`/`f23`) are decimal

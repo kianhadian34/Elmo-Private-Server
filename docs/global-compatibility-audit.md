@@ -18746,3 +18746,221 @@ duplicate-full table, so this step is reversible on its own.
    single-banner mode.
 3. This is a client-table change like P147/P150: a resource re-download restores the shipped rows and both
    patches must be re-applied.
+
+---
+
+## Phase 154 — every account owns every costume
+
+**Objective.** Unlock all costumes instead of making the shop work. Two routes were on the table — grant them,
+or let players buy them with the (effectively infinite) currency — and granting is one insert per costume
+against a whole store implementation.
+
+**Status.** Implemented and running: uid 1 went from 25 to 104 costumes on the next login, 0 errors.
+
+### P154.1 What already existed
+
+The pieces were there, wired to a manual trigger:
+
+| Piece | Where |
+|---|---|
+| `CostumeEntity` (`Costumes.CostumeId` per account) | `NTRSimulator.Database/Entities/CostumeEntity.cs` |
+| `AddAllCostumes(uid)` — every `CostumeData` row plus every costume attached to a doll (`GunData.EILBLOLKOCM`), skipping what the account already has | `Services/CostumeService.cs:13` |
+| `/inventory addall costume` | `Commands/InventoryCommand.cs` |
+| ownership reaches the client as `SC_Index` type **13**, `Details[costumeId] = true` | `Handlers/IndexHandler.cs:632` |
+| equipping a costume on a doll | `GunHandler.HandleGunCostume` |
+
+So nothing had to be invented; the account simply never had the grant run. `CostumeData.bytes` in the server's
+table directory holds **104** rows (its `.bak` holds 53 — an earlier expansion), and the account held 25 (the
+default outfit of each doll it owns, granted with the doll since P128).
+
+### P154.2 The change
+
+| File | Change |
+|---|---|
+| `Handlers/LoginHandler.cs` | After the account is resolved: if `NTR_ALL_COSTUMES` is not `"0"` and the account owns fewer costumes than `CostumeData` has rows, run `inventoryService.AddAll<CostumeEntity>(uid)` and log the before/after. A normal login costs one count. |
+| `Handlers/IndexHandler.cs` | Costume and costume-part index entries use `[id] = value` instead of `Add(id, value)` — with every costume owned, a duplicate id would have thrown on `Add` and taken the whole `SC_Index` response down |
+
+`NTR_ALL_COSTUMES=0` disables the grant for an account that should stay stock; `/inventory addall costume`
+still works as a manual trigger.
+
+### P154.3 Verified so far
+
+| Check | Result |
+|---|---|
+| Build | 0 errors |
+| Grant ran | `Login: granted all costumes to uid 1 (25 -> 104)` |
+| Database | 104 distinct `CostumeId` rows for the account, no duplicates |
+| Index response | no exception; 0 ERR/FTL in the session log |
+| In game | **pending player check** — the refitting room and the costume list should show every outfit as owned |
+
+### P154.4 Open
+
+1. **The table is the ceiling.** Only the 104 ids in `CostumeData.bytes` can be granted; if this client build
+   knows costumes the server's table copy does not, they stay locked until the table is refreshed.
+2. Costume **parts** (`CostumePartData`, index type 14) are granted the same way by the existing service but
+   were not part of this ask; they follow the same "all or nothing" shape if wanted.
+3. Buying from the shop remains unimplemented — that was the alternative route and is untouched.
+
+---
+
+## Phase 155 — costume accessories (Headwear / Top / Legwear)
+
+**Objective.** The outfits were owned after P154 but each one's accessories still showed a padlock in the
+refitting room's **Accessories** grid.
+
+**Status.** Done server-side and running; pending a look at the grid in game.
+
+### P155.1 Root cause — two faults, not one
+
+| Fault | Detail |
+|---|---|
+| Nothing granted them | Accessories are a **separate inventory** (`CostumeParts.CostumePartId`), populated from `PartsListData` (`f1 = ItemId`, 327 rows). The P154 grant only touched `CostumeData`, so the account owned 0 accessories. |
+| The index said "not owned" | `IndexHandler` wrote `Indices[14].Details[partId] = false` for every part the account owned. Type 13 (costumes) uses `true`; type 14 was hardcoded to `false`, so even a granted part would have rendered padlocked. |
+
+The single unlocked accessory per slot in the screenshots is the doll's built-in default, which the client
+applies without consulting the index.
+
+### P155.2 The change
+
+| File | Change |
+|---|---|
+| `Handlers/LoginHandler.cs` | The `NTR_ALL_COSTUMES` block also compares owned parts against `PartsListData` and runs `inventoryService.AddAll<CostumePartEntity>(uid)` when short — same one-count-on-a-normal-login shape |
+| `Handlers/IndexHandler.cs` | `Indices[14].Details[partId] = true` — owned now means owned, as it already did for costumes |
+
+### P155.3 Verified so far
+
+| Check | Result |
+|---|---|
+| Build | 0 errors |
+| Grant ran | `Login: granted all costume accessories to uid 1 (0 -> 327)` |
+| Database | 327 distinct `CostumePartId` rows, no duplicates |
+| Errors | 0 |
+| In game | **pending player check** — the Accessories grid should show every Headwear / Top / Legwear unlocked |
+
+### P155.4 Notes
+
+1. Costume and accessory grants are independent: a costume without its parts shows an equipped outfit with a
+   grid full of padlocks, which is exactly how P154 looked.
+2. `PartsListData` is the ceiling here too — 327 ids. Refresh the table to reach accessories it does not list.
+3. `NTR_ALL_COSTUMES=0` disables both grants, since they share the switch.
+
+---
+
+## Phase 156 — the outfit choice survives a relaunch
+
+**Objective.** After P155 every outfit and accessory was unlocked, but relaunching the client reset every
+doll to its default outfit.
+
+**Status.** Fixed server-side and running; needs an equip + relaunch to confirm end to end.
+
+### P156.1 Root cause — the handlers never saved
+
+`HandleGunCostume` and `HandleGunCostumeParts` were pure echoes: they built `SC_GunCostume` /
+`SC_GunCostumeParts` straight from the request and returned. Nothing wrote `Guns.CostumeId` or
+`Guns.CostumeParts`.
+
+The client does not keep this itself. On login the doll list carries the outfit per doll —
+`ProtoExtensions.ToProtoGunCharacter` sets `Costume = gun.CostumeId` and `CostumeParts = gun.CostumeParts` —
+so the outfit the player sees at login is exactly what those two columns say. Echo-only handlers therefore
+looked correct in session and reverted on the next launch. `Guns.CostumeId` still held the default granted
+with each doll (`1001 -> 1100100`, `1008 -> 1100800`, …) and `CostumeParts` was `0` everywhere.
+
+### P156.2 The change (`Handlers/GunHandler.cs`)
+
+Both handlers now call a shared `SaveGunCostume(connection, gunId, costumeId, costumeParts?)` before echoing:
+
+| Rule | Why |
+|---|---|
+| Doll must belong to the account | Looked up through `inventoryService.GetPlayerInventory<GunEntity>`; unknown doll is logged and dropped |
+| `costumeId != 0` must be owned | Ownership checked against `Costumes`; `0` is "no override" and always allowed, so resetting to default still works |
+| `costumeParts` is nullable | `CS_GunCostume` has only `gun_id` + `costume_id`, so switching outfit must not wipe the accessory selection; `CS_GunCostumeParts` carries the parts and does write them |
+| No-op writes are skipped | Equipping what is already worn returns without touching the context, so re-entering the room does not spam the DB |
+
+The echoes are unchanged, so client behaviour in-session is identical — the only difference is that the
+choice now exists on the server.
+
+### P156.3 Verified so far
+
+| Check | Result |
+|---|---|
+| Build | 0 errors |
+| Server | starts clean, 0 ERR/FTL after injection |
+| Baseline in DB | defaults only: `1001 -> 1100100`, `1008 -> 1100800`, `CostumeParts = 0` for all |
+| Equip → relaunch | **pending player check** |
+
+### P156.4 Notes
+
+1. `Guns.CostumeParts` is a single `uint`, matching the client's `costume_parts` field (one value, not a
+   list per slot), so no schema change was needed.
+2. Dorm and lobby displays read `gun.CostumeId` too (`DormHandler`, `LobbyHandler`), so they pick up the
+   saved outfit without their own change.
+3. `LLLFHFLGNCH` on the parts message is echoed but not stored — there is no column for it and the doll list
+   has no matching field.
+
+---
+
+## Phase 157 — accessories after a relaunch: narrowed to the client, not fixed
+
+**Objective.** P156 made the outfit persist. Accessories still came back as the costume's default combination
+after relaunch. This phase was the investigation; it ends with the cause located on the client side and the
+server-side options exhausted.
+
+**Status.** Open. Outfit persists; accessory selection does not survive a restart and no server change fixes it.
+
+### P157.1 The encoding, cracked
+
+Four clicks on known cards produced these `costume_parts` values (session log, `22:08`):
+
+| Click | Value | Layout |
+|---|---|---|
+| Headwear 2nd | `274` = `0x0112` | head 2 |
+| Headwear 3rd | `275` = `0x0113` | head 3 |
+| Legwear 2nd | `531` = `0x0213` | leg 2 |
+| Legwear 3rd | `787` = `0x0313` | leg 3 |
+
+So: **4 bits per slot, 1-based card index, `0` = nothing equipped**, in this order —
+
+| Bits | Slot |
+|---|---|
+| 0-3 | Headwear |
+| 4-7 | Top |
+| 8-11 | Legwear |
+| 12-15 | unused (always 0 here) |
+
+`0x111` is therefore the costume's default (first card everywhere), which is what the client shows after a
+relaunch.
+
+### P157.2 What the server does correctly
+
+`Guns.CostumeParts` holds exactly what the client sent (`819`, `787`, `803`, `274` at various points), the
+handler stores it on every change, and the login doll list carries it back in `Gun.costume_parts`.
+
+### P157.3 What the client does not do
+
+| Test | Result |
+|---|---|
+| `Guns.CostumeParts = 787` in the DB, relaunch | grid shows the **first** card in all three rows, not 3/1/3 |
+| `Guns.CostumeParts = 274` in the DB, relaunch | same, all first cards |
+| `SC_GunCostumeParts` pushed right after the doll list at login | no change |
+| `SC_GunCostumeParts` pushed when the Barrack loads (`CS_LobbyGetBuildInfo`) | no change |
+| Metadata scan of `Assembly-CSharp.dll` (a plain .NET PE, read with `System.Reflection.Metadata`) | **0 methods reference `costume_parts`** — the field is write-only in this build |
+
+The scan is the decisive one: the doll list applies `gun.costume` (which is why the outfit persists) and never
+reads `gun.costume_parts`. Nothing in the game assembly touches accessory state at all, so there is no
+server-side message that can restore it.
+
+### P157.4 Where a real fix has to live
+
+1. **Client patch.** The repo already carries `daiyan-patcher-0.2.0` (ilhook). A hook on the doll-load path
+   that applies the stored `costume_parts` would fix it — needs the apply-side code to exist, which the scan
+   suggests it does not, so it would be a new implementation, not a re-enable.
+2. **The hot-update assembly.** `Assembly-CSharp.dll.bytes_HUDll.u` (152 MB) is **not** a PE — it is a
+   packaged/encrypted payload, and it may hold newer game code that does handle accessories. Decoding it needs
+   the client's own loader logic (`docs/gf2_encryption_logic.md` is the starting point).
+3. Accept it: accessories are per-session, the outfit persists, and everything is unlocked.
+
+### P157.5 Reverted
+
+The two speculative pushes (`SC_GunCostumeParts` after the doll list, and again on Barrack load) were removed
+before committing. They changed nothing in game and would have been dead weight in `GunHandler` /
+`LobbyHandler`. The doll's outfit still saves and restores, so P156 stands.
