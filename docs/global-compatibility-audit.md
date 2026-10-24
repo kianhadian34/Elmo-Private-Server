@@ -17866,3 +17866,47 @@ real draw rather than a synthetic one.
 
 Sequence that established the rule, for the record: lost the 50/50 to Sabrina → lost again to Mosin-Nagant
 (no guarantee existed) → after the fix, the next Elite was Phaetusa, guaranteed.
+
+---
+
+## Phase 143 — fortification spent the archives but never said so
+
+**Objective.** Fortifying must visibly consume Neural Archives.
+
+**Status.** Root cause confirmed from the server log and the database. Fixed and built (0 errors). In-game
+confirmation: open.
+
+### P143.1 Symptom
+
+Fortification appeared free: the archive count stayed at `150/30` no matter how many times Fortify was pressed.
+
+### P143.2 Root cause — the spend was real, the report was missing
+
+```
+[14:35:29] GunUpgrade refused: doll 1060 grade 5, archives 0/30
+```
+
+The database agreed with the server: no `4060` row remained and the doll was already grade 5. The player had
+started at 150 archives and fortified five times — 150 spent, exactly 5 × 30 — so the server was behaving
+correctly. What was missing is the *report*: `SC_GunUpgrade` carries `gunId` and `grade` only, and nothing else
+was sent, so the client's item map kept the count it received at login. The UI therefore showed a number that
+had not moved, kept Fortify enabled, and every further click was refused against a value the player could not
+see. From the player's side the archives were never spent; from the server's side they were gone.
+
+### P143.3 Change
+
+`GunHandler.SendItemCounts` pushes the account's absolute item map (`SC_Items`, the same shape the draw already
+uses for archive grants) after a successful fortification **and** after a refusal — the refusal path matters
+because that is exactly when the client's copy is known to be stale and needs correcting.
+
+### P143.4 Test state and verification
+
+Test fixture, not a repair: doll 1060 set to `Grade 4` with `90` archives of item `4060`, so two fortifications
+are possible and the count has somewhere to go.
+
+Expected: 90 → 60 with grade 4 → 5, then 60 → 30 with grade 5 → 6 (the V6 cap).
+
+### P143.5 Verified
+
+Confirmed in game: the count dropped as each level was bought, so the archives now visibly spend and the UI stays
+in step with the server.

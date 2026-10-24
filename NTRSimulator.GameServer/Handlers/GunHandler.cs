@@ -56,6 +56,24 @@ namespace NTRSimulator.GameServer.Handlers
             GachaRules.ArchiveItemId(dollId,
                 tableService.GetTable<GunData>().FirstOrDefault(d => d.Id == dollId)?.CoreItemId ?? 0);
 
+        /// <summary>
+        /// Pushes absolute item counts to the client.
+        /// </summary>
+        /// <remarks>
+        /// <c>SC_GunUpgrade</c> carries the new grade and nothing else, so the archive count the client
+        /// renders never moved: a player with 150 archives who fortified five times saw "150/30" forever
+        /// while the server had already spent all of them, and every further Fortify click was refused
+        /// against a number that was invisible to them. Observed live as "the archives are never spent".
+        /// </remarks>
+        private void SendItemCounts(Connection connection, uint uid)
+        {
+            SC_Items items = new();
+            foreach (ItemEntity item in inventoryService.GetPlayerInventory<ItemEntity>(uid))
+                items.Items[item.ItemId] = item.Count;
+
+            connection.Send(items);
+        }
+
         public override void HandleGunUpgrade(CS_GunUpgrade request, Connection connection)
         {
             if (connection.Account is null) return;
@@ -80,6 +98,7 @@ namespace NTRSimulator.GameServer.Handlers
                 Log.Information("GunUpgrade refused: doll {Doll} grade {Grade}, archives {Have}/{Need}",
                     gun.GunId, gun.Grade, archives?.Count ?? 0, ArchivesPerLevel);
                 connection.Send(new SC_GunUpgrade { GunId = gun.GunId, Grade = gun.Grade });
+                SendItemCounts(connection, uid);
                 return;
             }
 
@@ -93,6 +112,7 @@ namespace NTRSimulator.GameServer.Handlers
                 gun.GunId, gun.Grade, ArchivesPerLevel, archiveId);
 
             connection.Send(new SC_GunUpgrade { GunId = gun.GunId, Grade = gun.Grade });
+            SendItemCounts(connection, uid);
         }
 
         public override void HandleGunRemouldingPlugins(CS_GunRemouldingPlugins request, Connection connection)
