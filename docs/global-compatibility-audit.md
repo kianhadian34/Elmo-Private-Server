@@ -18424,3 +18424,103 @@ banner back and its counter has to be right when it does.
    dereferences, so it wants its own verified pass.
 5. Skin gachas (type 9) have no handler path at all.
 6. All of this is `us`-region specific (`f22`/`f30` are per-region table values).
+
+---
+
+## Phase 149 — weapon banners ("Military Upgrade"), the Squirrel Nova event
+
+**Objective.** Model the weapon-banner access type properly. Until this phase no server code read the banner's
+type, so pulling a weapon card ran the *character* engine: doll pools, character pity, 50/50.
+
+**Status.** Implemented and verified in game — 12 ten-pulls on `249001`, **zero doll-range drops**, the
+every-10th floor fired on all 12, and the lost-rate-up chain delivered the featured weapon on the next Elite.
+
+### P149.1 The spec, from the banner's own disclosure screens
+
+| Rule | Value | Where it lives |
+|---|---|---|
+| Elite weapon, base | **0.7 %** | disclosure only |
+| Standard weapon, base | **7 %** | disclosure only |
+| Retired weapon, remainder | 92.3 % base, **84.25 %** overall | `GachaData.f21` carries the overalls: `5:0.0218,4:0.1357,3:0.8425` — they match the screenshots exactly |
+| Rate-up share | **75 %** of Elite hits, **75 %** of Standard hits | `GachaData.f28` = `5:0.75,4:0.75` |
+| Rate-up items | Elite: the banner's featured weapon. Standard: the `f29` `4:` trio | `GachaData.f29` |
+| Every-10 floor | a Standard **or** Elite weapon on the 10th access | disclosure rule 1 |
+| Soft pity | starts after **50** consecutive non-Elite, guaranteed **by the 70th** | disclosure rule 2 |
+| Lost rate-up | next Elite is the featured weapon | disclosure rule 2 |
+| Independent counter | per access type, does not touch other banners | disclosure rule 3, already true (`GachaProgress`) |
+| Extra currency | retired → 2 Withdrawal Receipts; standard → 12 Redundant Pieces; elite → 60 | disclosure rule 4 |
+
+The banner also states that Squirrel Nova, PDW90 and Retired PDW90 are obtainable **only** from this event while
+it runs, and that Squirrel Nova is not added to Standard Procurement afterwards.
+
+**A field that lies.** `GachaData.ssr_times` says **80** on these weapon banners and **70** on the character
+banners. The disclosures say the opposite (characters 80, weapons 70). The field is swapped between the two
+banner types and is not a usable pity source; `GachaRules.PityByBanner` carries the disclosed values instead.
+
+### P149.2 The pools, straight out of the table
+
+`f23` gives three lists per banner — `5:` Elite, `4:` Standard, `3:` Retired — 9 / 18 / 18 entries, matching the
+three Item List sections on the disclosure (9 Elite, 18 Standard, 18 Retired cards). The three live weapon
+banners differ only in their signature triad:
+
+| Banner | Featured Elite (`f29` `5:`) | Standard head | Retired head | Standard rate-up trio (`f29` `4:`) |
+|---|---|---|---|---|
+| `249001` (Mityl) | `10773` | `10772` | `10771` | `10772, 11007, 11014` |
+| `202001` (Liushih) | `10723` | `10722` | `10721` | `10722, 10382, 10362` |
+| `210001` (Cheyanne) | `10703` | `10702` | `10701` | `10702, 10382, 10362` |
+
+Everything else is shared, so `GachaRules` stores the three tails once and composes each banner's pool. The
+featured weapon is kept **out** of the unfeatured list (as the character banners do with their featured doll), so
+the disclosed 75 % is 75 % and not 75 % + a share of the remaining 25 %.
+
+### P149.3 The change (executed)
+
+| File | Change |
+|---|---|
+| `Services/GachaRules.cs` | `WeaponEliteRate` 0.007, `WeaponStandardRate` 0.07, `WeaponFeaturedShare` 0.75, `WeaponSoftPityStart` 50, `WeaponPity` 70; per-banner `WeaponPool` records with the `f23` tails and `f29` rate-ups; `PityByBanner` gains the three ids at 70 |
+| `Handlers/GachaHandler.cs` | weapon banners build their own `GachaPools` (no dolls); `RollOne`/`EliteRateFor`/`PickElite` take the banner type (base rate, ramp start, featured share); `PickStandardWeapon` honours the 75 % rate-up group; the Elite tier on a weapon banner creates a weapon instance instead of calling `GrantDoll`; Redundant Pieces (item 47) granted 12/60 per disclosure rule 4; `ServedBanners` adds the three weapon banners |
+
+### P149.4 Verified
+
+Offline model check (400 k pulls per banner type, mirroring `RollOne`):
+
+| Model | Elite | Standard | Retired | Disclosure |
+|---|---|---|---|---|
+| character (0.6 / 6, ramp 58→80) | 1.89 % | 15.12 % | 82.99 % | 1.89 / 13.00 / 85.11 |
+| weapon (0.7 / 7, ramp 50→70) | 2.18 % | 15.88 % | 81.94 % | 2.18 / 13.57 / 84.25 |
+
+The Elite figure — the one the pity ramp governs — reproduces retail to two decimals on both banner types. The
+Standard figure sits ~2 points high; see open item 1.
+
+In game, on `249001`, 12 ten-pulls = 120 drops:
+
+| Check | Result |
+|---|---|
+| doll-range drops | **0** of 120 — the pools are weapons only |
+| tier split | Elite `2`, Standard `14`, Retired `104` (1.67 / 11.67 / 86.67 %) |
+| 10th-access floor | **12 of 12** ten-pulls had a Standard in the 10th slot |
+| lost rate-up | `10493` (unfeatured) at 19:01:55 armed the flag; `10773` (featured, Squirrel Nova's slot) landed next at 19:02:28 |
+| pity | ramp resets observed at ~60-65 despite a 70 cap; login counter `249001 -> 65` on a 70 limit |
+| Redundant Pieces | item 47 = **288** = 60×2 (elites) + 12×14 (standards), exactly rule 4 |
+| log line | `pools E8+up10773/S0/SW18/RW18` |
+| errors | 0 |
+
+### P149.5 Open
+
+1. **The every-10 floor is keyed to total accesses, not to "no Standard or Elite in the last 10".** The
+   disclosure's rule 1 is the latter (you can never see ten retired weapons in a row). The current
+   implementation forces the 10th access of *every* ten regardless of what happened in the other nine, which
+   is what lifts Standard from the disclosed 13.0 % to 15.1 % (characters) and 13.6 % to 15.9 % (weapons). The
+   correct model scores 12.1 % / 12.6 % — closer, still ~0.9 short of the disclosure. Fixing it needs a
+   persisted consecutive-Standard-free counter (a `GachaProgress` column + migration), which is why it was not
+   folded into this phase. It affects character banners too.
+2. **Withdrawal Receipts have no id.** Rule 4 grants 2 per retired weapon; the item is not identifiable from any
+   table this server can read (`ItemData` names live in localization we do not have). The server logs
+   `2 Withdrawal Receipts NOT granted (item id unknown)` rather than guessing — a wrong id silently inflates a
+   different item (P136's lesson).
+3. The Standard rate-up trio is split **uniformly** (25 % each within the 75 %). The disclosure states the
+   group's share, not the split inside it.
+4. Weapon banners are hardcoded per id, as the character banners are; a new banner needs a new entry. The pools
+   come from `f23`, so a table-driven loader would remove that step entirely — `GachaData` is not loaded
+   server-side at all yet.
+5. The card's `N access(es)` line still renders the limit rather than the countdown (P148 open item 9).

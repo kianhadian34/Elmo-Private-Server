@@ -275,6 +275,7 @@ on the identical client. `NTR_SERVER_TIME=<epoch>` is the intentional override f
 | 146 | The **clock** selects the rotation | real time → Mityl/Liushih appeared |
 | 147 | A banner's **duration** is one `int64` in the client's region table; Mityl's window widened to 200 days | card reads "Ends in 199 days 23 hours" |
 | 148 | Phaetusa's rules applied to the whole October rotation: featured dolls, per-banner Elite pool, all served | `pools E8+up1077`; 1077 and 1049 dropped; login map carries 4 banners |
+| 149 | Weapon banners modelled ("Military Upgrade"): 0.7 % / 7 % / retired, 75 % rate-up, ramp 50→70, no dolls | `pools E8+up10773/S0/SW18/RW18`; 0 doll drops in 120; lost rate-up delivered the featured weapon next |
 
 ### Changing a banner's window (P147) — the procedure, proven
 
@@ -332,15 +333,23 @@ Row `248001` in the `us` table, for reference: start `1791464400`, end **now `18
    Needs a per-doll copy count (archives ÷ 30 already implies it) and a currency for item 47.
 6. **Deviation, deliberate:** item grants use `SC_Items` rather than retail's `SC_UpdateItem { item_id, item_num }`.
    The `SC_Items` path is verified working; switching is a separate change with its own regression surface.
-7. **Weapon banners are not modelled (P148 finding).** `249001`, `202001`, `210001` sit on the rail and are
-   pullable, but nothing in the server reads the banner's type — `GachaData` is not loaded at all — so a pull
-   there runs the character engine (doll pools, character pity, 50/50). **Do not pull on those cards expecting
-   weapons.** Fixing it needs the type (`f4`), the weapon pools (`f23`) and the weapon pity (`f11` = 80).
-8. **The draw reply still carries a ~230-entry canned `Guarantee` map** (`GachaHandler.cs:723` ten-pull,
+7. ~~**Weapon banners are not modelled.**~~ **Closed in P149** — `249001`, `202001`, `210001` now run a weapon
+   engine: Elite 0.7 % / Standard 7 % / Retired 92.3 % base, 75 % rate-up share, ramp from 50 with an Elite
+   guaranteed by 70, every-10th floor, no dolls in any pool, and 12/60 Redundant Pieces per rule 4. Two
+   leftovers: **Withdrawal Receipts have no item id** (rule 4's 2 per retired weapon is logged, not granted —
+   `GachaData`/`ItemData` carry no names and localization is not in the client tree we can read), and the
+   Standard rate-up trio is split uniformly because the screen states only the group's 75 %.
+8. **The every-10 floor is measured against the wrong counter (P149 finding, affects character banners too).**
+   The disclosure says you cannot see ten non-Standard-or-Elite accesses in a row; the code forces the 10th
+   access of every ten. Simulated: forced-every-10th gives Standard 15.1 % (characters) / 15.9 % (weapons)
+   against disclosed 13.0 % / 13.6 %; a "no Standard in the last 10" model gives 12.1 % / 12.6 % — closer, still
+   ~0.9 short. The fix needs a persisted Standard-free streak on `GachaProgress` (column + migration), so it was
+   not folded into P149. Elite rates are unaffected and match to two decimals (1.89 % / 2.18 %).
+9. **The draw reply still carries a ~230-entry canned `Guarantee` map** (`GachaHandler.cs:723` ten-pull,
    `:979` single) that `ApplyPityCounters` only partly overwrites — the same defect P145 removed from
    `SC_Record`, and it inflates every pull reply to kilobytes. Mechanical deletion, but it edits the reply the
    client dereferences, so do it as its own change with a pull to verify.
-9. **The card prints the limit, not the countdown.** With `SC_Record.guarantee[248001] = 60` the card read
+10. **The card prints the limit, not the countdown.** With `SC_Record.guarantee[248001] = 60` the card read
    "80 access(es)", and it still read 80 after 130 pulls. P141 saw the number move on Phaetusa (53 → 51, reset
    80), so some surface does read the countdown — which one is unresolved. Also unresolved: the table's
    `ssr_times` is **70** for every character banner while this server sends `CharacterPity` **80**.
