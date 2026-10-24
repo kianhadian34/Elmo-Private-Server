@@ -243,3 +243,60 @@ Rules that save time:
 | `scratch/p140/save-backup/` | CSVs of the pre-reset save |
 | `scratch/p142/gf2_capture.py` | decode a retail/emulator capture: pcapng or pcap → TCP → GF2 main messages → protobuf fields. Handles bare-IP frames from a TUN adapter |
 | `~/mica-pull.pcapng` | retail ten-pull capture (V2Ray TUN, game host `172.65.178.147:7015`) — the source of the P139 contract |
+
+## Resume here — 2026-10-24 session (Phases 139-146)
+
+Everything below is verified in game unless marked otherwise. Full reasoning lives in
+`docs/global-compatibility-audit.md` under the matching phase.
+
+### The one thing not to get wrong
+
+**Do not pin the server clock to make banners behave.** `StaticConfig.ServerTimeUnix` now follows the host
+clock, and that clock **selects the banner rotation**: the client carries the whole shipped schedule and lists
+the entries whose window contains it. Pinning to 2026-05-23 (P131) made banners stop disappearing *and silently
+froze the rotation on that week* — it showed Phaetusa/Alva/Dushevnaya while the live service runs Mityl/Liushih
+on the identical client. `NTR_SERVER_TIME=<epoch>` is the intentional override for choosing a rotation.
+
+### Landed and verified this session
+
+| Phase | Change | Evidence |
+|---|---|---|
+| 139 | Duplicate doll drops match retail exactly: `item_id` = doll, `ext_items { CoreItemId: 30 }`, **no** `item_num` | grid shows the `30` chip, no NEW tag |
+| 140 | Elite pool is curated per banner: rate-up + the seven standard SSRs (1015, 1021, 1025, 1027, 1029, 1033, 1043) | Mechty can no longer drop from the Phaetusa banner |
+| 141 | Pity countdown is live: `limit - Elite-free streak` in `SC_Record.guarantee` and per draw | display moved 53 → 51, reset 80 |
+| 142 | Lost 50/50 arms `GachaProgress.SsrUp`; next Elite is the rate-up, then the flag clears | guaranteed pull returned Phaetusa |
+| 143 | Fortification sends the archive spend back; a spent-to-zero item is sent as an explicit `0` | verified on 1015, 1033, 1043 |
+| 144 | Weapon drops create `WeaponEntity` instances + `SC_NewGunWeapon`, drop `relate` = instance id | 19 → 120 weapon rows |
+| 145 | Rail is not server-controlled (7 tests) — superseded by 146 | — |
+| 146 | The **clock** selects the rotation | real time → Mityl/Liushih appeared |
+
+### Open, with the exact next action
+
+1. **Register the current rotation's banners.** Mityl's and Liushih's cards pull, but fall through to the default
+   handling (80 pity, no rate-up, generic pool). Need their banner ids: do one single pull on each card, read
+   `CS_GachaTentimes` from the server log, then add `FeaturedByBanner` entries + `ServedBanners`. Same shape as
+   `{ 168001: 1060 }`.
+2. **`SC_PlanActivity` ids are fabricated.** Type 6 sends `63409/63410/63408`, type 5 sends `500261/50064`; none
+   exist in any table, and the client logs `StcTableDataMap… 表ID:… 找不到` **546 times per session**. Replace with
+   real ids or send empty lists.
+3. **4101's pity limit.** Retail's `SC_Record.limit` says `{4001: 50, 4101: 50}`; we send 80. Unconfirmed either
+   way — the 80 came from "character banners are 80", which is true of 168001.
+4. **8th+ duplicate copies** should convert to Redundant Pieces (`tran_items { 47: 18 }`), not more archives.
+   Needs a per-doll copy count (archives ÷ 30 already implies it) and a currency for item 47.
+5. **Deviation, deliberate:** item grants use `SC_Items` rather than retail's `SC_UpdateItem { item_id, item_num }`.
+   The `SC_Items` path is verified working; switching is a separate change with its own regression surface.
+
+### Dead ends — do not retry
+
+- **Editing `.bytes` tables in `LocalCache/Data/Table`.** The client reads compiled table data from
+  `ClientRes_Windows/2.7.4330/Codes/StaticTable.dll.bytes` (13 MB managed PE). Two structurally-correct row
+  removals changed nothing. If a table must change, the compiled assembly is the target.
+- **`CS_Plan` type 22, `SC_GachaList`, the `SC_Record.guarantee` map, `ServedBanners`** — none of them add, remove
+  or repoint a Procurement card. Measured, seven ways.
+- **`GachaTypeListData` row removal** — no effect, and the first attempt was also internally invalid: the table
+  header carries the row-blob length and must be rewritten (`scratch/p152/patch_table.py` does it correctly).
+
+### Server clock sanity
+
+`SC_Sync.timestamp` is **seconds**. Milliseconds there advanced the client's clock ~1000× and closed every
+window (P131). Anything that writes this value must stay in seconds.
