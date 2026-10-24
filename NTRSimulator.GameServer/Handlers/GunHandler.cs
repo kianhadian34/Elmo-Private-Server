@@ -2,16 +2,22 @@ using NTRSimulator.Common.Networking;
 using NTRSimulator.Common.Proto;
 using NTRSimulator.Common.Protocol;
 using NTRSimulator.Database.Entities;
+using Microsoft.EntityFrameworkCore;
+using NTRSimulator.Database.Core;
 using NTRSimulator.GameServer.Extensions;
 using NTRSimulator.GameServer.Services;
 using NTRSimulator.PcapParser;
+using NTRSimulator.Common.Table;
 using Serilog;
 using System;
 using System.Linq;
 
 namespace NTRSimulator.GameServer.Handlers
 {
-    public sealed class GunHandler(IInventoryService inventoryService) : GunHandlerBase
+    public sealed class GunHandler(
+        IInventoryService inventoryService,
+        NTRSimulatorDbContext db,
+        ITableService tableService) : GunHandlerBase
     {
         public override void HandleGuns(CS_Guns request, Connection connection)
         {
@@ -39,6 +45,54 @@ namespace NTRSimulator.GameServer.Handlers
                 string.Join(",", scGuns.Guns.Select(g => g.Id)));
 
             connection.SendAutoEncrypted(scGuns);
+        }
+
+        /// <summary>Neural Fortification cap (V6) and archives required per level.</summary>
+        private const uint MaxGrade = 6;
+        private const int ArchivesPerLevel = 30;
+
+        /// <summary>Archive ("core item") for a doll, from GunData.CoreItemId rather than a formula.</summary>
+        private uint ArchiveItemId(uint dollId) =>
+            GachaRules.ArchiveItemId(dollId,
+                tableService.GetTable<GunData>().FirstOrDefault(d => d.Id == dollId)?.CoreItemId ?? 0);
+
+        public override void HandleGunUpgrade(CS_GunUpgrade request, Connection connection)
+        {
+            if (connection.Account is null) return;
+            uint uid = connection.Account.Uid;
+
+            GunEntity? gun = inventoryService.GetPlayerInventory<GunEntity>(uid)
+                .FirstOrDefault(g => g.GunId == request.GunId);
+
+            if (gun is null)
+            {
+                Log.Warning("GunUpgrade: uid {Uid} has no doll {Doll}", uid, request.GunId);
+                return;
+            }
+
+            uint archiveId = ArchiveItemId(gun.GunId);
+            ItemEntity? archives = db.Items.FirstOrDefault(i =>
+                EF.Property<uint>(i, "AccountUid") == uid && i.ItemId == archiveId);
+
+            if (gun.Grade >= MaxGrade || archives is null || archives.Count < ArchivesPerLevel)
+            {
+                // Reject by echoing the current state: the client re-renders the level it already has.
+                Log.Information("GunUpgrade refused: doll {Doll} grade {Grade}, archives {Have}/{Need}",
+                    gun.GunId, gun.Grade, archives?.Count ?? 0, ArchivesPerLevel);
+                connection.Send(new SC_GunUpgrade { GunId = gun.GunId, Grade = gun.Grade });
+                return;
+            }
+
+            archives.Count -= ArchivesPerLevel;
+            if (archives.Count <= 0) db.Items.Remove(archives);
+
+            gun.Grade += 1;
+            db.SaveChanges();
+
+            Log.Information("GunUpgrade: doll {Doll} -> grade {Grade} (spent {Count} archives {Archive})",
+                gun.GunId, gun.Grade, ArchivesPerLevel, archiveId);
+
+            connection.Send(new SC_GunUpgrade { GunId = gun.GunId, Grade = gun.Grade });
         }
 
         public override void HandleGunRemouldingPlugins(CS_GunRemouldingPlugins request, Connection connection)

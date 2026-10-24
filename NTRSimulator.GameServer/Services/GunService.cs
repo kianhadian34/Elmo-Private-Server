@@ -93,7 +93,9 @@ namespace NTRSimulator.GameServer.Services
                 GunClass = level >= 60 ? 5u : 1u,
                 CostumeId = data.GLMMIEHDLEG,
                 CostumeParts = 0,
-                Grade = 6,
+                // Neural Fortification starts at V0. A duplicate copy grants 30 Neural Archives
+                // instead of raising this, and each 30 archives raise it by one level (max V6).
+                Grade = 0,
                 AuthLevel = 0,
                 WeaponId = 0,
                 IsGetPublicTalentSkillItem = false,

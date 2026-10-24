@@ -9,6 +9,7 @@ using NTRSimulator.GameServer.Services;
 using NTRSimulator.Common.Table;
 using Serilog;
 using NTRSimulator.Common.Manager;
+using NTRSimulator.Common.Utils;
 
 namespace NTRSimulator.GameServer.Handlers
 {
@@ -577,9 +578,11 @@ namespace NTRSimulator.GameServer.Handlers
             scResource.Res.ResourceEx[12] = 123456789;
             scResource.Res.ResourceEx[45] = 123456789;
 
+            // The login value and every later heartbeat must be the same clock, in the same unit:
+            // the client gates banner/activity visibility on SC_Sync.timestamp. See StaticConfig.
             SC_Sync scSync = new SC_Sync()
             {
-                Timestamp = 1779518860,
+                Timestamp = StaticConfig.ServerTimeUnix,
                 ActiveTime = 0,
             };
             SC_PlayerStatusCounterSync playerStatusCounterSync = new SC_PlayerStatusCounterSync()
@@ -610,7 +613,9 @@ namespace NTRSimulator.GameServer.Handlers
                     { 2001, 70 },
                     { 3001, 80 },
                     { 4001, 50 },
-                    { 4101, 50 },
+                    // Character banner: the disclosed limit is 80. GachaRules.PityFor is the same
+                    // table the draw and the reply's counter fields read, so they cannot disagree.
+                    { 4101, (uint)GachaRules.PityFor(4101) },
                     { 5001, 70 },
                     { 6001, 80 },
                     { 7001, 80 },

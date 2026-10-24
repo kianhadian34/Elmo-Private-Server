@@ -22,6 +22,17 @@ namespace NTRSimulator.Database.Entities
         /// <summary>Zero-based position on the reward track.</summary>
         public int Step { get; set; }
 
+        /// <summary>
+        /// Total accesses on this banner. The "every 10th access guarantees a Standard Doll, Standard
+        /// Weapon or Elite Doll" rule is keyed to this, not to <see cref="Step"/>.
+        /// </summary>
+        /// <remarks>
+        /// <see cref="Step"/> is the Elite-free streak and resets whenever an Elite drops, so a
+        /// guarantee keyed to it is skipped by any ten-pull that contains an Elite — observed live:
+        /// nine retired weapons plus one Elite, no Standard at all.
+        /// </remarks>
+        public int Pulls { get; set; }
+
         public virtual AccountEntity Account { get; set; } = null!;
     }
 }

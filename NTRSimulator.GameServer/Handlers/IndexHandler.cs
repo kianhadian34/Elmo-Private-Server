@@ -613,6 +613,20 @@ namespace NTRSimulator.GameServer.Handlers
                 },
             };
 
+            // Type 10 (dolls) and 20 (weapons) were hardcoded as all-false, but in this message `true`
+            // means "collected" -- every inventory-driven index below sets true for what the player
+            // owns. Telling the client it owns no dolls made every drop render as NEW and left the
+            // client unable to recognise a duplicate, so the gacha conversion badge never appeared.
+            foreach (GunEntity gun in inventoryService.GetPlayerInventory<GunEntity>(connection.Account.Uid))
+            {
+                scIndex.Indices[10].Details[gun.GunId] = true;
+            }
+
+            foreach (WeaponEntity weapon in inventoryService.GetPlayerInventory<WeaponEntity>(connection.Account.Uid))
+            {
+                scIndex.Indices[20].Details[weapon.WeaponId] = true;
+            }
+
             foreach (CostumeEntity costume in inventoryService.GetPlayerInventory<CostumeEntity>(connection.Account.Uid))
             {
                 scIndex.Indices[13].Details.Add(costume.CostumeId, true);

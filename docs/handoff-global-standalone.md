@@ -35,18 +35,50 @@ password in `NTRSimulator/appsettings.json`. Client log: `GF2_Exilium_Data/Local
 
 ## Hard rule: never inject into the Steam-managed install
 
-`C:\Personal Programs\Steam\steamapps\common\EXILIUM` is the store-managed copy. It is read-only for
-inspection and **must never be injected, patched or launched by us**. Steam relaunches it unpatched at
-login anyway, so injecting there achieves nothing and modifies a binary the user did not ask us to touch.
+**The rule.** `C:\Personal Programs\Steam\steamapps\common\EXILIUM` (Steam AppID 3308670) is the
+store-managed copy. It is read-only for inspection and **must never be injected, patched or launched by
+us**, and no file inside it modified. The only client this project drives is the standalone install at
+`F:\Exilium Standalone Global\GF2Exilium\GF2 Game`.
 
-How this goes wrong: `launcher`'s watch loop matches on **process name** (`GF2_Exilium.exe`), so a
-Steam copy running alongside the standalone client is a valid match. `validate_target()` already
-refuses paths containing `steamapps` or outside the recognised install dirs — but the watch loop was
-not calling it, so it injected there.
+**Why injecting there cannot work — it fails silently.** The HaoPlay SDK authenticates through Steam: at
+`_Login()` the patched process **exits by design** and Steam starts its own registered installation. That
+second `GF2_Exilium.exe` never passed through the launcher, and Steam owns its lifetime and its files. So an
+injection there produces no patched session — the game simply carries on unpatched — and there is nothing to
+see: the exit is the documented handoff, not a crash, so a wasted injection looks exactly like a successful
+one. Worst case it also hooks a binary the user never asked us to modify.
 
-Now guarded: `watch_and_inject` validates `image_of(pid)` through `validate_target()` before
-`OpenProcess`, logs `skipping pid <n>: <reason>` and marks the pid handled. Any new injection path must
-call the same guard; **never** match on process name alone.
+**The exact mechanism that caused the incident.** Two defects, both in `launcher/src/main.rs`:
+
+1. The launcher started the target by **bare name** (`GF2_Exilium.exe`) with `lpCurrentDirectory = NULL`, so
+   the real target was decided by whatever directory the launcher happened to be run from. Run it from the
+   Steam library and it launched and injected the original installation instead of the working copy
+   (`main.rs:24-27`).
+2. The watch-and-inject loop matches on **process name** (`WATCH_EXE = "GF2_Exilium.exe"`, `main.rs:293`), so
+   a Steam copy running alongside the standalone client is a valid match — and the loop was not calling the
+   guard that already existed, so it injected there.
+
+**What enforces it now.**
+
+| Mechanism | Where |
+|---|---|
+| Target and working directory are absolute, never resolved from the CWD | `EXPECTED_TARGET`/`EXPECTED_DIR`, `main.rs:28,31` |
+| `validate_target` rejects non-absolute paths, any name that is not `GF2_Exilium.exe`, **any path with a `steamapps` component** (every component, case-insensitive, checked *before* the directory test), and any parent outside `ALLOWED_PARENT_DIRS` (`EXILIUM`, `GF2 Game`) | `main.rs:101-147` |
+| Validation runs on the **canonicalised** path, so junctions and `..` cannot smuggle the original past it | `resolve_target`, `main.rs:153-175` |
+| The watcher re-validates `image_of(pid)` before `OpenProcess`, logs `skipping pid <n>: <reason>` and marks the pid handled | `main.rs:423-427` |
+| Watch mode can be disabled entirely | `--no-watch`, `main.rs:452` |
+
+**Standing rule for any new injection path** — a second launcher, a Frida session, a handoff watcher, a test
+harness, anything:
+
+1. It calls `validate_target` / `resolve_target` on the **resolved image path of the specific process**, not
+   on a name it saw.
+2. It **never matches on process name alone**. A name is a candidate filter at most; the path guard is the
+   gate.
+3. It never derives its target from the current working directory or from a relative name.
+4. If it cannot resolve the image path, it refuses to inject rather than guessing.
+
+Watch-and-inject stays enabled by default (`--no-watch` disables it) *because* it now goes through the same
+guard; that guard is the condition of its existence, not an optional extra.
 
 ## Resetting the account to starter state
 
@@ -178,11 +210,11 @@ Rules that save time:
 5. ~~Archive item id assumed `doll*10 + 1`~~ **Wrong — fixed in P136.** The archive is
    `GunData.CoreItemId` (Groza 1017 → **4017**); `doll*10+1` pointed at ids that exist in no table and
    collided with real weapon ids. Existing phantom/inflated `Items` rows were repaired in P136.3.
-6. **Duplicate conversion in the result grid (cosmetic, closed pending capture).** The full-screen reveal
-   shows the `+30` chip correctly and the archives are granted and visible in the refitting room, but the
-   side-by-side grid still labels the card NEW and shows no chip. Every `UserDropCache` field and both
-   index messages have been varied; the grid does not read the drop payload. Needs a retail capture —
-   see P138.3 for the full matrix of what was tried.
+6. ~~**Duplicate conversion in the result grid**~~ **Closed in P139.** The retail capture settled it: a
+   converted duplicate sends `item_id` = the doll, `ext_items { CoreItemId: 30 }`, and **no `item_num`** —
+   `item_num = 1` was what made the grid paint it as a real grant (NEW, no chip). Verified in game: chip
+   renders, no NEW label, in both the reveal and the grid. Remaining sub-item: the 8th-plus-copy piece
+   conversion (`tran_items { 47: 18 }`) is not modelled yet.
 7. **Gacha sprawl** — `NTR_GACHA_MINIMAL=1` still suppresses the ~19-message side-effect batch, and
    `NTR_GACHA_COUNTERS` is still off.
 
@@ -209,3 +241,5 @@ Rules that save time:
 | `scratch/p138/gf2bundle.py` | decrypt / re-encrypt GF2 `.bundle` (XOR, lossless) |
 | `scratch/p139/marker.py` | snapshot + diff the client log around a reproduction |
 | `scratch/p140/save-backup/` | CSVs of the pre-reset save |
+| `scratch/p142/gf2_capture.py` | decode a retail/emulator capture: pcapng or pcap → TCP → GF2 main messages → protobuf fields. Handles bare-IP frames from a TUN adapter |
+| `~/mica-pull.pcapng` | retail ten-pull capture (V2Ray TUN, game host `172.65.178.147:7015`) — the source of the P139 contract |

@@ -8,7 +8,7 @@ namespace NTRSimulator.GameServer.Commands;
 [Command("timewarp", "Set the in-game clock to a custom server time", "timewarp <serverTime> [uid] (or timewarp serverTime=<value> [uid=<value>])", CommandSource.All)]
 public sealed class TimewarpCommand(ConnectionManager connectionManager) : ICommand
 {
-    [Argument("serverTime", "Unix timestamp (milliseconds) to use as in-game time", flags: ArgumentFlags.Optional)]
+    [Argument("serverTime", "Unix timestamp (seconds) to use as in-game time", flags: ArgumentFlags.Optional)]
     public long ServerTime { get; set; }
 
     [Argument("uid", "Target player UID (required from console)", flags: ArgumentFlags.Optional)]

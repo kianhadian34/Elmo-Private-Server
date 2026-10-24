@@ -20,49 +20,113 @@ namespace NTRSimulator.GameServer.Handlers
         ITableService tableService,
         NTRSimulatorDbContext db) : GachaHandlerBase
     {
-        public override void HandleGetGachaCumulativeInfo(CS_GetGachaCumulativeInfo request, Connection connection)
+        /// <summary>
+        /// Builds the cumulative banner map the client uses to list banners and render their tracks.
+        /// One implementation for both the login fetch and the post-draw push, so the counter and the
+        /// reward list can never disagree -- that mismatch is what made banners disappear.
+        ///
+        /// KBDFEEOPPJK { GachaTimes, Rewards }: GachaTimes is the pull counter, and Rewards is the
+        /// reward-row ids of that banner's own track, taken in table order up to the counter.
+        /// Track: ActivityGachaGroupData (Group = banner config id -> GachaGroup ids) joined to
+        /// ActivityGachaRewardData (GachaGroup -> rows ordered by Id).
+        /// </summary>
+        private SC_GetGachaCumulativeInfo BuildCumulativeInfo(uint uid)
         {
-            // This map is what tells the client which banners exist and how far along each one is.
-            // Answering with an empty map made a banner disappear from the list after a draw, even
-            // though the draw itself succeeded — the client had no cumulative entry for it any more.
             SC_GetGachaCumulativeInfo resp = new SC_GetGachaCumulativeInfo();
+            uint[] knownBanners = [4101, 168001];
 
-            uint uid = connection.Account?.Uid ?? 0;
-            List<GachaProgressEntity> rows = uid == 0
+            List<GachaProgressEntity> progressRows = uid == 0
                 ? []
                 : db.GachaProgress.Where(p => EF.Property<uint>(p, "AccountUid") == uid).ToList();
 
-            // Banners we have drawn on, plus the two ids observed from this client, so a banner is
-            // never hidden merely because it has no progress row yet.
-            uint[] knownBanners = [4101, 168001];
+            List<ActivityGachaGroupData> groups = tableService.GetTable<ActivityGachaGroupData>();
+            List<ActivityGachaRewardData> rewards = tableService.GetTable<ActivityGachaRewardData>();
 
-            foreach (uint bannerId in knownBanners.Union(rows.Select(r => r.GachaId)))
+            foreach (uint bannerId in knownBanners.Union(progressRows.Select(r => r.GachaId)))
             {
-                GachaProgressEntity? row = rows.FirstOrDefault(r => r.GachaId == bannerId);
-                resp.EMFOHMKKMKA[bannerId] = new KBDFEEOPPJK
+                GachaProgressEntity? row = progressRows.FirstOrDefault(r => r.GachaId == bannerId);
+                uint step = (uint)(row?.Step ?? 0);
+
+                KBDFEEOPPJK entry = new KBDFEEOPPJK { GachaTimes = step };
+
+                uint configId = bannerId % 1000;
+                HashSet<uint> groupIds = groups
+                    .Where(g => g.Group == configId)
+                    .Select(g => g.GachaGroup)
+                    .ToHashSet();
+
+                if (groupIds.Count > 0)
                 {
-                    GachaTimes = (uint)(row?.Step ?? 0),
-                };
+                    IEnumerable<uint> track = rewards
+                        .Where(r => groupIds.Contains(r.GachaGroup))
+                        .OrderBy(r => r.Id)
+                        .Select(r => r.Id)
+                        .Take((int)Math.Min(step, 50u));
+
+                    entry.Rewards.AddRange(track);
+                }
+
+                resp.EMFOHMKKMKA[bannerId] = entry;
             }
 
-            connection.SendAutoEncrypted<IMessage>(resp);
-            Log.Information("Gacha: cumulative info for {Count} banner(s)", resp.EMFOHMKKMKA.Count);
+            return resp;
         }
 
-        // Retail pools, resolved from this build's own tables (GunData.EnName + rank).
-        private static readonly uint[] EliteDolls = { 1060, 1015, 1021, 1025, 1027, 1029, 1033, 1043 };
-        private static readonly uint[] StandardDolls = { 1017, 1009, 1022, 1026, 1008, 1036, 1038, 1024 };
+        public override void HandleGetGachaCumulativeInfo(CS_GetGachaCumulativeInfo request, Connection connection)
+        {
+            SC_GetGachaCumulativeInfo resp = BuildCumulativeInfo(connection.Account?.Uid ?? 0);
+
+            connection.SendAutoEncrypted<IMessage>(resp);
+            Log.Information("Gacha: cumulative info for {Count} banner(s): {Detail}",
+                resp.EMFOHMKKMKA.Count,
+                string.Join("; ", resp.EMFOHMKKMKA.Select(kv =>
+                    $"banner {kv.Key} times {kv.Value.GachaTimes} rewards {kv.Value.Rewards.Count}")));
+        }
+
+        // Character pools are resolved from this build's own roster (GunData.Rank: 5 = Elite, 4 =
+        // Standard). The hand-picked eight-name lists that used to live here caused two problems: only
+        // 8 of the 52 Elite dolls were ever obtainable, and the guaranteed Standard slot almost always
+        // landed on one of the 8 listed dolls -- usually one the player already owned, which converts
+        // to archives and therefore renders no purple card at all.
         private const uint FeaturedDoll = 1060;
 
-        private const double EliteRate = 0.0189;
-        private const double StandardDollRate = 0.065;
-        private const double StandardWeaponRate = 0.065;
-        private const int SoftPityStart = 58;
-        private const int HardPity = 80;
+        /// <summary>Fallback pools, used only when the roster table carries no recognisable ranks.</summary>
+        private static readonly uint[] FallbackElite = [1060, 1015, 1021, 1025, 1027, 1029, 1033, 1043];
+        private static readonly uint[] FallbackStandard = [1017, 1009, 1022, 1026, 1008, 1036, 1038, 1024];
 
+        /// <summary>One draw's resolved pools, built per call from the loaded tables.</summary>
+        private sealed record GachaPools(
+            List<uint> Elite,
+            List<uint> Standard,
+            List<uint> StandardWeapons,
+            List<uint> RetiredWeapons);
+
+        /// <summary>Archives granted per duplicate copy of a doll.</summary>
+        private const uint ArchivesPerDuplicate = 30;
+
+        /// <summary>Neural Fortification cap (V6).</summary>
+        public const uint MaxGrade = 6;
+
+        /// <summary>Archive ("core item") for a doll, resolved from the roster rather than a formula.</summary>
+        private static uint ArchiveItemId(uint dollId, List<GunData> allDolls) =>
+            GachaRules.ArchiveItemId(dollId, allDolls.FirstOrDefault(d => d.Id == dollId)?.CoreItemId ?? 0);
+
+        // Distribution and pity live in GachaRules so the draw, the counter fields and SC_Record
+        // cannot drift apart. Those are the retail *base* per-pull rates; the "overall" figures on
+        // the same disclosure screen are what the 10th-access guarantee and the pity ramp produce.
         public override void HandleGachaOnetime(CS_GachaOnetime request, Connection connection)
         {
-            SC_GachaAcquirement resp = new SC_GachaAcquirement { GachaId = request.GachaId };
+            uint pity = (uint)GachaRules.PityFor(request.GachaId);
+
+            // Same non-null counter shape as the ten-pull reply: the client's result handler
+            // dereferences Gacha, so a single Access with it null faults instead of showing the card.
+            SC_GachaAcquirement resp = new SC_GachaAcquirement
+            {
+                GachaId = request.GachaId,
+                Gacha = new GachaRecord { Limit = pity },
+                GachaDetails = new GachaDetails { Limit = { { request.GachaId, pity } } },
+            };
+
             DrawStandardBanner(connection, request.GachaId, 1, resp);
             connection.SendAutoEncrypted<IMessage>(resp);
         }
@@ -81,9 +145,27 @@ namespace NTRSimulator.GameServer.Handlers
             resp.Drops.Clear();
 
             List<GunWeaponData> weapons = tableService.GetTable<GunWeaponData>();
-            List<uint> standardWeapons = weapons.Where(w => WeaponTier(w) == 4).Select(w => w.Id).ToList();
-            List<uint> retiredWeapons = weapons.Where(w => WeaponTier(w) == 3).Select(w => w.Id).ToList();
             List<GunData> allDolls = tableService.GetTable<GunData>();
+
+            GachaPools pools = new(
+                Elite: [.. allDolls.Where(d => d.Rank == 5).Select(d => d.Id).OrderBy(id => id)],
+                Standard: [.. allDolls.Where(d => d.Rank == 4).Select(d => d.Id).OrderBy(id => id)],
+                StandardWeapons: [.. weapons.Where(w => WeaponTier(w) == 4).Select(w => w.Id).OrderBy(id => id)],
+                RetiredWeapons: [.. weapons.Where(w => WeaponTier(w) == 3).Select(w => w.Id).OrderBy(id => id)]);
+
+            // The roster arrives from a table package, so an unexpected build must still be able to
+            // draw: fall back to the eight-name lists only when a rank is entirely absent.
+            if (pools.Elite.Count == 0 || pools.Standard.Count == 0)
+            {
+                Log.Warning("Gacha: GunData has no rank-5/rank-4 rows (elite {Elite}, standard {Standard}); using fallback pools",
+                    pools.Elite.Count, pools.Standard.Count);
+                pools = pools with
+                {
+                    Elite = pools.Elite.Count > 0 ? pools.Elite : [.. FallbackElite],
+                    Standard = pools.Standard.Count > 0 ? pools.Standard : [.. FallbackStandard],
+                };
+            }
+
             HashSet<uint> owned = inventoryService.GetPlayerInventory<GunEntity>(account.Uid)
                 .Select(g => g.GunId).ToHashSet();
 
@@ -97,6 +179,10 @@ namespace NTRSimulator.GameServer.Handlers
                 db.Entry(progress).Property("AccountUid").CurrentValue = uid;
             }
 
+            // Per banner, not global: this is the value the client shows on the banner and the value
+            // the reply's counter fields must agree with.
+            int pity = GachaRules.PityFor(gachaId);
+
             // Aggregate weapon grants before writing: a ten-pull frequently names the same weapon
             // twice, and a per-drop lookup cannot see an insert that has not been saved yet, so the
             // second write violated IX_Items_AccountUid_ItemId and aborted the whole save.
@@ -104,8 +190,41 @@ namespace NTRSimulator.GameServer.Handlers
 
             for (int i = 0; i < count; i++)
             {
-                bool isFloor = (progress.Step + 1) % 10 == 0;
-                uint itemId = RollOne(progress, standardWeapons, retiredWeapons, isFloor, out int tier);
+                // "Every 10 accesses" counts accesses, not Elite-free streaks. Keying this to Step (which
+                // resets on any Elite) meant a ten-pull containing an Elite skipped the guarantee
+                // entirely: observed live as nine retired weapons plus one Elite and no Standard drop.
+                bool isFloor = (progress.Pulls + 1) % 10 == 0;
+                progress.Pulls++;
+
+                uint itemId = RollOne(progress.Step, pity, pools, isFloor, out int tier);
+
+                // A duplicate copy is not a second doll: retail converts it into 30 Neural Archives of
+                // that doll. The doll itself still appears in the result window -- the card carries the
+                // archive as an attached conversion (the small portrait badge with "30" on it) -- so the
+                // drop stays the doll and the archive goes in tran_items. Sending the archive as the
+                // drop instead (Phase 128-133) removed the character from the window entirely.
+                if (tier <= 1 && owned.Contains(itemId))
+                {
+                    uint archiveId = ArchiveItemId(itemId, allDolls);
+                    // Retail's exact shape, decoded from a live Mica capture (docs Phase 139):
+                    //   drop { item_id = doll, ext_items { coreItemId: 30 } }
+                    // with NO item_num, NO relate, NO overflow_num and NO reason code. Sending
+                    // item_num = 1 made the client treat the drop as a real grant -- NEW label, no
+                    // conversion chip. An 8th+ copy additionally carries tran_items { 47: 18 }
+                    // (item 47 = Redundant Pieces), which is the piece conversion.
+                    resp.Drops.Add(new UserDropCache
+                    {
+                        ItemId = itemId,
+                        ExtItems = { { archiveId, ArchivesPerDuplicate } },
+                    });
+                    pendingWeapons[archiveId] = pendingWeapons.TryGetValue(archiveId, out int a)
+                        ? a + (int)ArchivesPerDuplicate
+                        : (int)ArchivesPerDuplicate;
+                    if (tier == 0) progress.Step = 0; else progress.Step++;
+                    Log.Information("Gacha: duplicate doll {Doll} shown with conversion -> {Count}x archive {Archive}",
+                        itemId, ArchivesPerDuplicate, archiveId);
+                    continue;
+                }
 
                 resp.Drops.Add(new UserDropCache
                 {
@@ -133,7 +252,7 @@ namespace NTRSimulator.GameServer.Handlers
                 }
             }
 
-            if (progress.Step >= HardPity) progress.Step = 0;
+            if (progress.Step >= pity) progress.Step = 0;
 
             foreach (KeyValuePair<uint, int> grant in pendingWeapons)
             {
@@ -158,11 +277,11 @@ namespace NTRSimulator.GameServer.Handlers
             // NTR_GACHA_COUNTERS=1 until the real contract is known.
             if (Environment.GetEnvironmentVariable("NTR_GACHA_COUNTERS") == "1")
             {
-                resp.Gacha = new GachaRecord { Limit = HardPity, SsrCount = (uint)progress.Step };
+                resp.Gacha = new GachaRecord { Limit = (uint)pity, SsrCount = (uint)progress.Step };
                 resp.GachaDetails = new GachaDetails
                 {
-                    GroupCounter = { { gachaId, (uint)(HardPity - progress.Step) } },
-                    Limit = { { gachaId, (uint)HardPity } },
+                    GroupCounter = { { gachaId, (uint)(pity - progress.Step) } },
+                    Limit = { { gachaId, (uint)pity } },
                 };
             }
 
@@ -180,10 +299,23 @@ namespace NTRSimulator.GameServer.Handlers
                 if (weapon.GunId != 0) weaponsMsg.FEDCFGGDNBN[weapon.Id] = weapon.GunId;
             }
 
-            connection.SendAutoEncrypted<IMessage>(roster, weaponsMsg);
+            // Archives and weapon copies are item rows, and the client only displays counts it has been
+            // told: without this the 30 Neural Archives were granted (item 10081 reached 60) while the
+            // result window still showed 0.
+            SC_Items itemsMsg = new();
+            foreach (ItemEntity item in inventoryService.GetPlayerInventory<ItemEntity>(uid))
+                itemsMsg.Items[item.ItemId] = item.Count;
 
-            Log.Information("Gacha: banner {Banner} drew {Count}; pity {Step}; roster now {Roster}",
-                gachaId, resp.Drops.Count, progress.Step, roster.Guns.Count);
+            // The client only asks for cumulative info at login, so its banner map would otherwise
+            // be stale while its counters advance -- and it hides banners that disagree.
+            SC_GetGachaCumulativeInfo cumulative = BuildCumulativeInfo(uid);
+
+            List<IMessage> reply = [roster, weaponsMsg, itemsMsg, cumulative];
+            connection.SendAutoEncrypted(reply.ToArray());
+
+            Log.Information("Gacha: banner {Banner} drew {Count}; pity {Step}; roster now {Roster}; pools E{Elite}/S{Standard}/SW{StandardWeapon}/RW{Retired}",
+                gachaId, resp.Drops.Count, progress.Step, roster.Guns.Count,
+                pools.Elite.Count, pools.Standard.Count, pools.StandardWeapons.Count, pools.RetiredWeapons.Count);
         }
 
         private void GrantDoll(uint uid, uint itemId, List<GunData> allDolls, HashSet<uint> owned)
@@ -241,40 +373,70 @@ namespace NTRSimulator.GameServer.Handlers
             return 0;
         }
 
-        private static uint RollOne(GachaProgressEntity progress, List<uint> standardWeapons, List<uint> retiredWeapons, bool isFloor, out int tier)
+        /// <summary>Elite chance for the next pull: base rate, ramping from 58 up to the banner's cap.</summary>
+        private static double EliteRateFor(int sinceElite, int pity)
         {
-            int sinceElite = progress.Step;
-            double elite = EliteRate;
-            if (sinceElite >= HardPity - 1) elite = 1.0;
-            else if (sinceElite >= SoftPityStart)
-                elite = EliteRate + (1.0 - EliteRate) * (sinceElite - (SoftPityStart - 1)) / (double)(HardPity - SoftPityStart + 1);
+            if (sinceElite >= pity - 1) return 1.0;
+            if (sinceElite < GachaRules.SoftPityStart) return GachaRules.EliteRate;
 
+            return GachaRules.EliteRate
+                 + (1.0 - GachaRules.EliteRate) * (sinceElite - (GachaRules.SoftPityStart - 1))
+                 / (double)(pity - GachaRules.SoftPityStart + 1);
+        }
+
+        private static uint PickElite(GachaPools pools) =>
+            pools.Elite.Count == 0
+                ? FeaturedDoll
+                : Random.Shared.Next(2) == 0
+                    ? (pools.Elite.Contains(FeaturedDoll) ? FeaturedDoll : pools.Elite[Random.Shared.Next(pools.Elite.Count)])
+                    : pools.Elite[Random.Shared.Next(pools.Elite.Count)];
+
+        private static uint PickStandardDoll(GachaPools pools) =>
+            pools.Standard[Random.Shared.Next(pools.Standard.Count)];
+
+        private static uint PickStandardWeapon(GachaPools pools) =>
+            pools.StandardWeapons.Count > 0
+                ? pools.StandardWeapons[Random.Shared.Next(pools.StandardWeapons.Count)]
+                : pools.RetiredWeapons[Random.Shared.Next(Math.Max(1, pools.RetiredWeapons.Count))];
+
+        /// <summary>
+        /// One pull, at the retail base rates: Elite 0.6 %, Standard Doll 3 %, Standard Weapon 3 %,
+        /// Retired Weapon 93.4 %, with the Elite chance ramping from 58 to the banner's pity cap.
+        ///
+        /// The every-10th-access guarantee is a **rarity floor**: a retired weapon in that slot is
+        /// upgraded to a Standard (doll or weapon, 50/50). It is not a second roll from the 4★+ pool —
+        /// an Elite on the guaranteed slot still has to come from the normal rate or from pity.
+        /// Measured over 400 k pulls, a re-rolling floor lifts the overall Elite rate to ~2.38 %, while
+        /// upgrade-only reproduces the 1.89 % this build's own disclosure states.
+        /// </summary>
+        private static uint RollOne(int sinceElite, int pity, GachaPools pools, bool isFloor, out int tier)
+        {
+            double elite = EliteRateFor(sinceElite, pity);
             double roll = Random.Shared.NextDouble();
 
-            if (roll < elite)
-            {
-                tier = 0;
-                return Random.Shared.Next(2) == 0 ? FeaturedDoll : EliteDolls[Random.Shared.Next(EliteDolls.Length)];
-            }
+            if (elite >= 1.0 || roll < elite) tier = 0;
+            else if (roll < elite + GachaRules.StandardDollRate) tier = 1;
+            else if (roll < elite + GachaRules.StandardDollRate + GachaRules.StandardWeaponRate) tier = 2;
+            else tier = 3;
 
-            if (roll < elite + StandardDollRate || (isFloor && roll < elite + StandardDollRate + StandardWeaponRate))
-            {
-                tier = 1;
-                return StandardDolls[Random.Shared.Next(StandardDolls.Length)];
-            }
+            if (isFloor && tier == 3)
+                tier = Random.Shared.Next(2) == 0 ? 1 : 2;
 
-            if (roll < elite + StandardDollRate + StandardWeaponRate || isFloor)
+            switch (tier)
             {
-                tier = 2;
-                return standardWeapons.Count > 0
-                    ? standardWeapons[Random.Shared.Next(standardWeapons.Count)]
-                    : retiredWeapons[Random.Shared.Next(Math.Max(1, retiredWeapons.Count))];
-            }
+                case 0:
+                    return PickElite(pools);
+                case 1:
+                    return PickStandardDoll(pools);
+                case 2:
+                    return PickStandardWeapon(pools);
+                default:
+                    if (pools.RetiredWeapons.Count > 0) return pools.RetiredWeapons[Random.Shared.Next(pools.RetiredWeapons.Count)];
 
-            tier = 3;
-            if (retiredWeapons.Count > 0) return retiredWeapons[Random.Shared.Next(retiredWeapons.Count)];
-            if (standardWeapons.Count > 0) return standardWeapons[Random.Shared.Next(standardWeapons.Count)];
-            return StandardDolls[0];
+                    // Retail has 93.4 % of pulls in this band, so an empty table must not throw: fall
+                    // back to the nearest tier that exists rather than returning nothing.
+                    return PickStandardWeapon(pools);
+            }
         }
 
         public override void HandleGachaTentimes(CS_GachaTentimes request, Connection connection)
@@ -307,12 +469,22 @@ namespace NTRSimulator.GameServer.Handlers
                     SrUp = false,
                     SrTime = 0,
                     SsrCount = 0,
-                    Limit = 50,
+                    // The banner's own disclosed limit. The legacy 50 here came from the CN capture and
+                    // belongs to the special banner type, not to a character banner (80).
+                    Limit = (uint)GachaRules.PityFor(request.GachaId),
                 },
                 GachaDetails = new GachaDetails
                 {
-                    GroupCounter = { { request.GachaId != 0 ? request.GachaId : 234001, 50 } },
-                    Limit = { { request.GachaId != 0 ? request.GachaId : 234001, 50 } },
+                    GroupCounter =
+                    {
+                        { request.GachaId != 0 ? request.GachaId : 234001,
+                          (uint)GachaRules.PityFor(request.GachaId) }
+                    },
+                    Limit =
+                    {
+                        { request.GachaId != 0 ? request.GachaId : 234001,
+                          (uint)GachaRules.PityFor(request.GachaId) }
+                    },
                 },
                 Drops =
                 {

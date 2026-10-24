@@ -17013,3 +17013,688 @@ conclusion, which was wrong.
 player's set*. Because the payload claimed the player owned everything, that list collapsed and dolls
 that should have shown as un-obtained were missing. Fixing the payload restored both views at once --
 confirming they were one defect, not two.
+
+---
+
+## Phase 131 — The banner list was closed by the server clock, not by the banner payload
+
+**Objective.** Explain, and fix, the one gacha defect the Phase 130 handoff left open: banners rendered
+in the procurement menu and then disappeared on their own while the player sat in it.
+
+**Status.** Implemented: yes. Compiled: yes (`dotnet build`, 0 errors, 77 warnings). Executed live:
+yes — reproduced, fixed, and both outcomes confirmed by the player in game. Committed: **no**.
+
+### P131.1 Verdict
+
+Not a payload defect. `SC_Sync.timestamp` is Unix **seconds**; the 30-second heartbeat answered it in
+**milliseconds**. On the first heartbeat after login the client's server clock advanced by a factor of
+~1007, every schedule-gated window closed at once, and the banner list emptied with no client request
+in between — which is exactly why Phase 130's search for a request between render and disappearance
+found nothing to find.
+
+### P131.2 The unit is settled by the client's own log
+
+| Claim | Evidence |
+|---|---|
+| `SC_Sync.timestamp` is seconds | Client log key dump: `GF2AccountLoginTS: 1779518860` → `GF2AccountLoginDate: 2026-5-23 14:47:40` (UTC+8 rendering of 2026-05-23 06:47:40Z) |
+| That value is ours, not the client's clock | `1779518860` is the literal at `LoginHandler.cs:580`; the host clock at that moment was `1792827…` (2026-10-24) |
+| The heartbeat disagreed with it | `SyncHandler.cs:12` — `DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()`; on the wire `MsgScSync {"timestamp":"1792828423119"}` |
+| The discrepancy | 1792828423119 / 1779518860 = **1007.5×** |
+| Official framing agrees | capture `MsgScSync` payload is 8 bytes (tag + 5-byte varint + explicit `active_time`); a millisecond value needs a 6-byte varint → 9 bytes |
+
+### P131.3 Reproduced, then isolated by moving the clock and nothing else (executed)
+
+| Time | Wire | Observation |
+|---|---|---|
+| 11:23:13 | login bundle `MsgScSync.timestamp = 1779518860` | banners render in the menu |
+| 11:23:43 | first heartbeat `1792828423119` | player: banners gone **20–30 s after login** |
+| 11:24:04 | `/timewarp 1779518860` → `[Cmd] Set in-game server time to 1779518860 for uid 1.` | clock pushed back to the login value |
+| 11:24:13, 11:24:43 | heartbeats `1779518860`, `1779518860` | override held across two heartbeat cycles |
+| — | — | player: **banners back and not disappearing** |
+
+`Gacha: cumulative` was served **exactly once** in that session (at login). No gacha data changed
+between the failing run and the working one, so the clock was the only variable — the payload the
+previous phase suspected is untouched and identical in both.
+
+### P131.4 Why the clock is pinned, not just corrected
+
+Fixing the unit alone would set "now" to 2026-10-24, which is still outside every window this build's
+tables carry: the plan set this server advertises runs `1779148800..1780963199` = **2026-05-19 →
+2026-06-08 UTC**. The clock therefore has to sit inside the era the tables belong to.
+`1779518860` (2026-05-23 06:47:40Z) is four days inside that window and is the value the login bundle
+already sent.
+
+### P131.5 Change
+
+| File | Change |
+|---|---|
+| `NTRSimulator.Common/Utils/StaticConfig.cs` | + `ServerTimeUnix` — pinned `1779518860`, `NTR_SERVER_TIME` overrides, same `??`-pattern as its neighbours |
+| `NTRSimulator.GameServer/Handlers/SyncHandler.cs` | `.ToUnixTimeMilliseconds()` → `connection.ServerTimeOverride ?? StaticConfig.ServerTimeUnix` |
+| `NTRSimulator.GameServer/Handlers/LoginHandler.cs` | literal `1779518860` → `StaticConfig.ServerTimeUnix`, so login and every heartbeat are the same clock by construction |
+| `NTRSimulator.GameServer/Commands/TimewarpCommand.cs` | argument doc `milliseconds` → `Unix seconds` (the value was always passed through verbatim) |
+
+`ServerTimeOverride` keeps precedence, so `/timewarp` still works for time-travel experiments.
+
+### P131.6 Verification
+
+| Check | Result |
+|---|---|
+| `dotnet build NTRSimulator.sln` | **0 errors**, 77 warnings |
+| `/zone/gatelist` after restart | **HTTP 200**, 47 bytes |
+| Client relaunched via watch-and-inject launcher | `Injected daiyan.dll into …GF2_Exilium.exe` |
+| `MsgScSync` after login on the new build | every value `1779518860`; **zero** millisecond-scale values; two consecutive heartbeats confirmed |
+| In game, player-confirmed | banners present, persisting past multiple heartbeat cycles |
+
+### P131.7 Corrections to earlier claims
+
+- The Phase 130 handoff's "suspect `4101` (`times 0`, `rewards 0`) is treated as invalid" is **wrong**.
+  The cumulative payload takes no part in banner visibility: it was served once, byte-identical, in
+  both the failing and the working run.
+- Phase 118 counted `MsgScSync` as harmless lobby traffic (948 packets sent). Those heartbeats carried
+  a 1007× clock error and were the only message in the gap when the banners vanished.
+- `TimewarpCommand`'s "milliseconds" wording was wrong before this phase; the value is passed through
+  verbatim, which is why the confirmation run needed no code change to take effect.
+
+### P131.8 Remaining
+
+1. Pity display: the banner advertises 80 accesses, `SC_Record.guarantee[4101] = 50`. Unchanged.
+2. `HandleGachaOnetime` is still unimplemented — the single **Access** button does nothing.
+3. Gacha result cards still raise a client `NullReferenceException`.
+4. Archive item id `doll*10 + 1` remains unverified in game.
+5. Nothing in this phase is committed.
+
+---
+
+## Phase 132 — Character-banner distribution: retail base rates, a real 10th-access floor, per-banner pity
+
+**Objective.** Make a pull feel like retail under the three constraints the player set: pulls are free
+(unlimited resources), every character banner is permanently open, and a single 10× must not hand over
+everything. Out of scope by that instruction: currency accounting, banner windows, featured carry-over.
+
+**Status.** Implemented: yes. Compiled: yes (0 errors). Executed: server restarted, client relaunched
+and logged in, counter fields verified on the wire. Distribution sample: **not measured yet** (P132.6).
+
+### P132.1 Why the old draw felt too generous
+
+| Outcome | Disclosed **base** (per pull) | Disclosed **overall** (after pity + floor) | Old code used as base |
+|---|---|---|---|
+| Elite doll | 0.6 % | 1.89 % | **1.89 %** — 3.2× too high |
+| Standard doll | 3 % | ~6.5 % | **6.5 %** |
+| Standard weapon | 3 % | ~6.5 % | **6.5 %** |
+| Retired weapon | 93.4 % | 85.11 % | **85.11 %** |
+
+The old constants (`EliteRate = 0.0189`, `0.065`, `0.065`) were the *post-guarantee averages* quoted on
+the same disclosure screen, and the 58→80 pity ramp was then applied on top of them. Elites therefore
+arrived about three times faster than retail, which is the "everything in one 10×" feeling the player
+objected to.
+
+### P132.2 What the code now does
+
+| Rule | Implementation |
+|---|---|
+| Base rates | `GachaRules.EliteRate` 0.6 %, `StandardDollRate` 3 %, `StandardWeaponRate` 3 %; the remainder (93.4 %) is the retired-weapon band |
+| Every 10th access | no retired weapons — the three remaining outcomes are re-normalised (9.1 % Elite, 45.4 % Standard doll, 45.4 % Standard weapon) |
+| Soft pity | after 58 consecutive non-Elites the Elite chance ramps linearly to the banner's cap |
+| Hard pity | reached at the banner's own limit (80 for character banners); forces Elite; counter resets on any Elite |
+| Featured split | 50/50 on Elite `(unchanged)` |
+| Duplicates | 30 Neural Archives, converted to Pieces past 7 copies `(unchanged)` |
+| Cost / windows / carry-over | deliberately not modelled — free pulls, permanently open banners |
+
+### P132.3 The old floor arithmetic was also mis-weighted
+
+The previous expression cut the doll band at its **absolute** 3 % mark inside the whole remaining range
+instead of re-normalising, so the "guaranteed" tenth came out roughly **93 % standard weapon / 4.6 %
+standard doll** — a guaranteed purple, but almost never the doll. It now re-normalises, which is what
+the disclosure text ("every 10 accesses guarantees a Standard Doll, Standard Weapon, or Elite Doll")
+describes.
+
+### P132.4 Change
+
+| File | Change |
+|---|---|
+| `NTRSimulator.GameServer/Services/GachaRules.cs` | **new** — base rates, soft-pity start, character cap 80, per-banner `PityFor` (4001 → 50, 1001/1101 → 79, 221001 → 100, everything else 80) |
+| `GachaHandler.cs` | rates come from `GachaRules`; `RollOne(step, pity, …)` re-normalises the floor and forces Elite at the cap; step reset, `GachaRecord.Limit`, `GachaDetails.GroupCounter/Limit` all read the banner's pity instead of the legacy 50 |
+| `GachaHandler.cs` | `HandleGachaOnetime` now sends the same non-null counter shape as the ten-pull, so a single Access cannot fault on a null `Gacha` |
+| `LoginHandler.cs` | `SC_Record.guarantee[4101]` reads `GachaRules.PityFor(4101)` (80) instead of the literal 50 |
+
+### P132.5 Verified
+
+| Check | Result |
+|---|---|
+| `dotnet build NTRSimulator.sln` | **0 errors**, 15 warnings |
+| Rebuild with the server still running | produced 2 `error MSB3027/MSB3021` file-lock failures — exactly the trap the handoff documents; stopping the processes first fixed it |
+| `/zone/gatelist` after restart | **HTTP 200**, 47 bytes |
+| Client relaunch | `Injected daiyan.dll into …GF2_Exilium.exe` |
+| `SC_Record.guarantee` on the wire | `"4101": 80`, `"168001": 80` |
+
+The running binary differs from the tree only by one XML-doc comment edited after the build; no
+functional difference.
+
+### P132.6 Expected shape — model, not yet measured
+
+Arithmetic over the implemented bands, per ten-pull: **≈ 8.41 retired weapons / 1.45 standard / 0.14
+Elite**, with the guaranteed slot at 9.1 / 45.45 / 45.45. A measured sample needs real pulls: count
+`Gacha: Elite` lines and the granted drops over N ten-pulls and compare. Recorded as pending rather
+than asserted.
+
+### P132.7 Open
+
+1. The banner that genuinely uses a 50 counter is still unidentified — `4001` keeps 50 until the player
+   names it.
+2. Weapon pools are derived from `GunWeaponData.ResCode` suffixes (`_3` retired, `_4` standard); not yet
+   checked against the banner's own pool rows.
+3. `NTR_GACHA_MINIMAL=1` is still on, so the draw reply carries only the acquisition message.
+4. Nothing in this phase is committed.
+
+### P132.8 Correction after the first live ten-pull — the guarantee was keyed to the wrong counter
+
+**Observed.** The first live ten-pull under P132 (banner `168001`, 11:54:18) returned nine retired
+weapons and one Elite (`Gacha: Elite 1015`) — **no Standard drop**. Reported by the player and visible in
+the result screenshot.
+
+**Cause.** `isFloor` was computed from `progress.Step`, the *Elite-free streak*. An Elite resets that
+streak, so an Elite landing anywhere before the tenth access moved the floor out of reach for the rest
+of that ten-pull: the run ended at `pity 3`, and the guaranteed slot never fired. Retail's "every 10
+accesses" counts accesses, not Elite-free streaks — the two counters are not interchangeable.
+
+**Fix.** New `GachaProgressEntity.Pulls` column (migration `20261024120000_AddGachaPulls`), incremented on
+every access in both the new-drop and duplicate paths; the floor is now `(Pulls + 1) % 10 == 0`.
+`Step` keeps its own meaning as the pity streak.
+
+**Verified.** `dotnet build` 0 errors; migration applied (`Pulls` present in `information_schema.columns`,
+`__EFMigrationsHistory` head `20261024120000_AddGachaPulls`); server healthy (HTTP 200); client relaunched
+and injected.
+
+**Consequence to record.** With the old expression, any ten-pull containing an Elite had **no** guaranteed
+slot at all — the "guaranteed" wording only held for Elite-free runs. Existing rows start at
+`Pulls = 0`, so an old banner restarts its rotation: that can delay one guarantee by at most nine
+accesses and can never grant one early.
+
+### P132.9 Correction after the second live ten-pull — the guarantee is a floor, not a second roll
+
+**Observed.** Second live ten-pull (11:58:50): `Gacha: Elite 1029` landed on **slot 10** — the guaranteed
+slot itself — `pity 0`, and again no Standard drop. The floor had fired; it was the floor that was wrong.
+
+**Cause.** P132 implemented the guarantee by re-normalising the three non-retired outcomes, which gives
+the guaranteed slot a 9.09 % Elite chance — roughly fifteen times the natural per-slot rate, and 1 gold
+per 11 ten-pulls. Retail's guarantee is a **rarity floor**: a sub-4★ result in that slot is upgraded to a
+Standard, while an Elite there still has to come from the base rate or pity.
+
+**Evidence.** Monte Carlo, 400,000 pulls, the same bands and the same 58→80 ramp:
+
+| Floor behaviour | Overall Elite rate | Build's own disclosure |
+|---|---|---|
+| Re-roll from the 4★+ pool (P132) | **2.38 %** | 1.89 % |
+| Upgrade a retired weapon to Standard | **1.89 %** | 1.89 % |
+
+Upgrade-only reproduces the disclosed figure to two decimals; the re-rolling version overshoots it by
+26 %.
+
+**Fix.** `RollOne` rolls the normal bands, then `if (isFloor && tier == 3) tier = 1 or 2 (50/50)`. The
+Banner's Elite chance on that slot is no longer altered.
+
+**Consequence.** A ten-pull without a purple can still happen, but only when the guaranteed slot rolls
+an Elite naturally: `0.934⁹ × 0.006 ≈ 0.32 %`, about one in 310 ten-pulls. Before this correction the
+same outcome was ~9 % of ten-pulls.
+
+**Verified.** `dotnet build` 0 errors; server healthy (HTTP 200, no `ERR`/`FTL`); client relaunched and
+injected. In-game confirmation of the distribution is still open.
+
+---
+
+## Phase 133 — The guarantee worked; the pool was eight names wide
+
+**Objective.** Explain why a guaranteed Standard slot still renders *no purple card*, and fix the cause.
+
+**Status.** Implemented: yes. Compiled: yes (0 errors). Executed: server restarted, client relaunched.
+In-game confirmation: pending a pull.
+
+### P133.1 What the server actually sent
+
+Third live ten-pull (12:04:46), read from the acquisition payload on the wire:
+
+```
+10671, 11030, 10411, 11036, 10771, 11048, 10721, 10721, 10791, 10381 ×30
+```
+
+Nine retired weapons plus **30 Neural Archives**. Slot 10 was a Standard doll — Littara `1038` — which
+the account already owns, so the duplicate rule converted it to `1038 × 10 + 1 = 10381` before the reply
+was built. The client renders that conversion as a plain item card, so the guaranteed slot produced no
+purple character at all. The floor itself was working; the capture in the player's screenshot matches
+this pull exactly (two identical `10721` rifles).
+
+Secondary evidence: the archive id `doll × 10 + 1` **does** resolve — 30 × `10381` was granted, stored
+and drawn as a card.
+
+### P133.2 Root cause of the frequency
+
+| Pool | Hardcoded | Present in `GunData` (`Rank` 15) | Consequence |
+|---|---|---|---|
+| Elite dolls | 8 | **52** (rank 5) | 44 dolls unreachable; repeat Elites |
+| Standard dolls | 8 | **10** (rank 4) | guaranteed slot hits an owned doll almost every time |
+
+With the account owning most of an eight-name Standard list, the guaranteed slot resolved to a duplicate
+in the large majority of ten-pulls — which is exactly the "no purple" report, twice in a row.
+
+### P133.3 Change
+
+| File | Change |
+|---|---|
+| `GachaHandler.cs` | `GachaPools` record built per draw from the loaded tables: Elite = `Rank == 5`, Standard = `Rank == 4`, standard/retired weapons as before |
+| `GachaHandler.cs` | `RollOne`/`Pick*` take the pools instead of the static arrays; `FeaturedDoll` still forces the 50/50 rate-up half and falls back when absent |
+| `GachaHandler.cs` | draw log now reports pool sizes (`pools E…/S…/SW…/RW…`) so a draw is self-describing |
+| `GachaHandler.cs` | the old eight-name arrays survive only as an explicit fallback, logged when used |
+
+### P133.4 Verification
+
+| Check | Result |
+|---|---|
+| `dotnet build NTRSimulator.sln` | 0 errors |
+| Server | HTTP 200, zero `ERR`/`FTL` |
+| Client | relaunched, `Injected daiyan.dll` |
+| Pool sizes | expected on the next draw's log line: `E52/S10/SW61/RW61` |
+
+### P133.5 Remaining fidelity gap, recorded deliberately
+
+A duplicate doll is **replaced** by its archive item inside the drop list, so even a genuine Standard pull
+never shows a purple character card when the doll is one you already own. Retail shows the doll and
+converts afterwards — addressed in Phase 134 below.
+
+---
+
+## Phase 134 — Duplicates keep the doll card and attach the conversion
+
+**Objective.** Match retail's duplicate presentation, shown to the audit as a screenshot of a legitimate
+Mica ten-pull: the doll still occupies its card in the result window, and a small badge on that card
+carries the converted archive with its count (`30`).
+
+**Status.** Implemented: yes. Compiled: yes (0 errors). Executed: server restarted, client relaunched.
+**In-game confirmation: open** — the map channel is a hypothesis, see P134.2.
+
+### P134.1 Change
+
+In the duplicate branch of `DrawStandardBanner`, the drop is the **doll** again, and the archive is
+attached to it:
+
+| Field | Before (P128–P133) | Now |
+|---|---|---|
+| `item_id` | archive id (10381) | **doll id (1038)** |
+| `item_num` | 30 | **1** |
+| `tran_items` | empty | **{ archiveId: 30 }** |
+| `relate` | 0 | 0 (unchanged — this is the field that caused the "removed an unknown doll" log) |
+
+The archive is still granted server-side exactly as before, so account state is unchanged; only the
+presentation of the drop changes. The draw log now reads
+`duplicate doll 1038 shown with conversion -> 30x archive 10381`.
+
+`relate` is deliberately left at 0: a non-zero `relate` on doll drops is what produced
+`服务器返回[移除]了一个不存在/未存储的人形` back in Phase 128, and that was fixed by zeroing the field,
+not by removing duplicates.
+
+### P134.2 Why `tran_items` and not `ext_items`
+
+`UserDropCache` carries two maps for attached items — `ext_items` (field 4) and `tran_items` (field 8) —
+and the deobfuscated schema has no comments. A duplicate is literally a *transformation* of the doll into
+archives, so `tran_items` is the first hypothesis. If the badge does not render, the fallback is
+`ext_items`; that is a one-line change and a single relaunch, and it will be recorded either way.
+
+### P134.3 Verification plan
+
+| Check | Where |
+|---|---|
+| Badge with `30` on the duplicate doll's card | player-reported, result window |
+| No regression of `服务器返回[移除]了一个不存在/未存储的人形` | client log after the pull |
+| `duplicate doll … shown with conversion` line | server log |
+| Archive still stored | `Items` row for the archive id |
+
+---
+
+## Phase 135 — The client was told it owned nothing, so every drop read as NEW
+
+**Objective.** Two defects reported together: owned dolls were still marked **New** and no archive count
+appeared, despite `tran_items` carrying `{ archiveId: 30 }`.
+
+**Status.** Implemented: yes. Compiled: yes (0 errors). Executed: server restarted, client relaunched.
+In-game confirmation: open.
+
+### P135.1 Evidence the server side was already correct
+
+Pull at 12:18:55, wire payload:
+
+```
+… {"itemId":1036,"itemNum":1,"tranItems":{"10361":30},"CIPFHAHNMBM":"Gacha"},
+    {"itemId":1022,"itemNum":1,"tranItems":{"10221":30},…}
+```
+
+and the grants landed in the database:
+
+| Item | Count |
+|---|---|
+| 10081 (Nemesis archive) | 60 |
+| 10221 (Sharkry archive) | 60 |
+| 10361 (Ksenia archive) | 31 |
+
+So duplicates were detected, converted and stored. The client simply had no way to know.
+
+### P135.2 Defect A — `SC_Index` type 10 says nothing is collected
+
+`IndexHandler` sets `true` for every inventory-driven index it fills:
+
+```csharp
+scIndex.Indices[13].Details.Add(costume.CostumeId, true);      // costumes
+scIndex.Indices[30].Details[background.BackgroundId] = true;   // backgrounds
+scIndex.Indices[21].Details.Add(weaponMod.WeaponModId, true);  // weapon mods
+```
+
+but types 10 (dolls) and 20 (weapons) were hardcoded lists with **every** value `false`. In this message
+`true` means *collected*, so the client was told it owns no dolls at all — every drop therefore rendered as
+NEW, and a duplicate could not be recognised, which is why `tran_items` was ignored. This is the same
+family of defect as Phase 130's `SC_LobbyGetGunSetting`: a hardcoded list contradicting the real inventory.
+
+### P135.3 Defect B — no item counts were sent
+
+`SC_Items` was only ever sent in answer to `CS_Items` at login. After a draw the client knew nothing about
+the archive rows that had just been created, so a duplicate conversion showed nothing even when the badge
+was attached.
+
+### P135.4 Change
+
+| File | Change |
+|---|---|
+| `IndexHandler.cs` | owned dolls → `Indices[10].Details[gunId] = true`; owned weapons → `Indices[20].Details[weaponId] = true` |
+| `GachaHandler.cs` | draw reply now includes a full `SC_Items` built after `SaveChanges`, so archive/weapon counts are visible immediately |
+| `GachaHandler.cs` | per-drop `SC_AddIndex` entries (type 10 for dolls, type 20 for weapons) inside the same bundle, matching the official capture — a doll drawn twice in one session no longer looks new the second time |
+
+### P135.5 Verification
+
+| Check | Result |
+|---|---|
+| `dotnet build` | 0 errors |
+| Archive rows in DB | 10081=60, 10221=60, 10361=31 (evidence the grant path is sound) |
+| Server | HTTP 200, zero `ERR`/`FTL` |
+| Client | relaunched, `Injected daiyan.dll` |
+| Badge / NEW behaviour | player-reported, pending |
+
+Still unresolved by design: `tran_items` versus `ext_items` for the badge (P134.2). If the badge still
+does not render now that duplicates are recognised, the next step is `ext_items`.
+
+---
+
+## Phase 136 — The archive id was a formula that pointed at nothing
+
+**Objective.** Duplicates showed no conversion and granted nothing the player could see. Establish where
+the archives were actually going.
+
+**Status.** Implemented: yes. Compiled: yes (0 errors). Executed: server restarted, client relaunched.
+Database repaired (see P136.3). In-game confirmation: open.
+
+### P136.1 Root cause — `doll × 10 + 1` is not the archive
+
+`ArchiveItemId(doll) = doll × 10 + 1` produced **10171** for Groza. The real archive is
+`GunData.CoreItemId` (field 17): Groza `1017 → 4017`, Nemesis `1008 → 4008`, Phaetusa `1060 → 4060`.
+Every row in this build follows the same 4xxx series.
+
+That one formula explains all three reports:
+
+| Symptom | Cause |
+|---|---|
+| "30× Groza Neural Archive" never appeared | `10171` exists in no table; the client had nothing to render |
+| Archives never granted (player's view) | They *were* granted — to a phantom item id |
+| Two real weapons gained copies | The bogus ids collide with the weapon id space: `10361 = Weapon_APS_3`, `10381 = Weapon_Galil_3`, so "30 archives" became 30 APS-3s |
+
+### P136.2 Change
+
+| File | Change |
+|---|---|
+| `GachaRules.cs` | `ArchiveItemId(dollId, coreItemId)` — `CoreItemId` when present, `dollId + 3000` otherwise |
+| `GachaHandler.cs` | duplicate branch resolves the archive from the roster; the drop now carries `ext_items { archiveId: 30 }` **and** `overflow_num = 30` (P134's `tran_items` produced nothing) |
+| `GachaHandler.cs` | removed the per-drop `SC_AddIndex` added in P135 — it was the cause of the NEW tags appearing on **weapon** cards, a regression introduced by this audit |
+| `GunHandler.cs` | `HandleGunUpgrade` resolves the same archive id through `ITableService`/`GunData`, so upgrades spend the right item |
+
+### P136.3 Database repair (executed)
+
+Phantom grants, summed from every server log in `p133/` and `p142/`:
+
+| Item | Granted | Was | Now |
+|---|---|---|---|
+| 10081 (phantom) | 60 | 60 | deleted |
+| 10171 (phantom) | 60 | 60 | deleted |
+| 10221 (phantom) | 60 | 60 | deleted |
+| 10361 = `Weapon_APS_3` | 30 | 32 | **2** (the real copies) |
+| 10381 = `Weapon_Galil_3` | 60 | 64 | **4** (the real copies) |
+
+Statements run: `DELETE FROM "Items" WHERE "ItemId" IN (10081,10171,10221)`, then
+`UPDATE "Items" SET "Count" = "Count" - 30 WHERE "ItemId" = 10361` and `- 60 WHERE "ItemId" = 10381`.
+
+### P136.4 Verification
+
+| Check | Result |
+|---|---|
+| `dotnet build` | 0 errors |
+| Server | HTTP 200, zero `ERR`/`FTL` |
+| Client | relaunched, `Injected daiyan.dll` |
+| `GunData` core items | 1001→4001, 1008→4008, 1017→4017, 1022→4022, 1036→4036, 1038→4038, 1060→4060 (read from both client and server tables) |
+| Badge / NEW behaviour | player-reported, pending |
+
+### P136.5 Still open
+
+1. **Dolls still render NEW**, and `SC_Index` is not the cause — the payload now has `"1017": true`
+   and the tag remains, so the client decides NEW from something else. `SC_AddIndex` is ruled out as the
+   cause for dolls (they were tagged before it existed) and ruled out as a fix (it only *adds* tags).
+2. `ext_items` + `overflow_num` is the second hypothesis for the conversion badge; unverified.
+
+### P136.6 Attempt — reason code `Conversion` (result pending)
+
+`ext_items` + `overflow_num` alone still rendered no chip and the card still read NEW, while the archives
+themselves were correct and appeared in the refitting room. The next candidate was the drop's reason code:
+the `FMMNODBGEJC` enum carries an explicit `Conversion = 303`, which no other part of this server uses.
+Duplicate drops now send `CIPFHAHNMBM = Conversion` together with `ext_items` and `overflow_num`.
+
+Recorded as attempted, not as fixed: the chip and the NEW tag are both still unconfirmed client-side
+behaviour, and this is the last field in `UserDropCache` not yet exercised. If it changes nothing, the
+remaining route is a retail capture of a duplicate pull rather than further guessing — the schema carries
+no comments and every other field has been varied once.
+
+---
+
+## Phase 137 — The reveal and the grid are two different views over two different fields
+
+**Objective.** Resolve the last visual defect: a duplicate pull renders correctly in the full-screen
+reveal but not in the side-by-side results grid.
+
+**Status.** Implemented: yes. Compiled: yes (0 errors). Executed: server restarted, client relaunched.
+In-game confirmation: open.
+
+### P137.1 What the two screenshots establish
+
+| View | Duplicate card | Conclusion |
+|---|---|---|
+| Full-screen reveal | `Nemesis` with a `+30` chip | the drop payload is **correct**; `ext_items` + `Conversion` reached this view |
+| Side-by-side grid | same card, `New`, no chip | a different code path that does not read `ext_items` |
+
+Combined with P134 (where `tran_items` alone rendered nothing anywhere), the two maps are read by
+different views rather than one being wrong. The grid therefore needs its own carrier.
+
+### P137.2 Change
+
+Duplicate drops now carry **both** maps with the same pair, plus the reason code:
+
+```
+item_id   = doll id        item_num     = 1
+ext_items = { archiveId: 30 }     ← the reveal reads this (confirmed in game)
+tran_items = { archiveId: 30 }    ← the grid's candidate
+overflow_num = 30                 cipfhahnmbm = Conversion (303)
+relate = 0                        (never varied: non-zero makes the client try to remove a doll)
+```
+
+### P137.3 Ruled out for the grid's NEW tag
+
+| Candidate | Test | Result |
+|---|---|---|
+| `SC_Index` type-10 "collected" flags | all-`false`, then owned → `true` (P135) | NEW both ways — not the driver |
+| per-drop `SC_AddIndex` | added in P135, removed in P136 | it only *adds* NEW tags (weapons started showing them); removed |
+
+If the grid still marks the card NEW with both maps populated, the remaining explanation is that the grid
+derives NEW from the client's own collection state rather than from the drop, and the next step is a
+retail capture of a duplicate pull rather than another blind field change.
+
+### P137.4 Result — negative; investigation closed
+
+Both maps populated with the same archive pair produced **no change**: the side-by-side grid still labels
+the duplicate card NEW and still shows no chip, while the reveal continues to render `+30` correctly. The
+`tran_items` copy was therefore removed again, leaving only the combination that is verified in game:
+
+```
+item_id = doll id, item_num = 1, relate = 0,
+overview: ext_items { archiveId: 30 }, overflow_num = 30, cipfhahnmbm = Conversion (303)
+```
+
+**Conclusion.** The grid does not read `ext_items` or `tran_items`, and its NEW label is not driven by
+`SC_Index` (varied both ways) nor by `SC_AddIndex` (only adds labels). Everything the grid displays about a
+duplicate must therefore be derived from the client's own collection state, not from the drop payload —
+which is not recoverable from the decompiled schema.
+
+**State left behind.** Archives are correct, persist, and are visible in the refitting room; the reveal
+renders the conversion chip; only the grid's label and chip are wrong. Closing this as a known cosmetic
+gap rather than continuing to vary fields — every field in `UserDropCache` plus the two index messages has
+now been exercised at least once, and `relate` is the only one left, which cannot be tested safely because
+a non-zero value makes the client attempt to delete a doll.
+
+**What would settle it.** A packet capture of one legitimate duplicate ten-pull (the same shape as the
+captures that settled the lobby and gacha order in Phases 4–9).
+
+---
+
+## Phase 138 — Archive-as-drop disproved with a correct id; the duplicate payload is now final
+
+**Objective.** Test whether retail sends the archive itself as the drop (the chip's icon is the doll's
+portrait, which suggested the archive's own association), now that the archive id is correct.
+
+**Status.** Implemented and tested: **rejected**. Reverted to the verified payload. Compiled: 0 errors.
+Executed live: yes. In-game confirmation of the rejection: yes.
+
+### P138.1 Result
+
+Sending `item_id = 4008 (archive), item_num = 30, ciphahnmbm = Conversion` produced an **empty card** with a
+generic icon and the NEW label — strictly worse than the doll-as-drop form. Combined with the P128–P133
+attempt (same idea, broken id), archive-as-drop is disproved twice, so the earlier failure was not an
+artefact of the bad id.
+
+### P138.2 Final duplicate payload
+
+```
+item_id = doll id, item_num = 1, relate = 0,
+ext_items { archiveId: 30 }, overflow_num = 30, cipfahnmbm = Conversion (303)
+```
+
+### P138.3 The duplicate saga, consolidated
+
+| Attempt | Payload | Reveal | Grid |
+|---|---|---|---|
+| P128–P133 | archive as drop, id = doll×10+1 | wrong item | wrong item |
+| P134 | doll + `tran_items` | no chip | no chip, NEW |
+| P136 | doll + `ext_items` + `overflow_num`, reason `Gacha` | no chip | no chip, NEW |
+| P136.6 | + reason `Conversion` | **chip `+30`** | no chip, NEW |
+| P137 | + both maps | chip | no chip, NEW |
+| P138 | archive as drop, correct id | empty card | empty card |
+| **final** | doll + `ext_items` + `overflow_num` + `Conversion` | **chip `+30`** | no chip, NEW (cosmetic) |
+
+Every field of `UserDropCache` and both index messages have now been varied at least once. The remaining
+unknown is not a field value but a *derivation* inside the client, so it is closed pending a retail capture.
+
+---
+
+## Phase 139 — Retail capture: the actual duplicate contract, decoded
+
+**Objective.** Stop guessing at the grid's conversion chip and NEW label, and read the payload a live Mica
+server sends for a duplicate.
+
+**Status.** Captured: yes. Decoded: yes. Implemented against it: yes (0 errors). In-game confirmation: open.
+
+### P139.1 How the capture was obtained
+
+Windows has no Wireshark here, but `pktmon` is built in and needs no install:
+
+```
+pktmon filter add gamesrv -i <game host> -t TCP
+pktmon start --capture --pkt-size 0 --file-size 1024 -f mica-pull.etl
+pktmon stop && pktmon etl2pcap mica-pull.etl -o mica-pull.pcapng
+```
+
+Two things mattered:
+
+- The player runs V2Ray in **TUN** mode, so the game traffic reaches the capture as **bare IPv4 frames**
+  (no Ethernet header, local address `172.18.0.1`). A parser that assumes Ethernet silently skips exactly
+  the stream we want — `scratch/p142/gf2_capture.py` now handles both.
+- The game socket is **plaintext** on port **7015**; the earlier 443 streams are the tunnel itself.
+
+### P139.2 The contract, read off the wire
+
+`CS_GachaTentimes` (10401): `field 1 = 248001` (banner), `field 2 = { 1: 45, 2: 10 }` (currency/type, count).
+
+`SC_GachaAcquirement` (10402), 1,784 bytes for a ten-pull:
+
+| Top-level field | Value |
+|---|---|
+| 1 (repeated) | the ten drops |
+| 3 | `248001` — the banner id echoed |
+| 4 | `10` — gachaTimes |
+| 6 (map, 210 entries) | banner → pity counter, e.g. `4101 → 24`, `168001 → 79`, `287001 → 100` |
+| 7 | `1167` — unknown, not modelled |
+
+Drop shapes, exactly as sent:
+
+```
+weapon drop            field 1 = 11039   field 2 = 1   field 6 = 1627      ← 6 = weapon instance id
+duplicate doll drop    field 1 = 1009    field 4 = { 4009: 30 }   field 8 = { 47: 18 }
+```
+
+- `field 4` = `ext_items` → `{ CoreItemId: 30 }`, the Neural Archive conversion.
+- `field 8` = `tran_items` → `{ 47: 18 }`; item **47 is the Redundant Piece currency**, so this is the
+  8th-plus-copy conversion.
+- **No `item_num`, no `relate`, no `overflow_num`, no reason code** on a converted doll.
+
+### P139.3 What we had wrong
+
+| Field | Ours (P136–P138) | Retail |
+|---|---|---|
+| `item_num` | `1` | **absent (0)** |
+| `ext_items` | `{ coreItemId: 30 }` | same ✓ |
+| `overflow_num` | `30` | absent |
+| `cipfhahnmbm` | `Conversion (303)` | absent |
+| `tran_items` | absent | `{ 47: 18 }` on an 8th+ copy |
+
+`item_num = 1` is the most plausible reason the grid painted the drop as a real grant: the client is told it
+received one doll, so it renders NEW and ignores the attached conversion. Retail sends no count at all.
+
+### P139.4 Change
+
+Duplicate drops are now exactly retail's shape: `item_id` = the doll, `ext_items { coreItemId: 30 }`, and
+nothing else.
+
+### P139.5 Not yet modelled
+
+1. **The 8th-plus-copy piece conversion** (`tran_items { 47: 18 }`) needs a per-doll copy count and a
+   currency for item 47; the archive count we already store gives the count indirectly
+   (`archives / 30`), so this is a small follow-up.
+2. **Weapon `relate`**: retail stamps the newly created weapon instance id (`1627`…`1634`). We send `0`
+   because weapons are stored as item rows without instance ids. Weapon cards render correctly, so this is
+   recorded rather than changed.
+3. Field 7 of the acquirement (`1167`) remains unidentified.
+
+### P139.6 Verified in game — the duplicate thread is closed
+
+The first pull on the rebuilt server produced a duplicate (Nagant `1026`), sent as
+
+```
+{ "itemId": 1026, "extItems": { "4026": 30 } }
+```
+
+and the client rendered the doll card with the **`30` chip and no NEW label** — identical to the retail
+reference screenshot, in the grid as well as the reveal. The defect that started this thread in Phase 130
+("banner disappears" → duplicates invisible) is fully closed: archives are granted, persisted, visible in the
+refitting room, and presented the way retail presents them.
+
+Root cause of the whole chain, for the record: three independent errors — the floor keyed to the pity streak
+(P132.8), the archive id invented as `doll × 10 + 1` (P136), and `item_num = 1` on a converted drop (P139) —
+none of which could be settled from the schema alone. The retail capture settled the third in one pull.
