@@ -17931,8 +17931,6 @@ non-zero case. The counter now follows the server in both directions.
 The lesson worth keeping: "the number updated" is not the same as "the number is correct" — the passing case here
 was the one with a remainder, and only the empty case exposed the merge semantics.
 
----
-
 ## Phase 144 — weapon drops were counted as items, not granted as weapons
 
 **Objective.** A weapon drop must produce a weapon the player can use.
@@ -18001,3 +17999,73 @@ Every weapon drop now has a matching instance and its `relate` names it, and the
 Note: the log shows 202 `SC_NewGunWeapon` lines, but each send is logged twice (routing line + payload line), so
 that is 101 messages — and 19 + 101 = 120 rows exactly. The row count and the id match are the authoritative
 check, and both hold.
+
+---
+
+## Phase 145 — the Procurement rail belongs to the client, and cannot be added to server-side
+
+**Objective.** Remove the Exclusive/Beginner cards, then establish whether this server can add limited-banner cards
+at all. The second question matters more: the plan is to show many limited character and weapon banners.
+
+**Status.** Answered, negatively, with seven independent tests. No code change survives this phase except two
+small corrections noted below.
+
+### P145.1 What the rail actually contains
+
+Nine cards: three character banners (Phaetusa, Alva, Dushevnaya), their three weapon banners, three standard ones.
+Two of the character banners — **Alva** and **Dushevnaya** — have never been advertised by this server in any
+message, which is the first hint that the list is not ours.
+
+### P145.2 Tests that produced no change
+
+| Test | Expectation if server-driven | Observed |
+|---|---|---|
+| `CS_Plan` type 22 answered with one plan | list shrinks | no change — **retail also answers type 22 empty** |
+| `SC_GachaList { 168001 }` pushed at login | list shrinks | no change; the client never requests it |
+| `SC_Record.guarantee` cut from 210 canned ids to 1 | list shrinks | no change |
+| `ServedBanners` 4101+168001 → 168001 | list shrinks | no change |
+| `GachaTypeListData` rows 10 → 8, header index fixed | list shrinks | no change |
+| `ActivityGachaConfigData` rows 7 → 5, header index fixed | list shrinks | no change |
+| `SC_Record.guarantee` key changed 168001 → 170001, then a pull | pull carries 170001 | **pull carried 168001** |
+
+### P145.3 Why the table patches were inert
+
+The `.bytes` files under `LocalCache/Data/Table` are not what the client reads at runtime. The table data is
+compiled into `ClientRes_Windows/2.7.4330/Codes/StaticTable.dll.bytes` — a 13 MB managed PE (MZ, 32-bit, `BSJB`
+metadata at `0x44B400`) that carries the table type names and the serialized table blob. Editing the source
+`.bytes` therefore changes nothing the client sees.
+
+(A first attempt at `GachaTypeListData` was additionally invalid in its own right: the table header is an index
+whose `f2` field states the row-blob byte length, and it was left claiming 540 bytes for a 435-byte body. That is
+recorded here because it is a real trap, and `scratch/p152/patch_table.py` now rewrites the header correctly.)
+
+### P145.4 The measurement that settles it
+
+The last test is the decisive one: with `{ 170001: ... }` as the only registry entry, a pull on the Phaetusa card
+still carried `gachaId 168001`. So the card owns its banner id; the server's map supplies only the countdown that
+the card prints. Alva's and Dushevnaya's ids are likewise the client's.
+
+### P145.5 Consequence for adding banners
+
+The client decides which cards exist and which banner each one pulls. Adding a limited-banner card therefore
+requires client work, not server work:
+
+1. **Table data** — the banner definition lives in the compiled `StaticTable.dll` blob. Adding a row means
+   reversing that format and editing a 13 MB managed assembly.
+2. **Art** — each card has its own art (`ActivityGachaConfigData.GachaBg` names a bundle path). New banners need
+   new art or deliberate reuse of an existing background.
+3. **Server** — the easy part: add the id to `ServedBanners` / `FeaturedByBanner` with its rate-up doll.
+
+Until (1) is solved, this server can serve exactly the banners the client already knows — three character and
+three weapon banners.
+
+### P145.6 Findings worth fixing regardless
+
+- The `SC_PlanActivity` type-6 `active_ids` we advertise (`63409`, `63410`, `63408`) and type-5 (`500261`,
+  `50064`) exist in no activity table: the client logs `StcTableDataMap… 表ID:… 找不到` 546 times per session.
+  Those ids are fabricated and should be replaced with real ones or dropped.
+- `SC_Record.guarantee` now carries only the served banner. Behaviour is unchanged (the map is not the registry),
+  but it no longer advertises 210 banners this server cannot grant.
+
+
+---

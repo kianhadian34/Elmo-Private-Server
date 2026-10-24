@@ -96,7 +96,7 @@ namespace NTRSimulator.GameServer.Handlers
         private static readonly uint[] FallbackStandard = [1017, 1009, 1022, 1026, 1008, 1036, 1038, 1024];
 
         /// <summary>Banners this server serves and tracks a counter for.</summary>
-        private static readonly uint[] ServedBanners = [4101, 168001];
+        private static readonly uint[] ServedBanners = [168001];
 
         /// <summary>
         /// Writes the live pity countdown into a reply.
