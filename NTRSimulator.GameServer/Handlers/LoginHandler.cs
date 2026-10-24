@@ -4,6 +4,7 @@ using NTRSimulator.Common.Networking;
 using NTRSimulator.Common.Proto;
 using NTRSimulator.Common.Protocol;
 using NTRSimulator.Database.Entities;
+using NTRSimulator.Database.Core;
 using NTRSimulator.Database.Services;
 using NTRSimulator.GameServer.Services;
 using NTRSimulator.Common.Table;
@@ -16,7 +17,8 @@ namespace NTRSimulator.GameServer.Handlers
     public sealed class LoginHandler(
         IInventoryService inventoryService,
         IAccountService accountService,
-        ITableService tableService
+        ITableService tableService,
+        NTRSimulatorDbContext db
         ) : LoginHandlerBase
     {
         public override void HandleLogin(CS_Login req, Connection connection)
@@ -601,6 +603,13 @@ namespace NTRSimulator.GameServer.Handlers
                     new PELLFAAPKOL() { SystemId = 63, UniqueId = 1581 },
                 },
             };
+            // The banner prints this number, so log what we send: counter drift was invisible for
+            // three phases because nothing recorded it.
+            uint remaining4101 = GachaRules.Remaining(db, account.Uid, 4101);
+            uint remaining168001 = GachaRules.Remaining(db, account.Uid, 168001);
+            Log.Information("Login: gacha countdown for uid {Uid}: 4101 -> {A}, 168001 -> {B}",
+                account.Uid, remaining4101, remaining168001);
+
             SC_Record scRecord = new SC_Record()
             {
                 Gacha = { },
@@ -613,9 +622,11 @@ namespace NTRSimulator.GameServer.Handlers
                     { 2001, 70 },
                     { 3001, 80 },
                     { 4001, 50 },
-                    // Character banner: the disclosed limit is 80. GachaRules.PityFor is the same
-                    // table the draw and the reply's counter fields read, so they cannot disagree.
-                    { 4101, (uint)GachaRules.PityFor(4101) },
+                    // A countdown, not the limit. This map is what the banner prints ("N access(es) will
+                    // guarantee obtaining an Elite Item"), so it has to carry the live remaining count for
+                    // this account — retail's own login sends exactly that (untouched banners sit at their
+                    // limit, a banner the player is into sits lower).
+                    { 4101, remaining4101 },
                     { 5001, 70 },
                     { 6001, 80 },
                     { 7001, 80 },
@@ -777,7 +788,7 @@ namespace NTRSimulator.GameServer.Handlers
                     { 165001, 70 },
                     { 166001, 80 },
                     { 167001, 70 },
-                    { 168001, 80 },
+                    { 168001, remaining168001 },
                     { 169001, 70 },
                     { 170001, 80 },
                     { 171001, 70 },

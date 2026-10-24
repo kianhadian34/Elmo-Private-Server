@@ -33,7 +33,7 @@ namespace NTRSimulator.GameServer.Handlers
         private SC_GetGachaCumulativeInfo BuildCumulativeInfo(uint uid)
         {
             SC_GetGachaCumulativeInfo resp = new SC_GetGachaCumulativeInfo();
-            uint[] knownBanners = [4101, 168001];
+            uint[] knownBanners = ServedBanners;
 
             List<GachaProgressEntity> progressRows = uid == 0
                 ? []
@@ -83,23 +83,58 @@ namespace NTRSimulator.GameServer.Handlers
                     $"banner {kv.Key} times {kv.Value.GachaTimes} rewards {kv.Value.Rewards.Count}")));
         }
 
-        // Character pools are resolved from this build's own roster (GunData.Rank: 5 = Elite, 4 =
-        // Standard). The hand-picked eight-name lists that used to live here caused two problems: only
-        // 8 of the 52 Elite dolls were ever obtainable, and the guaranteed Standard slot almost always
-        // landed on one of the 8 listed dolls -- usually one the player already owned, which converts
-        // to archives and therefore renders no purple card at all.
-        private const uint FeaturedDoll = 1060;
+        // Character pools: the Elite pool is the banner's featured doll plus the seven standard SSRs
+        // from the in-game rate disclosure (GachaRules.StandardElites). Sweeping every rarity-5 row in
+        // GunData put limited dolls on unrelated banners — Mechty dropped from the Phaetusa banner,
+        // because 45 of the 52 rarity-5 rows are limited and no table field distinguishes them.
+        //
+        // The Standard (SR) and weapon pools stay table-driven: every rarity-4 doll and every tier-4
+        // weapon is legitimately available on a character banner.
 
         /// <summary>Fallback pools, used only when the roster table carries no recognisable ranks.</summary>
-        private static readonly uint[] FallbackElite = [1060, 1015, 1021, 1025, 1027, 1029, 1033, 1043];
+        private static readonly uint[] FallbackElite = [1015, 1021, 1025, 1027, 1029, 1033, 1043];
         private static readonly uint[] FallbackStandard = [1017, 1009, 1022, 1026, 1008, 1036, 1038, 1024];
+
+        /// <summary>Banners this server serves and tracks a counter for.</summary>
+        private static readonly uint[] ServedBanners = [4101, 168001];
+
+        /// <summary>
+        /// Writes the live pity countdown into a reply.
+        /// </summary>
+        /// <remarks>
+        /// The banner's "N access(es) will guarantee obtaining an Elite Item" line is rendered straight
+        /// from <c>Guarantee</c>, so a canned value freezes the countdown: the Phaetusa banner showed a
+        /// constant 60 while the real counter advanced underneath it (docs Phase 141). Retail sends one
+        /// entry per banner carrying the remaining accesses, so the entry has to be recomputed after every
+        /// draw — including for the other banners, since the panel renders the whole map.
+        /// </remarks>
+        private void ApplyPityCounters(SC_GachaAcquirement resp, uint uid, uint gachaId, int pity, int step, bool ssrUp)
+        {
+            uint remaining = (uint)Math.Max(0, pity - step);
+
+            resp.Guarantee[gachaId] = remaining;
+            resp.GachaDetails.GroupCounter[gachaId] = remaining;
+            resp.GachaDetails.Limit[gachaId] = (uint)pity;
+
+            if (resp.Gacha is not null)
+            {
+                resp.Gacha.SsrCount = (uint)step;
+                resp.Gacha.Limit = (uint)pity;
+                // Tells the client the next Elite on this banner is the rate-up doll.
+                resp.Gacha.SsrUp = ssrUp;
+            }
+
+            foreach (uint other in ServedBanners.Where(b => b != gachaId))
+                resp.Guarantee[other] = GachaRules.Remaining(db, uid, other);
+        }
 
         /// <summary>One draw's resolved pools, built per call from the loaded tables.</summary>
         private sealed record GachaPools(
             List<uint> Elite,
             List<uint> Standard,
             List<uint> StandardWeapons,
-            List<uint> RetiredWeapons);
+            List<uint> RetiredWeapons,
+            uint Featured);
 
         /// <summary>Archives granted per duplicate copy of a doll.</summary>
         private const uint ArchivesPerDuplicate = 30;
@@ -148,10 +183,11 @@ namespace NTRSimulator.GameServer.Handlers
             List<GunData> allDolls = tableService.GetTable<GunData>();
 
             GachaPools pools = new(
-                Elite: [.. allDolls.Where(d => d.Rank == 5).Select(d => d.Id).OrderBy(id => id)],
+                Elite: [.. GachaRules.StandardElites.Where(id => allDolls.Any(d => d.Id == id))],
                 Standard: [.. allDolls.Where(d => d.Rank == 4).Select(d => d.Id).OrderBy(id => id)],
                 StandardWeapons: [.. weapons.Where(w => WeaponTier(w) == 4).Select(w => w.Id).OrderBy(id => id)],
-                RetiredWeapons: [.. weapons.Where(w => WeaponTier(w) == 3).Select(w => w.Id).OrderBy(id => id)]);
+                RetiredWeapons: [.. weapons.Where(w => WeaponTier(w) == 3).Select(w => w.Id).OrderBy(id => id)],
+                Featured: GachaRules.FeaturedFor(gachaId));
 
             // The roster arrives from a table package, so an unexpected build must still be able to
             // draw: fall back to the eight-name lists only when a rank is entirely absent.
@@ -188,6 +224,10 @@ namespace NTRSimulator.GameServer.Handlers
             // second write violated IX_Items_AccountUid_ItemId and aborted the whole save.
             Dictionary<uint, int> pendingWeapons = new();
 
+            // The lost-50/50 flag is per banner and outlives the draw, so it is carried through the whole
+            // ten-pull and written back with the counter.
+            bool ssrUp = progress.SsrUp;
+
             for (int i = 0; i < count; i++)
             {
                 // "Every 10 accesses" counts accesses, not Elite-free streaks. Keying this to Step (which
@@ -196,7 +236,7 @@ namespace NTRSimulator.GameServer.Handlers
                 bool isFloor = (progress.Pulls + 1) % 10 == 0;
                 progress.Pulls++;
 
-                uint itemId = RollOne(progress.Step, pity, pools, isFloor, out int tier);
+                uint itemId = RollOne(progress.Step, pity, pools, isFloor, ref ssrUp, out int tier);
 
                 // A duplicate copy is not a second doll: retail converts it into 30 Neural Archives of
                 // that doll. The doll itself still appears in the result window -- the card carries the
@@ -267,23 +307,16 @@ namespace NTRSimulator.GameServer.Handlers
                 }
             }
 
+            progress.SsrUp = ssrUp;
+
             db.SaveChanges();
 
-            resp.GachaTimes = (uint)resp.Drops.Count;
+            // The counter just moved: refresh the countdown the banner renders before the reply goes out.
+            ApplyPityCounters(resp, uid, gachaId, pity, progress.Step, progress.SsrUp);
 
-            // Banner-state fields are OFF by default. These are guesses about the counter contract,
-            // and after they were introduced the banner disappeared from the client's list following
-            // a draw. The draw itself works without them, so they are opt-in via
-            // NTR_GACHA_COUNTERS=1 until the real contract is known.
-            if (Environment.GetEnvironmentVariable("NTR_GACHA_COUNTERS") == "1")
-            {
-                resp.Gacha = new GachaRecord { Limit = (uint)pity, SsrCount = (uint)progress.Step };
-                resp.GachaDetails = new GachaDetails
-                {
-                    GroupCounter = { { gachaId, (uint)(pity - progress.Step) } },
-                    Limit = { { gachaId, (uint)pity } },
-                };
-            }
+            // GachaTimes is the number of accesses in this reply, not the banner counter: the banner's
+            // own countdown lives in Guarantee (Phase 141).
+            resp.GachaTimes = (uint)resp.Drops.Count;
 
             // Tell the client about the dolls it just acquired. Without a roster update the grant is
             // real in the database but invisible in game until a relogin: the draw reply alone does
@@ -313,9 +346,9 @@ namespace NTRSimulator.GameServer.Handlers
             List<IMessage> reply = [roster, weaponsMsg, itemsMsg, cumulative];
             connection.SendAutoEncrypted(reply.ToArray());
 
-            Log.Information("Gacha: banner {Banner} drew {Count}; pity {Step}; roster now {Roster}; pools E{Elite}/S{Standard}/SW{StandardWeapon}/RW{Retired}",
+            Log.Information("Gacha: banner {Banner} drew {Count}; pity {Step}; roster now {Roster}; pools E{Elite}+up{Featured}/S{Standard}/SW{StandardWeapon}/RW{Retired}",
                 gachaId, resp.Drops.Count, progress.Step, roster.Guns.Count,
-                pools.Elite.Count, pools.Standard.Count, pools.StandardWeapons.Count, pools.RetiredWeapons.Count);
+                pools.Elite.Count, pools.Featured, pools.Standard.Count, pools.StandardWeapons.Count, pools.RetiredWeapons.Count);
         }
 
         private void GrantDoll(uint uid, uint itemId, List<GunData> allDolls, HashSet<uint> owned)
@@ -384,12 +417,37 @@ namespace NTRSimulator.GameServer.Handlers
                  / (double)(pity - GachaRules.SoftPityStart + 1);
         }
 
-        private static uint PickElite(GachaPools pools) =>
-            pools.Elite.Count == 0
-                ? FeaturedDoll
-                : Random.Shared.Next(2) == 0
-                    ? (pools.Elite.Contains(FeaturedDoll) ? FeaturedDoll : pools.Elite[Random.Shared.Next(pools.Elite.Count)])
-                    : pools.Elite[Random.Shared.Next(pools.Elite.Count)];
+        /// <summary>
+        /// The 50/50, plus the guarantee that follows losing it.
+        /// </summary>
+        /// <remarks>
+        /// Half of all Elite hits are the banner's featured doll and half are drawn uniformly from the seven
+        /// standard SSRs — but a loss is not free: it arms <paramref name="ssrUp"/>, and the next Elite on
+        /// that banner is the featured doll outright. Retail states this on the banner itself ("the next
+        /// Elite is guaranteed to be the rate-up doll"). A banner with no rate-up has no 50/50 to lose, so it
+        /// never arms the flag and can never leak a limited doll.
+        /// </remarks>
+        private static uint PickElite(GachaPools pools, ref bool ssrUp)
+        {
+            uint fallbackPick = pools.Elite.Count > 0
+                ? pools.Elite[Random.Shared.Next(pools.Elite.Count)]
+                : FallbackElite[0];
+
+            if (pools.Featured == 0)
+            {
+                ssrUp = false;
+                return fallbackPick;
+            }
+
+            if (ssrUp || Random.Shared.NextDouble() < GachaRules.FeaturedShare)
+            {
+                ssrUp = false;
+                return pools.Featured;
+            }
+
+            ssrUp = true;
+            return fallbackPick;
+        }
 
         private static uint PickStandardDoll(GachaPools pools) =>
             pools.Standard[Random.Shared.Next(pools.Standard.Count)];
@@ -409,7 +467,7 @@ namespace NTRSimulator.GameServer.Handlers
         /// Measured over 400 k pulls, a re-rolling floor lifts the overall Elite rate to ~2.38 %, while
         /// upgrade-only reproduces the 1.89 % this build's own disclosure states.
         /// </summary>
-        private static uint RollOne(int sinceElite, int pity, GachaPools pools, bool isFloor, out int tier)
+        private static uint RollOne(int sinceElite, int pity, GachaPools pools, bool isFloor, ref bool ssrUp, out int tier)
         {
             double elite = EliteRateFor(sinceElite, pity);
             double roll = Random.Shared.NextDouble();
@@ -425,7 +483,7 @@ namespace NTRSimulator.GameServer.Handlers
             switch (tier)
             {
                 case 0:
-                    return PickElite(pools);
+                    return PickElite(pools, ref ssrUp);
                 case 1:
                     return PickStandardDoll(pools);
                 case 2:

@@ -1,5 +1,10 @@
 namespace NTRSimulator.GameServer.Services
 {
+    using Microsoft.EntityFrameworkCore;
+    using NTRSimulator.Database.Core;
+    using System;
+    using System.Linq;
+
     /// <summary>
     /// Retail distribution for a character ("Targeted Procurement") banner, and the per-banner pity
     /// counter, kept in one place so the draw, the reply's counter fields and <c>SC_Record</c> cannot
@@ -41,6 +46,71 @@ namespace NTRSimulator.GameServer.Services
         /// <summary>Pity for a banner: its own disclosed value, character banners otherwise.</summary>
         public static int PityFor(uint gachaId) =>
             PityByBanner.TryGetValue(gachaId, out int pity) ? pity : CharacterPity;
+
+        /// <summary>
+        /// The seven SSRs that make up the non-featured half of every character banner's Elite pool,
+        /// taken from the banner's own in-game rate disclosure: Vepley, Peritya, Tololo, Qiongjiu,
+        /// Sabrina, Mosin-Nagant, Faye.
+        /// </summary>
+        /// <remarks>
+        /// The pool is curated, not derived. This build's <c>GunData</c> marks 52 dolls as rarity 5,
+        /// and 45 of them are limited — pulling from all 52 put limited dolls on unrelated banners
+        /// (observed: Mechty from the Phaetusa banner). No table field separates the seven from the
+        /// rest, so the list is written down here and cited against the disclosure screen.
+        /// </remarks>
+        public static readonly uint[] StandardElites = [1015, 1021, 1025, 1027, 1029, 1033, 1043];
+
+        /// <summary>Share of Elite hits that land on the banner's featured doll — the "50/50".</summary>
+        public const double FeaturedShare = 0.5;
+
+        /// <summary>Banner id → the doll it features (its rate-up). Absent = a banner with no rate-up.</summary>
+        private static readonly Dictionary<uint, uint> FeaturedByBanner = new()
+        {
+            [168001] = 1060,   // Phaetusa banner — confirmed in game (pull request carried gachaId 168001)
+        };
+
+        /// <summary>The featured doll for a banner, or 0 when the banner has no rate-up.</summary>
+        public static uint FeaturedFor(uint gachaId) =>
+            FeaturedByBanner.TryGetValue(gachaId, out uint doll) ? doll : 0;
+
+        /// <summary>
+        /// Remaining accesses before this banner guarantees an Elite: the banner's pity limit minus the
+        /// player's current Elite-free streak.
+        /// </summary>
+        /// <remarks>
+        /// This is the number the client prints on the banner — "N access(es) will guarantee obtaining an
+        /// Elite Item" — read from <c>SC_Record.guarantee</c> at login and from
+        /// <c>SC_GachaAcquirement.guarantee</c> after every draw. Retail's own capture carries one entry
+        /// per banner and the value is a countdown, not a limit: untouched banners sit at their limit,
+        /// the banner the player was 56 pulls into sat at 24, and the entry reset to 79 (limit minus the
+        /// pull that produced the Elite) once one dropped.
+        ///
+        /// The canned per-banner table this server used to send was a snapshot of those limits, so the
+        /// displayed number never moved: it showed 60 on a banner with an 80 limit while the real counter
+        /// advanced underneath it.
+        /// </remarks>
+        public static uint Remaining(NTRSimulatorDbContext db, uint uid, uint gachaId)
+        {
+            if (uid == 0) return (uint)PityFor(gachaId);
+
+            int step = db.GachaProgress
+                .Where(p => EF.Property<uint>(p, "AccountUid") == uid && p.GachaId == gachaId)
+                .Select(p => p.Step)
+                .FirstOrDefault();
+
+            return (uint)Math.Max(0, PityFor(gachaId) - step);
+        }
+
+        /// <summary>
+        /// The complete Elite pool a banner may yield: its featured doll plus the seven standard SSRs.
+        /// Used for logging and for the pool-size check; the draw itself rolls the featured doll
+        /// against <see cref="StandardElites"/> so the 50/50 stays exactly 50/50.
+        /// </summary>
+        public static IReadOnlyList<uint> ElitePoolFor(uint gachaId)
+        {
+            uint featured = FeaturedFor(gachaId);
+            return featured == 0 ? StandardElites : [featured, .. StandardElites];
+        }
 
         /// <summary>
         /// Archive ("Neural Archive" / core item) for a doll. <c>GunData.CoreItemId</c> is authoritative

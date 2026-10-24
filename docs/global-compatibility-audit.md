@@ -17698,3 +17698,171 @@ refitting room, and presented the way retail presents them.
 Root cause of the whole chain, for the record: three independent errors — the floor keyed to the pity streak
 (P132.8), the archive id invented as `doll × 10 + 1` (P136), and `item_num = 1` on a converted drop (P139) —
 none of which could be settled from the schema alone. The retail capture settled the third in one pull.
+
+---
+
+## Phase 140 — Elite pool is curated per banner, not "every rarity-5 doll"
+
+**Objective.** Stop a character banner from yielding limited dolls that are not on it.
+
+**Status.** Root cause confirmed from tables and live data. Fixed and built (0 errors). In-game confirmation:
+open.
+
+### P140.1 Symptom
+
+A ten-pull on the **Phaetusa** banner returned **Mechty** (`MishtySSR`, 1051) — a limited doll that does not
+belong to that banner. The pull request in `server-phase142.log` carries `gachaId 168001`, so 168001 is the
+Phaetusa banner.
+
+### P140.2 The disclosure is the spec
+
+The banner's own rate screen lists exactly eight Elite dolls, at 1.89 % overall:
+
+```
+Phaetusa (1060, the rate-up)   Vepley (1015)   Peritya (1021)   Tololo (1025)
+Qiongjiu (1027)                Sabrina (1029)  Mosin-Nagant (1033)   Faye (1043)
+```
+
+Note **1033**, `MosinnagantSSR` — not 1026 (`NagantSR`, rarity 4). The rate-up plus seven standard SSRs.
+
+### P140.3 Root cause
+
+P133 replaced the hand-picked pools with a sweep of `GunData.Rank == 5`, on the reasoning that the roster is
+authoritative. It is not: this build marks **52** dolls as rarity 5 and 45 of them are limited. Nothing in
+`GunData` separates the seven standard SSRs from the other 45 — checked every field, and checked every one of
+the 1,524 tables for a row (or a delimited string) holding the pool; the pool exists in no table at all. It is
+client-side data behind the disclosure screen.
+
+So the pool has to be written down, and the draw has to treat it as the spec.
+
+### P140.4 Change
+
+- `GachaRules.StandardElites` = `[1015, 1021, 1025, 1027, 1029, 1033, 1043]` — the seven, cited to the
+  disclosure.
+- `GachaRules.FeaturedByBanner` = `{ 168001: 1060 }` — Phaetusa on banner 168001, confirmed by the pull
+  request id and the rate screen.
+- `PickElite` is now an explicit 50/50: half the Elite hits return the featured doll, half draw uniformly from
+  the seven. A banner with **no** recorded rate-up draws from the seven only, so an unidentified banner can
+  never leak a limited doll.
+- `GachaPools` carries `Featured`; the draw log now prints `E7+up1060`.
+
+The Standard (SR) and weapon pools stay table-driven — every rarity-4 doll and every tier-4 weapon is
+legitimately on a character banner.
+
+### P140.5 Open
+
+`4101` ("Exclusive Procurement") has no recorded rate-up. It currently draws from the seven standard SSRs,
+which is correct for a permanent banner and safe for a limited one, but its featured doll is unidentified and
+will not drop until it is recorded.
+
+---
+
+## Phase 141 — the pity countdown was a canned snapshot, not a counter
+
+**Objective.** Make the banner's "N access(es) will guarantee obtaining an Elite Item" line track the real
+counter.
+
+**Status.** Root cause confirmed against a retail capture. Fixed, built (0 errors), verified on the wire.
+
+### P141.1 Symptom
+
+The Phaetusa banner displayed **60** and stayed there while pulls advanced the counter underneath it.
+
+### P141.2 Root cause
+
+Two fields carry the number, and both were constants:
+
+| Where | Ours | Retail |
+|---|---|---|
+| `SC_Record.guarantee` (login) | `{ 4101: 80, 168001: 80 }` — the **limit** | `{ 4101: 24, 168001: 74 }` — a **countdown** |
+| `SC_GachaAcquirement.guarantee` (per draw) | a 210-entry canned table including `{ 168001: 60 }` | one live entry per banner |
+
+The displayed 60 is exactly the canned entry for 168001, so the banner renders `guarantee[bannerId]` verbatim.
+
+The semantics come from the capture: retail's map holds 210 entries, untouched banners sit at their own limit
+(68/73/79/100 — limits differ per banner type), the banner the player was 56 pulls into sat at **24**, and after
+a ten-pull that produced an Elite on its 9th drop the entry went **74 → 79** — i.e. it reset to limit minus the
+one pull that followed the Elite. That is precisely "limit − Elite-free streak", which is what `Step` already
+holds.
+
+### P141.3 Change
+
+- `GachaRules.Remaining(db, uid, banner)` — `PityFor(banner) − Step`, the single definition of the countdown.
+- `LoginHandler` sends it in `SC_Record.guarantee` for both served banners instead of the limit, and logs the
+  pair so drift is visible: `Login: gacha countdown for uid 1: 4101 -> 80, 168001 -> 53`.
+- `GachaHandler.ApplyPityCounters` overwrites `guarantee`, `gachaDetails.groupCounter`, `gachaDetails.limit`,
+  `gacha.ssrCount` and `gacha.limit` after every draw, for the banner pulled **and** the other served banners,
+  because the panel renders the whole map.
+
+### P141.4 Verified
+
+```
+Login: gacha countdown for uid 1: 4101 -> 80, 168001 -> 53       (Step 27)
+two pulls later:  guarantee { "168001": 51, "4101": 80 }, groupCounter { "168001": 51 }, ssrCount 29
+```
+
+### P141.5 Open — 4101's limit
+
+Retail's `SC_Record.limit` map contains exactly two entries: `{ 4001: 50, 4101: 50 }`. So on retail, **4101's
+pity limit is 50**, not the 80 this server sends for it (P132 changed it to 80 on the understanding that
+character banners are 80 — which is true of 168001, whose limit retail does not publish in that map). 4101 is
+"Exclusive Procurement", a different banner type. Left at 80 pending confirmation rather than re-guessed.
+
+---
+
+## Phase 142 — the lost-50/50 guarantee was never tracked
+
+**Objective.** A lost 50/50 must make the banner's next Elite the featured doll.
+
+**Status.** Implemented, built (0 errors), migration applied. Deterministic verification armed; the pull itself
+is the last step.
+
+### P142.1 Symptom
+
+The player lost the Phaetusa banner's 50/50 to **Sabrina**, then received **Mosin-Nagant** on the next Elite
+instead of the guaranteed Phaetusa.
+
+### P142.2 Root cause
+
+`GachaRecord.SsrUp` exists in the schema and was always sent as `false`; nothing in the server ever recorded that
+a 50/50 had been lost. Every Elite was an independent coin flip, so the guarantee could not exist.
+
+### P142.3 Change
+
+- `GachaProgressEntity.SsrUp` (+ migration `20261024130000_AddGachaSsrUp`) persists the flag per account and
+  banner. Migrations run at startup via `DataExtensions` → `Database.Migrate()`; the column was confirmed
+  present before the first draw.
+- `PickElite` now takes `ref bool ssrUp`: a guaranteed Elite returns the featured doll and clears the flag, a
+  won 50/50 clears it, and a lost 50/50 arms it. A banner with no rate-up never arms it, so an unidentified
+  banner still cannot leak a limited doll.
+- The flag is carried across the whole ten-pull (`bool ssrUp = progress.SsrUp` → `RollOne(..., ref ssrUp, ...)`
+  → `progress.SsrUp = ssrUp` before `SaveChanges`), so an Elite in slot 3 and another in slot 7 are handled in
+  order rather than both reading a stale value.
+- `ApplyPityCounters` reports it to the client as `gacha.ssrUp`, and the dead `NTR_GACHA_COUNTERS` opt-in block
+  was removed — Phase 141 established the real contract, so those fields are now always correct.
+
+### P142.4 Deterministic verification (armed)
+
+The account's real state was `Step 6, SsrUp false` — the flag had never been set, so the Mosin loss was lost.
+Repaired to `SsrUp true`, and `Step` set to **79** so the next single access is a guaranteed Elite
+(`EliteRateFor` returns 1.0 at `sinceElite >= pity - 1`). Login then reported `168001 -> 1`, i.e. one access
+from pity.
+
+One single access on the Phaetusa banner must therefore return **Phaetusa (1060)**. That tests the guarantee and
+the pool in one pull with no reliance on luck.
+
+### P142.5 Verified
+
+```
+[14:30:14] Gacha: banner 168001 drew 1; pity 0; pools E7+up1060/...
+reply: drops [ { "itemId": 1060, "extItems": { "4060": 30 } } ]
+       gacha { "limit": 80 }                      <- ssrUp cleared by the guaranteed Elite
+       guarantee { "168001": 80, "4101": 80 }     <- counter reset
+```
+
+The guaranteed Elite returned the featured doll and consumed the flag. Phaetusa was already owned, so the drop
+arrived in the P139 duplicate shape (30 Neural Archives) — an independent re-confirmation of that payload from a
+real draw rather than a synthetic one.
+
+Sequence that established the rule, for the record: lost the 50/50 to Sabrina → lost again to Mosin-Nagant
+(no guarantee existed) → after the fix, the next Elite was Phaetusa, guaranteed.

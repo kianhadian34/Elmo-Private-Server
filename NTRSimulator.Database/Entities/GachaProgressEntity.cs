@@ -33,6 +33,17 @@ namespace NTRSimulator.Database.Entities
         /// </remarks>
         public int Pulls { get; set; }
 
+        /// <summary>
+        /// True when the player lost the banner's 50/50 and the next Elite is therefore guaranteed to be
+        /// the featured doll. Cleared when that guaranteed Elite is handed out.
+        /// </summary>
+        /// <remarks>
+        /// Observed live before this existed: the player lost the Phaetusa banner's 50/50 to Sabrina, and
+        /// the next Elite was Mosin-Nagant instead of the guaranteed Phaetusa — the flag was always false
+        /// because nothing ever set it.
+        /// </remarks>
+        public bool SsrUp { get; set; }
+
         public virtual AccountEntity Account { get; set; } = null!;
     }
 }
