@@ -1,13 +1,15 @@
 # Handoff — Global standalone client (`2.7.4330.14886.28279.3201`)
 
-Last updated: 2026-10-23. Read this first, then `docs/global-compatibility-audit.md` (Phase 130).
+Last updated: 2026-10-24. Read this first, then `docs/global-compatibility-audit.md` (Phase 131).
 
 ## Where things stand
 
 - Repo `C:\Personal Programs\NTRSimulator-main`, branch `main`, last pushed commit `fd58dca`.
-- **Uncommitted at handoff:** `GachaHandler.cs` (duplicate→archives, shared cumulative builder),
-  `GunHandler.cs` (`HandleGunUpgrade`, roster logging), `GunService.cs` (`Grade = 0` default),
-  `docs/global-compatibility-audit.md` (P130.6/P130.7). Build is clean; nothing committed since `fd58dca`.
+- **Uncommitted at handoff:** `GachaHandler.cs` (duplicate→archives, shared cumulative builder, P132
+  rates/floor/pity), `GachaRules.cs` (new, P132), `GunHandler.cs` (`HandleGunUpgrade`, roster logging),
+  `GunService.cs` (`Grade = 0` default), `StaticConfig.cs` + `SyncHandler.cs` + `LoginHandler.cs` +
+  `TimewarpCommand.cs` (pinned seconds server clock, P131), `docs/global-compatibility-audit.md`
+  (P131, P132). Build is clean (0 errors); nothing committed since `fd58dca`.
 - Account `uid 1` was reset to starter: Nemesis `1008` + Groza `1017`, both **Grade 0**, weapons
   `11009`/`11023` linked, 0 items, 2 costumes. Backup: `scratch/p140/save-backup/`.
 
@@ -30,6 +32,58 @@ Env for the standalone run: `NTR_CLIENT_VERSION=2.7.4330.0.0`, `NTR_GAME_CLIENT_
 Client tree: `F:/Exilium Standalone Global/GF2Exilium/GF2 Game`. DB: PostgreSQL 16, `ntrsimulator`,
 password in `NTRSimulator/appsettings.json`. Client log: `GF2_Exilium_Data/LocalCache/Log/*.bin_c1`
 (UTF-16LE).
+
+## Resetting the account to starter state
+
+Starter state = Nemesis `1008` + Groza `1017`, both Grade 0, each with its default weapon, no items,
+only their two default costumes.
+
+**Back up first** — `psql` is a native Windows binary, so it cannot read MSYS paths like `/c/Users/...`;
+use `C:/Users/...`:
+
+```bash
+export PATH="/c/Program Files/PostgreSQL/16/bin:$PATH"
+PW=$(grep -oE 'Password=[^";]*' NTRSimulator/appsettings.json | head -1 | cut -d= -f2-); export PGPASSWORD="$PW"
+B="C:/Users/IMMorTal34/AppData/Local/hermes/cache/scratch/pNNN/save-backup"; mkdir -p "$B"
+for t in Guns Weapons Items Costumes GachaProgress; do
+  psql -w -U postgres -h 127.0.0.1 -d ntrsimulator -c "\copy (SELECT * FROM \"$t\") TO '$B/$t.csv' CSV HEADER"
+done
+```
+
+```sql
+BEGIN;
+DELETE FROM "Weapons" WHERE "GunId" NOT IN (SELECT "Id" FROM "Guns" WHERE "GunId" IN (1008,1017));
+DELETE FROM "Guns"    WHERE "GunId" NOT IN (1008,1017);
+DELETE FROM "Items"   WHERE "AccountUid" = 1;
+DELETE FROM "Costumes" WHERE "CostumeId" NOT IN (1100800, 1101700);
+UPDATE "GachaProgress" SET "Step" = 0;
+UPDATE "Guns" SET "Grade" = 0, "Level" = 1, "Exp" = 120, "Energy" = 120;
+COMMIT;
+```
+
+### The trap
+
+`Weapons.GunId` is a **foreign key to `Guns.Id` (the row id), not to the doll id**. After the guns are
+deleted and re-created, their row ids change, and the weapon rows still pointing at the old ids get
+swept by the first `DELETE` — leaving both starter dolls weaponless while `Guns.WeaponId` references
+rows that no longer exist. Always re-create the weapons and relink:
+
+```sql
+INSERT INTO "Weapons" ("WeaponId","Level","CurExp","BreakTimes","GunId","TimeCreated","AccountUid","Flags","EquippedSkinId","EquippedModIds")
+SELECT 11009,1,0,1,g."Id",now(),1,0,0,'{}' FROM "Guns" g WHERE g."GunId"=1008;
+INSERT INTO "Weapons" ("WeaponId","Level","CurExp","BreakTimes","GunId","TimeCreated","AccountUid","Flags","EquippedSkinId","EquippedModIds")
+SELECT 11023,1,0,1,g."Id",now(),1,0,0,'{}' FROM "Guns" g WHERE g."GunId"=1017;
+UPDATE "Guns" g SET "WeaponId" = w."Id" FROM "Weapons" w WHERE w."GunId" = g."Id";
+
+-- verify (expect 2/2/0/2 and both weapons resolved)
+SELECT (SELECT count(*) FROM "Guns") guns, (SELECT count(*) FROM "Weapons") weapons,
+       (SELECT count(*) FROM "Items") items, (SELECT count(*) FROM "Costumes") costumes;
+SELECT g."GunId", g."Grade", g."WeaponId", w."WeaponId" AS weapon_def
+FROM "Guns" g LEFT JOIN "Weapons" w ON w."Id" = g."WeaponId" ORDER BY g."GunId";
+```
+
+Then restart the server and relaunch the client — the roster is sent at login, so an in-place reset is
+not visible until re-login.
 
 ## Restarting game + server (the loop to use for every test)
 
@@ -81,19 +135,29 @@ Rules that save time:
    it intermittently dropped an entry. Now built from `IInventoryService.GetPlayerInventory<GunEntity>`.
 4. **Duplicates** — a second copy now grants 30 archive items instead of nothing; new dolls start at
    `Grade = 0` (was hardcoded 6); `HandleGunUpgrade` implemented (30 archives → +1 grade, cap V6).
+5. **Banners vanishing by themselves (P131)** — not a payload defect. `SC_Sync.timestamp` is Unix
+   **seconds**; the 30 s heartbeat sent **milliseconds**, so the client's server clock jumped ~1007×
+   on the first heartbeat and every schedule window closed at once. The clock is now pinned in
+   `StaticConfig.ServerTimeUnix` (`1779518860` = 2026-05-23, four days inside the advertised banner
+   window), used by both the login bundle and `SyncHandler`; `NTR_SERVER_TIME` overrides, `/timewarp`
+   still wins. Verified in game: banners persist.
+6. **Gacha distribution (P132)** — character banners now draw at the disclosed **base** rates (Elite
+   0.6 %, Standard doll 3 %, Standard weapon 3 %), the 10th access re-normalises over the three
+   non-retired outcomes instead of cutting at an absolute 3 %, and pity is per banner (80 for
+   characters) instead of a global 50. Free pulls, permanently open banners, no carry-over.
 
 ## Open issues
 
-1. **Banner disappears by itself after rendering.** Contract: `SC_GetGachaCumulativeInfo.EMFOHMKKMKA`
-   = `bannerId → KBDFEEOPPJK { GachaTimes: uint, Rewards: RepeatedField<uint> }`. We now fill `Rewards`
-   from `ActivityGachaGroupData` (`Group` == `banner % 1000` → `GachaGroup` ids) joined to
-   `ActivityGachaRewardData` ordered by `Id`, capped at the counter — via one shared
-   `BuildCumulativeInfo(uid)` used by both the login handler and the draw reply. Banner renders, then
-   vanishes with **no client request** in between, so the client re-evaluates locally. Next: diff our
-   payload across two fetches; suspect `4101` (`times 0`, `rewards 0`) is treated as invalid.
-2. **Pity mismatch** — the banner advertises "80 access(es) guarantee"; `HardPity = 50`. Config 101's
-   track is 5 groups / 51 reward rows, so 80 is a separate pity counter, not track length.
-3. `HandleGachaOnetime` is unimplemented → the single **Access** button does nothing.
+1. ~~**Banner disappears by itself after rendering.**~~ **Closed in P131** — the cause was the server
+   clock, not the cumulative payload: `SC_Sync.timestamp` is seconds, the heartbeat sent milliseconds.
+   Contract kept for reference: `SC_GetGachaCumulativeInfo.EMFOHMKKMKA` = `bannerId → KBDFEEOPPJK
+   { GachaTimes: uint, Rewards: RepeatedField<uint> }`, filled by the shared `BuildCumulativeInfo(uid)`.
+   The earlier suspicion that `4101` (`times 0`, `rewards 0`) was "treated as invalid" was **wrong**.
+2. ~~**Pity mismatch**~~ **Closed in P132** — character banners use 80, the 50 belonged to a special
+   banner type. Pity is now per banner in `GachaRules.PityFor` and read by the draw, the reply's
+   `GachaRecord`/`GachaDetails` limits and `SC_Record.guarantee`.
+3. ~~**`HandleGachaOnetime` unimplemented**~~ **Implemented** — single Access pulls share the same
+   counter and now carry a non-null `Gacha` record so the result card cannot fault.
 4. **Gacha result cards never render** — client `NullReferenceException` inside
    `COBJOAICOKI.BLMGMJOJNEB(PBABIMBONIA)`; suspect a null field on weapon drops, not bad ids.
 5. Archive item id assumed `doll*10 + 1` — unverified. Confirm the item name in game
