@@ -41,6 +41,13 @@ namespace NTRSimulator.GameServer.Services
             [4101] = CharacterPity,
             [168001] = CharacterPity,
             [221001] = 100, // outfit/skin banner
+            // Weapon banners: the disclosure says "guaranteed by the 70th access", and 70 is what the
+            // ramp is built to hit. Note the table's own `GachaData.ssr_times` says 80 here and 70 on
+            // the character banners — the disclosure is the spec, and the two values are simply
+            // swapped between the two banner types in that field.
+            [249001] = WeaponPity,
+            [202001] = WeaponPity,
+            [210001] = WeaponPity,
         };
 
         /// <summary>Pity for a banner: its own disclosed value, character banners otherwise.</summary>
@@ -92,6 +99,71 @@ namespace NTRSimulator.GameServer.Services
             [201001] = 1072,   // Liushih   — f30 = 1072, f32 = LiushihSSR01_GunGetShow
             [209001] = 1070,   // Cheyanne  — f30 = 1070, f32 = CheyanneSSR01_GunGetShow
         };
+
+        // ================= weapon banners ("Military Upgrade", GachaData f4 == 4) =================
+
+        /// <summary>Base chance of an Elite weapon per access, from the banner's own disclosure.</summary>
+        public const double WeaponEliteRate = 0.007;
+
+        /// <summary>Base chance of a Standard weapon per access — the 7 % line on the same screen.</summary>
+        public const double WeaponStandardRate = 0.07;
+
+        /// <summary>Share of Elite-weapon hits that land on the featured weapon ("drop rate of 75%").</summary>
+        public const double WeaponFeaturedShare = 0.75;
+
+        /// <summary>
+        /// Consecutive non-Elite accesses after which a weapon banner starts to ramp. The disclosure says
+        /// "after 50 consecutive accesses", where the character banners say 58.
+        /// </summary>
+        public const int WeaponSoftPityStart = 50;
+
+        /// <summary>An Elite weapon is guaranteed by this access ("by the 70th access").</summary>
+        public const int WeaponPity = 70;
+
+        /// <summary>One weapon banner's pools, every list read from that banner's own <c>GachaData</c> row.</summary>
+        public sealed record WeaponPool(
+            uint Featured,
+            IReadOnlyList<uint> Elite,
+            IReadOnlyList<uint> Standard,
+            IReadOnlyList<uint> Retired,
+            IReadOnlyList<uint> StandardRateUp);
+
+        /// <summary>
+        /// The parts of the three live weapon banners' pools that do not differ between them — `<c>f23</c>`
+        /// `5:`/`4:`/`3:` tails, in table order.
+        /// </summary>
+        private static readonly uint[] WeaponEliteTail =
+            [11016, 11020, 11038, 11044, 11047, 10333, 10433, 10493];
+
+        private static readonly uint[] WeaponStandardTail =
+            [11007, 11014, 10362, 10382, 11015, 11023, 11040, 11031, 11049, 11021, 11026, 11037, 11043, 11046, 10332, 10432, 10492];
+
+        private static readonly uint[] WeaponRetiredTail =
+            [11022, 11009, 11010, 11008, 11030, 11039, 11017, 11024, 11036, 11042, 11045, 11048, 10331, 10361, 10381, 10431, 10491];
+
+        private static WeaponPool MakeWeaponPool(uint featured, uint standardHead, uint retiredHead, uint[] standardRateUp) =>
+            new(featured,
+                [featured, .. WeaponEliteTail],
+                [standardHead, .. WeaponStandardTail],
+                [retiredHead, .. WeaponRetiredTail],
+                standardRateUp);
+
+        /// <summary>
+        /// The three weapon banners on the October rail. Each carries that doll's signature weapon as the
+        /// featured Elite (`f29`'s `5:` id, also the first entry of `f23`'s `5:` list) and a 4★/3★ variant of
+        /// it at the head of the Standard and Retired pools — everything else is shared.
+        /// </summary>
+        private static readonly Dictionary<uint, WeaponPool> WeaponPools = new()
+        {
+            [249001] = MakeWeaponPool(10773, 10772, 10771, [10772, 11007, 11014]),   // Mityl's weapon banner
+            [202001] = MakeWeaponPool(10723, 10722, 10721, [10722, 10382, 10362]),   // Liushih's
+            [210001] = MakeWeaponPool(10703, 10702, 10701, [10702, 10382, 10362]),   // Cheyanne's
+        };
+
+        public static bool IsWeaponBanner(uint gachaId) => WeaponPools.ContainsKey(gachaId);
+
+        public static WeaponPool? WeaponPoolFor(uint gachaId) =>
+            WeaponPools.TryGetValue(gachaId, out WeaponPool? pool) ? pool : null;
 
         /// <summary>The featured doll for a banner, or 0 when the banner has no rate-up.</summary>
         public static uint FeaturedFor(uint gachaId) =>

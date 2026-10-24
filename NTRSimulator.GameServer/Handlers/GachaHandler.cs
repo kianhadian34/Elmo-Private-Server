@@ -105,7 +105,7 @@ namespace NTRSimulator.GameServer.Handlers
         /// 168001 stays even though its window closed: pinning <c>NTR_SERVER_TIME</c> into May brings
         /// Phaetusa back, and the counter has to be right when it does.
         /// </remarks>
-        internal static readonly uint[] ServedBanners = [168001, 248001, 201001, 209001];
+        internal static readonly uint[] ServedBanners = [168001, 248001, 201001, 209001, 249001, 202001, 210001];
 
         /// <summary>
         /// Writes the live pity countdown into a reply.
@@ -143,7 +143,8 @@ namespace NTRSimulator.GameServer.Handlers
             List<uint> Standard,
             List<uint> StandardWeapons,
             List<uint> RetiredWeapons,
-            uint Featured);
+            uint Featured,
+            List<uint> StandardRateUp);
 
         /// <summary>Archives granted per duplicate copy of a doll.</summary>
         private const uint ArchivesPerDuplicate = 30;
@@ -154,6 +155,12 @@ namespace NTRSimulator.GameServer.Handlers
         /// <summary>Archive ("core item") for a doll, resolved from the roster rather than a formula.</summary>
         private static uint ArchiveItemId(uint dollId, List<GunData> allDolls) =>
             GachaRules.ArchiveItemId(dollId, allDolls.FirstOrDefault(d => d.Id == dollId)?.CoreItemId ?? 0);
+
+        /// <summary>
+        /// Redundant Pieces (item 47 — the same currency the 8th-copy doll conversion uses). A weapon
+        /// banner's disclosure grants 12 of them for a Standard weapon and 60 for an Elite.
+        /// </summary>
+        private const uint RedundantPiecesItemId = 47;
 
         // Distribution and pity live in GachaRules so the draw, the counter fields and SC_Record
         // cannot drift apart. Those are the retail *base* per-pull rates; the "overall" figures on
@@ -191,16 +198,42 @@ namespace NTRSimulator.GameServer.Handlers
             List<GunWeaponData> weapons = tableService.GetTable<GunWeaponData>();
             List<GunData> allDolls = tableService.GetTable<GunData>();
 
-            GachaPools pools = new(
-                Elite: [.. GachaRules.StandardElitesFor(gachaId).Where(id => allDolls.Any(d => d.Id == id))],
-                Standard: [.. allDolls.Where(d => d.Rank == 4).Select(d => d.Id).OrderBy(id => id)],
-                StandardWeapons: [.. weapons.Where(w => WeaponTier(w) == 4).Select(w => w.Id).OrderBy(id => id)],
-                RetiredWeapons: [.. weapons.Where(w => WeaponTier(w) == 3).Select(w => w.Id).OrderBy(id => id)],
-                Featured: GachaRules.FeaturedFor(gachaId));
+            // Weapon banners ("Military Upgrade") are the same engine with a different pool and rate set:
+            // no dolls at all, Elite = the nine disclosed 5★ weapons, Standard/Retired = the 4★/3★ weapon
+            // lists from the banner's own GachaData row (`f23`).
+            GachaRules.WeaponPool? weaponPool = GachaRules.WeaponPoolFor(gachaId);
+            bool isWeaponBanner = weaponPool is not null;
+
+            GachaPools pools;
+            if (weaponPool is not null)
+            {
+                HashSet<uint> weaponIds = weapons.Select(w => w.Id).ToHashSet();
+                pools = new(
+                    // The featured weapon is drawn by PickElite, so it is kept out of the unfeatured
+                    // list exactly as the character banners keep their featured doll out of theirs — the
+                    // disclosed 75 % is then 75 % and not 75 % + a share of the remaining 25 %.
+                    Elite: [.. weaponPool.Elite.Where(id => id != weaponPool.Featured && weaponIds.Contains(id))],
+                    Standard: [],
+                    StandardWeapons: [.. weaponPool.Standard.Where(weaponIds.Contains)],
+                    RetiredWeapons: [.. weaponPool.Retired.Where(weaponIds.Contains)],
+                    Featured: weaponPool.Featured,
+                    StandardRateUp: [.. weaponPool.StandardRateUp.Where(weaponIds.Contains)]);
+            }
+            else
+            {
+                pools = new(
+                    Elite: [.. GachaRules.StandardElitesFor(gachaId).Where(id => allDolls.Any(d => d.Id == id))],
+                    Standard: [.. allDolls.Where(d => d.Rank == 4).Select(d => d.Id).OrderBy(id => id)],
+                    StandardWeapons: [.. weapons.Where(w => WeaponTier(w) == 4).Select(w => w.Id).OrderBy(id => id)],
+                    RetiredWeapons: [.. weapons.Where(w => WeaponTier(w) == 3).Select(w => w.Id).OrderBy(id => id)],
+                    Featured: GachaRules.FeaturedFor(gachaId),
+                    StandardRateUp: []);
+            }
 
             // The roster arrives from a table package, so an unexpected build must still be able to
-            // draw: fall back to the eight-name lists only when a rank is entirely absent.
-            if (pools.Elite.Count == 0 || pools.Standard.Count == 0)
+            // draw: fall back to the eight-name lists only when a rank is entirely absent. A weapon
+            // banner has no Standard *dolls* by design, so the doll check does not apply to it.
+            if (!isWeaponBanner && (pools.Elite.Count == 0 || pools.Standard.Count == 0))
             {
                 Log.Warning("Gacha: GunData has no rank-5/rank-4 rows (elite {Elite}, standard {Standard}); using fallback pools",
                     pools.Elite.Count, pools.Standard.Count);
@@ -250,14 +283,14 @@ namespace NTRSimulator.GameServer.Handlers
                 bool isFloor = (progress.Pulls + 1) % 10 == 0;
                 progress.Pulls++;
 
-                uint itemId = RollOne(progress.Step, pity, pools, isFloor, ref ssrUp, out int tier);
+                uint itemId = RollOne(progress.Step, pity, pools, isFloor, isWeaponBanner, ref ssrUp, out int tier);
 
                 // A duplicate copy is not a second doll: retail converts it into 30 Neural Archives of
                 // that doll. The doll itself still appears in the result window -- the card carries the
                 // archive as an attached conversion (the small portrait badge with "30" on it) -- so the
                 // drop stays the doll and the archive goes in tran_items. Sending the archive as the
                 // drop instead (Phase 128-133) removed the character from the window entirely.
-                if (tier <= 1 && owned.Contains(itemId))
+                if (!isWeaponBanner && tier <= 1 && owned.Contains(itemId))
                 {
                     uint archiveId = ArchiveItemId(itemId, allDolls);
                     // Retail's exact shape, decoded from a live Mica capture (docs Phase 139):
@@ -288,20 +321,22 @@ namespace NTRSimulator.GameServer.Handlers
                     CIPFHAHNMBM = FMMNODBGEJC.Gacha,
                 });
 
-                if (tier == 0)
+                if (!isWeaponBanner && tier == 0)
                 {
                     progress.Step = 0;
                     GrantDoll(uid, itemId, allDolls, owned);
                     Log.Information("Gacha: Elite {Doll}", itemId);
                 }
-                else if (tier == 1)
+                else if (!isWeaponBanner && tier == 1)
                 {
                     progress.Step++;
                     GrantDoll(uid, itemId, allDolls, owned);
                 }
                 else
                 {
-                    progress.Step++;
+                    // Weapon drops and weapon-banner Elites both land here: a weapon banner's Elite
+                    // tier is a weapon instance, not a doll. An Elite resets the counter either way.
+                    if (tier == 0) progress.Step = 0; else progress.Step++;
 
                     WeaponEntity weapon = new()
                     {
@@ -321,6 +356,29 @@ namespace NTRSimulator.GameServer.Handlers
 
                     // Id is database-generated, so `relate` is filled in after SaveChanges.
                     pendingWeaponDrops.Add((resp.Drops.Count - 1, weapon));
+
+                    if (isWeaponBanner)
+                    {
+                        // A weapon banner's Elite tier is a weapon, not a doll, so it shares this path.
+                        if (tier == 0)
+                            Log.Information("Gacha: Elite weapon {Weapon} on banner {Banner} (featured: {Featured})",
+                                itemId, gachaId, !ssrUp);
+
+                        // Disclosure rule 4: a Standard weapon also grants 12 Redundant Pieces, an
+                        // Elite one 60. A Retired weapon grants 2 Withdrawal Receipts instead, which
+                        // this server cannot issue yet — the item id is not in any table we can read.
+                        if (tier == 3)
+                        {
+                            Log.Information("Gacha: retired weapon {Weapon}; 2 Withdrawal Receipts NOT granted (item id unknown)",
+                                itemId);
+                        }
+                        else
+                        {
+                            uint pieces = tier == 0 ? 60u : 12u;
+                            pendingWeapons[RedundantPiecesItemId] =
+                                pendingWeapons.GetValueOrDefault(RedundantPiecesItemId) + (int)pieces;
+                        }
+                    }
                 }
             }
 
@@ -448,28 +506,38 @@ namespace NTRSimulator.GameServer.Handlers
             return 0;
         }
 
-        /// <summary>Elite chance for the next pull: base rate, ramping from 58 up to the banner's cap.</summary>
-        private static double EliteRateFor(int sinceElite, int pity)
+        /// <summary>
+        /// Elite chance for the next pull: the banner's base rate, ramping to <c>1.0</c> at its cap.
+        /// Character banners ramp from 58 (P132); weapon banners ramp from 50 and cap at 70 — both
+        /// quoted verbatim on their own disclosure screens ("after 50 consecutive accesses … with a
+        /// guarantee of receiving an Elite Weapon by the 70th access").
+        /// </summary>
+        private static double EliteRateFor(int sinceElite, int pity, bool weaponBanner)
         {
-            if (sinceElite >= pity - 1) return 1.0;
-            if (sinceElite < GachaRules.SoftPityStart) return GachaRules.EliteRate;
+            double baseRate = weaponBanner ? GachaRules.WeaponEliteRate : GachaRules.EliteRate;
+            int rampStart = weaponBanner ? GachaRules.WeaponSoftPityStart : GachaRules.SoftPityStart;
 
-            return GachaRules.EliteRate
-                 + (1.0 - GachaRules.EliteRate) * (sinceElite - (GachaRules.SoftPityStart - 1))
-                 / (double)(pity - GachaRules.SoftPityStart + 1);
+            if (sinceElite >= pity - 1) return 1.0;
+            if (sinceElite < rampStart) return baseRate;
+
+            return baseRate
+                 + (1.0 - baseRate) * (sinceElite - (rampStart - 1))
+                 / (double)(pity - rampStart + 1);
         }
 
         /// <summary>
-        /// The 50/50, plus the guarantee that follows losing it.
+        /// The featured/unfeatured split, plus the guarantee that follows losing it.
         /// </summary>
         /// <remarks>
-        /// Half of all Elite hits are the banner's featured doll and half are drawn uniformly from the seven
-        /// standard SSRs — but a loss is not free: it arms <paramref name="ssrUp"/>, and the next Elite on
-        /// that banner is the featured doll outright. Retail states this on the banner itself ("the next
-        /// Elite is guaranteed to be the rate-up doll"). A banner with no rate-up has no 50/50 to lose, so it
-        /// never arms the flag and can never leak a limited doll.
+        /// Half of all Elite hits on a character banner are the banner's featured doll and half come from
+        /// the seven/eight standards — but a loss is not free: it arms <paramref name="ssrUp"/>, and the
+        /// next Elite on that banner is the featured one outright. Retail states this on the banner
+        /// itself. Weapon banners are the same mechanic with a 75 % share instead of 50 % ("Accounts for
+        /// Elite Weapon, with a drop rate of 75%"), and the same lost-rate-up guarantee ("If the Elite
+        /// Weapon obtained is not the featured one … the next Elite Weapon obtained will be the featured
+        /// one"). A banner with no rate-up never arms the flag.
         /// </remarks>
-        private static uint PickElite(GachaPools pools, ref bool ssrUp)
+        private static uint PickElite(GachaPools pools, ref bool ssrUp, double featuredShare)
         {
             uint fallbackPick = pools.Elite.Count > 0
                 ? pools.Elite[Random.Shared.Next(pools.Elite.Count)]
@@ -481,7 +549,7 @@ namespace NTRSimulator.GameServer.Handlers
                 return fallbackPick;
             }
 
-            if (ssrUp || Random.Shared.NextDouble() < GachaRules.FeaturedShare)
+            if (ssrUp || Random.Shared.NextDouble() < featuredShare)
             {
                 ssrUp = false;
                 return pools.Featured;
@@ -494,10 +562,20 @@ namespace NTRSimulator.GameServer.Handlers
         private static uint PickStandardDoll(GachaPools pools) =>
             pools.Standard[Random.Shared.Next(pools.Standard.Count)];
 
-        private static uint PickStandardWeapon(GachaPools pools) =>
-            pools.StandardWeapons.Count > 0
+        /// <summary>
+        /// A Standard weapon. On a weapon banner the disclosure names a rate-up group that "accounts for
+        /// Standard Weapon, with a drop rate of 75%", so 75 % of these hits land inside that group and the
+        /// rest come from the remaining standards.
+        /// </summary>
+        private static uint PickStandardWeapon(GachaPools pools)
+        {
+            if (pools.StandardRateUp.Count > 0 && Random.Shared.NextDouble() < GachaRules.WeaponFeaturedShare)
+                return pools.StandardRateUp[Random.Shared.Next(pools.StandardRateUp.Count)];
+
+            return pools.StandardWeapons.Count > 0
                 ? pools.StandardWeapons[Random.Shared.Next(pools.StandardWeapons.Count)]
                 : pools.RetiredWeapons[Random.Shared.Next(Math.Max(1, pools.RetiredWeapons.Count))];
+        }
 
         /// <summary>
         /// One pull, at the retail base rates: Elite 0.6 %, Standard Doll 3 %, Standard Weapon 3 %,
@@ -509,23 +587,27 @@ namespace NTRSimulator.GameServer.Handlers
         /// Measured over 400 k pulls, a re-rolling floor lifts the overall Elite rate to ~2.38 %, while
         /// upgrade-only reproduces the 1.89 % this build's own disclosure states.
         /// </summary>
-        private static uint RollOne(int sinceElite, int pity, GachaPools pools, bool isFloor, ref bool ssrUp, out int tier)
+        private static uint RollOne(int sinceElite, int pity, GachaPools pools, bool isFloor, bool weaponBanner, ref bool ssrUp, out int tier)
         {
-            double elite = EliteRateFor(sinceElite, pity);
+            double elite = EliteRateFor(sinceElite, pity, weaponBanner);
             double roll = Random.Shared.NextDouble();
 
             if (elite >= 1.0 || roll < elite) tier = 0;
+            else if (weaponBanner) tier = roll < elite + GachaRules.WeaponStandardRate ? 2 : 3;
             else if (roll < elite + GachaRules.StandardDollRate) tier = 1;
             else if (roll < elite + GachaRules.StandardDollRate + GachaRules.StandardWeaponRate) tier = 2;
             else tier = 3;
 
+            // The every-10th-access guarantee is a rarity floor: a Retired Weapon in that slot is
+            // upgraded to Standard (a Standard weapon on a weapon banner, doll-or-weapon elsewhere).
             if (isFloor && tier == 3)
-                tier = Random.Shared.Next(2) == 0 ? 1 : 2;
+                tier = weaponBanner || Random.Shared.Next(2) == 0 ? 2 : 1;
 
             switch (tier)
             {
                 case 0:
-                    return PickElite(pools, ref ssrUp);
+                    return PickElite(pools, ref ssrUp,
+                        weaponBanner ? GachaRules.WeaponFeaturedShare : GachaRules.FeaturedShare);
                 case 1:
                     return PickStandardDoll(pools);
                 case 2:
