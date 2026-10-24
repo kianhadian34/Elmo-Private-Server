@@ -33,6 +33,21 @@ Client tree: `F:/Exilium Standalone Global/GF2Exilium/GF2 Game`. DB: PostgreSQL 
 password in `NTRSimulator/appsettings.json`. Client log: `GF2_Exilium_Data/LocalCache/Log/*.bin_c1`
 (UTF-16LE).
 
+## Hard rule: never inject into the Steam-managed install
+
+`C:\Personal Programs\Steam\steamapps\common\EXILIUM` is the store-managed copy. It is read-only for
+inspection and **must never be injected, patched or launched by us**. Steam relaunches it unpatched at
+login anyway, so injecting there achieves nothing and modifies a binary the user did not ask us to touch.
+
+How this goes wrong: `launcher`'s watch loop matches on **process name** (`GF2_Exilium.exe`), so a
+Steam copy running alongside the standalone client is a valid match. `validate_target()` already
+refuses paths containing `steamapps` or outside the recognised install dirs — but the watch loop was
+not calling it, so it injected there.
+
+Now guarded: `watch_and_inject` validates `image_of(pid)` through `validate_target()` before
+`OpenProcess`, logs `skipping pid <n>: <reason>` and marks the pid handled. Any new injection path must
+call the same guard; **never** match on process name alone.
+
 ## Resetting the account to starter state
 
 Starter state = Nemesis `1008` + Groza `1017`, both Grade 0, each with its default weapon, no items,
@@ -160,8 +175,16 @@ Rules that save time:
    counter and now carry a non-null `Gacha` record so the result card cannot fault.
 4. **Gacha result cards never render** — client `NullReferenceException` inside
    `COBJOAICOKI.BLMGMJOJNEB(PBABIMBONIA)`; suspect a null field on weapon drops, not bad ids.
-5. Archive item id assumed `doll*10 + 1` — unverified. Confirm the item name in game
-   (`"<Doll>'s Neural Archive"`); if wrong, change the one constant.
+5. ~~Archive item id assumed `doll*10 + 1`~~ **Wrong — fixed in P136.** The archive is
+   `GunData.CoreItemId` (Groza 1017 → **4017**); `doll*10+1` pointed at ids that exist in no table and
+   collided with real weapon ids. Existing phantom/inflated `Items` rows were repaired in P136.3.
+6. **Duplicate conversion in the result grid (cosmetic, closed pending capture).** The full-screen reveal
+   shows the `+30` chip correctly and the archives are granted and visible in the refitting room, but the
+   side-by-side grid still labels the card NEW and shows no chip. Every `UserDropCache` field and both
+   index messages have been varied; the grid does not read the drop payload. Needs a retail capture —
+   see P138.3 for the full matrix of what was tried.
+7. **Gacha sprawl** — `NTR_GACHA_MINIMAL=1` still suppresses the ~19-message side-effect batch, and
+   `NTR_GACHA_COUNTERS` is still off.
 
 ## Dead ends — do not retry
 

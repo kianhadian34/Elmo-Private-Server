@@ -417,6 +417,15 @@ fn watch_and_inject(dll_path: &str, mut handled: Vec<u32>) {
             let image = image_of(pid);
             println!("relaunch detected: pid {pid}  {image}");
 
+            // The watch loop matches on process NAME, so it also sees the Steam-managed original.
+            // Validate the actual image path before touching the process: injecting there hooks a
+            // binary the user did not ask us to modify, and Steam relaunches it unpatched anyway.
+            if let Err(reason) = validate_target(Path::new(&image)) {
+                println!("skipping pid {pid}: {reason}");
+                handled.push(pid);
+                continue;
+            }
+
             unsafe {
                 match OpenProcess(PROCESS_ALL_ACCESS, false, pid) {
                     Ok(handle) => {
