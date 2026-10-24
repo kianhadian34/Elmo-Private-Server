@@ -276,14 +276,19 @@ on the identical client. `NTR_SERVER_TIME=<epoch>` is the intentional override f
    handling (80 pity, no rate-up, generic pool). Need their banner ids: do one single pull on each card, read
    `CS_GachaTentimes` from the server log, then add `FeaturedByBanner` entries + `ServedBanners`. Same shape as
    `{ 168001: 1060 }`.
-2. **`SC_PlanActivity` ids are fabricated.** Type 6 sends `63409/63410/63408`, type 5 sends `500261/50064`; none
+2. **Reviving expired banners.** The clock is the only no-patch lever: setting `NTR_SERVER_TIME` inside an
+   expired banner's window brings it back, but the whole rail reverts to that date. Widening a single window in
+   `StaticTable.dll` would keep it visible alongside the current rotation — client patch, not yet attempted.
+   The four-step experiment plan (read countdowns → sample calendar → anchor the schedule in the binary → widen
+   one window) is in audit P146.5. Read it before starting this task.
+3. **`SC_PlanActivity` ids are fabricated.** Type 6 sends `63409/63410/63408`, type 5 sends `500261/50064`; none
    exist in any table, and the client logs `StcTableDataMap… 表ID:… 找不到` **546 times per session**. Replace with
    real ids or send empty lists.
-3. **4101's pity limit.** Retail's `SC_Record.limit` says `{4001: 50, 4101: 50}`; we send 80. Unconfirmed either
+4. **4101's pity limit.** Retail's `SC_Record.limit` says `{4001: 50, 4101: 50}`; we send 80. Unconfirmed either
    way — the 80 came from "character banners are 80", which is true of 168001.
-4. **8th+ duplicate copies** should convert to Redundant Pieces (`tran_items { 47: 18 }`), not more archives.
+5. **8th+ duplicate copies** should convert to Redundant Pieces (`tran_items { 47: 18 }`), not more archives.
    Needs a per-doll copy count (archives ÷ 30 already implies it) and a currency for item 47.
-5. **Deviation, deliberate:** item grants use `SC_Items` rather than retail's `SC_UpdateItem { item_id, item_num }`.
+6. **Deviation, deliberate:** item grants use `SC_Items` rather than retail's `SC_UpdateItem { item_id, item_num }`.
    The `SC_Items` path is verified working; switching is a separate change with its own regression surface.
 
 ### Dead ends — do not retry

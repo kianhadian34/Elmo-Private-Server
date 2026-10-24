@@ -18117,3 +18117,41 @@ Every banner this client build shipped is available; the server picks the *date*
 `StaticConfig.ServerTimeUnix` now defaults to the host clock, so the rotation follows the real service;
 `NTR_SERVER_TIME` remains the override for pinning a specific rotation. The P131 unit fix (seconds, never
 milliseconds) stands — that bug is what made pinning seem necessary in the first place.
+
+### P146.5 Reviving an expired banner — the model, and the work that follows
+
+This is the brief for the next task ("make a banner whose time ran out appear again"), written down while the
+evidence is fresh.
+
+**The verified model.** The client ships with the whole schedule and the rail is exactly *the entries whose
+window contains `SC_Sync.timestamp`*. Two rotations have been observed on the same build:
+
+| Server clock | Rail |
+|---|---|
+| 2026-05-23 06:47 (1779518860) | Phaetusa, Alva, Dushevnaya + their weapons + the standard cards |
+| 2026-10-24 (1792847568) | Mityl, Liushih + their weapons + the standard cards |
+
+**What that means for an expired banner.** Moving the clock inside its window brings it back — but the whole
+rail reverts to that date, so you trade the current rotation for the old one. There is no server message that
+adds a single extra card to the current rail: that was measured seven ways in P145, including the decisive
+case where the registry advertised `170001` and the client still pulled `168001`.
+
+**What is not known yet.** Where the windows are stored and whether one can be widened. The table data is
+compiled into `StaticTable.dll.bytes`, so the schedule is almost certainly in that 13 MB managed PE — it has not
+been located. If a window's end is a stored 64-bit timestamp, overwriting it with a far-future value would keep
+an expired banner visible **alongside** the current rotation, which is the actual goal; that is a client patch,
+not a server feature.
+
+**Experiments to run, cheapest first.**
+
+1. **Read the countdowns.** Every card prints "Ends in D days H hours". At a known clock that gives each window's
+   end directly (`end = clock + countdown`) and shows whether the standard cards end at all. No pulls needed.
+2. **Sample the calendar.** Set `NTR_SERVER_TIME` to monthly steps and record the rail each time — a
+   date → rotation map. One restart + relaunch per sample, roughly a minute each.
+3. **Anchor the schedule in the binary.** Search `StaticTable.dll.bytes` for the 64-bit values found in step 1.
+   A hit locates the schedule blob and makes every window enumerable offline.
+4. **Try widening one.** Overwrite a single end timestamp forward (an in-place 64-bit write needs no IL changes),
+   set the clock to the present, and check whether the expired card persists next to the current rotation.
+
+Steps 3–4 are client patches: back up the file first, and expect them to be re-applied after any client update.
+Step 2 is the only lever that needs no patching, and it is also the fallback if 3–4 fail.
