@@ -224,6 +224,11 @@ namespace NTRSimulator.GameServer.Handlers
             // second write violated IX_Items_AccountUid_ItemId and aborted the whole save.
             Dictionary<uint, int> pendingWeapons = new();
 
+            // Weapon drops become weapon *instances*, exactly as retail does it: the drop's `relate` names
+            // the new instance and SC_NewGunWeapon announces it. Granting item rows instead left the store
+            // room untouched no matter how many weapons dropped -- 500 pulls and still 19 weapons.
+            List<(int DropIndex, WeaponEntity Weapon)> pendingWeaponDrops = [];
+
             // The lost-50/50 flag is per banner and outlives the draw, so it is carried through the whole
             // ten-pull and written back with the counter.
             bool ssrUp = progress.SsrUp;
@@ -288,7 +293,25 @@ namespace NTRSimulator.GameServer.Handlers
                 else
                 {
                     progress.Step++;
-                    pendingWeapons[itemId] = pendingWeapons.TryGetValue(itemId, out int c) ? c + 1 : 1;
+
+                    WeaponEntity weapon = new()
+                    {
+                        WeaponId = itemId,
+                        Level = 1,
+                        CurExp = 0,
+                        BreakTimes = 1,
+                        GunId = 0,
+                        Flags = 0,
+                        EquippedSkinId = 0,
+                        EquippedModIds = [],
+                        TimeCreated = DateTime.UtcNow,
+                    };
+
+                    db.Weapons.Add(weapon);
+                    db.Entry(weapon).Property("AccountUid").CurrentValue = uid;
+
+                    // Id is database-generated, so `relate` is filled in after SaveChanges.
+                    pendingWeaponDrops.Add((resp.Drops.Count - 1, weapon));
                 }
             }
 
@@ -310,6 +333,10 @@ namespace NTRSimulator.GameServer.Handlers
             progress.SsrUp = ssrUp;
 
             db.SaveChanges();
+
+            // The instance ids only exist after the save, so name them on the drops the way retail does.
+            foreach ((int dropIndex, WeaponEntity weapon) in pendingWeaponDrops)
+                resp.Drops[dropIndex].Relate = weapon.Id;
 
             // The counter just moved: refresh the countdown the banner renders before the reply goes out.
             ApplyPityCounters(resp, uid, gachaId, pity, progress.Step, progress.SsrUp);
@@ -343,7 +370,13 @@ namespace NTRSimulator.GameServer.Handlers
             // be stale while its counters advance -- and it hides banners that disagree.
             SC_GetGachaCumulativeInfo cumulative = BuildCumulativeInfo(uid);
 
-            List<IMessage> reply = [roster, weaponsMsg, itemsMsg, cumulative];
+            // New weapons are announced individually, ahead of the roster, exactly as retail orders its own
+            // pull bundle (SC_NewGunWeapon before SC_GachaAcquirement).
+            List<IMessage> reply =
+            [
+                .. pendingWeaponDrops.Select(d => (IMessage)new SC_NewGunWeapon { Weapon = d.Weapon.ToProtoWeapon() }),
+                roster, weaponsMsg, itemsMsg, cumulative
+            ];
             connection.SendAutoEncrypted(reply.ToArray());
 
             Log.Information("Gacha: banner {Banner} drew {Count}; pity {Step}; roster now {Roster}; pools E{Elite}+up{Featured}/S{Standard}/SW{StandardWeapon}/RW{Retired}",

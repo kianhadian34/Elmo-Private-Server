@@ -17930,3 +17930,74 @@ non-zero case. The counter now follows the server in both directions.
 
 The lesson worth keeping: "the number updated" is not the same as "the number is correct" — the passing case here
 was the one with a remainder, and only the empty case exposed the merge semantics.
+
+---
+
+## Phase 144 — weapon drops were counted as items, not granted as weapons
+
+**Objective.** A weapon drop must produce a weapon the player can use.
+
+**Status.** Root cause confirmed against the retail capture. Fixed and built (0 errors). In-game confirmation:
+open.
+
+### P144.1 Symptom
+
+Roughly 500 pulls produced many weapon drops, and the store room still showed **19** weapons — all Lv.1, none
+from the banner.
+
+### P144.2 Root cause
+
+The draw's weapon branch did this:
+
+```csharp
+pendingWeapons[itemId] = pendingWeapons.TryGetValue(itemId, out int c) ? c + 1 : 1;
+```
+
+which ends in an `Items` row (`11039: 15`, `11030: 11`, …). An item row is not a weapon: weapons live in
+`Weapons` as instances, and the store room reads that table. Nothing was ever inserted there, so the pull granted
+nothing the player could equip — the drops existed only as counts on ids that mean nothing outside the item map.
+
+### P144.3 The retail contract, decoded from the pull capture
+
+```
+SC_NewGunWeapon { weapon { id: 1627, stc_id: 11039, level: 1, break_times: 1, <f7>: 2 } }
+SC_GachaAcquirement drop:  { item_id: 11039, item_num: 1, relate: 1627 }   <- relate = the instance id
+SC_UpdateItem            { item_id: 4077, item_num: 30 }                 <- archives are deltas
+SC_ResourceUpdate        { 45: 604, 47: 108, 16: 4842 }                  <- absolute currency balances
+```
+
+Eight weapon drops produced eight `SC_NewGunWeapon` messages with sequential instance ids `1627`–`1634`, and each
+drop's `relate` field carried the matching id. Retired-tier weapons (`10361`, `10771`) got instances too, so the
+tier does not change the grant — every weapon drop is a real weapon.
+
+### P144.4 Change
+
+- The weapon branch creates a `WeaponEntity` (`WeaponId` = the stc id, level 1, break 1, `GunId` 0) instead of
+  incrementing an item count. `Id` is database-generated, so the drop's `relate` is filled in after
+  `SaveChanges`.
+- One `SC_NewGunWeapon` per new weapon is added to the reply batch ahead of the roster and the acquirement,
+  matching retail's ordering.
+- `SC_UpdateItem` was **not** adopted for archives: the `SC_Items` push from P143 is verified working, and
+  swapping the mechanism is a separate change with its own regression surface. Recorded as a deviation.
+
+### P144.5 Verification
+
+Starting point `19` weapons for uid 1. After one ten-pull the count must rise by the number of weapon drops, the
+store room must show the new instances at Lv.1 with their dolls unequipped, and each drop's `relate` must match a
+`SC_NewGunWeapon` id in the server log.
+
+### P144.5 Verified
+
+```
+Weapons rows for uid 1:  19 -> 120
+SC_NewGunWeapon sent:    202
+drop { "itemId": 10431, "itemNum": 1, "relate": "158", ... }
+Weapons row:             Id 158 -> WeaponId 10431, Level 1, GunId 0
+```
+
+Every weapon drop now has a matching instance and its `relate` names it, and the store room grew accordingly. The
+`relate` values read as quoted strings in the protobuf JSON because the field is a 64-bit id.
+
+Note: the log shows 202 `SC_NewGunWeapon` lines, but each send is logged twice (routing line + payload line), so
+that is 101 messages — and 19 + 101 = 120 rows exactly. The row count and the id match are the authoritative
+check, and both hold.
