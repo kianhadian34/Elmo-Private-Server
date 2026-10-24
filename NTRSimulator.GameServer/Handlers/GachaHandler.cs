@@ -83,8 +83,9 @@ namespace NTRSimulator.GameServer.Handlers
                     $"banner {kv.Key} times {kv.Value.GachaTimes} rewards {kv.Value.Rewards.Count}")));
         }
 
-        // Character pools: the Elite pool is the banner's featured doll plus the seven standard SSRs
-        // from the in-game rate disclosure (GachaRules.StandardElites). Sweeping every rarity-5 row in
+        // Character pools: the Elite pool is the banner's featured doll plus the standards from that
+        // banner's own rate disclosure (GachaRules.StandardElitesFor — seven on the May banners, eight
+        // on the October rotation). Sweeping every rarity-5 row in
         // GunData put limited dolls on unrelated banners — Mechty dropped from the Phaetusa banner,
         // because 45 of the 52 rarity-5 rows are limited and no table field distinguishes them.
         //
@@ -96,7 +97,15 @@ namespace NTRSimulator.GameServer.Handlers
         private static readonly uint[] FallbackStandard = [1017, 1009, 1022, 1026, 1008, 1036, 1038, 1024];
 
         /// <summary>Banners this server serves and tracks a counter for.</summary>
-        private static readonly uint[] ServedBanners = [168001];
+        /// <remarks>
+        /// This list is not a rail registry — the client's clock selects the cards (P146). It decides
+        /// which banners get a live pity counter in <c>SC_Record.guarantee</c> and in the post-draw
+        /// reply, and which ones appear in <c>SC_GetGachaCumulativeInfo</c>.
+        ///
+        /// 168001 stays even though its window closed: pinning <c>NTR_SERVER_TIME</c> into May brings
+        /// Phaetusa back, and the counter has to be right when it does.
+        /// </remarks>
+        internal static readonly uint[] ServedBanners = [168001, 248001, 201001, 209001];
 
         /// <summary>
         /// Writes the live pity countdown into a reply.
@@ -183,7 +192,7 @@ namespace NTRSimulator.GameServer.Handlers
             List<GunData> allDolls = tableService.GetTable<GunData>();
 
             GachaPools pools = new(
-                Elite: [.. GachaRules.StandardElites.Where(id => allDolls.Any(d => d.Id == id))],
+                Elite: [.. GachaRules.StandardElitesFor(gachaId).Where(id => allDolls.Any(d => d.Id == id))],
                 Standard: [.. allDolls.Where(d => d.Rank == 4).Select(d => d.Id).OrderBy(id => id)],
                 StandardWeapons: [.. weapons.Where(w => WeaponTier(w) == 4).Select(w => w.Id).OrderBy(id => id)],
                 RetiredWeapons: [.. weapons.Where(w => WeaponTier(w) == 3).Select(w => w.Id).OrderBy(id => id)],

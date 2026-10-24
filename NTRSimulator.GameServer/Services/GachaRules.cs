@@ -48,17 +48,38 @@ namespace NTRSimulator.GameServer.Services
             PityByBanner.TryGetValue(gachaId, out int pity) ? pity : CharacterPity;
 
         /// <summary>
-        /// The seven SSRs that make up the non-featured half of every character banner's Elite pool,
-        /// taken from the banner's own in-game rate disclosure: Vepley, Peritya, Tololo, Qiongjiu,
-        /// Sabrina, Mosin-Nagant, Faye.
+        /// The non-featured half of a character banner's Elite pool, per banner, copied from that
+        /// banner's own rate-disclosure screen — <c>GachaData.f22</c>, the <c>5:</c> list, first entry
+        /// is the featured doll.
         /// </summary>
         /// <remarks>
-        /// The pool is curated, not derived. This build's <c>GunData</c> marks 52 dolls as rarity 5,
-        /// and 45 of them are limited — pulling from all 52 put limited dolls on unrelated banners
-        /// (observed: Mechty from the Phaetusa banner). No table field separates the seven from the
-        /// rest, so the list is written down here and cited against the disclosure screen.
+        /// The pool is curated, not derived from rarity: this build's <c>GunData</c> marks 52 dolls as
+        /// rarity 5 and 45 of them are limited, so sweeping every rarity-5 row put limited dolls on
+        /// unrelated banners (observed: Mechty from the Phaetusa banner).
+        ///
+        /// It is **per banner** because it changes between rotations. The banners this project shipped
+        /// against (168001 Phaetusa, 162001) disclose seven standards; every character banner in the
+        /// October rotation (248001, 201001, 209001) discloses **eight** — 1049 has joined the
+        /// permanent pool. Using one list for both would silently deny 1049 on the current banners and
+        /// split 0.6 % over the wrong number of names.
         /// </remarks>
-        public static readonly uint[] StandardElites = [1015, 1021, 1025, 1027, 1029, 1033, 1043];
+        private static readonly uint[] StandardElitesSeven = [1015, 1021, 1025, 1027, 1029, 1033, 1043];
+        private static readonly uint[] StandardElitesEight = [1015, 1021, 1025, 1027, 1029, 1033, 1043, 1049];
+
+        /// <summary>The default pool — what the banners this project shipped against disclose.</summary>
+        public static readonly uint[] StandardElites = StandardElitesSeven;
+
+        private static readonly Dictionary<uint, uint[]> StandardElitesByBanner = new()
+        {
+            [248001] = StandardElitesEight,   // Mityl
+            [201001] = StandardElitesEight,   // Liushih
+            [209001] = StandardElitesEight,   // Cheyanne
+            [4101] = StandardElitesEight,     // standard Procurement (type 5; no featured doll)
+        };
+
+        /// <summary>The standards half of this banner's Elite pool.</summary>
+        public static IReadOnlyList<uint> StandardElitesFor(uint gachaId) =>
+            StandardElitesByBanner.TryGetValue(gachaId, out uint[]? pool) ? pool : StandardElites;
 
         /// <summary>Share of Elite hits that land on the banner's featured doll — the "50/50".</summary>
         public const double FeaturedShare = 0.5;
@@ -66,7 +87,10 @@ namespace NTRSimulator.GameServer.Services
         /// <summary>Banner id → the doll it features (its rate-up). Absent = a banner with no rate-up.</summary>
         private static readonly Dictionary<uint, uint> FeaturedByBanner = new()
         {
-            [168001] = 1060,   // Phaetusa banner — confirmed in game (pull request carried gachaId 168001)
+            [168001] = 1060,   // Phaetusa — confirmed in game (pull request carried gachaId 168001)
+            [248001] = 1077,   // Mityl     — GachaData f30 = 1077, f32 = MitylSSR01_GunGetShow
+            [201001] = 1072,   // Liushih   — f30 = 1072, f32 = LiushihSSR01_GunGetShow
+            [209001] = 1070,   // Cheyanne  — f30 = 1070, f32 = CheyanneSSR01_GunGetShow
         };
 
         /// <summary>The featured doll for a banner, or 0 when the banner has no rate-up.</summary>
@@ -104,12 +128,13 @@ namespace NTRSimulator.GameServer.Services
         /// <summary>
         /// The complete Elite pool a banner may yield: its featured doll plus the seven standard SSRs.
         /// Used for logging and for the pool-size check; the draw itself rolls the featured doll
-        /// against <see cref="StandardElites"/> so the 50/50 stays exactly 50/50.
+        /// against <see cref="StandardElitesFor"/> so the 50/50 stays exactly 50/50.
         /// </summary>
         public static IReadOnlyList<uint> ElitePoolFor(uint gachaId)
         {
             uint featured = FeaturedFor(gachaId);
-            return featured == 0 ? StandardElites : [featured, .. StandardElites];
+            IReadOnlyList<uint> standards = StandardElitesFor(gachaId);
+            return featured == 0 ? standards : [featured, .. standards];
         }
 
         /// <summary>
