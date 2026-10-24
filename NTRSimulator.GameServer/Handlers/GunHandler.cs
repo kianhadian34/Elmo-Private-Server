@@ -64,12 +64,20 @@ namespace NTRSimulator.GameServer.Handlers
         /// renders never moved: a player with 150 archives who fortified five times saw "150/30" forever
         /// while the server had already spent all of them, and every further Fortify click was refused
         /// against a number that was invisible to them. Observed live as "the archives are never spent".
+        ///
+        /// The client *merges* this map: a key it does not receive keeps whatever value it already had, so
+        /// an item spent down to zero must be sent explicitly as 0. Its row is deleted at that point, which
+        /// is why building the map from inventory alone left the panel showing "30/30" on a doll whose
+        /// archives were gone — the Phaetusa case looked fixed only because 30 archives were left over.
         /// </remarks>
-        private void SendItemCounts(Connection connection, uint uid)
+        private void SendItemCounts(Connection connection, uint uid, uint consumedItemId = 0)
         {
             SC_Items items = new();
             foreach (ItemEntity item in inventoryService.GetPlayerInventory<ItemEntity>(uid))
                 items.Items[item.ItemId] = item.Count;
+
+            if (consumedItemId != 0 && !items.Items.ContainsKey(consumedItemId))
+                items.Items[consumedItemId] = 0;
 
             connection.Send(items);
         }
@@ -98,7 +106,7 @@ namespace NTRSimulator.GameServer.Handlers
                 Log.Information("GunUpgrade refused: doll {Doll} grade {Grade}, archives {Have}/{Need}",
                     gun.GunId, gun.Grade, archives?.Count ?? 0, ArchivesPerLevel);
                 connection.Send(new SC_GunUpgrade { GunId = gun.GunId, Grade = gun.Grade });
-                SendItemCounts(connection, uid);
+                SendItemCounts(connection, uid, archiveId);
                 return;
             }
 
@@ -112,7 +120,7 @@ namespace NTRSimulator.GameServer.Handlers
                 gun.GunId, gun.Grade, ArchivesPerLevel, archiveId);
 
             connection.Send(new SC_GunUpgrade { GunId = gun.GunId, Grade = gun.Grade });
-            SendItemCounts(connection, uid);
+            SendItemCounts(connection, uid, archiveId);
         }
 
         public override void HandleGunRemouldingPlugins(CS_GunRemouldingPlugins request, Connection connection)

@@ -17906,7 +17906,27 @@ are possible and the count has somewhere to go.
 
 Expected: 90 → 60 with grade 4 → 5, then 60 → 30 with grade 5 → 6 (the V6 cap).
 
-### P143.5 Verified
+### P143.5 Wrongly marked verified — the first fix only covered part of the case
 
-Confirmed in game: the count dropped as each level was bought, so the archives now visibly spend and the UI stays
-in step with the server.
+Reported fixed after the Phaetusa test (90 → 60 → 30), then withdrawn: two other dolls still showed the stale
+count. The Phaetusa case passed because 30 archives were **left over**.
+
+### P143.6 The client merges `SC_Items`; an omitted key is not a zero
+
+| Case | Row after the spend | Key in the pushed map | Panel |
+|---|---|---|---|
+| Phaetusa 90 → 60 → 30 | survives | `"4060": 30` | updated |
+| 1015 / 1033, 30 → 0 | **deleted** | absent | stayed at 30 |
+
+`SC_Items` is merged, not replaced: a key the client does not receive keeps whatever value it already held. So an
+item spent down to zero — whose row is deleted — froze the display at its previous count, which is exactly the
+case a doll with a single 30-archive stack hits on its first fortification.
+
+`SendItemCounts` now takes the consumed archive id and, when the row is gone, sends it explicitly as `0`. Both the
+success and refusal paths pass it.
+
+Verified in game on three dolls: Vepley (1015) and Mosin-Nagant (1033) from `30 → 0`, and Faye (1043) as a second
+non-zero case. The counter now follows the server in both directions.
+
+The lesson worth keeping: "the number updated" is not the same as "the number is correct" — the passing case here
+was the one with a remainder, and only the empty case exposed the merge semantics.
