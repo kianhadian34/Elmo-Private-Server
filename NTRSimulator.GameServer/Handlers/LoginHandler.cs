@@ -606,8 +606,7 @@ namespace NTRSimulator.GameServer.Handlers
             // The banner prints this number, so log what we send: counter drift was invisible for
             // three phases because nothing recorded it. One entry per served banner, driven by the
             // same list the map is built from, so a new banner cannot be added to one and not the other.
-            Dictionary<uint, uint> gachaCountdowns = GachaHandler.ServedBanners
-                .ToDictionary(banner => banner, banner => GachaRules.Remaining(db, account.Uid, banner));
+            Dictionary<uint, uint> gachaCountdowns = GachaRules.RemainingFor(db, account.Uid, GachaHandler.ServedBanners);
             Log.Information("Login: gacha countdown for uid {Uid}: {Countdowns}", account.Uid,
                 string.Join(", ", gachaCountdowns.Select(kv => $"{kv.Key} -> {kv.Value}")));
 

@@ -51,8 +51,16 @@ namespace NTRSimulator.GameServer.Services
         };
 
         /// <summary>Pity for a banner: its own disclosed value, character banners otherwise.</summary>
-        public static int PityFor(uint gachaId) =>
-            PityByBanner.TryGetValue(gachaId, out int pity) ? pity : CharacterPity;
+        /// <remarks>
+        /// The live table decides between the two types: a weapon banner caps at 70, everything else at 80.
+        /// `GachaData.ssr_times` is deliberately ignored — it holds 80 on weapon banners and 70 on character
+        /// banners, the inverse of both disclosures (P149).
+        /// </remarks>
+        public static int PityFor(uint gachaId)
+        {
+            if (PityByBanner.TryGetValue(gachaId, out int pity)) return pity;
+            return GachaBannerTable.Find(gachaId) is { IsWeaponBanner: true } ? WeaponPity : CharacterPity;
+        }
 
         /// <summary>
         /// The non-featured half of a character banner's Elite pool, per banner, copied from that
@@ -85,8 +93,11 @@ namespace NTRSimulator.GameServer.Services
         };
 
         /// <summary>The standards half of this banner's Elite pool.</summary>
-        public static IReadOnlyList<uint> StandardElitesFor(uint gachaId) =>
-            StandardElitesByBanner.TryGetValue(gachaId, out uint[]? pool) ? pool : StandardElites;
+        public static IReadOnlyList<uint> StandardElitesFor(uint gachaId)
+        {
+            if (GachaBannerTable.Find(gachaId) is { DollElite.Count: > 0 } banner) return banner.DollElite;
+            return StandardElitesByBanner.TryGetValue(gachaId, out uint[]? pool) ? pool : StandardElites;
+        }
 
         /// <summary>Share of Elite hits that land on the banner's featured doll — the "50/50".</summary>
         public const double FeaturedShare = 0.5;
@@ -160,14 +171,36 @@ namespace NTRSimulator.GameServer.Services
             [210001] = MakeWeaponPool(10703, 10702, 10701, [10702, 10382, 10362]),   // Cheyanne's
         };
 
-        public static bool IsWeaponBanner(uint gachaId) => WeaponPools.ContainsKey(gachaId);
+        public static bool IsWeaponBanner(uint gachaId) =>
+            GachaBannerTable.Find(gachaId) is { } banner
+                ? banner.IsWeaponBanner
+                : WeaponPools.ContainsKey(gachaId);
 
-        public static WeaponPool? WeaponPoolFor(uint gachaId) =>
-            WeaponPools.TryGetValue(gachaId, out WeaponPool? pool) ? pool : null;
+        public static WeaponPool? WeaponPoolFor(uint gachaId)
+        {
+            if (GachaBannerTable.Find(gachaId) is { IsWeaponBanner: true } banner)
+                return new WeaponPool(banner.Featured, banner.WeaponElite, banner.WeaponStandard,
+                    banner.WeaponRetired, banner.WeaponRateUp);
+
+            return WeaponPools.TryGetValue(gachaId, out WeaponPool? pool) ? pool : null;
+        }
+
+        /// <summary>The whole live row, when the client's table could be read.</summary>
+        public static GachaBanner? BannerFor(uint gachaId) => GachaBannerTable.Find(gachaId);
+
+        /// <summary>Disclosed share of Elite hits that land on the featured item.</summary>
+        public static double FeaturedShareFor(uint gachaId)
+        {
+            if (GachaBannerTable.Find(gachaId) is { FeaturedShare: > 0 } banner) return banner.FeaturedShare;
+            return WeaponPools.ContainsKey(gachaId) ? WeaponFeaturedShare : FeaturedShare;
+        }
 
         /// <summary>The featured doll for a banner, or 0 when the banner has no rate-up.</summary>
-        public static uint FeaturedFor(uint gachaId) =>
-            FeaturedByBanner.TryGetValue(gachaId, out uint doll) ? doll : 0;
+        public static uint FeaturedFor(uint gachaId)
+        {
+            if (GachaBannerTable.Find(gachaId) is { } banner) return banner.Featured;
+            return FeaturedByBanner.TryGetValue(gachaId, out uint doll) ? doll : 0;
+        }
 
         /// <summary>
         /// Remaining accesses before this banner guarantees an Elite: the banner's pity limit minus the
@@ -195,6 +228,31 @@ namespace NTRSimulator.GameServer.Services
                 .FirstOrDefault();
 
             return (uint)Math.Max(0, PityFor(gachaId) - step);
+        }
+
+        /// <summary>
+        /// Remaining accesses for many banners at once. The whole live rail is served (P150), so a
+        /// per-banner query here would be ~190 round trips on every login and every pull.
+        /// </summary>
+        public static Dictionary<uint, uint> RemainingFor(NTRSimulatorDbContext db, uint uid, IEnumerable<uint> banners)
+        {
+            List<uint> ids = [.. banners];
+
+            Dictionary<uint, int> steps = uid == 0
+                ? []
+                : db.GachaProgress
+                    .Where(p => EF.Property<uint>(p, "AccountUid") == uid && ids.Contains(p.GachaId))
+                    .Select(p => new { p.GachaId, p.Step })
+                    .ToDictionary(x => x.GachaId, x => x.Step);
+
+            Dictionary<uint, uint> result = [];
+            foreach (uint id in ids)
+            {
+                steps.TryGetValue(id, out int step);
+                result[id] = (uint)Math.Max(0, PityFor(id) - step);
+            }
+
+            return result;
         }
 
         /// <summary>

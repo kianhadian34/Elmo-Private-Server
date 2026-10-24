@@ -98,14 +98,49 @@ namespace NTRSimulator.GameServer.Handlers
 
         /// <summary>Banners this server serves and tracks a counter for.</summary>
         /// <remarks>
-        /// This list is not a rail registry — the client's clock selects the cards (P146). It decides
-        /// which banners get a live pity counter in <c>SC_Record.guarantee</c> and in the post-draw
-        /// reply, and which ones appear in <c>SC_GetGachaCumulativeInfo</c>.
+        /// Not a rail registry — the client's clock selects the cards (P146). It decides which banners get
+        /// a live pity counter in <c>SC_Record.guarantee</c> and in the post-draw reply, and which appear
+        /// in <c>SC_GetGachaCumulativeInfo</c>.
         ///
-        /// 168001 stays even though its window closed: pinning <c>NTR_SERVER_TIME</c> into May brings
-        /// Phaetusa back, and the counter has to be right when it does.
+        /// Every banner whose window contains the clock is served, read from the client's own gacha table
+        /// (P151). The hardcoded list is the fallback for when that table cannot be read — it is what the
+        /// server served before the table was parsed, and pinning <c>NTR_SERVER_TIME</c> into May still
+        /// needs 168001's counter to be right.
         /// </remarks>
-        internal static readonly uint[] ServedBanners = [168001, 248001, 201001, 209001, 249001, 202001, 210001];
+        internal static uint[] ServedBanners => Served.Value;
+
+        private static readonly Lazy<uint[]> Served = new(() =>
+        {
+            long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            uint[] live =
+            [
+                .. GachaBannerTable.Banners.Values
+                    .Where(banner => banner.IsModelled && banner.IsLive(now))
+                    .Select(banner => banner.Id)
+                    .OrderBy(id => id)
+            ];
+
+            return live.Length > 0 ? live : [168001, 248001, 201001, 209001, 249001, 202001, 210001];
+        });
+
+        /// <summary>Log once whether the client's gacha table is behind the drops this server rolls.</summary>
+        private static readonly int TableBanners = LogGachaTable();
+
+        private static int LogGachaTable()
+        {
+            int count = GachaBannerTable.Banners.Count;
+            if (count == 0)
+            {
+                Log.Warning("Gacha: client gacha table unavailable ({Error}) — falling back to the built-in banner lists",
+                    GachaBannerTable.LoadError);
+            }
+            else
+            {
+                Log.Information("Gacha: {Count} banners read from {Path}", count, GachaBannerTable.Path);
+            }
+
+            return count;
+        }
 
         /// <summary>
         /// Writes the live pity countdown into a reply.
@@ -133,8 +168,10 @@ namespace NTRSimulator.GameServer.Handlers
                 resp.Gacha.SsrUp = ssrUp;
             }
 
-            foreach (uint other in ServedBanners.Where(b => b != gachaId))
-                resp.Guarantee[other] = GachaRules.Remaining(db, uid, other);
+            // One query for every other served banner rather than one per banner: with the whole rail
+            // served this loop is ~190 entries and it runs on every pull.
+            foreach ((uint other, uint otherRemaining) in GachaRules.RemainingFor(db, uid, ServedBanners.Where(b => b != gachaId)))
+                resp.Guarantee[other] = otherRemaining;
         }
 
         /// <summary>One draw's resolved pools, built per call from the loaded tables.</summary>
@@ -202,12 +239,15 @@ namespace NTRSimulator.GameServer.Handlers
             // no dolls at all, Elite = the nine disclosed 5★ weapons, Standard/Retired = the 4★/3★ weapon
             // lists from the banner's own GachaData row (`f23`).
             GachaRules.WeaponPool? weaponPool = GachaRules.WeaponPoolFor(gachaId);
+            GachaBanner? liveBanner = GachaRules.BannerFor(gachaId);
             bool isWeaponBanner = weaponPool is not null;
+
+            HashSet<uint> weaponIds = weapons.Select(w => w.Id).ToHashSet();
+            HashSet<uint> dollIds = allDolls.Select(d => d.Id).ToHashSet();
 
             GachaPools pools;
             if (weaponPool is not null)
             {
-                HashSet<uint> weaponIds = weapons.Select(w => w.Id).ToHashSet();
                 pools = new(
                     // The featured weapon is drawn by PickElite, so it is kept out of the unfeatured
                     // list exactly as the character banners keep their featured doll out of theirs — the
@@ -218,6 +258,30 @@ namespace NTRSimulator.GameServer.Handlers
                     RetiredWeapons: [.. weaponPool.Retired.Where(weaponIds.Contains)],
                     Featured: weaponPool.Featured,
                     StandardRateUp: [.. weaponPool.StandardRateUp.Where(weaponIds.Contains)]);
+            }
+            else if (liveBanner is not null)
+            {
+                // Character and standard banners: every pool comes from that banner's own row. The
+                // table lists the 4★ dolls and the 4★/3★ weapons the banner actually discloses, which
+                // is narrower than "every rank-4 row in the roster" — the difference the hardcoded path
+                // could not express.
+                IReadOnlyList<uint> standardDolls = liveBanner.DollStandard.Count > 0
+                    ? liveBanner.DollStandard
+                    : [.. allDolls.Where(d => d.Rank == 4).Select(d => d.Id).OrderBy(id => id)];
+                IReadOnlyList<uint> standardWeapons = liveBanner.WeaponStandard.Count > 0
+                    ? liveBanner.WeaponStandard
+                    : [.. weapons.Where(w => WeaponTier(w) == 4).Select(w => w.Id).OrderBy(id => id)];
+                IReadOnlyList<uint> retiredWeapons = liveBanner.WeaponRetired.Count > 0
+                    ? liveBanner.WeaponRetired
+                    : [.. weapons.Where(w => WeaponTier(w) == 3).Select(w => w.Id).OrderBy(id => id)];
+
+                pools = new(
+                    Elite: [.. liveBanner.DollElite.Where(dollIds.Contains)],
+                    Standard: [.. standardDolls.Where(dollIds.Contains)],
+                    StandardWeapons: [.. standardWeapons.Where(weaponIds.Contains)],
+                    RetiredWeapons: [.. retiredWeapons.Where(weaponIds.Contains)],
+                    Featured: liveBanner.Featured,
+                    StandardRateUp: []);
             }
             else
             {
@@ -283,7 +347,8 @@ namespace NTRSimulator.GameServer.Handlers
                 bool isFloor = (progress.Pulls + 1) % 10 == 0;
                 progress.Pulls++;
 
-                uint itemId = RollOne(progress.Step, pity, pools, isFloor, isWeaponBanner, ref ssrUp, out int tier);
+                uint itemId = RollOne(progress.Step, pity, pools, isFloor, isWeaponBanner,
+                    GachaRules.FeaturedShareFor(gachaId), ref ssrUp, out int tier);
 
                 // A duplicate copy is not a second doll: retail converts it into 30 Neural Archives of
                 // that doll. The doll itself still appears in the result window -- the card carries the
@@ -587,7 +652,8 @@ namespace NTRSimulator.GameServer.Handlers
         /// Measured over 400 k pulls, a re-rolling floor lifts the overall Elite rate to ~2.38 %, while
         /// upgrade-only reproduces the 1.89 % this build's own disclosure states.
         /// </summary>
-        private static uint RollOne(int sinceElite, int pity, GachaPools pools, bool isFloor, bool weaponBanner, ref bool ssrUp, out int tier)
+        private static uint RollOne(int sinceElite, int pity, GachaPools pools, bool isFloor, bool weaponBanner,
+            double featuredShare, ref bool ssrUp, out int tier)
         {
             double elite = EliteRateFor(sinceElite, pity, weaponBanner);
             double roll = Random.Shared.NextDouble();
@@ -606,8 +672,7 @@ namespace NTRSimulator.GameServer.Handlers
             switch (tier)
             {
                 case 0:
-                    return PickElite(pools, ref ssrUp,
-                        weaponBanner ? GachaRules.WeaponFeaturedShare : GachaRules.FeaturedShare);
+                    return PickElite(pools, ref ssrUp, featuredShare);
                 case 1:
                     return PickStandardDoll(pools);
                 case 2:
