@@ -233,7 +233,15 @@ Rules that save time:
 7. **Gacha sprawl** — `NTR_GACHA_MINIMAL=1` still suppresses the ~19-message side-effect batch, and
    `NTR_GACHA_COUNTERS` is still off.
 8. **Accessory selection does not survive a relaunch — ACCEPTED as-is (P160).** All costumes and accessories
-9. **Target Practice (P162) — player units never spawn.** The stage start, deployment list and `Combat Start`
+9. **Battles have no player units (P162/P163) — the current front.** Every mode, Target Practice and campaign
+   alike, loads the arena and starts the battle, but the client builds an empty team
+   (`[预部署] teamData teamIndex 0 Gun count 0`) and every turn is `CurrentRole == null`. Ruled out by live
+   test: `SC_GetCustomFormation` (now populated, no effect) and `SC_StageUsableGuns.lineup_guns` keyed by deploy
+   point (shrank the picker to 4 dolls and stopped combat from starting — reverted). Established: the client
+   sends its deployed dolls in `CS_StageInto.guns` and then discards them. Next: instrument the client with
+   `daiyan-patcher-0.2.0` to log the team builder's real input, or check the unimplemented `Battle*` message
+   family (`CS_BattleLogin`/`SC_BattleLogin`/`SC_BattleLoading`).
+ The stage start, deployment list and `Combat Start`
    are all answered now, and the battle scene runs, but the client builds an empty player team
    (`[预部署] teamData teamIndex 0 Gun count 0`) so no dolls appear and turns pass with `CurrentRole == null`.
    Untested candidates: `StageOther.Score` (this is a scoring mode) and the formation block
@@ -325,6 +333,7 @@ on the identical client. `NTR_SERVER_TIME=<epoch>` is the intentional override f
 | 159 | Login restored: trusted the `CN=127.0.0.1` cert (SAN `IP:127.0.0.1`) and attached it in `Program.cs`; Global env vars moved into `scripts/run-server-global.cmd`; `appsettings.json` now copied to output | `/passport/auto_login` 200, `CS_Login` served, 211 banners, 26 dolls, 0 errors |
 | 160 | Cosmetics: accessory persistence **accepted as a limitation** (option 3 of 3), revisit triggers recorded | no code change; decision + evidence pointer in the audit |
 | 162 | Target Practice (first battle): `HandleStageStart`, `HandleStageUsableGuns`, `HandleStageInto` implemented — arena, deployment and combat start work; **player dolls do not spawn** | `StageInto: … -> battle …`, client logs `[预部署] teamData … Gun count 0`; open |
+| 163 | Battle team hunt: `SC_GetCustomFormation` filled from `GunEntity` (kept); `lineup_guns` keyed by deploy point (regressed the picker, **reverted**). Campaign 1-1 fails like Target Practice, so the gap is general | `CustomFormation: uid 1 -> 5 dolls …`; picker back to full roster; **battle still has no units** |
 
 > **Table trap worth remembering:** `GachaData` stores the featured doll (`f30`) as text, and the weapon
 > featured (`f29`) as a `"5:10763,4:…"` string. Only ids inside the pool strings (`f22`/`f23`) are decimal

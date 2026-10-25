@@ -1,5 +1,6 @@
-﻿using NTRSimulator.Common.Networking;
+using NTRSimulator.Common.Networking;
 using NTRSimulator.Common.Proto;
+using NTRSimulator.Common.Table;
 using NTRSimulator.Database.Entities;
 using NTRSimulator.GameServer.Extensions;
 using NTRSimulator.GameServer.Services;
@@ -69,10 +70,9 @@ namespace NTRSimulator.GameServer.Handlers
 
             SC_StageUsableGuns reply = new() { StageId = request.StageId };
 
-            // lineup_guns is the picker the deployment screen renders (every owned doll). lineup is the
-            // *saved formation* the client auto pre-deploys from — we store none, so it stays empty;
-            // filling it with all 27 dolls asked the client to pre-deploy 27 units into a 5-slot stage and
-            // it ended up with "Gun count 0" and an empty battle team (P162).
+            // Keyed by gun id so the deployment screen lists the whole roster. Keying by deploy point
+            // (GunBirthPoints) was tried in P163 and shrank the picker to the stage's slot count while the
+            // battle still spawned nothing, so it was reverted.
             foreach (GunEntity gun in guns)
             {
                 reply.LineupGuns[gun.GunId] = gun.ToProtoGunCharacter();

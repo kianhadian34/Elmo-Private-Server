@@ -19297,3 +19297,91 @@ Consequences:
 - `CS_StageUsableGuns.HGECDLAPIHB` = `{Default, NrtPvpAttack, NrtPvpDefend}`; the client sends `NrtPvpAttack` for
   Target Practice (attacker semantics, not a mode mismatch).
 - `SC_StageUsableGuns.lineup_guns` is a **map** `uint → Gun`, not a list.
+
+---
+
+## Phase 163 — Hunting the empty battle team: two hypotheses tested, both wrong
+
+**Objective.** Find what feeds the client's battle team, after P162 established that the client accepts the
+deployment (`CS_StageInto` carries the dolls) yet builds `teamData … Gun count 0`.
+
+### P163.1 First: campaign fails exactly like Target Practice
+
+A campaign stage (1-1) was played as an A/B control. The flow is shorter and the result identical:
+
+```
+MsgCsStageStart: { "stcStageId": 10101 }
+MsgCsStageInto:  { "guns": { "1769499": 1017, "1835035": 1008 }, "actionSequence": [ 1017, 1008 ] }
+MsgCsStageResult: { "battleResult": "BattleResult_Lose", … }
+```
+
+No `CS_StageUsableGuns` at all (campaign deploys without the picker), the client sends two dolls of its own
+choosing, and then reports a **loss** — because it fought with an empty team. So the gap is **general battle
+data**, not a Target-Practice mode payload. One fix must cover both.
+
+### P163.2 Hypothesis 1 — the saved formation (`SC_GetCustomFormation`)
+
+The client requests `CS_GetCustomFormation` (msg 23200) at login. The reply was an empty `PBEBLABCGEP`:
+
+```
+PBEBLABCGEP { KMPIHKFBAEP: repeated CLHJOEOIFHP }
+CLHJOEOIFHP { Name: string, Guns: repeated BattleAiGun, DCKBFGJJMFG: uint }
+BattleAiGun { GunId, WeaponId, WeaponMods[], PrivateTalentSkillItems[], NJKHKDCNJPK[],
+              PublicTalentSkillItemsUid[], GrassGroup, BattleAiPreset, HMKBFECHGJD[] }
+```
+
+`BattleAiGun` is a doll **with its loadout** — exactly what a battle would spawn. `CustomFormationHandler` now
+builds it from `GunEntity` (weapon + private/public talents, five slots):
+
+```
+CustomFormation: uid 1 -> 5 dolls [1022,1038,1029,1009,1036]
+```
+
+**Result: no change in game.** The battle still spawned no player units. The message is plausible and now
+correct-looking, but it is not the battle's source. Kept (it is what a real client expects to receive).
+
+### P163.3 Hypothesis 2 — key the lineup by deploy point (REGRESSION, reverted)
+
+`StageConfigData` carries the deployment geometry: `GunBirthPoints` (`"1310745:(0.0, 90.0, 0.0)::false|…"`) and
+`GunLimit` — which matches the slot counter the UI shows (`1/5` in Target Practice, `2/4` in BH-1-3). That made
+"`lineup_guns` is keyed by deploy point" a strong hypothesis, so `HandleStageUsableGuns` was changed to parse the
+stage row and emit `lineup = [point ids]`, `lineup_guns[pointId] = doll` for `GunLimit` dolls.
+
+**Result: a regression, worse than the original bug.**
+
+| Symptom | Detail |
+|---|---|
+| Picker shrank | from the full roster (27) to the stage's slot count — 4 dolls, the four that were mapped onto points |
+| Combat stopped starting | `Combat Start` produced nothing at all on BH-1-3 |
+
+So `lineup_guns` is **not** keyed by deploy point either: the keying is by gun id (the full roster was correct),
+and the point ids only constrained which dolls were sent. Reverted to the gun-id-keyed full roster in the same
+phase; the picker and the transition into the battle scene are back.
+
+### P163.4 Where this leaves the search
+
+Facts established, each from a live run:
+
+1. The client knows the deployed dolls — it sends them in `CS_StageInto.guns` (`pointId → gunId`) plus
+   `actionSequence`.
+2. The client pre-deploys them visually (they stand on the tiles) and then discards them at `Combat Start`
+   (`teamData … Gun count 0`, every turn `CurrentRole == null`).
+3. Neither `SC_GetCustomFormation` nor `SC_StageUsableGuns` supplies that team.
+4. Client-side static analysis cannot help: the running code is in the `*_HUDll.u` hot-update payloads (P162.4).
+
+Next approaches, in order of expected value:
+
+- **Instrument the client.** Use `daiyan-patcher-0.2.0` (already an ilhook injector) to hook the team-building
+  method and log what it reads — the only way to see the real input rather than guess at payloads.
+- **Decode `*_HUDll.u`** so the battle code can be read at all.
+- **Look for a battle-scoped message we never send.** `CS_BattleLogin`/`SC_BattleLogin`, `SC_BattleLoading` and
+  the `Battle*` family are all unimplemented; if the team arrives over that channel the arena would look exactly
+  like this (scene loaded, no units).
+
+### P163.5 Table facts worth keeping
+
+- `StageConfigData` = `{StageId, AvgId, GunBirthPoints (string), Enemies[], InitialEnemies (string), GunMinCount,
+  GunLimit, MapId, EnemyIds[], EnemyGroups[], Events[], Strongholds[], Triggers[]}`.
+- `GunLimit` equals the deployment slot count the UI shows (5 in Target Practice `80921`, 4 in BH-1-3).
+- `CS_GetCustomFormation` is an **empty request** (no fields) — the earlier "ThemeId/StageId" reading belonged to a
+  neighbouring class in the dump.
