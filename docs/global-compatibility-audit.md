@@ -19213,3 +19213,87 @@ child   : HTTPS_PROXY=[]  HTTP_PROXY=[]  ALL_PROXY=[]
 ```
 
 The live stack was not restarted by this change (0 errors, `SC_Sync` heartbeat still flowing).
+
+---
+
+## Phase 162 — Target Practice: the first battle, and how far it gets
+
+**Objective.** Make Combat Simulations → Target Practice usable (dummy mode for testing builds).
+
+**Status.** Partially working. The client reaches the arena, deploys, starts a battle and the drone fights — but the **player's dolls never spawn**. Open.
+
+### P162.1 What the client actually does (from the log, in order)
+
+| Step | Message | Before this phase |
+|---|---|---|
+| Open the card | `CS_TargetBossGetInfo` (23304) | dropped, "No handler"; the card still renders from local tables |
+| Enter the mode | `CS_StageStart` (10304) `{stcStageId: 80921}` | base class threw `NotImplementedException` → black screen + spinner |
+| Deployment screen | `CS_StageUsableGuns` (10300) `{stageId, HGECDLAPIHB: NrtPvpAttack}` | unimplemented |
+| **Combat Start** | `CS_StageInto` (10306) `{guns: {pointId: gunId}, actionSequence: [gunId…]}` | unimplemented → UI hid, nothing happened |
+| Battle end / exit | `CS_StageResult`, `CS_StageExit` | `StageResult` dropped, `StageExit` unhandled |
+
+Stage `80921` is real: `StageConfigData` row `80921` (map `72022`, level-ish `1616`, five deploy points such as
+`1310745`, `1310742`). The battle director loads `BT/MainBT/MainBT_0.bt` and runs the drone's AI.
+
+### P162.2 What was implemented (`Handlers/StageHandler.cs`)
+
+| Handler | Behaviour |
+|---|---|
+| `HandleStageStart` | issues a battle (`id`, `randomSeed`, `Pve`, side `Player0`), remembers it per connection, replies `SC_StageStart` |
+| `HandleStageUsableGuns` | replies `SC_StageUsableGuns` with `lineup_guns` = map of every owned doll (the picker). `lineup` left **empty** — it is the saved formation, which this server does not store |
+| `HandleStageInto` | replies `SC_StageInto` echoing the same battle id/seed, so the fight the client starts is the one it was issued |
+
+Verified in game: arena loads, deployment lists all 27 dolls, `Combat Start` transitions into the battle, the
+drone takes turns, 0 server errors.
+
+### P162.3 The remaining gap: an empty player team
+
+The client logs, immediately before it consumes `SC_StageInto`:
+
+```
+[暗区] IntoStage useGun.point_id 1310745 useGun.gun_id 1022   (one line per deployed doll)
+[预部署] teamData teamIndex 0 Gun count 0
+```
+
+so it builds `teamData` with **zero guns**, and every turn afterwards is `CurrentRole == null`. Two hypotheses
+remain, both untested:
+
+1. **Score mode payload.** This mode is a scoring mode ("Earn as much points as possible", "Phase Melange
+   Leaderboard"), and `StageOther.Score = ICIJCEGPLCG {ThemeId, Point, IHNPODPFPAD, Hp, Ap, WillValue}` is the
+   only block that fits. `StageOther` is sent empty today.
+2. **Formation block.** `SC_StageUsableGuns.LIEFANFADCA = GJNFBMIDEGG {PresetId, KEHLPDCAKCC, JLFGNEGPLEJ,
+   AMMLMKFDGDK[], IOPJNPBMGNC[] (JDLBNFOAPNH {Id, NBCIMLEFBBL, JIHKJNEPGBB}), GEKANOCHHJA, IKHADLLHNCG, Level}`
+   is formation-shaped and is also sent empty.
+
+The decisive next test is **A/B against a campaign stage**: if a campaign stage also spawns no player units, the
+gap is general battle data and one fix covers both; if campaign works, the difference is Target-Practice-specific
+and the two message flows can be diffed from this server's own logs.
+
+### P162.4 CORRECTION to P158 — the shipped assemblies are not the running code
+
+P158 claimed `Assembly-CSharp` has "0 methods referencing `costume_parts`" and treated it as proof that
+accessory state is write-only in this client build. **That measurement was taken on the wrong assembly.**
+
+Evidence: the string `BattleDirector` is written to the client log every frame, yet searching all **34** shipped
+`.dll.bytes` for that literal (decoding `ldstr` operands directly out of the IL, scanner control-tested against
+the server's own assembly) returns **zero hits in every one**. The shipped Code assemblies are therefore not what
+executes — the runtime code comes from the `*_HUDll.u` hot-update payloads (152 MB, not PE files).
+
+Consequences:
+
+- The P158 scan described a build the client does not run; it is **not** evidence about accessory handling. The
+  live experiments (P157.3/P158.4) remain the evidence, and they are unchanged.
+- Client-side static analysis is blocked until `*_HUDll.u` is decoded. Do not spend more time scanning the
+  `Codes/*.dll.bytes` set.
+
+### P162.5 Protocol facts worth keeping
+
+- `CS_StageStart` = `{stc_stage_id, is_auto, test, other}`; `SC_StageStart`/`SC_StageInto` = `{stage: StageBattle,
+  other: StageOther}`.
+- `StageBattle` = `{id: long, stcStageId: uint, stageClass: Pve|Pvp, randomSeed: long, battleLevel: uint,
+  side: Player0..4, result: BattleResult{None,Win,Lose,Over,Exit}, auto: bool}`.
+- **`ret code -1000001` in the client log means SUCCESS** — the proto enum has `[OriginalName("Success")]
+  Success = -1000001`. Do not read it as an error.
+- `CS_StageUsableGuns.HGECDLAPIHB` = `{Default, NrtPvpAttack, NrtPvpDefend}`; the client sends `NrtPvpAttack` for
+  Target Practice (attacker semantics, not a mode mismatch).
+- `SC_StageUsableGuns.lineup_guns` is a **map** `uint → Gun`, not a list.

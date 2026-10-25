@@ -1,5 +1,8 @@
 ﻿using NTRSimulator.Common.Networking;
 using NTRSimulator.Common.Proto;
+using NTRSimulator.Database.Entities;
+using NTRSimulator.GameServer.Extensions;
+using NTRSimulator.GameServer.Services;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -8,8 +11,119 @@ using System.Threading.Tasks;
 
 namespace NTRSimulator.GameServer.Handlers
 {
-    public sealed class StageHandler : StageHandlerBase
+    public sealed class StageHandler(IInventoryService inventoryService) : StageHandlerBase
     {
+        /// <summary>The battle issued at <c>CS_StageStart</c>, echoed back when the client commits a lineup.</summary>
+        private sealed record PendingBattle(uint StageId, long Id, long Seed);
+
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<Connection, PendingBattle> Pending = new();
+
+        /// <summary>
+        /// Answers <c>CS_StageInto</c> — the message behind Target Practice's <b>Combat Start</b> button. It
+        /// carries the committed lineup (<c>guns</c> map, <c>actionSequence</c>); leaving it unimplemented
+        /// hides the deployment UI and hangs the client on a battle that never begins (P162).
+        /// </summary>
+        public override void HandleStageInto(CS_StageInto request, Connection connection)
+        {
+            if (connection.Account is null) return;
+
+            Pending.TryRemove(connection, out PendingBattle? battle);
+            battle ??= new PendingBattle(0, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+                Random.Shared.NextInt64(1, long.MaxValue));
+
+            Serilog.Log.Information(
+                "StageInto: uid {Uid} stage {Stage} lineup [{Guns}] -> battle {Battle} seed {Seed}",
+                connection.Account.Uid, battle.StageId,
+                string.Join(",", request.Guns.Values), battle.Id, battle.Seed);
+
+            connection.Send(new SC_StageInto
+            {
+                Stage = new StageBattle
+                {
+                    Id = battle.Id,
+                    StcStageId = battle.StageId,
+                    StageClass = JLHABLIBDCH.Pve,
+                    RandomSeed = battle.Seed,
+                    BattleLevel = 1,
+                    Side = FMMHAOHCKFN.Player0,
+                },
+                Other = new StageOther(),
+            });
+        }
+
+        /// <summary>
+        /// Answers <c>CS_StageUsableGuns</c>: the dolls this account may deploy. The client asks for it
+        /// immediately after <c>SC_StageStart</c>, so leaving it unimplemented stops the battle scene at the
+        /// deployment step (P162).
+        /// </summary>
+        /// <remarks>
+        /// The reply is the account's own dolls — <c>lineup</c> carries their ids and <c>lineup_guns</c> the
+        /// full <c>Gun</c> record per id (a map, not a list), which is what the deployment screen renders.
+        /// Stage-specific restrictions are not modelled yet: every owned doll is offered.
+        /// </remarks>
+        public override void HandleStageUsableGuns(CS_StageUsableGuns request, Connection connection)
+        {
+            if (connection.Account is null) return;
+
+            GunEntity[] guns = inventoryService.GetPlayerInventory<GunEntity>(connection.Account.Uid);
+
+            SC_StageUsableGuns reply = new() { StageId = request.StageId };
+
+            // lineup_guns is the picker the deployment screen renders (every owned doll). lineup is the
+            // *saved formation* the client auto pre-deploys from — we store none, so it stays empty;
+            // filling it with all 27 dolls asked the client to pre-deploy 27 units into a 5-slot stage and
+            // it ended up with "Gun count 0" and an empty battle team (P162).
+            foreach (GunEntity gun in guns)
+            {
+                reply.LineupGuns[gun.GunId] = gun.ToProtoGunCharacter();
+            }
+
+            Serilog.Log.Information("StageUsableGuns: uid {Uid} stage {Stage} -> {Count} dolls",
+                connection.Account.Uid, request.StageId, guns.Length);
+
+            connection.Send(reply);
+        }
+
+        /// <summary>
+        /// Answers <c>CS_StageStart</c>, which the base class leaves throwing
+        /// <see cref="NotImplementedException"/> — that exception is what left Target Practice on a black
+        /// screen with a spinner (P162).
+        /// </summary>
+        /// <remarks>
+        /// This is a probe, not a model of a stage: it echoes the stage the client asked for with a fresh
+        /// seed and no mode payload (<c>StageOther</c> empty), then logs what it sent so the next request the
+        /// client makes can be read straight out of the log. Whether the client simulates the fight locally
+        /// or demands a battle handshake afterwards is exactly what this answers.
+        /// </remarks>
+        public override void HandleStageStart(CS_StageStart request, Connection connection)
+        {
+            if (connection.Account is null) return;
+
+            long battleId = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            long seed = Random.Shared.NextInt64(1, long.MaxValue);
+
+            Pending[connection] = new PendingBattle(request.StcStageId, battleId, seed);
+
+            Serilog.Log.Information(
+                "StageStart: uid {Uid} stage {Stage} auto {Auto} test {Test} -> battle {Battle} seed {Seed}",
+                connection.Account.Uid, request.StcStageId, request.IsAuto, request.Test, battleId, seed);
+
+            connection.Send(new SC_StageStart
+            {
+                Stage = new StageBattle
+                {
+                    Id = battleId,
+                    StcStageId = request.StcStageId,
+                    StageClass = JLHABLIBDCH.Pve,
+                    RandomSeed = seed,
+                    BattleLevel = 1,
+                    Side = FMMHAOHCKFN.Player0,
+                    Auto = request.IsAuto,
+                },
+                Other = new StageOther(),
+            });
+        }
+
         public override void HandleStageRecord(CS_StageRecord request, Connection connection)
         {
             switch (request.Type)

@@ -233,6 +233,16 @@ Rules that save time:
 7. **Gacha sprawl** — `NTR_GACHA_MINIMAL=1` still suppresses the ~19-message side-effect batch, and
    `NTR_GACHA_COUNTERS` is still off.
 8. **Accessory selection does not survive a relaunch — ACCEPTED as-is (P160).** All costumes and accessories
+9. **Target Practice (P162) — player units never spawn.** The stage start, deployment list and `Combat Start`
+   are all answered now, and the battle scene runs, but the client builds an empty player team
+   (`[预部署] teamData teamIndex 0 Gun count 0`) so no dolls appear and turns pass with `CurrentRole == null`.
+   Untested candidates: `StageOther.Score` (this is a scoring mode) and the formation block
+   `SC_StageUsableGuns.LIEFANFADCA`. Decisive test: try a Campaign stage — same symptom means general battle
+   data, working campaign means Target-Practice-specific.
+10. **Client static analysis is blocked (P162.4).** The shipped `Codes/*.dll.bytes` are NOT the running code —
+   `BattleDirector`, a string logged every frame, appears in none of the 34 assemblies. The runtime code lives
+   in the `*_HUDll.u` hot-update payloads. This also voids P158's "0 methods reference costume_parts" claim as
+   evidence; the live experiments remain the support for the accessory limitation.
    are unlocked (P154/P155) and the doll's outfit persists across restarts (P156), but the three accessory
    slots (Headwear / Top / Legwear) come back as the costume's default combination. The client never reads the
    saved value back: `Gun.costume_parts` has **0 referencing methods** in `Assembly-CSharp`, and pushing
@@ -314,6 +324,7 @@ on the identical client. `NTR_SERVER_TIME=<epoch>` is the intentional override f
 | 158 | Cosmetics dug to the bottom: client assemblies scanned with custom metadata tools (control-validated), 4 delivery channels tried live | `Assembly-CSharp` has **no type reference** to `GunCostumeParts`; accessory state is write-only in this build; options recorded (ilhook / hot-update payload / accept) |
 | 159 | Login restored: trusted the `CN=127.0.0.1` cert (SAN `IP:127.0.0.1`) and attached it in `Program.cs`; Global env vars moved into `scripts/run-server-global.cmd`; `appsettings.json` now copied to output | `/passport/auto_login` 200, `CS_Login` served, 211 banners, 26 dolls, 0 errors |
 | 160 | Cosmetics: accessory persistence **accepted as a limitation** (option 3 of 3), revisit triggers recorded | no code change; decision + evidence pointer in the audit |
+| 162 | Target Practice (first battle): `HandleStageStart`, `HandleStageUsableGuns`, `HandleStageInto` implemented — arena, deployment and combat start work; **player dolls do not spawn** | `StageInto: … -> battle …`, client logs `[预部署] teamData … Gun count 0`; open |
 
 > **Table trap worth remembering:** `GachaData` stores the featured doll (`f30`) as text, and the weapon
 > featured (`f29`) as a `"5:10763,4:…"` string. Only ids inside the pool strings (`f22`/`f23`) are decimal
