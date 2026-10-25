@@ -18,8 +18,10 @@ Last updated: 2026-10-24 (after Phase 147). Read this first, then `docs/global-c
 ### Running it
 
 ```
-# server (env vars live in this script — do not retype them by hand)
-bash "$HOME/AppData/Local/hermes/cache/scratch/p133/start-server.sh" <logpath>
+# server — run the built exe from its own output folder; appsettings.json resolves from the content root,
+# so `dotnet run --project ...` fails with "Connection string 'Postgres' not found".
+# (The old scratch/p133/start-server.sh wrapper was pruned by the scratch cleaner in P158.)
+cd "C:/Personal Programs/NTRSimulator-main/NTRSimulator/bin/Debug/net8.0" && ./NTRSimulator.exe > <logpath> 2>&1
 
 # client (watch-and-inject launcher)
 cd "C:/Personal Programs/NTRSimulator-main/daiyan-patcher-0.2.0/target/release" && ./launcher.exe
@@ -238,7 +240,10 @@ Rules that save time:
 
 | Path | Purpose |
 |---|---|
-| `scratch/p133/start-server.sh` | canonical server launch (all env vars) |
+| `NTRSimulator/bin/Debug/net8.0/NTRSimulator.exe` | server launch (content root must be that folder) |
+| `scratch/p153/scan/` | metadata scanner: which methods reference a *member* by name (validated: 35 hits on the server's own proto dll) |
+| `scratch/p153/scan2/` | same for *types*, e.g. "who references `SC_GunCostumeParts`" (found: nobody) |
+| `scratch/p153/scan3/` | string-literal scanner — **broken** (returns 0 on a control); fix before trusting |
 | `scratch/p135/table_probe2.py` | read `.bytes` tables into `(field, value)` pairs |
 | `scratch/p137/fill_costumes.py` | append rows to a `.bytes` table (verified re-parse before swap) |
 | `scratch/p138/gf2bundle.py` | decrypt / re-encrypt GF2 `.bundle` (XOR, lossless) |
@@ -284,6 +289,7 @@ on the identical client. `NTR_SERVER_TIME=<epoch>` is the intentional override f
 | 155 | Costume accessories: separate inventory (`PartsListData`, 327 rows) granted at login, and index type 14 now reports `true` instead of `false` | `granted all costume accessories to uid 1 (0 -> 327)`, 327 distinct ids, 0 errors |
 | 156 | Outfit choice persists: `HandleGunCostume` / `HandleGunCostumeParts` save `Guns.CostumeId` + `CostumeParts` instead of only echoing | build 0 errors, 0 ERR/FTL; costume verified in game |
 | 157 | Accessories after relaunch — **open**. Encoding cracked (4 bits/slot, 1-based, head/top/leg); client never reads `costume_parts` (0 refs in `Assembly-CSharp`) | values `274/275/531/787`; every push ignored; speculative pushes reverted |
+| 158 | Cosmetics dug to the bottom: client assemblies scanned with custom metadata tools (control-validated), 4 delivery channels tried live | `Assembly-CSharp` has **no type reference** to `GunCostumeParts`; accessory state is write-only in this build; options recorded (ilhook / hot-update payload / accept) |
 
 > **Table trap worth remembering:** `GachaData` stores the featured doll (`f30`) as text, and the weapon
 > featured (`f29`) as a `"5:10763,4:…"` string. Only ids inside the pool strings (`f22`/`f23`) are decimal

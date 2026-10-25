@@ -18964,3 +18964,90 @@ server-side message that can restore it.
 The two speculative pushes (`SC_GunCostumeParts` after the doll list, and again on Barrack load) were removed
 before committing. They changed nothing in game and would have been dead weight in `GunHandler` /
 `LobbyHandler`. The doll's outfit still saves and restores, so P156 stands.
+
+---
+
+## Phase 158 — cosmetics, dug to the bottom: this client never applies accessory state
+
+**Objective.** Continue P157 until either a working channel is found or it is proven there is none.
+
+**Status.** Concluded negative, with evidence. The server is correct; the client has no code path that reads
+accessory state at all.
+
+### P158.1 The assemblies, classified
+
+| File | Size | Readable? |
+|---|---|---|
+| `Assembly-CSharp.dll.bytes` | 25.4 MB | yes — plain .NET PE (game code) |
+| `NetworkProtocol.dll.bytes` | 11.6 MB | yes — plain .NET PE (messages/dispatch) |
+| `StaticTable.dll.bytes` | 13.0 MB | yes — plain .NET PE (table bindings) |
+| `Common.dll.bytes`, `CommonUtils.dll.bytes` | 3.3 / — MB | yes — plain .NET PE |
+| `Assembly-CSharp.dll.bytes_HUDll.u` | 152 MB | **no** — not a PE; packaged/encrypted hot-update payload |
+
+So game code can be inspected. `ilspycmd` is installed on this machine but its project-wide decompile
+**crashes on this assembly** (`exit 70`, dies after 24 files), so the work was done with two purpose-built
+metadata scanners instead.
+
+### P158.2 The scanners (kept in `scratch/p153/scan{,2,3}`)
+
+| Tool | What it answers |
+|---|---|
+| `scan` | Which methods reference a *member* (field/property) whose name matches a needle — reads `FieldDefinition` + `MemberReference` tokens, then scans every method body's IL for those tokens |
+| `scan2` | Same, but for *types* (`TypeDefinition` + `TypeReference`), i.e. "who touches `SC_GunCostumeParts`" |
+| `scan3` | Intended to find `ldstr` string literals — **its user-string heap walker is broken** (returns 0 even on a control that must match); do not trust it until fixed |
+
+`scan` was validated against a known-good control: the server's own `NTRSimulator.Common.Proto.dll` returns
+**35** referencing methods (`Gun::get_CostumeParts`, `SC_GunCostumeParts::set_CostumeParts`, …). The tool works.
+
+### P158.3 Results
+
+| Target | Result |
+|---|---|
+| `Assembly-CSharp.dll`, needle `CostumeParts`/`costume_parts` | 1 matching member, **0 methods reference it** |
+| `NetworkProtocol.dll`, same needle | 8 matching members (message descriptors), **0 methods reference them** |
+| `Assembly-CSharp.dll`, needle `GunCostumeParts` (types) | **no type references at all** — the game assembly never names the message |
+| `Common.dll`, `StaticTable.dll` | 0 matches |
+
+The client's payload members are obfuscated (the proxy messages are named `NKAAJGFLLKK`-style), so name-based
+search only reaches the descriptor level — but the *absence* of any type reference to `GunCostumeParts` in the
+game assembly is decisive: `Assembly-CSharp` does not handle that message.
+
+### P158.4 Channels tried live, all no-ops
+
+| Channel | Result |
+|---|---|
+| `Gun.costume_parts` in the login doll list, DB value `787` and `274` | grid stays on the costume's default combination |
+| `SC_GunCostumeParts` pushed right after the doll list | no change |
+| `SC_GunCostumeParts` pushed when the Barrack loads (`CS_LobbyGetBuildInfo`) | no change |
+| `SC_GunCostumeParts` pushed on `CS_Sync` | **never fired with an account attached** — the client sends `CS_Sync` once, before login completes; reverted |
+
+### P158.5 Other messages that carry accessory data, and why they are not it
+
+| Message | Why dismissed |
+|---|---|
+| `SC_AdjutantInfo` (`Adjutant{current, costume, assistants, background}`) | ids only — no parts field anywhere in it |
+| `SC_LobbyGetBuildInfo` | building level/exp, not room dolls; our handler is a canned counter burst |
+| `SC_LobbyGetGunSetting` (`JBHAOOEHJOO{gun_id, costume_id, costume_parts}`) | the right shape, and already populated from the entity — but the client **never requests it**, in any session logged |
+| `GunAvatar{… costume_id, costume_parts …}` | used for *other players'* dolls (friend/support/adjudant avatars), not the local room |
+| `CS_LobbyGunCostumeParts` | mapped, but the client never sends it either |
+
+### P158.6 Conclusion
+
+The accessory selection is **write-only in this client build**: the client reports every change to the server
+(it does, faithfully — the value reaches `Guns.CostumeParts`) and never reads it back. There is no message,
+ordering or trigger left to try on the server side; two live experiments and a metadata scan agree.
+
+Routes left, for whoever picks this up:
+
+1. **ilhook client patch** (`daiyan-patcher-0.2.0` already injects and patches managed methods). It would have
+   to *supply* the missing apply-side behaviour, not re-enable it, so it is a feature, not a fix.
+2. **Decode `Assembly-CSharp.dll.bytes_HUDll.u`** (152 MB, not a PE). If hot-update code supersedes the base
+   assembly, the apply path may exist there. Its format is not documented in this repo; `docs/gf2_encryption_logic.md`
+   covers only the *network* wire, not asset packaging.
+3. **Accept**: everything is unlocked, the outfit persists, only the three accessory slots reset per launch.
+
+### P158.7 Housekeeping
+
+- `scratch/p133/start-server.sh` was pruned by the scratch cleaner. The server now has to be started as
+  `cd NTRSimulator/bin/Debug/net8.0 && ./NTRSimulator.exe` — `dotnet run` fails with
+  `Connection string 'Postgres' not found` because the content root differs and `appsettings.json` is not found.
