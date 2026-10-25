@@ -19172,3 +19172,44 @@ Neither is proportionate to "three cosmetic slots reset per session".
 - Handoff `## Open issues` item 8 — the accepted limitation, with the evidence pointer.
 - Handoff `## Dead ends — do not retry` — the exact channels not to re-litigate.
 - P157 (encoding + what the client does not do), P158 (assemblies, scanners, channels tried).
+
+---
+
+## Phase 161 — launch scripts clear the proxy environment
+
+**Objective.** Remove the one environmental dependency that can silently break the client's SDK handshake,
+without touching how Hermes is configured for its own LLM transport.
+
+**Status.** Done. Both launch paths now start with `HTTPS_PROXY` / `HTTP_PROXY` / `ALL_PROXY` cleared.
+
+### P161.1 Why this is needed at all
+
+The client's SDK calls are loopback — the patcher rewrites every host to `127.0.0.1`, so the requests are
+`https://127.0.0.1/configs/5`. Unity's `UnityWebRequest` (and .NET's `HttpClient`) honour the **environment**
+proxy variables, so a game process that inherits `HTTPS_PROXY=http://127.0.0.1:4000` sends those calls to the
+proxy instead of the emulator. Observed signature, from P157: the server logs **zero** requests while the client
+repeats an SDK error.
+
+Hermes may legitimately carry those variables for its own transport (`.env` + the strip policy in
+`tools/environments/local.py`). The emulator should not depend on that policy holding.
+
+### P161.2 The change
+
+| File | Behaviour |
+|---|---|
+| `scripts/run-server-global.cmd` | clears the three variables, then exports the Global `NTR_*` versions and starts the host from its output folder |
+| `scripts/run-client.cmd` | new — clears the same three, then starts `daiyan-patcher`'s `launcher.exe` |
+
+The **system/WinINET** proxy is deliberately untouched, so CDN pack downloads keep following the machine's own
+configuration; only the per-process variables are dropped.
+
+### P161.3 Verified
+
+Run with a proxy deliberately planted in the parent environment:
+
+```
+parent  : HTTPS_PROXY=http://127.0.0.1:4000  HTTP_PROXY=…  ALL_PROXY=…
+child   : HTTPS_PROXY=[]  HTTP_PROXY=[]  ALL_PROXY=[]
+```
+
+The live stack was not restarted by this change (0 errors, `SC_Sync` heartbeat still flowing).
