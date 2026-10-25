@@ -19120,3 +19120,55 @@ The host reads its config from the content root (`bin/Debug/net8.0`), and the pr
 | Game socket | `CS_Login` served for uid 1 → `MsgScLogin` (level 60, 26 dolls) |
 | Tables | `Gacha: 211 banners read`, pity map for uid 1 |
 | Errors | 0 |
+
+---
+
+## Phase 160 — decision: accessory persistence accepted as a limitation
+
+**Objective.** Close the cosmetics thread with an explicit decision rather than leaving three open routes.
+
+**Decision.** **Option 3 of the three recorded in P158 — accept it.** No further work on accessory persistence
+unless a revisit trigger fires (below).
+
+### P160.1 What the player gets
+
+| Behaviour | State |
+|---|---|
+| Costumes | every one unlocked for every account (P154) |
+| Costume accessories | every one unlocked — Headwear / Top / Legwear grids show no padlocks (P155) |
+| Equipped outfit (costume) | **persists** across a relaunch (P156) |
+| Equipped accessory combination | **does not persist** — returns to the costume's default combination on each launch |
+
+The limitation is purely cosmetic: nothing is locked, nothing is lost, no error is shown.
+
+### P160.2 Why accepting is the right call
+
+The server side is already correct and complete: the value the client sends is stored in
+`Guns.CostumeParts` and returned in `Gun.costume_parts` on every login. The missing half is client-side and
+cannot be reached from the server — `Assembly-CSharp` contains **no method that references the field at all**,
+and four delivery channels were exercised in game without effect (P157.3, P158.4).
+
+The two remaining routes are both open-ended:
+
+1. **ilhook patch** — would have to *invent* the apply-side behaviour on top of an obfuscated UI whose accessory
+   state could not be located by name. The value encoding is known (4 bits/slot, 1-based, head/top/leg, `0` =
+   none), but the injection point is not.
+2. **Decode `Assembly-CSharp.dll.bytes_HUDll.u`** — 152 MB packaged payload, format undocumented in this repo;
+   a decryption project with no guarantee the apply path is even inside it.
+
+Neither is proportionate to "three cosmetic slots reset per session".
+
+### P160.3 Revisit triggers
+
+- `Assembly-CSharp.dll.bytes_HUDll.u` gets decoded for some other reason — then re-run the P158.2 scanner
+  against it and look for the apply path.
+- A newer client build is brought up against this server (the CN 4.0.5136 tree is already on this machine), or
+  the Global client is updated — behaviour may differ and the question is worth re-testing in five minutes with
+  the P157 procedure.
+- The player reports the *outfit* (not accessories) resetting — that would be a P156 regression, not this.
+
+### P160.4 Where this is written down
+
+- Handoff `## Open issues` item 8 — the accepted limitation, with the evidence pointer.
+- Handoff `## Dead ends — do not retry` — the exact channels not to re-litigate.
+- P157 (encoding + what the client does not do), P158 (assemblies, scanners, channels tried).

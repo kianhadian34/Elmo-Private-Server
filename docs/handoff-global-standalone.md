@@ -5,15 +5,17 @@ Last updated: 2026-10-24 (after Phase 147). Read this first, then `docs/global-c
 
 ## Where things stand
 
-- Repo `C:\Personal Programs\NTRSimulator-main`, branch `main`, last commit `faa61e4` (P146 docs).
-- **Uncommitted at handoff:** `docs/global-compatibility-audit.md` (P147, P148), this file,
-  `patch_gacha_duration.py` (new), `README.md` (status block was stale), and P148's server change —
-  `GachaRules.cs`, `GachaHandler.cs`, `LoginHandler.cs`. Build is clean (**0 errors**, 77 warnings).
-- Account `uid 1` was reset to starter (Nemesis `1008` + Groza `1017`, Grade 0, weapons `11009`/`11023`
-  linked, 0 items, 2 costumes; backup `scratch/p140/save-backup/`), then in P147 pulled **11 times on
-  banner `248001`** (10-pull + single) — `GachaProgress.Step` for `248001` is **20**.
-- The Mityl banner (`248001`) now runs to **2027-05-12** in the client table, and the card shows it
-  (P147). Nothing about that is served by the server.
+- Repo `C:\Personal Programs\NTRSimulator-main`, branch `main`, **tree clean**, in sync with `origin/main`.
+  Latest work: P159 (login restored — TLS cert + Global env vars) and P160 (cosmetics decision).
+- **Launch** (both scripts clear `HTTP(S)_PROXY` first, see P159/P161):
+  `scripts/run-server-global.cmd` and `scripts/run-client.cmd`. The Global env vars are mandatory — without them
+  the server advertises the CN build and the client fails the pack download.
+- **Account `uid 1`**: level 60, 26 dolls at the last login (27 after two ten-pulls on banner `197001`), all
+  **104 costumes** and **327 costume accessories** granted at login (`NTR_ALL_COSTUMES=0` disables).
+- **Gacha**: the rail serves **86 banners** (one per character and one per weapon, re-runs closed in P153), each
+  drawn from the client's own `GachaData` table — 211 rows read, per-banner pools and featured ids.
+- **Known limitation**: the accessory combination (Headwear/Top/Legwear) resets to the costume default on each
+  launch. Accepted in **P160**; the outfit itself persists (P156).
 
 ### Running it
 
@@ -230,6 +232,13 @@ Rules that save time:
    conversion (`tran_items { 47: 18 }`) is not modelled yet.
 7. **Gacha sprawl** — `NTR_GACHA_MINIMAL=1` still suppresses the ~19-message side-effect batch, and
    `NTR_GACHA_COUNTERS` is still off.
+8. **Accessory selection does not survive a relaunch — ACCEPTED as-is (P160).** All costumes and accessories
+   are unlocked (P154/P155) and the doll's outfit persists across restarts (P156), but the three accessory
+   slots (Headwear / Top / Legwear) come back as the costume's default combination. The client never reads the
+   saved value back: `Gun.costume_parts` has **0 referencing methods** in `Assembly-CSharp`, and pushing
+   `SC_GunCostumeParts` at login, on Barrack load and on sync all changed nothing (P157/P158). Decision taken
+   in P160: accept, do not spend more on it. Revisit only if `Assembly-CSharp.dll.bytes_HUDll.u` (152 MB,
+   packaged/not a PE) is ever decoded, or a newer client build behaves differently.
 
 ## Dead ends — do not retry
 
@@ -242,6 +251,10 @@ Rules that save time:
 - Completing `CostumeData` (53 → 104 rows) had **no effect**; pointing a doll at another doll's costume
   empties the entire room.
 - `CostumeId = 0` is **not** "no outfit" — it breaks the refitting room outright.
+- **Accessory persistence (P157/P158/P160):** do not retry `Gun.costume_parts` in the doll list, a pushed
+  `SC_GunCostumeParts` (login, Barrack load, sync), or DB edits to `Guns.CostumeParts` as a way to restore the
+  player's accessory choice. The client writes that field and never reads it; every channel was tried in game
+  and the metadata scan agrees (0 referencing methods in `Assembly-CSharp`). Accepted as a limitation.
 - Missing-table log noise (`500261`, `63408–63410`) belongs to `AchievementChallengeData` /
   `Rouge2ChipPoolData`; unrelated to dolls.
 
@@ -300,6 +313,7 @@ on the identical client. `NTR_SERVER_TIME=<epoch>` is the intentional override f
 | 157 | Accessories after relaunch — **open**. Encoding cracked (4 bits/slot, 1-based, head/top/leg); client never reads `costume_parts` (0 refs in `Assembly-CSharp`) | values `274/275/531/787`; every push ignored; speculative pushes reverted |
 | 158 | Cosmetics dug to the bottom: client assemblies scanned with custom metadata tools (control-validated), 4 delivery channels tried live | `Assembly-CSharp` has **no type reference** to `GunCostumeParts`; accessory state is write-only in this build; options recorded (ilhook / hot-update payload / accept) |
 | 159 | Login restored: trusted the `CN=127.0.0.1` cert (SAN `IP:127.0.0.1`) and attached it in `Program.cs`; Global env vars moved into `scripts/run-server-global.cmd`; `appsettings.json` now copied to output | `/passport/auto_login` 200, `CS_Login` served, 211 banners, 26 dolls, 0 errors |
+| 160 | Cosmetics: accessory persistence **accepted as a limitation** (option 3 of 3), revisit triggers recorded | no code change; decision + evidence pointer in the audit |
 
 > **Table trap worth remembering:** `GachaData` stores the featured doll (`f30`) as text, and the weapon
 > featured (`f29`) as a `"5:10763,4:…"` string. Only ids inside the pool strings (`f22`/`f23`) are decimal
