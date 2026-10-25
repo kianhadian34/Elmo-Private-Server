@@ -18,14 +18,19 @@ Last updated: 2026-10-24 (after Phase 147). Read this first, then `docs/global-c
 ### Running it
 
 ```
-# server — run the built exe from its own output folder; appsettings.json resolves from the content root,
-# so `dotnet run --project ...` fails with "Connection string 'Postgres' not found".
-# (The old scratch/p133/start-server.sh wrapper was pruned by the scratch cleaner in P158.)
-cd "C:/Personal Programs/NTRSimulator-main/NTRSimulator/bin/Debug/net8.0" && ./NTRSimulator.exe > <logpath> 2>&1
+# server — the Global env vars are mandatory; scripts/run-server-global.cmd sets them.
+# Without them StaticConfig advertises the CN build (4.0.5136.*) and the client fails the
+# pack download with "Unknown error occurred during download".
+"C:/Personal Programs/NTRSimulator-main/scripts/run-server-global.cmd"
 
 # client (watch-and-inject launcher)
 cd "C:/Personal Programs/NTRSimulator-main/daiyan-patcher-0.2.0/target/release" && ./launcher.exe
 ```
+
+`appsettings.json` is copied to the output folder by the build now (it was not, and the host ran a stale copy).
+TLS: the listener must present the `CN=127.0.0.1` certificate with `SAN IP:127.0.0.1`
+(thumbprint `2AA9B1C6B03814C7477D729B6DB9AC1074BF3B9B`, trusted in `CurrentUser\Root`), because the patcher
+installs no certificate bypass — see P159.
 
 Env for the standalone run: `NTR_CLIENT_VERSION=2.7.4330.0.0`, `NTR_GAME_CLIENT_VERSION=2.7.4330`,
 `NTR_STC_VERSION=1186541`, `NTR_CODE_RES_VERSION=2.7.4330`,
@@ -290,6 +295,7 @@ on the identical client. `NTR_SERVER_TIME=<epoch>` is the intentional override f
 | 156 | Outfit choice persists: `HandleGunCostume` / `HandleGunCostumeParts` save `Guns.CostumeId` + `CostumeParts` instead of only echoing | build 0 errors, 0 ERR/FTL; costume verified in game |
 | 157 | Accessories after relaunch — **open**. Encoding cracked (4 bits/slot, 1-based, head/top/leg); client never reads `costume_parts` (0 refs in `Assembly-CSharp`) | values `274/275/531/787`; every push ignored; speculative pushes reverted |
 | 158 | Cosmetics dug to the bottom: client assemblies scanned with custom metadata tools (control-validated), 4 delivery channels tried live | `Assembly-CSharp` has **no type reference** to `GunCostumeParts`; accessory state is write-only in this build; options recorded (ilhook / hot-update payload / accept) |
+| 159 | Login restored: trusted the `CN=127.0.0.1` cert (SAN `IP:127.0.0.1`) and attached it in `Program.cs`; Global env vars moved into `scripts/run-server-global.cmd`; `appsettings.json` now copied to output | `/passport/auto_login` 200, `CS_Login` served, 211 banners, 26 dolls, 0 errors |
 
 > **Table trap worth remembering:** `GachaData` stores the featured doll (`f30`) as text, and the weapon
 > featured (`f29`) as a `"5:10763,4:…"` string. Only ids inside the pool strings (`f22`/`f23`) are decimal

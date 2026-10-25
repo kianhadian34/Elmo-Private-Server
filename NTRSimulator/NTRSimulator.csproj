@@ -16,6 +16,12 @@
     <PackageReference Include="Microsoft.EntityFrameworkCore.Proxies" Version="8.0.22" />
   </ItemGroup>
 
+  <!-- The host reads appsettings.json from its content root (the output folder). Without this the
+       build leaves a stale copy behind and edits to the source file silently have no effect. -->
+  <ItemGroup>
+    <None Update="appsettings.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\NTRSimulator.Common\NTRSimulator.Common.csproj" />
     <ProjectReference Include="..\NTRSimulator.Common.Proto\NTRSimulator.Common.Proto.csproj" />

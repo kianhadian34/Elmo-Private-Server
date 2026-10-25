@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using System.Security.Cryptography.X509Certificates;
 using Newtonsoft.Json;
 using NTRSimulator.Common.Proto;
 using NTRSimulator.Database;
@@ -56,6 +57,40 @@ namespace NTRSimulator
                 });
 
                 builder.Services.Configure<KestrelServerOptions>(o => o.AllowSynchronousIO = true);
+
+                // TLS: the client validates against the Windows root store (daiyan-patcher installs no
+                // bypass), so the listener has to present the CN=127.0.0.1 certificate carrying
+                // SAN IP:127.0.0.1 — Kestrel's dev cert is SAN DNS:localhost only and the client refuses it.
+                // Kestrel ignores Kestrel:Certificates:* when the endpoints come from Kestrel:EndPoints, so
+                // the certificate is attached here instead of through configuration.
+                string? tlsThumbprint = builder.Configuration["Tls:Thumbprint"];
+                if (!string.IsNullOrWhiteSpace(tlsThumbprint))
+                {
+                    using var tlsStore = new X509Store(StoreName.My, StoreLocation.CurrentUser);
+                    tlsStore.Open(OpenFlags.ReadOnly);
+
+                    X509Certificate2Collection found = tlsStore.Certificates.Find(
+                        X509FindType.FindByThumbprint, tlsThumbprint, validOnly: false);
+
+                    if (found.Count == 0 || !found[0].HasPrivateKey)
+                    {
+                        Log.Fatal("TLS: certificate {Thumbprint} not found (or has no private key) in CurrentUser/My",
+                            tlsThumbprint);
+                        throw new InvalidOperationException($"TLS certificate {tlsThumbprint} is not usable.");
+                    }
+
+                    X509Certificate2 serverCertificate = found[0];
+                    builder.Services.Configure<KestrelServerOptions>(o => o.ConfigureHttpsDefaults(
+                        https => https.ServerCertificate = serverCertificate));
+
+                    Log.Information("TLS: serving {Subject} (SAN {San}), expires {Expires:yyyy-MM-dd}",
+                        serverCertificate.Subject,
+                        serverCertificate.Extensions
+                            .OfType<X509SubjectAlternativeNameExtension>()
+                            .Select(e => e.Format(false))
+                            .FirstOrDefault() ?? "(none)",
+                        serverCertificate.NotAfter);
+                }
 
                 // ---- shared data layer (EF Core + Postgres) ----
                 builder.Services.AddDataLayer(builder.Configuration);

@@ -19051,3 +19051,72 @@ Routes left, for whoever picks this up:
 - `scratch/p133/start-server.sh` was pruned by the scratch cleaner. The server now has to be started as
   `cd NTRSimulator/bin/Debug/net8.0 && ./NTRSimulator.exe` — `dotnet run` fails with
   `Connection string 'Postgres' not found` because the content root differs and `appsettings.json` is not found.
+
+---
+
+## Phase 159 — why the client could not log in: TLS cert, then CN version defaults
+
+**Objective.** The game sat at the title screen and then failed with *"Unknown error occurred during
+download, please try again"* (`0.00MB/0.00MB`), and nothing reached the game socket.
+
+**Status.** Fixed and verified in game: `POST /passport/auto_login` 200, `CS_Login` served, 211 banners read,
+26 dolls, 0 errors.
+
+### P159.1 Fault 1 — the client refused the TLS certificate
+
+`daiyan-patcher` deliberately installs **no** certificate bypass (`daiyan/src/lib.rs:45-50`): the client
+delegates trust to the Windows root store, so the listener must present a certificate whose SAN contains
+`IP:127.0.0.1`. Kestrel was presenting its **dev cert** instead:
+
+| | |
+|---|---|
+| Presented | `CN=localhost`, SAN **`DNS:localhost` only**, thumbprint `DF12F74F…C7D9` |
+| Trusted | no (`CurrentUser\Root` 0 entries, `LocalMachine\Root` 0) |
+| Correct cert on the machine | `CN=127.0.0.1`, SAN `IP Address=127.0.0.1, DNS Name=localhost`, thumbprint `2AA9B1C6B03814C7477D729B6DB9AC1074BF3B9B`, EKU serverAuth, valid to 2027-11-22 — sat in `CurrentUser\My`, untrusted |
+
+Consequence: the SDK's `POST https://127.0.0.1/configs/5` died in the handshake, so the server logged **zero**
+`/configs` requests while the client logged `[MicaSDK] -- Http Response … LogError` in a loop. Every earlier
+probe had used `-k`, which is exactly why this hid for so long — **always verify loopback HTTPS without
+`-k`**.
+
+Fix, both halves required:
+
+1. Import `2AA9B1C6…3B9B` into `Cert:\CurrentUser\Root`.
+2. Attach it in `Program.cs`: `Kestrel:Certificates:*` is **ignored** when endpoints come from
+   `Kestrel:EndPoints` (config-only attempts silently kept the dev cert), so the certificate is loaded by
+   `Tls:Thumbprint` and set through `ConfigureHttpsDefaults`. The host logs
+   `TLS: serving CN=127.0.0.1 (SAN IP Address=127.0.0.1, DNS Name=localhost), expires 2027-11-22`.
+
+### P159.2 Fault 2 — the server advertised the CN build
+
+With TLS fixed the SDK reached the server, and the launcher then failed the pack download. `StaticConfig`
+falls back to the **CN** versions (`NTR_RES_VERSION` → `4.0.5136.13967.27078`), and the class comment already
+predicted the symptom verbatim: the resource *bucket* is the last dotted segment of `ResVersion`, so a Global
+client told `2.7.4330.0.0` derives bucket `0`, "which exists nowhere, so the pack download fails with
+'Unknown error occurred during download'".
+
+The old `scratch/p133/start-server.sh` that exported the Global values was pruned by the scratch cleaner, so
+the restart ran with defaults. Those values now live in the repo at `scripts/run-server-global.cmd`, and the
+server reports:
+
+```
+ResVersion  2.7.4330.14886.28279
+ResUrlCdn   https://gf2-us-cdn.sunborngame.com/prod
+```
+
+### P159.3 Fault 3 — `appsettings.json` was never copied to output
+
+The host reads its config from the content root (`bin/Debug/net8.0`), and the project had no
+`CopyToOutputDirectory` item, so the output folder held a **stale Oct-22 copy**: edits to
+`NTRSimulator/appsettings.json` silently had no effect. Fixed with
+`<None Update="appsettings.json" CopyToOutputDirectory="PreserveNewest" />`.
+
+### P159.4 Verified end to end
+
+| Step | Result |
+|---|---|
+| Verified HTTPS, no bypass (`Invoke-WebRequest`) | `200` against the `2AA9B1C6…` cert |
+| SDK HTTP | `/client_config`, `/zone/gatelist`, `/zone/client_res_v1`, `/zone/collect_res`, `/configs/5` (×5), `/passport/auto_login` — all 200 |
+| Game socket | `CS_Login` served for uid 1 → `MsgScLogin` (level 60, 26 dolls) |
+| Tables | `Gacha: 211 banners read`, pity map for uid 1 |
+| Errors | 0 |
