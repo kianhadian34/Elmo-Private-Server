@@ -237,7 +237,8 @@ Rules that save time:
    alike, loads the arena and starts the battle, but the client builds an empty team
    (`[预部署] teamData teamIndex 0 Gun count 0`) and every turn is `CurrentRole == null`. Ruled out by live
    test: `SC_GetCustomFormation` (now populated, no effect) and `SC_StageUsableGuns.lineup_guns` keyed by deploy
-   point (shrank the picker to 4 dolls and stopped combat from starting — reverted). Established: the client
+   point (shrank the picker to 4 dolls; reverted). Combat *does* start in every mode — the arena loads and the
+   enemy acts — the dolls are simply never spawned for the player. Established: the client
    sends its deployed dolls in `CS_StageInto.guns` and then discards them. Next: instrument the client with
    `daiyan-patcher-0.2.0` to log the team builder's real input, or check the unimplemented `Battle*` message
    family (`CS_BattleLogin`/`SC_BattleLogin`/`SC_BattleLoading`).
@@ -333,7 +334,7 @@ on the identical client. `NTR_SERVER_TIME=<epoch>` is the intentional override f
 | 159 | Login restored: trusted the `CN=127.0.0.1` cert (SAN `IP:127.0.0.1`) and attached it in `Program.cs`; Global env vars moved into `scripts/run-server-global.cmd`; `appsettings.json` now copied to output | `/passport/auto_login` 200, `CS_Login` served, 211 banners, 26 dolls, 0 errors |
 | 160 | Cosmetics: accessory persistence **accepted as a limitation** (option 3 of 3), revisit triggers recorded | no code change; decision + evidence pointer in the audit |
 | 162 | Target Practice (first battle): `HandleStageStart`, `HandleStageUsableGuns`, `HandleStageInto` implemented — arena, deployment and combat start work; **player dolls do not spawn** | `StageInto: … -> battle …`, client logs `[预部署] teamData … Gun count 0`; open |
-| 163 | Battle team hunt: `SC_GetCustomFormation` filled from `GunEntity` (kept); `lineup_guns` keyed by deploy point (regressed the picker, **reverted**). Campaign 1-1 fails like Target Practice, so the gap is general | `CustomFormation: uid 1 -> 5 dolls …`; picker back to full roster; **battle still has no units** |
+| 163 | Battle team hunt: `SC_GetCustomFormation` filled from `GunEntity` (kept); `lineup_guns` keyed by deploy point (regressed the picker, **reverted**; combat start was never broken). Campaign 1-1 fails like Target Practice, so the gap is general | `CustomFormation: uid 1 -> 5 dolls …`; picker back to full roster; **battle still has no units** |
 
 > **Table trap worth remembering:** `GachaData` stores the featured doll (`f30`) as text, and the weapon
 > featured (`f29`) as a `"5:10763,4:…"` string. Only ids inside the pool strings (`f22`/`f23`) are decimal

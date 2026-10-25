@@ -19352,11 +19352,14 @@ stage row and emit `lineup = [point ids]`, `lineup_guns[pointId] = doll` for `Gu
 | Symptom | Detail |
 |---|---|
 | Picker shrank | from the full roster (27) to the stage's slot count — 4 dolls, the four that were mapped onto points |
-| Combat stopped starting | `Combat Start` produced nothing at all on BH-1-3 |
+| ~~Combat stopped starting~~ | **withdrawn** — the reporter first described `Combat Start` as unresponsive, then corrected it: combat *does* start, the dolls simply never appear (the same symptom as P162). Recorded here so the revert is not credited with a fix it did not make |
 
 So `lineup_guns` is **not** keyed by deploy point either: the keying is by gun id (the full roster was correct),
 and the point ids only constrained which dolls were sent. Reverted to the gun-id-keyed full roster in the same
-phase; the picker and the transition into the battle scene are back.
+phase; the picker is back to the full roster.
+
+The revert was therefore about the **picker only** — the empty battlefield was untouched by this phase, in either
+direction.
 
 ### P163.4 Where this leaves the search
 
