@@ -23,9 +23,13 @@ Last updated: 2026-10-24 (after Phase 147). Read this first, then `docs/global-c
 # pack download with "Unknown error occurred during download".
 "C:/Personal Programs/NTRSimulator-main/scripts/run-server-global.cmd"
 
-# client (watch-and-inject launcher)
-cd "C:/Personal Programs/NTRSimulator-main/daiyan-patcher-0.2.0/target/release" && ./launcher.exe
+# client (watch-and-inject launcher) — run-client.cmd clears HTTP(S)_PROXY first
+"C:/Personal Programs/NTRSimulator-main/scripts/run-client.cmd"
 ```
+
+Both scripts clear `HTTPS_PROXY` / `HTTP_PROXY` / `ALL_PROXY` before starting, so a proxy carried in Hermes'
+environment cannot reroute the client's loopback SDK calls to `:4000` (verified: a child spawned by the script
+sees them empty). The WinINET/system proxy is left alone, so CDN downloads follow the machine's own setting.
 
 `appsettings.json` is copied to the output folder by the build now (it was not, and the host ran a stale copy).
 TLS: the listener must present the `CN=127.0.0.1` certificate with `SAN IP:127.0.0.1`

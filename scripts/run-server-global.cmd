@@ -9,6 +9,13 @@ rem
 rem Kestrel also needs the machine-trusted CN=127.0.0.1 certificate; that is
 rem handled by NTRSimulator/appsettings.json ("Tls:Thumbprint"), not here.
 setlocal
+
+rem Cleared so the emulator can never be steered through a proxy inherited from
+rem Hermes: its listener is loopback-only for the client's SDK calls.
+set "HTTPS_PROXY="
+set "HTTP_PROXY="
+set "ALL_PROXY="
+
 set NTR_CLIENT_VERSION=2.7.4330.0.0
 set NTR_GAME_CLIENT_VERSION=2.7.4330
 set NTR_STC_VERSION=1186541
