@@ -234,8 +234,7 @@ Rules that save time:
    `NTR_GACHA_COUNTERS` is still off.
 8. **Accessory selection does not survive a relaunch — ACCEPTED as-is (P160).** All costumes and accessories
 9. **Battles have no player units (P162-P174) — the current front, and now one field away.** The client is
-   told the right side (1), has a synced formation ("Preset Synced Default") and starts on the **allied** turn,
-   but still fields nothing. Everything except the **field numbering inside a camp unit** is now correct.
+   told the right side (1) and has a synced formation ("Preset Synced Default"), but still fields nothing. Everything except the **field numbering inside a camp unit** is now correct.
    Known: retail carries the team in `StageBattle.Camps` (side + units pairing gun with deploy point). 2.7's
    camp-unit type `KNILHIIHMKM` has 5 ints + 1 message + 1 kind enum; the current mapping (`gun_id=1`,
    `point_id=2`, `kind=7`) is inferred from the 2.0 capture. Next: permute the ids (swap, and `point_id` as
@@ -354,9 +353,9 @@ on the identical client. `NTR_SERVER_TIME=<epoch>` is the intentional override f
 | 164 | Client instrumentation: proved the build is IL2CPP with stripped bodies + encrypted metadata strings; the client **log carries stack traces** (usable symbol map); `CS_StageResult`/`Next`/`Confirm`/`Exit` now answered | `Mapped MsgCsStageResult -> StageResultHandler.HandleStageResult`, 0 errors; `memscan` finds literals in 27 s |
 | 165 | Client instrumentation: proved the build is IL2CPP with a metadata-only assembly and encrypted metadata strings; the **client log carries stack traces** (usable symbol map) | `memscan` finds literals in 27 s |
 | 166 | **Captured a live retail battle** (Steam client 2.0.3936 via TUN + pktmon) and decoded it: player side = **1**, team travels in `StageBattle.Camps`, `UserSides` maps uid → side | `decode_capture.py` reads StageStart/UsableGuns/StageInto/StageResult |
-| 167-172 | Side 1, `UserSides`, `PredeploymentComplated`, `FormationId` + `NeedSyncFormation`; formation reply verified in game as preset 1 "Default" | **"Preset Synced Default" + blue allied turn**, still no dolls |
+| 167-172 | Side 1, `UserSides`, `PredeploymentComplated`, `FormationId` + `NeedSyncFormation`; formation reply verified in game as preset 1 "Default" | **"Preset Synced Default"** toast (turn colour is not evidence — corrected), still no dolls |
 | 173 | Found `GoogIeProtobufOverwriteProtos=true` (build overwrites `protos/`) and that the camp-unit type is declared empty in the checked-in C# | set to `false`; camps now built on the wire |
-| 174 | Hand-built `SC_StageInto` with a `camps` field via `SendRawMainMessageHexStream`; fixed msgId + body-length framing bugs that hung the client | builds, 0 errors, client enters an allied turn |
+| 174 | Hand-built `SC_StageInto` with a `camps` field via `SendRawMainMessageHexStream`; fixed msgId + body-length framing bugs that hung the client | builds, 0 errors; no visible change in battle |
 
 > **Table trap worth remembering:** `GachaData` stores the featured doll (`f30`) as text, and the weapon
 > featured (`f29`) as a `"5:10763,4:…"` string. Only ids inside the pool strings (`f22`/`f23`) are decimal

@@ -19540,7 +19540,7 @@ uid (matches the client's `100307_BrowserProfile`), confirming `UserSides` maps 
 | `Side = Player1`, `UserSides[uid] = Player1` | no units |
 | camps with `lineup`/`lineup_guns` variants (3 shapes) | no units; one shape shrank the picker to the slot count (reverted) |
 | `SC_GetCustomFormation` populated (5 dolls) | **accepted** — the client shows it as preset 1 "Default" (user screenshot) |
-| `FormationId = 1` + `NeedSyncFormation = true` | **"Preset Synced Default"** toast + **blue "Allied Turn Begins"** — the player is now the active side |
+| `FormationId = 1` + `NeedSyncFormation = true` | **"Preset Synced Default"** toast (the only observable change) |
 
 ### P173 — Two structural discoveries
 
@@ -19564,12 +19564,18 @@ First attempt hung the client on a spinner — two framing bugs, both fixed:
 | message id written as `0x07 0x28` (10247) | `0x43 0x28` = 10307 |
 | body length omitted the 4-byte packet header | `payload.Length + 4` |
 
-Result with a formation deployment: **"Preset Synced Default"** and a **blue allied turn** — the client now believes
-the player owns the active side — but **no dolls on the field**.
+Result with a formation deployment: a **"Preset Synced Default"** toast, and still **no dolls on the field**.
+
+**Correction (reporter):** an earlier draft of this section claimed the turn banner changed from a red enemy turn to a
+blue allied turn, and used that as evidence the side fix worked. That is wrong — the allied turn was always there; the
+screenshot simply caught it that time. The turn colour is **not** evidence for anything, and side 1 rests only on the
+capture, not on any observed in-game effect.
 
 ### P175 — Where the search stands
 
-The side, the formation link and the pre-deployment flag are all now correct and visibly effective. The remaining gap
+The side, the formation link and the pre-deployment flag are all now set the way the capture says they should be, but
+none of them has produced a visible effect beyond the preset-sync toast — so they are *implemented*, not *confirmed*. The
+remaining gap
 is exactly one thing: the **field numbering inside a camp unit**. 2.7's camp unit type (`KNILHIIHMKM`) has five
 `int` fields, one message field and one kind enum (`{None, Gun, Enemy, Robot, Device, Support}`); the mapping used now
 (`gun_id = 1`, `point_id = 2`, `kind = 7`) is inferred from the 2.0 capture, not observed on 2.7.
