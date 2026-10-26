@@ -1,3 +1,4 @@
+using Google.Protobuf;
 using NTRSimulator.Common.Networking;
 using NTRSimulator.Common.Proto;
 using NTRSimulator.Common.Table;
@@ -12,10 +13,13 @@ using System.Threading.Tasks;
 
 namespace NTRSimulator.GameServer.Handlers
 {
-    public sealed class StageHandler(IInventoryService inventoryService) : StageHandlerBase
+    public sealed class StageHandler(IInventoryService inventoryService, ITableService tableService) : StageHandlerBase
     {
         /// <summary>The battle issued at <c>CS_StageStart</c>, echoed back when the client commits a lineup.</summary>
         private sealed record PendingBattle(uint StageId, long Id, long Seed);
+
+        /// <summary>The formation group id served by <see cref="CustomFormationHandler"/>.</summary>
+        private const uint FormationId = 1;
 
         private static readonly System.Collections.Concurrent.ConcurrentDictionary<Connection, PendingBattle> Pending = new();
 
@@ -49,19 +53,42 @@ namespace NTRSimulator.GameServer.Handlers
                 connection.Account.Uid, battle.StageId,
                 string.Join(",", request.Guns.Values), battle.Id, battle.Seed);
 
-            connection.Send(new SC_StageInto
+            // Captured from retail (Steam client, live battle): the player occupies side 1, NOT side 0, and
+            // the stage carries the team as Camps — one camp for that side whose units pair a doll with the
+            // deploy point it stands on. PredeploymentComplated marks the deployment as committed.
+            // Sending side 0 with no camps is why the arena loaded with only the enemy on it (P166).
+            List<(uint Point, uint Gun)> deployed =
+                request.Guns.Select(entry => (entry.Key, entry.Value)).ToList();
+
+            StageBattle stage = new()
             {
-                Stage = new StageBattle
-                {
-                    Id = battle.Id,
-                    StcStageId = battle.StageId,
-                    StageClass = JLHABLIBDCH.Pve,
-                    RandomSeed = battle.Seed,
-                    BattleLevel = 1,
-                    Side = FMMHAOHCKFN.Player0,
-                },
-                Other = new StageOther(),
-            });
+                Id = battle.Id,
+                StcStageId = battle.StageId,
+                StageClass = JLHABLIBDCH.Pve,
+                RandomSeed = battle.Seed,
+                BattleLevel = 1,
+                Side = FMMHAOHCKFN.Player1,
+                PredeploymentComplated = true,
+                LeaderId = deployed.Count > 0 ? deployed[0].Gun : 0,
+                // 2.7 has a formation-reference path the older payloads never used: the stage names the
+                // formation the client should fight with, and asks it to sync that formation. The id matches
+                // the group served by CustomFormationHandler (CLHJOEOIFHP.DCKBFGJJMFG = 1).
+                FormationId = FormationId,
+                NeedSyncFormation = true,
+            };
+
+            stage.UserSides[connection.Account.Uid] = FMMHAOHCKFN.Player1;
+
+
+            // Camps are deliberately not sent: in this client build the camp unit type is an empty message,
+            // so the team cannot be expressed through it — the client already has the deployment.
+            Serilog.Log.Information("StageInto: side Player1, {Count} deployed [{Guns}], userSides {{ {Uid} -> Player1 }}",
+                deployed.Count, string.Join(",", deployed.Select(d => $"{d.Gun}@{d.Point}")), connection.Account.Uid);
+
+            // The camp (the team) cannot be expressed through the generated message classes: this build's
+            // camp-unit type is declared empty, so ToByteArray() would emit zero-length units. The main
+            // message is therefore assembled by hand, appending the camps field to the serialized stage.
+            SendStageIntoRaw(connection, stage, deployed);
         }
 
         /// <summary>
@@ -74,6 +101,77 @@ namespace NTRSimulator.GameServer.Handlers
         /// full <c>Gun</c> record per id (a map, not a list), which is what the deployment screen renders.
         /// Stage-specific restrictions are not modelled yet: every owned doll is offered.
         /// </remarks>
+
+        /// <summary>Builds and sends <c>SC_StageInto</c> with the camps field spliced in by hand.</summary>
+        private static void SendStageIntoRaw(Connection connection, StageBattle stage, List<(uint Point, uint Gun)> deployed)
+        {
+            byte[] stageBytes = stage.ToByteArray();
+
+            // camps (field 9) -> one camp: { side = 1, unit* } ; unit = { gun_id = 1, point_id = 2, kind = 7 }
+            byte[] units = [];
+            foreach ((uint point, uint gun) in deployed)
+            {
+                byte[] unit = Concat(
+                    VarintField(1, gun),
+                    VarintField(2, point),
+                    VarintField(7, 1));
+                units = Concat(units, LenDelim(2, unit));
+            }
+
+            byte[] camp = Concat(VarintField(1, (ulong)FMMHAOHCKFN.Player1), units);
+            byte[] camps = LenDelim(9, camp);
+
+            byte[] payload = LenDelim(2, Concat(stageBytes, camps));   // SC_StageInto.stage
+
+            const ushort msgId = 10307;                     // SC_StageInto
+            int bodyLength = payload.Length + 4;            // packet header (id + length) + payload
+
+            ushort seq = connection.SendSequenceId;
+            byte[] header =
+            [
+                (byte)(seq & 0xFF),
+                (byte)(seq >> 8),
+                (byte)(bodyLength >> 8),                    // big-endian, unmasked (encryption byte 0)
+                (byte)(bodyLength & 0xFF),
+                0x00,
+            ];
+
+            byte[] packet = Concat(
+                new byte[] { (byte)(msgId & 0xFF), (byte)(msgId >> 8), (byte)(payload.Length & 0xFF), (byte)(payload.Length >> 8) },
+                payload);
+
+            connection.SendRawMainMessageHexStream(Concat(header, packet));
+        }
+
+        private static byte[] Concat(params byte[][] parts)
+        {
+            int total = 0;
+            foreach (byte[] part in parts) total += part.Length;
+            byte[] result = new byte[total];
+            int offset = 0;
+            foreach (byte[] part in parts) { part.CopyTo(result, offset); offset += part.Length; }
+            return result;
+        }
+
+        private static byte[] Varint(ulong value)
+        {
+            List<byte> bytes = [];
+            do
+            {
+                byte b = (byte)(value & 0x7F);
+                value >>= 7;
+                if (value != 0) b |= 0x80;
+                bytes.Add(b);
+            } while (value != 0);
+            return bytes.ToArray();
+        }
+
+        private static byte[] Tag(int field, int wire) => Varint((ulong)((field << 3) | wire));
+
+        private static byte[] VarintField(int field, ulong value) => Concat(Tag(field, 0), Varint(value));
+
+        private static byte[] LenDelim(int field, byte[] payload) => Concat(Tag(field, 2), Varint((ulong)payload.Length), payload);
+
         public override void HandleStageUsableGuns(CS_StageUsableGuns request, Connection connection)
         {
             if (connection.Account is null) return;
@@ -82,18 +180,48 @@ namespace NTRSimulator.GameServer.Handlers
 
             SC_StageUsableGuns reply = new() { StageId = request.StageId };
 
-            // Keyed by gun id so the deployment screen lists the whole roster. Keying by deploy point
-            // (GunBirthPoints) was tried in P163 and shrank the picker to the stage's slot count while the
-            // battle still spawned nothing, so it was reverted.
-            foreach (GunEntity gun in guns)
+            // lineup_guns keyed by DEPLOY POINT (the shape P163 used): the deployment screen and, we now
+            // suspect, the battle team both read this map by the point the doll stands on. P163 reported a
+            // shrunken picker but the client's team count was never read, so this re-runs that shape and the
+            // log line below is what we watch.
+            StageConfigData? config = tableService.GetTable<StageConfigData>()
+                .FirstOrDefault(s => s.StageId == request.StageId);
+
+            List<uint> points = ParsePoints(config?.GunBirthPoints);
+            int slots = (int)(config?.GunLimit ?? 0);
+            if (slots <= 0) slots = points.Count;
+
+            int assigned = 0;
+            for (int i = 0; i < points.Count && i < slots && i < guns.Length; i++)
             {
-                reply.LineupGuns[gun.GunId] = gun.ToProtoGunCharacter();
+                reply.Lineup.Add(points[i]);
+                reply.LineupGuns[points[i]] = guns[i].ToProtoGunCharacter();
+                assigned++;
             }
 
-            Serilog.Log.Information("StageUsableGuns: uid {Uid} stage {Stage} -> {Count} dolls",
-                connection.Account.Uid, request.StageId, guns.Length);
+            Serilog.Log.Information(
+                "StageUsableGuns: uid {Uid} stage {Stage} -> {Assigned} point-keyed dolls on [{Points}] ({Slots} slots)",
+                connection.Account.Uid, request.StageId, assigned, string.Join(",", reply.Lineup), slots);
 
             connection.Send(reply);
+        }
+
+        /// <summary>Splits <c>GunBirthPoints</c> (<c>"1310745:(0.0, 90.0, 0.0)::false|…"</c>) into point ids.</summary>
+        private static List<uint> ParsePoints(string? birthPoints)
+        {
+            List<uint> points = [];
+
+            if (string.IsNullOrWhiteSpace(birthPoints)) return points;
+
+            foreach (string entry in birthPoints.Split('|', StringSplitOptions.RemoveEmptyEntries))
+            {
+                int colon = entry.IndexOf(':');
+                string id = colon > 0 ? entry[..colon] : entry;
+
+                if (uint.TryParse(id.Trim(), out uint point)) points.Add(point);
+            }
+
+            return points;
         }
 
         /// <summary>
@@ -120,20 +248,22 @@ namespace NTRSimulator.GameServer.Handlers
                 "StageStart: uid {Uid} stage {Stage} auto {Auto} test {Test} -> battle {Battle} seed {Seed}",
                 connection.Account.Uid, request.StcStageId, request.IsAuto, request.Test, battleId, seed);
 
-            connection.Send(new SC_StageStart
+            // Retail reports the player on side 1 from the very first stage message (capture, P166).
+            StageBattle startStage = new()
             {
-                Stage = new StageBattle
-                {
-                    Id = battleId,
-                    StcStageId = request.StcStageId,
-                    StageClass = JLHABLIBDCH.Pve,
-                    RandomSeed = seed,
-                    BattleLevel = 1,
-                    Side = FMMHAOHCKFN.Player0,
-                    Auto = request.IsAuto,
-                },
-                Other = new StageOther(),
-            });
+                Id = battleId,
+                StcStageId = request.StcStageId,
+                StageClass = JLHABLIBDCH.Pve,
+                RandomSeed = seed,
+                BattleLevel = 1,
+                Side = FMMHAOHCKFN.Player1,
+                Auto = request.IsAuto,
+                FormationId = FormationId,
+                NeedSyncFormation = true,
+            };
+            startStage.UserSides[connection.Account.Uid] = FMMHAOHCKFN.Player1;
+
+            connection.Send(new SC_StageStart { Stage = startStage, Other = new StageOther() });
         }
 
         public override void HandleStageRecord(CS_StageRecord request, Connection connection)

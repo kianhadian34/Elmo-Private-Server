@@ -22,6 +22,9 @@ namespace NTRSimulator.Common.Networking
         private readonly NetworkStream _stream = client.GetStream();
 
         private ushort sendSequence = 0;
+
+        /// <summary>The sequence id of the last message received, which replies must echo.</summary>
+        public ushort SendSequenceId => sendSequence;
         private static readonly HashSet<MsgId> DeferredMsgIds =
         [
             MsgId.MsgCsSync,

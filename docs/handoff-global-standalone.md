@@ -233,7 +233,15 @@ Rules that save time:
 7. **Gacha sprawl** — `NTR_GACHA_MINIMAL=1` still suppresses the ~19-message side-effect batch, and
    `NTR_GACHA_COUNTERS` is still off.
 8. **Accessory selection does not survive a relaunch — ACCEPTED as-is (P160).** All costumes and accessories
-9. **Battles have no player units (P162-P164) — the current front.** The arena loads, the enemy acts, and the
+9. **Battles have no player units (P162-P174) — the current front, and now one field away.** The client is
+   told the right side (1), has a synced formation ("Preset Synced Default") and starts on the **allied** turn,
+   but still fields nothing. Everything except the **field numbering inside a camp unit** is now correct.
+   Known: retail carries the team in `StageBattle.Camps` (side + units pairing gun with deploy point). 2.7's
+   camp-unit type `KNILHIIHMKM` has 5 ints + 1 message + 1 kind enum; the current mapping (`gun_id=1`,
+   `point_id=2`, `kind=7`) is inferred from the 2.0 capture. Next: permute the ids (swap, and `point_id` as
+   int64), fill f3-f5, or extract the 2.7 descriptor — it is NOT in NetworkProtocol.dll's base64 blobs nor in
+   process memory, and a version-matched capture needs a Sunborn account the user does not have.
+ The arena loads, the enemy acts, and the
    player never gets a unit. Now known: the client is IL2CPP with stripped assembly bodies and an encrypted
    metadata string heap, so the code cannot be read offline; the client **log carries stack traces** with the
    obfuscated method names of the whole battle path (`KELFLDOHINI.AKCFMHKEHJP` logs the `[暗区]` lines, called
@@ -344,6 +352,11 @@ on the identical client. `NTR_SERVER_TIME=<epoch>` is the intentional override f
 | 162 | Target Practice (first battle): `HandleStageStart`, `HandleStageUsableGuns`, `HandleStageInto` implemented — arena, deployment and combat start work; **player dolls do not spawn** | `StageInto: … -> battle …`, client logs `[预部署] teamData … Gun count 0`; open |
 | 163 | Battle team hunt: `SC_GetCustomFormation` filled from `GunEntity` (kept); `lineup_guns` keyed by deploy point (regressed the picker, **reverted**; combat start was never broken). Campaign 1-1 fails like Target Practice, so the gap is general | `CustomFormation: uid 1 -> 5 dolls …`; picker back to full roster; **battle still has no units** |
 | 164 | Client instrumentation: proved the build is IL2CPP with stripped bodies + encrypted metadata strings; the client **log carries stack traces** (usable symbol map); `CS_StageResult`/`Next`/`Confirm`/`Exit` now answered | `Mapped MsgCsStageResult -> StageResultHandler.HandleStageResult`, 0 errors; `memscan` finds literals in 27 s |
+| 165 | Client instrumentation: proved the build is IL2CPP with a metadata-only assembly and encrypted metadata strings; the **client log carries stack traces** (usable symbol map) | `memscan` finds literals in 27 s |
+| 166 | **Captured a live retail battle** (Steam client 2.0.3936 via TUN + pktmon) and decoded it: player side = **1**, team travels in `StageBattle.Camps`, `UserSides` maps uid → side | `decode_capture.py` reads StageStart/UsableGuns/StageInto/StageResult |
+| 167-172 | Side 1, `UserSides`, `PredeploymentComplated`, `FormationId` + `NeedSyncFormation`; formation reply verified in game as preset 1 "Default" | **"Preset Synced Default" + blue allied turn**, still no dolls |
+| 173 | Found `GoogIeProtobufOverwriteProtos=true` (build overwrites `protos/`) and that the camp-unit type is declared empty in the checked-in C# | set to `false`; camps now built on the wire |
+| 174 | Hand-built `SC_StageInto` with a `camps` field via `SendRawMainMessageHexStream`; fixed msgId + body-length framing bugs that hung the client | builds, 0 errors, client enters an allied turn |
 
 > **Table trap worth remembering:** `GachaData` stores the featured doll (`f30`) as text, and the weapon
 > featured (`f29`) as a `"5:10763,4:…"` string. Only ids inside the pool strings (`f22`/`f23`) are decimal

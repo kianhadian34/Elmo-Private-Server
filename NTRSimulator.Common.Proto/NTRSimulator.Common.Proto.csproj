@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
@@ -14,7 +14,7 @@
 	  <TcpNormalizeCsScPrefix>true</TcpNormalizeCsScPrefix>
 
 	  <!-- Set to false to keep local proto edits during builds -->
-	  <GoogIeProtobufOverwriteProtos>true</GoogIeProtobufOverwriteProtos>
+	  <GoogIeProtobufOverwriteProtos>false</GoogIeProtobufOverwriteProtos>
 
 	  <!-- Raphael globs $(TcpOutDir)\**\*.cs; keep TCP outputs away from Grpc.Tools table_protos/ -->
 	  <TcpOutDir>$(IntermediateOutputPath)tcp\</TcpOutDir>

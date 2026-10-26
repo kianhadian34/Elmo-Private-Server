@@ -19485,3 +19485,100 @@ reached through a heap table base pointer rather than a direct `LEA` — one mor
 
 Also proven this phase: `ToProtoGunCharacter` sends `WeaponId`, talents, presets and grade for every doll, and the DB
 holds 27 dolls with **0** missing weapons — so the roster is not the reason a unit fails to spawn.
+
+---
+
+## Phase 165-174 — The battle team: a real capture, the wrong schema, and a working side
+
+**Objective.** Make the player's dolls exist in a battle. This block replaced payload guessing with
+instrumentation and a real protocol capture, and ended with the player recognised as the active side but
+still fielding no units.
+
+### P165 — What the client build actually is
+
+| Probe | Result |
+|---|---|
+| Patcher target | `GameAssembly.dll` (83.9 MB) → the client is **IL2CPP** |
+| `Assembly-CSharp.dll.bytes` | 13 `ldstr` in 25 MB, all empty; `ilspycmd` → `BadImageFormatException: Read out of bounds` inside every body → **metadata shell, no readable IL** |
+| `global-metadata.dat` | valid IL2CPP magic `0xFAB11BAF`, but `UnityEngine`/`Battle`/`DarkSpace` → 0 hits → **string heap encrypted** |
+| `Common.dll` | decompiles cleanly (framework only) |
+| **the client log** | **prints managed stack traces with stable obfuscated method names** — the only usable symbol source |
+
+The log names the whole battle path, e.g. `KELFLDOHINI.AKCFMHKEHJP` logs the `[暗区]` lines, called from
+`LEBKFJHKH.MDFAGLHGIDA` ← `IFCLELIDHIO.JPCNNLDJAEI` ← … ← `GameRoot.Update`.
+
+**Correction to P162:** `[预部署] teamData teamIndex 0 Gun count 0` is logged *before* the server reply arrives, so
+it is the saved-formation auto-fill, not the battle team. And `teamIndex 0` is the **enemy's** team — enemies are not
+guns, so 0 was always correct and meaningless.
+
+### P166 — A real capture settles the protocol
+
+The Steam client (2.0.3936) was captured against live servers: `pktmon` on the TUN adapter, filtered to the
+game ports, then decoded with `pcapng.py` + `decode_capture.py` (the TUN adapter delivers **raw IP**, no Ethernet
+header, and pktmon records each packet ~4×, so reassembly must be by TCP sequence).
+
+Retail `SC_StageInto` (10307, 5194 bytes):
+
+```
+stage {
+  f1 battle id, f2 stage id, f4 seed, f5 level,
+  f7 = 1                      <- SIDE IS 1 (Player1), not 0
+  f8 { f1 = 100307, f2 = 1 }  <- UserSides: account uid -> side
+  f9 camps { f1 = 1, f2 {…} × 5, f7 = "" }   <- the team: units carry gun + deploy point
+  f16 = 1                     <- predeployment completed
+  f24 = 1
+}
+```
+
+Each camp unit = `{ nested gun payload, point id 1310745, position "(0.0, 90.0, 0.0)", … }`. `100307` is the account
+uid (matches the client's `100307_BrowserProfile`), confirming `UserSides` maps **uid → side**.
+
+### P167-172 — What was tried and what it cost
+
+| Attempt | Result |
+|---|---|
+| `Side = Player1`, `UserSides[uid] = Player1` | no units |
+| camps with `lineup`/`lineup_guns` variants (3 shapes) | no units; one shape shrank the picker to the slot count (reverted) |
+| `SC_GetCustomFormation` populated (5 dolls) | **accepted** — the client shows it as preset 1 "Default" (user screenshot) |
+| `FormationId = 1` + `NeedSyncFormation = true` | **"Preset Synced Default"** toast + **blue "Allied Turn Begins"** — the player is now the active side |
+
+### P173 — Two structural discoveries
+
+1. **The build overwrites `protos/`** — `GoogIeProtobufOverwriteProtos=true` in
+   `NTRSimulator.Common.Proto.csproj` regenerates the proto directory on every build, so hand edits to
+   `protos/GF2_deobfuscated.proto` were silently discarded. Set to `false` for local edits.
+2. **The compiled tcp classes are the checked-in C#**, not generated from the proto, and this build's camp-unit
+   type (`OPADLDPIIKL.Types.LECCHKLIOOK`) is declared **empty** — so any camp built through the generated classes
+   serialises **zero-length units**: a side with no units, which is exactly the symptom.
+
+### P174 — Hand-built `SC_StageInto`
+
+Because the camp unit cannot be expressed through the generated classes, the reply is now assembled on the wire
+(`SendRawMainMessageHexStream` + a `Connection.SendSequenceId` accessor): the serialised `StageBattle` with a
+`camps` field (9) appended, each camp `{side = 1, units[{gun_id = 1, point_id = 2, kind = 7}]}`.
+
+First attempt hung the client on a spinner — two framing bugs, both fixed:
+
+| Bug | Fix |
+|---|---|
+| message id written as `0x07 0x28` (10247) | `0x43 0x28` = 10307 |
+| body length omitted the 4-byte packet header | `payload.Length + 4` |
+
+Result with a formation deployment: **"Preset Synced Default"** and a **blue allied turn** — the client now believes
+the player owns the active side — but **no dolls on the field**.
+
+### P175 — Where the search stands
+
+The side, the formation link and the pre-deployment flag are all now correct and visibly effective. The remaining gap
+is exactly one thing: the **field numbering inside a camp unit**. 2.7's camp unit type (`KNILHIIHMKM`) has five
+`int` fields, one message field and one kind enum (`{None, Gun, Enemy, Robot, Device, Support}`); the mapping used now
+(`gun_id = 1`, `point_id = 2`, `kind = 7`) is inferred from the 2.0 capture, not observed on 2.7.
+
+Next steps, cheapest first:
+
+1. Permute the two ids (`gun_id`/`point_id` swapped, and `point_id` as `int64`) — one rebuild each.
+2. Fill the remaining ints (`f3`–`f5`) with plausible values (level, state) in case the client rejects incomplete units.
+3. Extract the 2.7 camp-unit descriptor. The stage/formation descriptor is **not** in `NetworkProtocol.dll` as base64
+   (the blobs there are `battle_sync/*`, `chat_node/*`, `object/battle_command`, …) and not in process memory as
+   protobuf bytes; the name heap hits are runtime type names only. A version-matched capture needs a Sunborn account,
+   which the user does not have (their account is on the Steam build, 2.0.3936).

@@ -27,7 +27,9 @@ namespace NTRSimulator.GameServer.Handlers
 
             GunEntity[] guns = inventoryService.GetPlayerInventory<GunEntity>(connection.Account.Uid);
 
-            CLHJOEOIFHP group = new() { Name = "Default" };
+            // DCKBFGJJMFG is the group's id. Sending 0 makes the client treat the group as the null
+            // formation and it goes on to send an empty formation in CS_StageInto (P165).
+            CLHJOEOIFHP group = new() { Name = "Default", DCKBFGJJMFG = 1 };
 
             foreach (GunEntity gun in guns.Take(MaxFormationSlots))
             {
