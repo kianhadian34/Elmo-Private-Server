@@ -19,6 +19,16 @@ namespace NTRSimulator.GameServer.Handlers
 
         private static readonly System.Collections.Concurrent.ConcurrentDictionary<Connection, PendingBattle> Pending = new();
 
+        /// <summary>Answers <c>CS_StageExit</c>, the acknowledgement the client sends after the result screen.</summary>
+        public override void HandleStageExit(CS_StageExit request, Connection connection)
+        {
+            if (connection.Account is null) return;
+
+            StageSession.Last.TryRemove(connection, out _);
+
+            connection.Send(new SC_StageExit { State = request.State });
+        }
+
         /// <summary>
         /// Answers <c>CS_StageInto</c> — the message behind Target Practice's <b>Combat Start</b> button. It
         /// carries the committed lineup (<c>guns</c> map, <c>actionSequence</c>); leaving it unimplemented
@@ -31,6 +41,8 @@ namespace NTRSimulator.GameServer.Handlers
             Pending.TryRemove(connection, out PendingBattle? battle);
             battle ??= new PendingBattle(0, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
                 Random.Shared.NextInt64(1, long.MaxValue));
+
+            StageSession.Last[connection] = new StageSession.Battle(battle.StageId, battle.Id);
 
             Serilog.Log.Information(
                 "StageInto: uid {Uid} stage {Stage} lineup [{Guns}] -> battle {Battle} seed {Seed}",

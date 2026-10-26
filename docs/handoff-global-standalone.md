@@ -233,7 +233,15 @@ Rules that save time:
 7. **Gacha sprawl** — `NTR_GACHA_MINIMAL=1` still suppresses the ~19-message side-effect batch, and
    `NTR_GACHA_COUNTERS` is still off.
 8. **Accessory selection does not survive a relaunch — ACCEPTED as-is (P160).** All costumes and accessories
-9. **Battles have no player units (P162/P163) — the current front.** Every mode, Target Practice and campaign
+9. **Battles have no player units (P162-P164) — the current front.** The arena loads, the enemy acts, and the
+   player never gets a unit. Now known: the client is IL2CPP with stripped assembly bodies and an encrypted
+   metadata string heap, so the code cannot be read offline; the client **log carries stack traces** with the
+   obfuscated method names of the whole battle path (`KELFLDOHINI.AKCFMHKEHJP` logs the `[暗区]` lines, called
+   from `LEBKEFNJHKH.MDFAGLHGIDA`). Also known: `[预部署] teamData … Gun count 0` is built *before* the server
+   reply and is the auto-fill of a saved formation, not the battle team (P162 misread it). Ruled out: weapons
+   (27/27 dolls have one), `SC_GetCustomFormation`, `lineup_guns` keying. Next: finish the memscan xref chain
+(slot -> table base -> code) to find what populates the team.
+ Every mode, Target Practice and campaign
    alike, loads the arena and starts the battle, but the client builds an empty team
    (`[预部署] teamData teamIndex 0 Gun count 0`) and every turn is `CurrentRole == null`. Ruled out by live
    test: `SC_GetCustomFormation` (now populated, no effect) and `SC_StageUsableGuns.lineup_guns` keyed by deploy
@@ -335,6 +343,7 @@ on the identical client. `NTR_SERVER_TIME=<epoch>` is the intentional override f
 | 160 | Cosmetics: accessory persistence **accepted as a limitation** (option 3 of 3), revisit triggers recorded | no code change; decision + evidence pointer in the audit |
 | 162 | Target Practice (first battle): `HandleStageStart`, `HandleStageUsableGuns`, `HandleStageInto` implemented — arena, deployment and combat start work; **player dolls do not spawn** | `StageInto: … -> battle …`, client logs `[预部署] teamData … Gun count 0`; open |
 | 163 | Battle team hunt: `SC_GetCustomFormation` filled from `GunEntity` (kept); `lineup_guns` keyed by deploy point (regressed the picker, **reverted**; combat start was never broken). Campaign 1-1 fails like Target Practice, so the gap is general | `CustomFormation: uid 1 -> 5 dolls …`; picker back to full roster; **battle still has no units** |
+| 164 | Client instrumentation: proved the build is IL2CPP with stripped bodies + encrypted metadata strings; the client **log carries stack traces** (usable symbol map); `CS_StageResult`/`Next`/`Confirm`/`Exit` now answered | `Mapped MsgCsStageResult -> StageResultHandler.HandleStageResult`, 0 errors; `memscan` finds literals in 27 s |
 
 > **Table trap worth remembering:** `GachaData` stores the featured doll (`f30`) as text, and the weapon
 > featured (`f29`) as a `"5:10763,4:…"` string. Only ids inside the pool strings (`f22`/`f23`) are decimal

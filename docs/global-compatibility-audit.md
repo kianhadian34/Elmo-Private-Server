@@ -19388,3 +19388,100 @@ Next approaches, in order of expected value:
 - `GunLimit` equals the deployment slot count the UI shows (5 in Target Practice `80921`, 4 in BH-1-3).
 - `CS_GetCustomFormation` is an **empty request** (no fields) — the earlier "ThemeId/StageId" reading belonged to a
   neighbouring class in the dump.
+
+---
+
+## Phase 164 — Instrumenting the client: what the build actually is, and the end-of-battle gap
+
+**Objective.** Stop guessing at payloads and find out what the client reads. Approved route: read-only
+instrumentation of the live process.
+
+### P164.1 The client is IL2CPP, and every static route is closed
+
+| Probe | Result | Consequence |
+|---|---|---|
+| Patcher target | waits for `GameAssembly.dll` (83.9 MB) | the client is **IL2CPP**, not a managed .NET app |
+| `Assembly-CSharp.dll.bytes` (25 MB) | **13** `ldstr` in the whole assembly, all empty; `ilspycmd -t <any>` → `BadImageFormatException: Read out of bounds` inside a method body | it is a **metadata shell** — type/method/field names exist, IL bodies do not. Logic cannot be read from it |
+| `il2cpp_data/Metadata/global-metadata.dat` (15.8 MB) | valid IL2CPP magic `0xFAB11BAF`, but `UnityEngine`, `MonoBehaviour`, `Battle`, `DarkSpace` → **0 hits each** | the metadata **string heap is encrypted**; names and literals are not recoverable offline |
+| `Common.dll` | decompiles cleanly (interfaces, proto plumbing) | not every shipped assembly is a shell — but it holds framework code, not game logic |
+
+This also **supersedes P162.4**. That phase claimed the shipped assemblies "are not the running code" on the
+evidence that the literal `BattleDirector` appears in none of them. The truth is narrower: the assembly *is* the
+metadata of the running code, but its bodies are stripped and its strings live encrypted elsewhere, so string
+searches were never going to find anything. The accessory conclusion of P158/P160 is unaffected (it rests on live
+experiments), but no future phase should try to grep these assemblies again.
+
+### P164.2 What *is* readable: the client's own log carries stack traces
+
+The client writes warnings through `UnityEngine.Debug:LogWarningFormat(String, Object[])` **followed by the managed
+stack**, with obfuscated but stable type and method names. That is a live symbol source, and it names the whole
+battle path:
+
+```
+UnityEngine.Debug:LogWarningFormat(String, Object[])
+KELFLDOHINI:AKCFMHKEHJP(NCGPAIBDMCG, IADIKCODIPN, Camera, Int32, Boolean, Boolean)   <- logs the [暗区] lines
+LEBKEFNJHKH:MDFAGLHGIDA()
+IFCLELIDHIO:JPCNNLDJAEI()
+AAIFKKJOBGK:CNJLIKPACKJ()
+AGIEBPLGHHD:Update()  …  GameRoot:Update()
+```
+
+`KELFLDOHINI`, `LEBKEFNJHKH`, `IFCLELIDHIO`, `AAIFKKJOBGK` all resolve in the assembly's type list, so this is a
+usable map of the battle code even though the code itself cannot be read.
+
+### P164.3 Correction to P162: `teamData` is not the battle team
+
+The record order in a real battle settles it:
+
+```
+[暗区]  IntoStage   useGun.point_id  1310743     useGun.gun_id   1060
+[预部署]  teamData teamIndex  0  Gun count 0
+收到 into stage 消息, ret code 为 -1000001        <- SC_StageInto arrives AFTER the line above
+```
+
+`teamData` is built **before** the server's reply is consumed, from local state — it is the pre-deployment
+auto-fill (the "use the saved formation" path), not the team the battle spawns. P162 read it as proof that the
+client built an empty team from our messages; that reading was wrong. `Gun count 0` here is expected for an
+account with no saved formation and is **not** the bug.
+
+### P164.4 What the battle actually does
+
+Parsed from one full Target Practice run:
+
+| Observation | Detail |
+|---|---|
+| Stage type | `battle scene onenter, stage type:StakeScoreStage` |
+| Units created | **only** the enemy: `AiSystem AI决策完成 UID : 6, 类型 : eEnemy … Target Drone - Blaze Master` |
+| Player units | no unit-creation line of any kind — the client never attempts to spawn them |
+| Turn loop | `[Tutorial] CurrentRole == null` on every turn; `[BattleDirector] ExecuteFrame` cycles through asset ids 5–224 |
+| Battle end | client sends `CS_StageResult` (`battleResult: BattleResult_Lose`) |
+| **Unanswered message** | `WeakNet  1.000366  ReqId 174  10310` retried ~100 times over ~3 s, then a network-wait dialog — **10310 is `CS_StageResult` and we had no handler** |
+
+### P164.5 Implemented this phase
+
+- `Handlers/StageResultHandler.cs` — new class on `StageResultHandlerBase` (a *different* base from the rest of the
+  stage messages, which is why the first attempt failed to compile): answers `CS_StageResult` with the stage id and
+  result, plus `CS_StageResultNext` / `CS_StageResultConfirm`.
+- `Handlers/StageSession.cs` — the committed battle per connection, because `CS_StageResult` carries no stage id.
+- `StageHandler.HandleStageExit` — echoes `CS_StageExit`.
+
+Verified at startup: `Mapped MsgCsStageResult -> StageResultHandler.HandleStageResult`, same for Next/Confirm and
+StageExit; 0 errors. Effect on a finished battle is not yet confirmed in game.
+
+### P164.6 Instrumentation built (kept for the next phases)
+
+`scratch/p153/memscan` — read-only (`PROCESS_VM_READ | QUERY_INFORMATION`) x64 memory scanner:
+
+1. finds a UTF-16 literal across ~4 GB of committed memory (SIMD search, **27 s** per pass);
+2. walks back to the `Il2CppString` object (layout confirmed: `klass` +0x00, `monitor` +0x08, `length` +0x10,
+   chars +0x14);
+3. finds the 8-byte metadata-usage slot(s) holding that object;
+4. looks for RIP-relative `LEA` xrefs to those slots inside `GameAssembly.dll`'s executable regions, and dumps the
+   surrounding bytes.
+
+Live results: `"Gun count"` → 3 copies (metadata blob, the materialised format string with `{0}/{1}`, and the
+formatted line) and **2 slots**; `"MicaSDK"` → 12 blob hits, 0 slots. Zero code xrefs so far because the slots are
+reached through a heap table base pointer rather than a direct `LEA` — one more hop is needed.
+
+Also proven this phase: `ToProtoGunCharacter` sends `WeaponId`, talents, presets and grade for every doll, and the DB
+holds 27 dolls with **0** missing weapons — so the roster is not the reason a unit fails to spawn.
