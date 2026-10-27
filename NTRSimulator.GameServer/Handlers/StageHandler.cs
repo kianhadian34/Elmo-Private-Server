@@ -16,28 +16,6 @@ namespace NTRSimulator.GameServer.Handlers
 {
     public sealed class StageHandler(IInventoryService inventoryService, ITableService tableService) : StageHandlerBase
     {
-        /// <summary>
-        /// Per-doll battle blocks lifted from the live 2.7 capture: the doll record, and the f11/f22/f23
-        /// auxiliary blocks that reference per-account gun instances. They are only valid for the dolls they
-        /// were captured with, so they are keyed by gun id and used only for those; every other doll falls back
-        /// to the thin record. The deploy point is NOT stored here - it comes from the player's own deployment.
-        /// </summary>
-        private static readonly Dictionary<uint, (string Record, string F11, string F22, string F23)> RetailUnits = new()
-        {
-            [1017] = ("08f90710ee93fed6061808207828849f43f201193200320032003200320032005a0b0802108256180130013802f80101c80201d20203000000da0203000000ea02030000009203020801a2030100da030100e2030100f00302",
-                       "3214f5ddec04a1e0ec0485e1ec04cde2ec04b1e3ec0448d5f2b702620482ade204",
-                       "0a040808100c0a05080910c8010a05080210ca020a040801106a0a040804105c0a05080610d8040a05084710d8040a05080a10b0090a05083910e8070a04083710030a04080f10320a04083810060a04081810020a04084d1001",
-                       "0a05086510ca020a05086610d8040a040867100c0a0408691003"),
-            [1008] = ("08f00710ee93fed6061808207828809843f201193200320032003200320032005a0b0801108156180130013802f80101c80201d20203000000da0203000000ea02030000009203020801a2030100da030100e2030100f00301",
-                       "3220e59ee70491a1e704f5a1e704bda3e704a1a4e704abcb8830e3e2883093d3883048cbf2b702620482ade204",
-                       "0a04081810020a05083910e8070a04080f10320a04084d10010a040804104d0a0508021094020a04080810090a04083810060a05084710d8040a0508061090030a05080910c8010a050801108a010a05080a10b0090a0408371003",
-                       "0a0508661090030a04086710090a04086910030a050865109402"),
-            [1001] = ("08e90710e18781d7061801207828c49243f201193200320032003200320032005a0b0803108e56180130013802f80101d20203000000da0203000000ea02030000009203020801a2030100da030100e2030100f00303",
-                       "321cf5fbe204a1fee20485ffe204cd80e304b181e304bb81e304b3f6dd2f48cbf2b702620482ade204",
-                       "0a05080910ac020a04080110600a04080810080a04080410390a05084710d8040a0508061084070a04084d10010a05080210ac010a04083710030a05083910e8070a05080a10b0090a04081810020a04080f10320a0408381006",
-                       "0a05086510ac010a0508661084070a04086710080a0408691003"),
-        };
-
         /// <summary>The battle issued at <c>CS_StageStart</c>, echoed back when the client commits a lineup.</summary>
         private sealed record PendingBattle(uint StageId, long Id, long Seed);
 
@@ -173,33 +151,33 @@ namespace NTRSimulator.GameServer.Handlers
                 // Only the fields retail populates, and only as plain numbers: serialising our own Gun
                 // message here made the client drop the whole reply (236 retries of CS_StageInto), because a
                 // field whose wire type differs from 2.7's Gun schema poisons the parse.
-                if (RetailUnits.TryGetValue(d.Gun, out var captured))
-                {
-                    byte[] capturedUnit = Concat(
-                        LenDelim(1, Convert.FromHexString(captured.Record)),
-                        VarintField(2, d.Point),
-                        LenDelim(3, Encoding.UTF8.GetBytes("(0.0, 0.0, 0.0)")),
-                        LenDelim(11, Convert.FromHexString(captured.F11)),
-                        LenDelim(22, Convert.FromHexString(captured.F22)),
-                        LenDelim(23, Convert.FromHexString(captured.F23)),
-                        VarintField(24, (ulong)(deployed.IndexOf(d) + 1)));
-                    return LenDelim(1, capturedUnit);
-                }
+                // Every doll. The skill block is generated from the doll's own id: every
+                // captured doll carries exactly dollId*10000 + {0101,0401,0501,0701,0801}, so the abilities are
+                // hers rather than borrowed. The two stat maps are still a placeholder.
+                if (!gunsById.TryGetValue(d.Gun, out GunEntity? unknown)) return [];
 
-                byte[] gunRecord = gunsById.TryGetValue(d.Gun, out GunEntity? gun)
-                    ? Concat(
-                        VarintField(1, gun.GunId),
+                ulong[] skillSuffixes = [101, 401, 501, 701, 801];
+                byte[] skillBlock = Concat(
+                    LenDelim(6, Concat(skillSuffixes.Select(suffix => Varint(unknown.GunId * 10000UL + suffix)).ToArray())),
+                    VarintField(9, 5110091),
+                    LenDelim(12, Varint(10000002)));
+
+                byte[] generated = Concat(
+                    LenDelim(1, Concat(
+                        VarintField(1, unknown.GunId),
                         VarintField(2, (ulong)DateTimeOffset.UtcNow.ToUnixTimeSeconds()),
-                        VarintField(3, (ulong)Math.Max(gun.Level, 1)))
-                    : [];
-
-                byte[] unitInfo = Concat(
-                    LenDelim(1, gunRecord),
+                        VarintField(3, (ulong)Math.Max(unknown.Level, 1)),
+                        VarintField(4, unknown.Exp),
+                        unknown.CostumeId > 0 ? VarintField(5, unknown.CostumeId) : [],
+                        Convert.FromHexString(TemplateRecordTail))),
                     VarintField(2, d.Point),
                     LenDelim(3, Encoding.UTF8.GetBytes("(0.0, 0.0, 0.0)")),
-                    VarintField(24, 1));
+                    LenDelim(11, skillBlock),
+                    LenDelim(22, Convert.FromHexString(TemplateF22)),
+                    LenDelim(23, Convert.FromHexString(TemplateF23)),
+                    VarintField(24, (ulong)(deployed.IndexOf(d) + 1)));
 
-                return LenDelim(1, unitInfo);
+                return LenDelim(1, generated);
             });
 
             byte[] campsBytes = Concat(camps.ToArray());
@@ -218,6 +196,15 @@ namespace NTRSimulator.GameServer.Handlers
             MainMessage main = new(requestSequence, replyEncryption, packet);
             connection.SendRawMainMessageHexStream(main.ToRawMessageData());
         }
+
+        // Captured from a live 2.7 battle (doll 1017). The record tail and the two stat maps are still the
+        // captured values rather than the doll's own: the tail has not been decoded, and the stat maps are
+        // {attribute id: value} pairs whose source table is unknown. Skills are NOT taken from here - they are
+        // generated per doll from its id.
+        private const string TemplateRecordTail =
+            "f201193200320032003200320032005a0b0802108256180130013802f80101c80201d20203000000da0203000000ea02030000009203020801a2030100da030100e2030100f00302";
+        private const string TemplateF22 = "0a040808100c0a05080910c8010a05080210ca020a040801106a0a040804105c0a05080610d8040a05084710d8040a05080a10b0090a05083910e8070a04083710030a04080f10320a04083810060a04081810020a04084d1001";
+        private const string TemplateF23 = "0a05086510ca020a05086610d8040a040867100c0a0408691003";
 
         private static byte[] Concat(params byte[][] parts)
         {

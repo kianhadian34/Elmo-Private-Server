@@ -19711,3 +19711,51 @@ now spawns dolls is **unknown**; the hardcoded table exists to unblock the battl
 Next: deploy dolls outside `{1017, 1008, 1001}` and see whether the thin record works now that the frame is valid.
 If it does, `RetailUnits` can be deleted outright. If it does not, the `f11`/`f22`/`f23` blocks must be generated from
 `Guns` / `WeaponMods` — which is what the second capture was going to be for.
+
+### P206–P211 — every doll deploys; skills are generated, stats are still borrowed
+
+Follow-up to P205, which made the battle work for the three dolls in the capture. Deploying anything else showed the
+gap: the camp unit's `f11`/`f22`/`f23` blocks were captured data for `1017/1008/1001` only.
+
+**How the gap was bisected** (one variable per run, each judged in game):
+
+| Variant for a doll outside the capture | Result |
+|---|---|
+| thin record (`gun id + timestamp + level`) | no doll |
+| the doll's own `Gun` message | no doll — wrong field layout for this slot |
+| record tail + `f11`/`f22`/`f23` borrowed from 1017 | doll appears, **Groza's abilities** |
+| record tail only, no blocks | no doll |
+| tail + `f11` generated from the doll's own id + borrowed `f22`/`f23` | **doll appears with her own skills** |
+
+So `f11` is mandatory, and it is what carries the doll's kit.
+
+**`f11` decoded — it is not opaque.** Its `f6` is a packed list of skill ids that are derived from the doll's own id:
+
+```
+1017 -> 10170101 10170401 10170501 10170701 10170801
+1008 -> 10080101 10080401 10080501 10080701 10080801
+1001 -> 10010101 10010401 10010501 10010701 10010801
+        dollId * 10000 + { 0101, 0401, 0501, 0701, 0801 }
+```
+
+`f9` (`5110101` for 1017, `5110091` for the others) and `f12` (`10000002`, constant) are sent as observed. The block is
+therefore generated for any doll:
+
+```csharp
+ulong[] skillSuffixes = [101, 401, 501, 701, 801];
+LenDelim(6, Concat(skillSuffixes.Select(s => Varint(gun.GunId * 10000UL + s)).ToArray()));
+VarintField(9, 5110091);
+LenDelim(12, Varint(10000002));
+```
+
+Verified in game with **Sakura** and **Soppo** — dolls the capture never covered — both deploying with their own skills.
+The captured-doll table (`RetailUnits`) was deleted; one generated path now serves every doll.
+
+**Still borrowed, and visibly so.** `f22` and `f23` are `{ attribute id : value }` maps, and the record tail (`f30`
+onward) is still 1017's. They are sent verbatim, so **every doll currently shows Groza's stats**: the in-game panel
+reads `106 / 92 / 330` for Soppo exactly as it does for Groza, matching 1017's captured `f22`
+(`{1:106, 2:330, 4:92, 6:600, 8:12, 9:200, 10:1200, 15:50, 24:2, 55:3, 56:6, 57:1000, 71:600, 77:1}`).
+Skills, weapons and levels are per-doll; the numbers are not.
+
+**To finish:** map those attribute ids to the client's stat tables and compute them from the doll's base stats, level and
+talents instead of copying 1017's. That is the one remaining accuracy gap in the battle path.
