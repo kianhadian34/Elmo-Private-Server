@@ -474,6 +474,16 @@ Remolding/Refit screen renders correctly. The blocker is the client-side **level
 
 ### Dead ends — do not retry
 
+| Don't retry | Why it fails |
+|---|---|
+| Hardcoding the doll's talent block (`f42` 3 keys + `f43` 3 plug-ins + `f51` constant `16383`) | Keys appear in the Key screen, but the level gate stays red **and** it breaks something else. Reverted in P227. |
+| Populating `Gun.TalentTree` (f46) to unlock nodes | Retail never sends `f46` at all; the client ignores it. Every experiment built on it was meaningless. |
+| Filling `SC_Guns.IOEOJAFMAMG` | It is a **second collection merged into the roster**, not a lookup map — every doll appears twice. |
+| Rewriting `Guns.WeaponId` to stc ids (`10131`-`11054`) | The column holds the weapon **row id** (`weapon.Id`); rewriting breaks every doll's weapon link. |
+| Trusting a pcapng's linktype | TUN captures are **bare IPv4** under a fake Ethernet linktype — three captures looked empty for this reason. `gf2cap.py` handles it. |
+| Decoding a capture whose packets are all port 443 | The session went out over TLS; nothing is recoverable. Dump a port histogram first and abandon it. |
+| Reading the level gate off any field | `level`, `authLevel`, `grade`, `gunClass`, `exp` (incl. 5,000,000), weapon level, `TalentTree`, key items, public talent items and the retail talent block are all eliminated. |
+
 - **Hardcoding the talent block** (3 exclusive keys + 3 shared plug-ins + constant bitmask `16383`): keys appeared in
   the Key screen, the level gate did **not** clear, and it broke something else. Reverted in P227.
 - **Populating `Gun.TalentTree`** to unlock nodes: retail never sends `f46` at all; the client ignores it.
