@@ -484,15 +484,6 @@ Remolding/Refit screen renders correctly. The blocker is the client-side **level
 | Decoding a capture whose packets are all port 443 | The session went out over TLS; nothing is recoverable. Dump a port histogram first and abandon it. |
 | Reading the level gate off any field | `level`, `authLevel`, `grade`, `gunClass`, `exp` (incl. 5,000,000), weapon level, `TalentTree`, key items, public talent items and the retail talent block are all eliminated. |
 
-- **Hardcoding the talent block** (3 exclusive keys + 3 shared plug-ins + constant bitmask `16383`): keys appeared in
-  the Key screen, the level gate did **not** clear, and it broke something else. Reverted in P227.
-- **Populating `Gun.TalentTree`** to unlock nodes: retail never sends `f46` at all; the client ignores it.
-- **`IOEOJAFMAMG` in `SC_Guns`** is a second collection merged into the roster, not a lookup map — filling it duplicates
-  every doll.
-- **Rewriting `Guns.WeaponId` to stc ids** breaks every weapon link; the column holds the weapon row id.
-- **Capture attempts that produced nothing:** a 443-only session (TLS) and a pcapng whose frames looked like Ethernet
-  but were bare IPv4 — both diagnosed; the second is decodable with `scratch/p153/gf2cap.py`.
-
 ### Tooling
 
 | Path | What |
