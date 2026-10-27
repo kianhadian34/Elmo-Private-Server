@@ -270,9 +270,53 @@ namespace NTRSimulator.GameServer.Handlers
             connection.Send(new SC_GetGunPublicSkillItem { GunId = gun.GunId, PublicTalentSkill = skill });
         }
 
+        /// <summary>
+        /// The Neural Helix "Activate Node" button. The client sends CS_GunTalentLvUp { talentId, groupId } where
+        /// talentId is the doll's gun id and groupId is a SquadTalentGroupData.PointId (Groza 1017 -> 1005001001).
+        /// The node's unlocked state lives in Gun.TalentTree, keyed by that point id, so the reply echoes the node
+        /// with level 1. Material costs are not charged.
+        /// </summary>
+        public override void HandleGunTalentLvUp(CS_GunTalentLvUp request, Connection connection)
+        {
+            if (connection.Account is null) return;
+            uint uid = connection.Account.Uid;
+
+            GunEntity? gun = inventoryService.GetPlayerInventory<GunEntity>(uid)
+                .FirstOrDefault(candidate => candidate.GunId == request.TalentId);
+
+            if (gun is null)
+            {
+                Log.Warning("GunTalentLvUp: uid {Uid} has no doll {Doll}", uid, request.TalentId);
+                return;
+            }
+
+            ulong pointId = request.GroupId;
+            if (pointId == 0)
+            {
+                Log.Warning("GunTalentLvUp: doll {Doll} sent point id 0", gun.GunId);
+                return;
+            }
+
+            uint level = gun.TalentTree.TryGetValue(pointId, out uint existing) && existing > 0 ? existing : 1;
+            gun.TalentTree[pointId] = level;
+            db.SaveChanges();
+
+            Log.Information("GunTalentLvUp: doll {Doll} node {Point} -> level {Level} ({Count} node(s) unlocked)",
+                gun.GunId, pointId, level, gun.TalentTree.Count);
+
+            connection.Send(new SC_GunTalentLvUp
+            {
+                TalentId = request.TalentId,
+                GroupId = request.GroupId,
+                Level = level,
+                // FKOIBNPGCME is the only unexplained field on the reply; treating it as the list of node ids that
+                // are now active. Without it the client accepted the packet but never marked the node as activated.
+                FKOIBNPGCME = { (uint)pointId },
+            });
+        }
+
         /// <summary>Highest expansion tier: tier 1 caps at level 20, tier 5 at 60.</summary>
         private const uint MaxGunClass = 5;
-
         /// <summary>Level cap for an expansion tier: 20, 30, 40, 50, 60.</summary>
         private static uint LevelCapForClass(uint gunClass) => 20 + ((Math.Clamp(gunClass, 1, MaxGunClass) - 1) * 10);
 

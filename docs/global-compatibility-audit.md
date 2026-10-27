@@ -20038,3 +20038,47 @@ the 28 owned dolls: every doll has her signature weapon stc and owns that weapon
 **Not established:** this does not by itself explain the Neural Helix level gate. It explains a missing/incorrect
 weapon for two dolls (and therefore anything gated on weapon level, such as the remolding pattern slot), but the helix
 level requirement remained unmet after the fix and is still open.
+
+### P227 — decoding a retail capture properly, and what retail's Gun record actually contains
+
+**The capture recipe (this is the part worth keeping).** pktmon + V2Ray TUN captures work, but two things in the
+decoder must be right or every payload looks like garbage:
+
+1. The TUN adapter emits **bare IPv4 frames while the pcapng interface claims linktype 1 (Ethernet)**. Trusting the
+   linktype makes bytes 12-13 of the IP header look like an ethertype (`0xac41` / `0xac12` are just address bytes).
+   Detect the IP version nibble at offset 0 instead.
+2. Per `docs/gf2_encryption_logic.md`, the main-message `bodyLen` is **big-endian** and when `encryptionByte > 0` only
+   that 2-byte length is XOR-masked with `[encryptionByte, 0]`; payloads stay plaintext. Main message is
+   `[seq 2][bodyLen 2 BE][encrypt 1]` followed by packets of `[msgId 2][plen 2][payload]`.
+
+With both fixed, a 1952-packet capture decodes with **zero misaligned bytes** and yields 128 distinct message ids.
+Working decoder: `scratch/p153/gf2cap.py`. Reference capture: `~/mica-pull.pcapng`.
+
+**Retail's Gun record carries the doll's talent state** — verified against a live 2.0.3936 session:
+
+| Field | Name | Retail doll 1048 | Retail doll 1049 | Ours |
+|---|---|---|---|---|
+| `f42` | private_talent_skill_items | `204802, 204801, 204804` | `0,0,0` | `0,0,0` |
+| `f43` | public_talent_skill_items | `91030, 93013, 93011` | `0,0,0` | `0,0,0` |
+| `f45` | public_talent_skill_items_uid | 3 snowflakes | `0,0,0` | `0,0,0` |
+| `f51` | DKKBDFJPOOA | `16383` | `8191` | absent |
+| `f52` | NJKHKDCNJPK | `921048` | `0` | absent |
+| `f59` | INKGHGACOKA | `911048` | `0` | absent |
+
+The values cross-check against `TalentKeyData`: 1048's type-1 keys are `204801..204806` and her type-3 key is
+`921048`; 1029 gives `202902/202904/202906` and `921029`. So `f52` = her type-3 key, `f59` = `911000 + gunId`.
+`f51` looks like a bitmask of nodes (`16383` = 14 bits for a 14-point doll, `8191` = 13 bits).
+
+**`f46` (TalentTree) is never sent by retail.** Every experiment that populated `Gun.TalentTree` on the server was
+therefore meaningless — the client does not read it for this screen.
+
+**And faking the talent fields does not fix the level gate.** Sending `f42/f43/f45/f51/f52/f59` for every doll
+(hardcoded three exclusive keys + three shared plug-ins + a constant bitmask) made the keys appear in the Key screen
+and broke something else, but "Doll reaches level N" stayed red. So the gate is not the talent state either. Reverted:
+the code change is gone and the database experiments (`TalentTree`, `GunTalentConsume`, private/public talent items,
+`IsAllTalentUnlock`, `AuthLevel`, `Exp`) are back to their defaults.
+
+**Still open, with the eliminated list now long:** `Level`, `authLevel`, `grade`, `gunClass`, `exp` (including a
+5,000,000 sentinel), weapon level, `TalentTree`, key items, public talent items, and the retail talent fields. The
+requirement text ids (`3210`, `198885`) are referenced by no table, so the comparison is code-side against a value the
+client holds itself.
