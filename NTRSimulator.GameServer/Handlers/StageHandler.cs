@@ -96,8 +96,12 @@ namespace NTRSimulator.GameServer.Handlers
             // Read the sequence BEFORE the inventory query below: SendSequenceId is whatever arrived last, so
             // a heartbeat during the query would make the reply belong to the wrong request and be discarded.
             ushort requestSequence = connection.SendSequenceId;
-            Dictionary<uint, byte[]> statMaps = deployed.ToDictionary(entry => entry.Gun, entry => BuildStatMap(entry.Gun));
-            SendStageIntoRaw(connection, requestSequence, stage, deployed, request, statMaps, inventoryService.GetPlayerInventory<GunEntity>(connection.Account!.Uid));
+            GunEntity[] ownedGuns = inventoryService.GetPlayerInventory<GunEntity>(connection.Account!.Uid);
+            Dictionary<uint, GunEntity> gunsById = ownedGuns.ToDictionary(entity => entity.GunId);
+            Dictionary<uint, byte[]> statMaps = deployed.ToDictionary(
+                entry => entry.Gun,
+                entry => BuildStatMap(entry.Gun, gunsById.TryGetValue(entry.Gun, out GunEntity? entity) ? entity.Level : 1));
+            SendStageIntoRaw(connection, requestSequence, stage, deployed, request, statMaps, ownedGuns);
         }
 
         /// <summary>
@@ -281,7 +285,7 @@ namespace NTRSimulator.GameServer.Handlers
         /// GunData (field 40 = property id) -> PropertyData row -> attribute id/value pairs.
         /// Values are the row's, which are the level-1 stats - every doll on this account is level 1.
         /// </summary>
-        private byte[] BuildStatMap(uint gunId)
+        private byte[] BuildStatMap(uint gunId, int gunLevel)
         {
             GunData? gunRow = tableService.GetTable<GunData>().FirstOrDefault(row => row.Id == gunId);
             if (gunRow is null) return [];
@@ -293,13 +297,26 @@ namespace NTRSimulator.GameServer.Handlers
             if (propertyRow is null) return [];
 
             Dictionary<int, ulong> values = ReadVarintFields(propertyRow.ToByteArray());
+
+            // Level scaling, derived from the client's own level-up preview (Soppo 1 -> 2: 97/240/62 ->
+            // 102/252/66) and confirmed against a retail level-8 capture (Groza 330 HP / 92 armour):
+            //     stat = ceil(base * (1 + 0.05 * (level - 1)))
+            // Only the three stats that actually move with level are scaled; MaxAp, Crit, CritMult and the rest
+            // are level-independent (verified against the same captures).
+            int level = Math.Max(gunLevel, 1);
+            double levelFactor = 1.0 + (0.05 * (level - 1));
+
             List<byte[]> entries = [];
             foreach ((int attributeId, int propertyField) in StatFields)
             {
-                if (values.TryGetValue(propertyField, out ulong value) && value > 0)
+                if (!values.TryGetValue(propertyField, out ulong value) || value == 0) continue;
+
+                if (attributeId is 1 or 2 or 4)
                 {
-                    entries.Add(LenDelim(1, Concat(VarintField(1, (ulong)attributeId), VarintField(2, value))));
+                    value = (ulong)Math.Ceiling(value * levelFactor);
                 }
+
+                entries.Add(LenDelim(1, Concat(VarintField(1, (ulong)attributeId), VarintField(2, value))));
             }
 
             return Concat(entries.ToArray());

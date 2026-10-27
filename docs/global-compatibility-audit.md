@@ -19839,3 +19839,39 @@ unresolved.
 
 **Cheapest way to settle it empirically:** capture the same retail doll at two levels (e.g. Groza 8 → 9) and diff
 `f22`. That gives the exact per-level increment directly, without needing the formula.
+
+### P215–P216 — level-up implemented, and the level curve found in the client
+
+**Level-up was broken for a simple reason:** `HandleGunLevelUp` exists in `GunHandlerBase` but was never overridden, so
+it threw `NotImplementedException` and the client's click did nothing. Implemented in `GunHandler`: it applies the
+requested level, saves, and replies `SC_GunLevelUp { gun_id, level, exp }`. The cap is read from the client's own
+`GunLevelExpData` (60 levels). The EXP-item cost is deliberately **not** charged.
+
+**That unblocked the level curve, and P214's conclusion needs correcting.** The curve is not in the tables as data —
+but it does not need to be, because **the client computes it**: the level-up screen previews the new stats itself.
+Soppo, level 1 → 2:
+
+```
+Attack 97 -> 102      Health 240 -> 252      Defense 62 -> 66
+```
+
+which is exactly
+
+```
+stat(level) = ceil(base * (1 + 0.05 * (level - 1)))
+```
+
+**Three independent confirmations:**
+
+| Check | Predicted | Observed |
+|---|---|---|
+| Soppo L1 (prop `11076`, base 97/240/62) | 97 / 240 / 62 | 97 / 240 / 62 (level-up screen) |
+| Soppo L2 | 102 / 252 / 66 | 102 / 252 / 66 (level-up screen **and** in battle) |
+| Groza L8 (prop `11017`, base 62/244/68) | 330 HP / 92 armour | 330 / 92 (retail 2.7 capture) |
+
+Only `Pow` (1), `MaxHp` (2) and `ShieldArmor` (4) scale with level; `MaxAp`, `Crit`, `CritMult` and the rest are
+level-independent, which the same captures confirm. `StageHandler.BuildStatMap` now applies the factor to those three.
+
+**Remaining gap, precise:** retail's Groza showed **106** attack at level 8, while the formula yields 84. The
+difference is the equipped **weapon's** attack, which the battle record includes but the level-up preview does not.
+`WeaponData` should supply it, and it is the only known inaccuracy left in the battle stat path.

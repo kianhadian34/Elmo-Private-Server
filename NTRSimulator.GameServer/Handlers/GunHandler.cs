@@ -123,6 +123,75 @@ namespace NTRSimulator.GameServer.Handlers
             SendItemCounts(connection, uid, archiveId);
         }
 
+        /// <summary>
+        /// The base class left this unimplemented, so a click on "level up" reached a NotImplementedException and
+        /// the client appeared to do nothing. Levels are applied directly here - the cost in EXP items is not
+        /// charged, which is intentional on a private server.
+        /// </summary>
+        public override void HandleGunLevelUp(CS_GunLevelUp request, Connection connection)
+        {
+            if (connection.Account is null) return;
+            uint uid = connection.Account.Uid;
+
+            GunEntity? gun = inventoryService.GetPlayerInventory<GunEntity>(uid)
+                .FirstOrDefault(g => g.GunId == request.GunId);
+
+            if (gun is null)
+            {
+                Log.Warning("GunLevelUp: uid {Uid} has no doll {Doll}", uid, request.GunId);
+                return;
+            }
+
+            uint maxLevel = MaxGunLevel();
+            uint target = request.Level == 0 ? (uint)gun.Level + 1 : request.Level;
+
+            if (target <= (uint)gun.Level || target > maxLevel)
+            {
+                // Echo the current state so the client re-renders what it already has.
+                Log.Information("GunLevelUp refused: doll {Doll} level {Level}, requested {Target} (max {Max})",
+                    gun.GunId, gun.Level, target, maxLevel);
+                connection.Send(new SC_GunLevelUp
+                {
+                    GunId = gun.GunId,
+                    Level = (uint)gun.Level,
+                    Exp = gun.Exp,
+                });
+                return;
+            }
+
+            gun.Level = (int)target;
+            db.SaveChanges();
+
+            Log.Information("GunLevelUp: doll {Doll} -> level {Level}", gun.GunId, gun.Level);
+
+            connection.Send(new SC_GunLevelUp
+            {
+                GunId = gun.GunId,
+                Level = (uint)gun.Level,
+                Exp = gun.Exp,
+            });
+        }
+
+        /// <summary>Highest level present in the client's own level table (60 in this build).</summary>
+        private uint MaxGunLevel()
+        {
+            try
+            {
+                uint max = 0;
+                foreach (NTRSimulator.Common.Table.GunLevelExpData row in tableService.GetTable<NTRSimulator.Common.Table.GunLevelExpData>())
+                {
+                    if (row.Level > max) max = row.Level;
+                }
+
+                return max == 0 ? 60u : max;
+            }
+            catch (Exception ex)
+            {
+                Log.Warning(ex, "GunLevelUp: level table unavailable, assuming 60");
+                return 60;
+            }
+        }
+
         public override void HandleGunRemouldingPlugins(CS_GunRemouldingPlugins request, Connection connection)
         {
                 connection.Send(4,
