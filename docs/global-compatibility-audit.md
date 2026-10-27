@@ -19947,3 +19947,44 @@ was tried and made no difference; it was reverted rather than left in as specula
 
 **Correction to an earlier claim in this session:** f37/f38 being absent does **not** mean a doll has no expansion
 animation — the fields are name overrides, and the clip name is conventional. Soppo and Sakura do have one.
+
+### P224 — Neural Helix and Remolding Pattern: both are placeholder data, not a level bug
+
+Reported symptom: a level-60 doll is treated as below the requirement in two screens — Neural Helix node 2-01 shows
+"Doll reaches level 20" in red, and a Refitting Room slot shows "Unlocks after reaching Level 55".
+
+**Not a level bug.** The doll's `Level` is 60 and `auth_level` (Gun field 40) was tested at both 0 and 60 with no
+change to either gate, so neither screen reads either field. What they read is state we never send.
+
+Handlers behind the two screens:
+
+| Handler | State |
+|---|---|
+| `HandleGunSpTalentLvUp` (11187) | not overridden — client request goes unanswered |
+| `HandleGunTalentLvUp` (11116), `HandlePublicTalentItemLevelUp` (11191), `HandleLockGunPublicTalentItem` (11189) | not overridden |
+| `HandleGunTransform` (`CS_GunTransform { gun_id, KOPLHBNFPIN }`) | not overridden |
+| `HandleGunRemouldingPlugins` | 43 plugins hardcoded from a capture, every `GunId = 0` |
+| `HandleGetGunRemouldingPluginLockPlan` | placeholder `COFDFFJMNMA` + empty plan; flipping the bool to true changed nothing |
+| `HandlePublicTalentSkillItems` | was 3 captured items with `GunId = 0`; **now** built from the dolls' own talent slots (P224) |
+
+Client requests observed when the screens are opened/clicked: `PublicTalentSkillItems`, `GunSpTalentLvUp`,
+`GunTalentLvUp`, `PublicTalentItemLevelUp`, `LockGunPublicTalentItem`, `GunTalentReset`, `GunRemouldingPlugins`,
+`GetGunRemouldingPluginLockPlan`, `GunTransform`, `GetDelTalentSkillItems`.
+
+**The data model, from the typed table protos (1523 tables ship with the server):**
+
+- `SquadTalentTreeData` — per-doll helix tree: `SquadTalentTreeGroupId`, `SquadTalentTreeId`, `OpenType`, `Icon`
+  (`Icon_ChrTalent_1_1`…). Phaetusa (1060) has 7 nodes, `1060001`…`1060007`.
+- `SquadTalentGroupData` — 852 rows, the nodes themselves: `PointId`, `SquadTalentTreeGroup`, `UnlockCondition`,
+  `PointType`, `TalentEffectGeneGroup`, **`Level`** — this is where "Doll reaches level 20" comes from.
+- `SquadTalentGunData` — 62 rows, per doll: `SquadTalentTreeId`, `InitialTalentKeyId`, `TpItemId`, `MaxTpNum`.
+- `SpTalentKeyData` — the **Fixed Keys** (3 rows): `Id` (92102501), `Level`, `Cost` (`"9012:1,2:10000"`),
+  `BattleSkillId`; `SpTalentKeyBySpTalentIdData` maps key → id.
+- `GunTransformData` — 1 row (`1008 -> 1075`); `GunTransformCostData`; `PluginData` — 128 rows.
+- `GunPresetData` — 3474 rows, per doll per preset with an unlock `Level` (35/45/50/52/60) and index.
+
+So the helix is a per-doll tree of nodes gated by doll level, unlocked with Fixed Key items; the remolding pattern is
+`GunTransform` + plugins. Neither has any server-side state today — no entity, no reply, no unlock flow.
+
+**Conclusion:** making these work is a build, not a fix — a per-doll talent/transform entity, real replies for the four
+talent messages and `GunTransform`, plugin data from `PluginData` instead of the capture, and the Fixed Key item grant.

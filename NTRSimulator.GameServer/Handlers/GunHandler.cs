@@ -813,7 +813,7 @@ namespace NTRSimulator.GameServer.Handlers
                 {
                     DJNPEOFHKHD = new AOEAJGGGBBM
                     {
-                        COFDFFJMNMA = false,
+                        COFDFFJMNMA = true,
                     },
                 });
         }
