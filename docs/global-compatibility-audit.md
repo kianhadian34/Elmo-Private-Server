@@ -19861,12 +19861,13 @@ which is exactly
 stat(level) = ceil(base * (1 + 0.05 * (level - 1)))
 ```
 
-**Three independent confirmations:**
+**Four independent confirmations (three consecutive levels plus a retail capture):**
 
 | Check | Predicted | Observed |
 |---|---|---|
 | Soppo L1 (prop `11076`, base 97/240/62) | 97 / 240 / 62 | 97 / 240 / 62 (level-up screen) |
 | Soppo L2 | 102 / 252 / 66 | 102 / 252 / 66 (level-up screen **and** in battle) |
+| Soppo L3 | 107 / 264 / 69 | 107 / 264 / 69 (level-up screen) |
 | Groza L8 (prop `11017`, base 62/244/68) | 330 HP / 92 armour | 330 / 92 (retail 2.7 capture) |
 
 Only `Pow` (1), `MaxHp` (2) and `ShieldArmor` (4) scale with level; `MaxAp`, `Crit`, `CritMult` and the rest are
