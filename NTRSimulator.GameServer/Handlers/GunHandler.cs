@@ -28,7 +28,6 @@ namespace NTRSimulator.GameServer.Handlers
             foreach (GunEntity gun in inventoryService.GetPlayerInventory<GunEntity>(connection.Account.Uid))
             {
                 scGuns.Guns.Add(gun.ToProtoGunCharacter());
-
             }
 
             //uint[] chars = new uint[] { 1017, 1024, 1001, 1008 };

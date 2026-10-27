@@ -20013,3 +20013,28 @@ rail, missing model); the handler has been reverted to the captured version and 
 **Still open:** the remaining helix nodes (6-01, 6-03 …) and the Fortification tab. `GunSpTalentLvUp` (11187),
 `GunTalentLvUp` (11116), `PublicTalentItemLevelUp` (11191) and `LockGunPublicTalentItem` (11189) remain unoverridden, so
 whatever those nodes send will hang the same way Claim did until each is implemented.
+
+### P226 — weapon ownership: `Gun.WeaponId` is the weapon ROW id, not the stc id
+
+While chasing the Neural Helix gate I found two real defects in the doll/weapon link, and one mistake of my own worth
+recording.
+
+**Semantics.** `Gun.WeaponId` holds `WeaponEntity.Id` — the database row id — not `WeaponEntity.WeaponId` (the stc id).
+`ProtoExtensions.ToProtoWeapon` sends `Id = weapon.Id` and `StcId = weapon.WeaponId`, and `GunWeaponHandler` resolves
+`weapons.First(w => w.Id == gun.WeaponId)`. So values like `54` are correct: row 54 is Phaetusa's weapon (`stc 10603`,
+level 60). I initially "fixed" all 26 dolls by rewriting the column to the stc ids (10131..11054); that was wrong and
+broke every link. Reverted by restoring each gun's weapon row id.
+
+**Real defect 1 — stale rows from before the link existed.** Nemesis (1008) and Groza (1017) pointed at weapon rows
+`46` and `47`, which were owned by guns `1` and `2` (test rows), not by them. Their stc ids were in fact correct
+(`11009`, `11023` — their signature weapons), only the ownership was wrong. Fixed by setting those weapon rows'
+`GunId` to the right doll.
+
+**Real defect 2 — completeness check.** `GunService.GetDefaultWeaponId` derives a doll's signature weapon from
+`GunData.ILMACLKBCFF[0]`, falling back to `WeaponPrivate[0]`, and `AddAllGuns` creates the weapon and sets
+`gun.WeaponId = weapon.Id`. Comparing all 62 dolls in `GunData` against the database now reports **0 mismatches** for
+the 28 owned dolls: every doll has her signature weapon stc and owns that weapon row.
+
+**Not established:** this does not by itself explain the Neural Helix level gate. It explains a missing/incorrect
+weapon for two dolls (and therefore anything gated on weapon level, such as the remolding pattern slot), but the helix
+level requirement remained unmet after the fix and is still open.
