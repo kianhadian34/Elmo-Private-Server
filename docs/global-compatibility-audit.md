@@ -19988,3 +19988,28 @@ So the helix is a per-doll tree of nodes gated by doll level, unlocked with Fixe
 
 **Conclusion:** making these work is a build, not a fix — a per-doll talent/transform entity, real replies for the four
 talent messages and `GunTransform`, plugin data from `PluginData` instead of the capture, and the Fixed Key item grant.
+
+### P225 — Neural Helix: the unlock switch is `IsAllTalentUnlock`, and Claim is `GetGunPublicSkillItem`
+
+Two concrete findings, both verified in game.
+
+**1. The helix reads `Gun.IsAllTalnetUnlock`.** With it `false` (the default on every doll) the client showed every node
+gated — "Doll reaches level 20" in red on a level-60 doll, which reads like a level bug but is the client's way of
+saying "this doll has no talent state". Setting the flag to `true` on all dolls immediately produced a claimable node
+("Common Key - Ex Nihilo") with a Claim button and the unclaimed-content badges on the Overview/Fortification/Helix
+tabs. So the level text was requirement *display*; the gate was the missing flag.
+
+**2. Claim was a server spinner because `HandleGetGunPublicSkillItem` threw `NotImplementedException`.** The client sends
+`CS_GetGunPublicSkillItem { gun_id }` (11135) and waits for `SC_GetGunPublicSkillItem { public_talent_skill, gun_id }`
+(11136). Implemented in `GunHandler`: resolve the doll's talent key from `TalentKeyData` (type 3 is the fixed key —
+Phaetusa 1060 -> `921060`), set `IsGetPublicTalentSkillItem`, save, reply. Verified: `GetGunPublicSkillItem: doll 1060
+-> public talent skill 921060`, claim completed in game with no errors.
+
+**Correction to P224:** the captured `PublicTalentSkillItems` payload was **right**, and the "fix" was wrong. Items
+91025 / 93007 / 91021 are `天赋插拔技能道具` — *shared* talent plug-in items, so `GunId = 0` is correct for them. Emitting
+one doll-specific item per `TalentKeyData` row attached those keys to dolls, which broke the Refitting Room (black doll
+rail, missing model); the handler has been reverted to the captured version and that is the correct behaviour.
+
+**Still open:** the remaining helix nodes (6-01, 6-03 …) and the Fortification tab. `GunSpTalentLvUp` (11187),
+`GunTalentLvUp` (11116), `PublicTalentItemLevelUp` (11191) and `LockGunPublicTalentItem` (11189) remain unoverridden, so
+whatever those nodes send will hang the same way Claim did until each is implemented.

@@ -229,6 +229,48 @@ namespace NTRSimulator.GameServer.Handlers
 
         }
 
+        /// <summary>
+        /// The Neural Helix "Claim" button sends this, and the base class threw NotImplementedException, which left
+        /// the client spinning on the server. The reply carries the doll's public talent skill item id;
+        /// TalentKeyData lists those per doll, with TalentKeyType 3 being the fixed key (Phaetusa 1060 -> 921060).
+        /// </summary>
+        public override void HandleGetGunPublicSkillItem(CS_GetGunPublicSkillItem request, Connection connection)
+        {
+            if (connection.Account is null) return;
+            uint uid = connection.Account.Uid;
+
+            GunEntity? gun = inventoryService.GetPlayerInventory<GunEntity>(uid)
+                .FirstOrDefault(candidate => candidate.GunId == request.GunId);
+
+            if (gun is null)
+            {
+                Log.Warning("GetGunPublicSkillItem: uid {Uid} has no doll {Doll}", uid, request.GunId);
+                return;
+            }
+
+            uint skill = tableService.GetTable<TalentKeyData>()
+                .Where(key => key.GunId.Contains(gun.GunId))
+                .OrderByDescending(key => key.TalentKeyType == 3)
+                .Select(key => key.TalentKeyId)
+                .FirstOrDefault();
+
+            if (skill == 0)
+            {
+                Log.Warning("GetGunPublicSkillItem: no talent key for doll {Doll}", gun.GunId);
+                return;
+            }
+
+            if (!gun.IsGetPublicTalentSkillItem)
+            {
+                gun.IsGetPublicTalentSkillItem = true;
+                db.SaveChanges();
+            }
+
+            Log.Information("GetGunPublicSkillItem: doll {Doll} -> public talent skill {Skill}", gun.GunId, skill);
+
+            connection.Send(new SC_GetGunPublicSkillItem { GunId = gun.GunId, PublicTalentSkill = skill });
+        }
+
         /// <summary>Highest expansion tier: tier 1 caps at level 20, tier 5 at 60.</summary>
         private const uint MaxGunClass = 5;
 
@@ -813,7 +855,7 @@ namespace NTRSimulator.GameServer.Handlers
                 {
                     DJNPEOFHKHD = new AOEAJGGGBBM
                     {
-                        COFDFFJMNMA = true,
+                        COFDFFJMNMA = false,
                     },
                 });
         }
