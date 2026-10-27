@@ -241,11 +241,12 @@ Rules that save time:
    chasing camp contents. Fix is three lines in `StageHandler.SendStageIntoRaw`; see the P205 section of the audit.
    Two further requirements, both verified: the stage's fields must be written in retail's order (`f9` camps before
    `f16`), and the reply must carry the **request's** sequence id, captured before the inventory query.
-   **Open sub-item:** camp units currently use blocks captured from the live battle for dolls `1017/1008/1001` only
-   (`RetailUnits`); every other doll falls back to a thin record that has not been re-tested since the framing fix.
-   Next: deploy a doll outside that set — if it works, delete `RetailUnits`; if not, generate `f11`/`f22`/`f23` from
-   `Guns`/`WeaponMods`.
-
+   **Closed in P206-P213:** the camp unit needs no captured data at all. The mandatory `f11` block is generated from
+   the doll's own id (`f6` = `dollId*10000 + {0101,0401,0501,0701,0801}`, `f9` = 5110091, `f12` = 10000002), so every
+   doll deploys with her own skills, and `f22` is built from `GunData` field 40 -> `PropertyData` (verified in game:
+   Sakura 89/65/216, Soppo 97/62/240 match their rows exactly). The captured-doll table is deleted. Remaining limit:
+   `PropertyData` rows are level-1 stats and every doll on this account is level 1, so level scaling, talents and
+   weapon bonuses are not modelled.
 10. **Client static analysis is blocked (P162.4).** The shipped `Codes/*.dll.bytes` are NOT the running code —
    `BattleDirector`, a string logged every frame, appears in none of the 34 assemblies. The runtime code lives
    in the `*_HUDll.u` hot-update payloads. This also voids P158's "0 methods reference costume_parts" claim as
