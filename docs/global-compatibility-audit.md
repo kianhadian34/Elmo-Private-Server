@@ -19800,3 +19800,42 @@ Different dolls now show different, correct numbers — the borrowed-stat placeh
 **Caveat, precise:** every doll on this account is **level 1**, and a `PropertyData` row is the level-1 stat set.
 Level scaling, talents and weapon bonuses are **not** modelled. Level a doll up and her stats will understate until a
 growth curve is added — that is the next piece if it is ever wanted.
+
+### P214 — is the level curve in the client tables? (research note, no code change)
+
+Question: the battle stat maps are exact at level 1, but level scaling is not modelled. Does the client's table set
+contain the per-level stat curve?
+
+**What was searched** (`NTRSimulator/bin/Debug/net8.0/Resources/Tables`, 454 tables): every property-family table
+(`PropertyData`, `PropertyNewData`, `PropertyDescData`, `LevelPropertyData`, `EntryPropert*`, `GunPresetGroupProperty*`,
+`FuncPropertyRateData`, `ProfessionPropertyData`, `BattleLoadPropertyData`), plus `GunLevelExpData`, `GunCharacterData`,
+`GunGradeData`, `GunPresetData`, `GunGlobalConfigData`, and a brute-force scan of **all** tables for a row containing
+Groza's level-8 triple `{106, 330, 92}`.
+
+**Findings**
+
+| Table | What it holds | Verdict |
+|---|---|---|
+| `PropertyData` (146,862 rows) | one row per property id = the **level-1** stats | used already |
+| `PropertyData` per-level rows | exist only for 5 groups (`10010/10020/10030/10040/11010`), not for any doll property | not the dolls |
+| `LevelPropertyData` (147,820 rows) | `{id, group, level}` index only, no stats | index |
+| `PropertyNewData` (38,394 rows) | `800xxx` ids, per-level for other entity types | not the dolls |
+| `GunLevelExpData` (60 rows) | level → EXP **cost** | cost, not stats |
+| `GunPresetData` (3,474 rows) | per-gun **and per-level** rows (`level 8 → group 11023`) | the per-level link exists |
+| `GunPresetGroupProperty*` | `{id, group, level}` bridge | group `11023` exists in **neither** table |
+| `ProfessionPropertyData` | per-class list of attribute ids (`[201,203,205,207]`) | attribute ids, not rates |
+| `FuncPropertyRateData` | single row `{30, 1000}` | inconclusive |
+
+**No row in any table contains `{106, 330, 92}`**, so the level-8 numbers are computed rather than stored.
+
+**Why a single global curve cannot explain it either:** at the same level 8, Groza's HP scaled `244 → 330`
+(×1.3525) while Nemesis's scaled `204 → 340` (×1.667). Different dolls scale differently, so growth is per-doll
+data — and no per-doll per-level row exists.
+
+**Conclusion:** the files carry the base stats and the level-up cost, and they carry a per-level *preset* structure that
+does not resolve to stats for doll properties. The per-level numbers are computed, with inputs I have not located.
+This is "not found", not "does not exist" — 454 tables, and the id scheme for `GunPresetGroupProperty` groups is still
+unresolved.
+
+**Cheapest way to settle it empirically:** capture the same retail doll at two levels (e.g. Groza 8 → 9) and diff
+`f22`. That gives the exact per-level increment directly, without needing the formula.
