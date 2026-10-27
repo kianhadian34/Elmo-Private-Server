@@ -96,7 +96,8 @@ namespace NTRSimulator.GameServer.Handlers
             // Read the sequence BEFORE the inventory query below: SendSequenceId is whatever arrived last, so
             // a heartbeat during the query would make the reply belong to the wrong request and be discarded.
             ushort requestSequence = connection.SendSequenceId;
-            SendStageIntoRaw(connection, requestSequence, stage, deployed, request, inventoryService.GetPlayerInventory<GunEntity>(connection.Account!.Uid));
+            Dictionary<uint, byte[]> statMaps = deployed.ToDictionary(entry => entry.Gun, entry => BuildStatMap(entry.Gun));
+            SendStageIntoRaw(connection, requestSequence, stage, deployed, request, statMaps, inventoryService.GetPlayerInventory<GunEntity>(connection.Account!.Uid));
         }
 
         /// <summary>
@@ -111,7 +112,7 @@ namespace NTRSimulator.GameServer.Handlers
         /// </remarks>
 
         /// <summary>Builds and sends <c>SC_StageInto</c> with the camps field spliced in by hand.</summary>
-        private static void SendStageIntoRaw(Connection connection, ushort requestSequence, StageBattle stage, List<(uint Point, uint Gun)> deployed, CS_StageInto request, GunEntity[] ownedGuns)
+        private static void SendStageIntoRaw(Connection connection, ushort requestSequence, StageBattle stage, List<(uint Point, uint Gun)> deployed, CS_StageInto request, Dictionary<uint, byte[]> statMaps, GunEntity[] ownedGuns)
         {
             byte[] stageBytes = stage.ToByteArray();
 
@@ -173,8 +174,9 @@ namespace NTRSimulator.GameServer.Handlers
                     VarintField(2, d.Point),
                     LenDelim(3, Encoding.UTF8.GetBytes("(0.0, 0.0, 0.0)")),
                     LenDelim(11, skillBlock),
-                    LenDelim(22, Convert.FromHexString(TemplateF22)),
-                    LenDelim(23, Convert.FromHexString(TemplateF23)),
+                    // Real per-doll stats from the client's own PropertyData table.
+                    LenDelim(22, statMaps.TryGetValue(unknown.GunId, out byte[]? stats) ? stats : []),
+                    LenDelim(23, []),
                     VarintField(24, (ulong)(deployed.IndexOf(d) + 1)));
 
                 return LenDelim(1, generated);
@@ -205,6 +207,103 @@ namespace NTRSimulator.GameServer.Handlers
             "f201193200320032003200320032005a0b0802108256180130013802f80101c80201d20203000000da0203000000ea02030000009203020801a2030100da030100e2030100f00302";
         private const string TemplateF22 = "0a040808100c0a05080910c8010a05080210ca020a040801106a0a040804105c0a05080610d8040a05084710d8040a05080a10b0090a05083910e8070a04083710030a04080f10320a04083810060a04081810020a04084d1001";
         private const string TemplateF23 = "0a05086510ca020a05086610d8040a040867100c0a0408691003";
+
+        /// <summary>
+        /// PropertyData field number -> attribute id used in the camp unit's f22 stat map. Derived by matching
+        /// doll 1017's PropertyData row against the same doll's f22 in a live 2.7 capture; every value lines up,
+        /// and the three that differ (Pow, MaxHp, ShieldArmor) differ only because the captured doll was level 8.
+        /// </summary>
+        private static readonly (int AttributeId, int PropertyField)[] StatFields =
+        [
+            (1, 2), (2, 3), (4, 5), (6, 7), (8, 8), (9, 9), (10, 10),
+            (15, 15), (24, 24), (55, 54), (56, 51), (57, 55), (71, 68), (77, 75),
+        ];
+
+        /// <summary>Reads the varint fields of a serialised table row, ignoring every other wire type.</summary>
+        private static Dictionary<int, ulong> ReadVarintFields(byte[] message)
+        {
+            Dictionary<int, ulong> fields = [];
+            int offset = 0;
+            while (offset < message.Length)
+            {
+                ulong tag = 0;
+                int shift = 0;
+                while (offset < message.Length)
+                {
+                    byte b = message[offset++];
+                    tag |= (ulong)(b & 0x7F) << shift;
+                    shift += 7;
+                    if ((b & 0x80) == 0) break;
+                }
+
+                int field = (int)(tag >> 3);
+                int wire = (int)(tag & 7);
+
+                if (wire == 0)
+                {
+                    ulong value = 0;
+                    shift = 0;
+                    while (offset < message.Length)
+                    {
+                        byte b = message[offset++];
+                        value |= (ulong)(b & 0x7F) << shift;
+                        shift += 7;
+                        if ((b & 0x80) == 0) break;
+                    }
+
+                    fields[field] = value;
+                }
+                else if (wire == 2)
+                {
+                    ulong length = 0;
+                    shift = 0;
+                    while (offset < message.Length)
+                    {
+                        byte b = message[offset++];
+                        length |= (ulong)(b & 0x7F) << shift;
+                        shift += 7;
+                        if ((b & 0x80) == 0) break;
+                    }
+
+                    offset += (int)length;
+                }
+                else
+                {
+                    break;
+                }
+            }
+
+            return fields;
+        }
+
+        /// <summary>
+        /// Builds the camp unit's f22 stat map for a doll from the client's own tables:
+        /// GunData (field 40 = property id) -> PropertyData row -> attribute id/value pairs.
+        /// Values are the row's, which are the level-1 stats - every doll on this account is level 1.
+        /// </summary>
+        private byte[] BuildStatMap(uint gunId)
+        {
+            GunData? gunRow = tableService.GetTable<GunData>().FirstOrDefault(row => row.Id == gunId);
+            if (gunRow is null) return [];
+
+            if (!ReadVarintFields(gunRow.ToByteArray()).TryGetValue(40, out ulong propertyId)) return [];
+
+            PropertyData? propertyRow = tableService.GetTable<PropertyData>()
+                .FirstOrDefault(row => row.Id == propertyId);
+            if (propertyRow is null) return [];
+
+            Dictionary<int, ulong> values = ReadVarintFields(propertyRow.ToByteArray());
+            List<byte[]> entries = [];
+            foreach ((int attributeId, int propertyField) in StatFields)
+            {
+                if (values.TryGetValue(propertyField, out ulong value) && value > 0)
+                {
+                    entries.Add(LenDelim(1, Concat(VarintField(1, (ulong)attributeId), VarintField(2, value))));
+                }
+            }
+
+            return Concat(entries.ToArray());
+        }
 
         private static byte[] Concat(params byte[][] parts)
         {

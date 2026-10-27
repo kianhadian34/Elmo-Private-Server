@@ -19759,3 +19759,44 @@ Skills, weapons and levels are per-doll; the numbers are not.
 
 **To finish:** map those attribute ids to the client's stat tables and compute them from the doll's base stats, level and
 talents instead of copying 1017's. That is the one remaining accuracy gap in the battle path.
+
+### P212–P213 — per-doll stats from the client's own tables
+
+The last borrowed piece was the stat maps. Sending `f22`/`f23` **empty** settled what they are: the dolls still
+deployed, but every panel read `0 / 0`, `0/0` HP — so the client does **not** compute stats, it displays what the
+server sends.
+
+**Where the numbers come from**, entirely inside tables the server already ships (`Resources/Tables`):
+
+```
+GunData row (field 40 = property id, e.g. 1017 -> 11017)
+  -> PropertyData row (one per property id; these are the level-1 stats)
+    -> { attribute id : value } pairs for f22
+```
+
+The attribute ids are the client's `DevelopProperty` enum: `1 Pow, 2 MaxHp, 3 MaxShieldHp, 4 ShieldArmor,
+5 ShieldDamage, 6 MaxAp, 7 SuppressValue, 8 MaxWillValue, 9 Crit, 10 CritMult, 11 Hit …`. `PropertyData`'s own field
+numbers are offset from those ids, and the correspondence used is:
+
+```
+attr 1<-f2   2<-f3   4<-f5   6<-f7   8<-f8   9<-f9   10<-f10
+attr 15<-f15 24<-f24 55<-f54 56<-f51 57<-f55 71<-f68 77<-f75
+```
+
+derived by matching doll 1017's `PropertyData` row (`{f2:62, f3:244, f5:68, f7:600, f8:12, f9:200, f10:1200,
+f15:50, f24:2, f51:6, f54:3, f55:1000, f68:600, f75:1}`) against her own captured `f22`, where every value lines up
+and the only three that differ are `Pow`/`MaxHp`/`ShieldArmor` — because the captured doll was **level 8**, not 1.
+
+**Verified in game against the tables:**
+
+| Doll | `PropertyData` row | Panel |
+|---|---|---|
+| SakuraSSR `1068` (prop `11068`) | Pow 89 · MaxHp 216 · Armor 65 · Will 8 | `89 / 65 · 8/8 · 216/216` |
+| SoppoSSR `1076` (prop `11076`) | Pow 97 · MaxHp 240 · Armor 62 · Will 9 | `97 / 62 · 9/9 · 240/240` |
+
+Different dolls now show different, correct numbers — the borrowed-stat placeholder is gone, and `f23` is sent empty
+(the dolls deploy and display correctly without it).
+
+**Caveat, precise:** every doll on this account is **level 1**, and a `PropertyData` row is the level-1 stat set.
+Level scaling, talents and weapon bonuses are **not** modelled. Level a doll up and her stats will understate until a
+growth curve is added — that is the next piece if it is ever wanted.
