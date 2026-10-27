@@ -20082,3 +20082,27 @@ the code change is gone and the database experiments (`TalentTree`, `GunTalentCo
 5,000,000 sentinel), weapon level, `TalentTree`, key items, public talent items, and the retail talent fields. The
 requirement text ids (`3210`, `198885`) are referenced by no table, so the comparison is code-side against a value the
 client holds itself.
+
+### P228 — Neural Helix: Activate Node implemented, conductors found, level gate still open
+
+**Activate Node was unimplemented**, so the button did nothing. The client sends
+`CS_GunTalentLvUp { talent_id, group_id }` (11116) where `talent_id` is the **gun id** and `group_id` is a
+`SquadTalentGroupData.PointId` — captured live as `{ "talentId": 1017, "groupId": "1005001001" }`. Implemented in
+`GunHandler.HandleGunTalentLvUp`: stores `TalentTree[pointId] = 1`, saves, replies `SC_GunTalentLvUp`.
+
+**The reply's `level` field is `[deprecated]` in the proto** and the client ignores it. The first implementation echoed
+`level` only, the client accepted the packet and did nothing; adding the point id to the unexplained
+`repeated uint32 FKOIBNPGCME` is what made the node actually activate. Verified in game — Groza's 1-02 lit up and
+stayed lit.
+
+**Transcription Conductors** (the helix activation material, 20 per node) are items **9006–9011** for I–VI. Found by
+resolving the English name lang ids `19725/19728/19733/19880/27189/27197` inside each item's `Name` message. Granted
+to the test account; the node panel then read `999/20` instead of `0/20`.
+
+**Still open — the level gate.** After activating her first node, Groza's next node showed "Doll reaches level 20" in
+red while she was level **60**. Every candidate input has now been eliminated, each with the value verified on the wire
+where applicable: `level` (1 and 60), `authLevel`, `grade`, `gunClass`, `exp` (including a 5,000,000 sentinel), weapon
+level, `TalentTree` contents, key items in the inventory, the public talent items, and finally the retail talent block
+(`f42/f43/f45/f51/f52/f59`, P227). The requirement text ids are referenced by no table, so the comparison is code-side.
+The next step with real information content is a retail capture of an **actual activation** (the test account's retail
+Papasha offers Activate Node at Lv20), which would show what a real server sends when a node goes live.

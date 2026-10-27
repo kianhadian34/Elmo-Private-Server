@@ -442,3 +442,51 @@ Row `248001` in the `us` table, for reference: start `1791464400`, end **now `18
 
 `SC_Sync.timestamp` is **seconds**. Milliseconds there advanced the client's clock ~1000× and closed every
 window (P131). Anything that writes this value must stay in seconds.
+
+---
+
+## Resume here — 2026-10-27 session (Phases 220-228)
+
+### Where things stand
+
+The Neural Helix is **half working**: claiming the Common Key and activating nodes both work end to end, and the
+Remolding/Refit screen renders correctly. The blocker is the client-side **level gate** on later nodes.
+
+| Phase | What landed | Verified by |
+|---|---|---|
+| 220-223 | Neural expansion (`HandleGunClassUpdate`), starter materials (conductors 8328-8334, blueprint 8301), expansion animation is client-side | `GunClassUpdate: doll 1017 expanded to class 2` |
+| 224 | Helix/remolding handlers were placeholder capture data, not a level bug | handler inventory |
+| 225 | `IsAllTalentUnlock` is the unlock switch; Claim = `CS_GetGunPublicSkillItem` -> `SC_GetGunPublicSkillItem` | Common Key claimed in game |
+| 226 | `Gun.WeaponId` is the weapon **row id**; two dolls pointed at another gun's weapon | 0 mismatches across 28 dolls |
+| 227 | Capture decoding fixed; retail's talent block recorded; the fake talent state reverted | capture decodes with 0 misaligned bytes |
+| 228 | **Activate Node implemented** — reply needs `FKOIBNPGCME`, not the deprecated `level`; conductors = 9006-9011 | Groza 1-02 activated and stayed lit |
+
+### Open, with the exact next action
+
+1. **Neural Helix level gate.** Groza is level 60 and node 2-02 still says "Doll reaches level 20". Eliminated:
+   `level`, `authLevel`, `grade`, `gunClass`, `exp`, weapon level, `TalentTree`, key items, public talent items, and the
+   retail talent block. **Next action:** capture a retail session where a node is *actually activated* (retail Papasha
+   can do this at Lv20) and diff `SC_GunTalentLvUp` + the following `SC_Guns`. Decoder is ready.
+2. **Material costs are not charged** on activation or level-up — deliberate, but if costs are wanted later,
+   `HandleGunTalentLvUp` is where to deduct conductors 9006-9011.
+3. **Talent state is not modelled.** `f42/f43/f45/f51/f52/f59` are the fields retail uses; a legit implementation needs
+   per-doll key ownership persisted and granted on acquisition, not hardcoded. The columns already exist on `GunEntity`.
+
+### Dead ends — do not retry
+
+- **Hardcoding the talent block** (3 exclusive keys + 3 shared plug-ins + constant bitmask `16383`): keys appeared in
+  the Key screen, the level gate did **not** clear, and it broke something else. Reverted in P227.
+- **Populating `Gun.TalentTree`** to unlock nodes: retail never sends `f46` at all; the client ignores it.
+- **`IOEOJAFMAMG` in `SC_Guns`** is a second collection merged into the roster, not a lookup map — filling it duplicates
+  every doll.
+- **Rewriting `Guns.WeaponId` to stc ids** breaks every weapon link; the column holds the weapon row id.
+- **Capture attempts that produced nothing:** a 443-only session (TLS) and a pcapng whose frames looked like Ethernet
+  but were bare IPv4 — both diagnosed; the second is decodable with `scratch/p153/gf2cap.py`.
+
+### Tooling
+
+| Path | What |
+|---|---|
+| `scratch/p153/gf2cap.py` | pcapng/pcap -> bare-IP-aware TCP reassembly -> GF2 main messages (BE bodyLen + XOR length) |
+| `~/mica-pull.pcapng` | known-good retail capture used as the decoder's sanity check |
+| `scratch/p153/scan_obj.py` | finds live `Gun` objects in client memory (`id, timestamp, level, class, costume, parts, grade, energy`) |
