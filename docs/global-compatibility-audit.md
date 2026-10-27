@@ -19876,3 +19876,48 @@ level-independent, which the same captures confirm. `StageHandler.BuildStatMap` 
 **Remaining gap, precise:** retail's Groza showed **106** attack at level 8, while the formula yields 84. The
 difference is the equipped **weapon's** attack, which the battle record includes but the level-up preview does not.
 `WeaponData` should supply it, and it is the only known inaccuracy left in the battle stat path.
+
+### P217–P219 — weapon level-up, the weapon attack curve, and the weapon shown in battle
+
+**Weapon level-up** (`CS_GunWeaponLvUp` 11026 → `SC_GunWeaponUp` 11027) was unimplemented in `GunWeaponHandlerBase`
+and threw `NotImplementedException`, so the button did nothing. Implemented in `GunWeaponHandler`: applies the level,
+saves, replies `{ id, level, exp, is_overflow }`. Cap comes from `GunWeaponExpData` for the weapon's break rank; the
+EXP/cash cost is not charged.
+
+The client refused the click at first because the account had **zero** of the cost item — `GunWeaponExpData.CostItem`
+= **8301** (Analysis Blueprint). Granted 50,000,000 for testing.
+
+**The weapon level curve is a shared per-mille multiplier, not a flat amount.** `GunWeaponExpData` points at
+`PropertyData` **30001…30060 — one row per level, shared by every weapon**:
+
+```
+L1 1000 · L2-10 +50 each · L11-20 +70 · L21-30 +90 · L31-40 +110 · L41-50 +130 · L51-60 +150   (L60 = 6950)
+```
+
+Only `Pow`, `MaxHp` and `ShieldArmor` move. Each weapon supplies its own base via `GunWeaponData.PropertyId`
+(field 21) → `PropertyData.Pow`, so:
+
+```
+weapon_stat = ceil(base * multiplier(level) / 1000)
+```
+
+Verified against the weapon level-up preview for Soppo's Sky-Shattering Howl (base **56**): L2 **59**, L3 **62**,
+L4 **65**, L5 **68** — all four exact. So the apparent "+3 per level" was just `56 x 5%`; at L11 it becomes +4, at L21
++5, and at L60 the weapon sits at 695% of base.
+
+**Weapon attack now reaches the battle record.** `f22`'s attack was character-only, so every doll was missing her
+weapon's contribution (retail's level-8 Groza: 84 from her curve + 22 from her weapon = 106). `BuildStatMap` now adds
+`WeaponAttack(uid, gunId)`. Verified in game: Soppo L3 = 102 + 62 = **169**, Sakura L1 = 89 + 52 = **141**.
+
+**The weapon shown in battle was the wrong one, and the cause was another borrowed constant.** The camp record's
+talent block carries the weapon definition id at `f30.f11.f2`:
+
+| doll | captured `f30.f11` |
+|---|---|
+| 1017 | `{1: 2, 2: 11010, 3: 1, 6: 1, 7: 2}` — 11010 = Retired OTs-14 |
+| 1008 | `{1: 1, 2: 11009, ...}` |
+| 1001 | `{1: 3, 2: 11022, ...}` |
+
+with the same index repeated in `f62`. The shared template carried Groza's `11010`, so **every doll displayed Retired
+OTs-14 while her attack came from her own weapon** — the numbers were right and only the display was wrong.
+`BuildRecordTail` now builds the block per doll from her equipped weapon's definition id.

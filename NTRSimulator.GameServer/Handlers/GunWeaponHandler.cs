@@ -1,6 +1,7 @@
 using NTRSimulator.Common.Networking;
 using NTRSimulator.Common.Proto;
 using NTRSimulator.Common.Protocol;
+using NTRSimulator.Common.Table;
 using NTRSimulator.Database.Entities;
 using NTRSimulator.Database.Repositories;
 using NTRSimulator.GameServer.Extensions;
@@ -11,8 +12,81 @@ namespace NTRSimulator.GameServer.Handlers
 {
     public sealed class GunWeaponHandler(
         IInventoryService inventoryService,
-        IWeaponRepository weaponRepository) : GunWeaponHandlerBase
+        IWeaponRepository weaponRepository,
+        ITableService tableService) : GunWeaponHandlerBase
     {
+        /// <summary>
+        /// Weapon level-up. Unimplemented in the base class, so the client's click threw
+        /// NotImplementedException and nothing happened. The level is applied directly; the EXP / cash cost is not
+        /// charged, which is intentional on a private server.
+        /// </summary>
+        public override void HandleGunWeaponLvUp(CS_GunWeaponLvUp request, Connection connection)
+        {
+            if (connection.Account is null) return;
+
+            WeaponEntity? weapon = inventoryService.GetPlayerInventory<WeaponEntity>(connection.Account.Uid)
+                .FirstOrDefault(candidate => candidate.Id == request.Id);
+
+            if (weapon is null)
+            {
+                Serilog.Log.Warning("GunWeaponLvUp: uid {Uid} has no weapon {Weapon}", connection.Account.Uid, request.Id);
+                return;
+            }
+
+            uint maxLevel = MaxWeaponLevel(weapon.BreakTimes);
+            uint target = request.Level == 0 ? (uint)weapon.Level + 1 : request.Level;
+
+            if (target <= (uint)weapon.Level || target > maxLevel)
+            {
+                // Echo the current state so the client re-renders what it already has.
+                Serilog.Log.Information("GunWeaponLvUp refused: weapon {Weapon} level {Level}, requested {Target} (max {Max})",
+                    weapon.Id, weapon.Level, target, maxLevel);
+                connection.Send(new SC_GunWeaponUp
+                {
+                    Id = weapon.Id,
+                    Level = (uint)weapon.Level,
+                    Exp = weapon.CurExp,
+                    IsOverflow = false,
+                });
+                return;
+            }
+
+            weapon.Level = (int)target;
+            weaponRepository.SaveChanges();
+
+            Serilog.Log.Information("GunWeaponLvUp: weapon {Weapon} -> level {Level}", weapon.Id, weapon.Level);
+
+            connection.Send(new SC_GunWeaponUp
+            {
+                Id = weapon.Id,
+                Level = (uint)weapon.Level,
+                Exp = weapon.CurExp,
+                IsOverflow = false,
+            });
+        }
+
+        /// <summary>Level cap for a weapon's current break rank, from the client's own GunWeaponExpData.</summary>
+        private uint MaxWeaponLevel(int breakTimes)
+        {
+            try
+            {
+                uint max = 0;
+                foreach (NTRSimulator.Common.Table.GunWeaponExpData row in
+                         tableService.GetTable<NTRSimulator.Common.Table.GunWeaponExpData>())
+                {
+                    if (row.Rank != 0 && row.Rank != (uint)breakTimes) continue;
+                    if (row.Level > max) max = row.Level;
+                }
+
+                return max == 0 ? 60u : max;
+            }
+            catch (Exception ex)
+            {
+                Serilog.Log.Warning(ex, "GunWeaponLvUp: weapon level table unavailable, assuming 60");
+                return 60;
+            }
+        }
+
         public override void HandleGunWeapons(CS_GunWeapons request, Connection connection)
         {
             if (connection.Account == null) return;

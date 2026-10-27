@@ -98,10 +98,12 @@ namespace NTRSimulator.GameServer.Handlers
             ushort requestSequence = connection.SendSequenceId;
             GunEntity[] ownedGuns = inventoryService.GetPlayerInventory<GunEntity>(connection.Account!.Uid);
             Dictionary<uint, GunEntity> gunsById = ownedGuns.ToDictionary(entity => entity.GunId);
+            Dictionary<uint, byte[]> recordTails = deployed.ToDictionary(
+                entry => entry.Gun, entry => BuildRecordTail(connection.Account!.Uid, entry.Gun));
             Dictionary<uint, byte[]> statMaps = deployed.ToDictionary(
                 entry => entry.Gun,
-                entry => BuildStatMap(entry.Gun, gunsById.TryGetValue(entry.Gun, out GunEntity? entity) ? entity.Level : 1));
-            SendStageIntoRaw(connection, requestSequence, stage, deployed, request, statMaps, ownedGuns);
+                entry => BuildStatMap(connection.Account.Uid, entry.Gun, gunsById.TryGetValue(entry.Gun, out GunEntity? entity) ? entity.Level : 1));
+            SendStageIntoRaw(connection, requestSequence, stage, deployed, request, statMaps, recordTails, ownedGuns);
         }
 
         /// <summary>
@@ -116,7 +118,7 @@ namespace NTRSimulator.GameServer.Handlers
         /// </remarks>
 
         /// <summary>Builds and sends <c>SC_StageInto</c> with the camps field spliced in by hand.</summary>
-        private static void SendStageIntoRaw(Connection connection, ushort requestSequence, StageBattle stage, List<(uint Point, uint Gun)> deployed, CS_StageInto request, Dictionary<uint, byte[]> statMaps, GunEntity[] ownedGuns)
+        private static void SendStageIntoRaw(Connection connection, ushort requestSequence, StageBattle stage, List<(uint Point, uint Gun)> deployed, CS_StageInto request, Dictionary<uint, byte[]> statMaps, Dictionary<uint, byte[]> recordTails, GunEntity[] ownedGuns)
         {
             byte[] stageBytes = stage.ToByteArray();
 
@@ -174,7 +176,7 @@ namespace NTRSimulator.GameServer.Handlers
                         VarintField(3, (ulong)Math.Max(unknown.Level, 1)),
                         VarintField(4, unknown.Exp),
                         unknown.CostumeId > 0 ? VarintField(5, unknown.CostumeId) : [],
-                        Convert.FromHexString(TemplateRecordTail))),
+                        recordTails.TryGetValue(unknown.GunId, out byte[]? tail) ? tail : [])),
                     VarintField(2, d.Point),
                     LenDelim(3, Encoding.UTF8.GetBytes("(0.0, 0.0, 0.0)")),
                     LenDelim(11, skillBlock),
@@ -285,7 +287,7 @@ namespace NTRSimulator.GameServer.Handlers
         /// GunData (field 40 = property id) -> PropertyData row -> attribute id/value pairs.
         /// Values are the row's, which are the level-1 stats - every doll on this account is level 1.
         /// </summary>
-        private byte[] BuildStatMap(uint gunId, int gunLevel)
+        private byte[] BuildStatMap(uint uid, uint gunId, int gunLevel)
         {
             GunData? gunRow = tableService.GetTable<GunData>().FirstOrDefault(row => row.Id == gunId);
             if (gunRow is null) return [];
@@ -316,10 +318,98 @@ namespace NTRSimulator.GameServer.Handlers
                     value = (ulong)Math.Ceiling(value * levelFactor);
                 }
 
+                // Attack also carries the equipped weapon's attack, which the level-up preview omits but the
+                // battle record includes (retail's level-8 Groza: 84 from her own curve + 22 from her weapon).
+                if (attributeId == 1)
+                {
+                    value += WeaponAttack(uid, gunId);
+                }
+
                 entries.Add(LenDelim(1, Concat(VarintField(1, (ulong)attributeId), VarintField(2, value))));
             }
 
             return Concat(entries.ToArray());
+        }
+
+        /// <summary>
+        /// Attack contributed by the doll's equipped weapon:
+        ///     ceil(weapon base Pow * level multiplier / 1000)
+        /// The multiplier table is shared by every weapon (PropertyData 30001..30060, one row per level), so only
+        /// the base differs per weapon - it comes from GunWeaponData.PropertyId (field 21) -> PropertyData.Pow.
+        /// Verified against the weapon level-up preview: base 56 gives 59/62/65/68 at levels 2-5.
+        /// </summary>
+        private ulong WeaponAttack(uint uid, uint gunId)
+        {
+            try
+            {
+                WeaponEntity? weapon = inventoryService.GetPlayerInventory<WeaponEntity>(uid)
+                    .FirstOrDefault(candidate => candidate.GunId == gunId);
+                if (weapon is null) return 0;
+
+                GunWeaponData? weaponRow = tableService.GetTable<GunWeaponData>()
+                    .FirstOrDefault(row => row.Id == weapon.WeaponId);
+                if (weaponRow is null) return 0;
+
+                if (!ReadVarintFields(weaponRow.ToByteArray()).TryGetValue(21, out ulong propertyId)) return 0;
+
+                PropertyData? propertyRow = tableService.GetTable<PropertyData>()
+                    .FirstOrDefault(row => row.Id == propertyId);
+                if (propertyRow is null) return 0;
+
+                if (!ReadVarintFields(propertyRow.ToByteArray()).TryGetValue(2, out ulong basePow)) return 0;
+
+                ulong multiplier = 1000;
+                PropertyData? multiplierRow = tableService.GetTable<PropertyData>()
+                    .FirstOrDefault(row => row.Id == 30000UL + (ulong)Math.Clamp(weapon.Level, 1, 60));
+                if (multiplierRow is not null &&
+                    ReadVarintFields(multiplierRow.ToByteArray()).TryGetValue(2, out ulong found))
+                {
+                    multiplier = found;
+                }
+
+                return (ulong)Math.Ceiling(basePow * (double)multiplier / 1000.0);
+            }
+            catch (Exception ex)
+            {
+                Serilog.Log.Warning(ex, "WeaponAttack: could not resolve weapon attack for doll {Doll}", gunId);
+                return 0;
+            }
+        }
+
+        /// <summary>
+        /// The camp record's talent block, built per doll. Retail's capture shows f30 carrying the doll's equipped
+        /// weapon definition id at f11.f2 (1017 -> 11010 Retired OTs-14, 1008 -> 11009, 1001 -> 11022), with the
+        /// same index repeated in f62 - which is why a shared template made every doll display one doll's weapon.
+        /// </summary>
+        private byte[] BuildRecordTail(uint uid, uint gunId)
+        {
+            ulong weaponDefinition = 0;
+            WeaponEntity? weapon = inventoryService.GetPlayerInventory<WeaponEntity>(uid)
+                .FirstOrDefault(candidate => candidate.GunId == gunId);
+            if (weapon is not null) weaponDefinition = weapon.WeaponId;
+
+            byte[] talents = Concat(
+                LenDelim(6, []), LenDelim(6, []), LenDelim(6, []),
+                LenDelim(6, []), LenDelim(6, []), LenDelim(6, []),
+                LenDelim(11, Concat(
+                    VarintField(1, 1),
+                    VarintField(2, weaponDefinition),
+                    VarintField(3, 1),
+                    VarintField(6, 1),
+                    VarintField(7, 2))));
+
+            return Concat(
+                LenDelim(30, talents),
+                VarintField(31, 1),
+                VarintField(41, 1),
+                LenDelim(42, [0, 0, 0]),
+                LenDelim(43, [0, 0, 0]),
+                LenDelim(45, [0, 0, 0]),
+                LenDelim(50, [0x08, 0x01]),
+                LenDelim(52, [0]),
+                LenDelim(59, [0]),
+                LenDelim(60, [0]),
+                VarintField(62, 1));
         }
 
         private static byte[] Concat(params byte[][] parts)
