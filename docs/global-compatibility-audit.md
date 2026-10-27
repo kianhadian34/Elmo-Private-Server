@@ -19588,3 +19588,126 @@ Next steps, cheapest first:
    (the blobs there are `battle_sync/*`, `chat_node/*`, `object/battle_command`, …) and not in process memory as
    protobuf bytes; the name heap hits are runtime type names only. A version-matched capture needs a Sunborn account,
    which the user does not have (their account is on the Steam build, 2.0.3936).
+
+### P176–P198 — a version-matched 2.7 capture, and the camp structure it revealed
+
+The user launched the **retail 2.7.4330 Darkwinter client** against Mica's servers and played campaign stage `10143`
+with dolls loading correctly. The client connected directly to `47.253.141.106:7001` over Ethernet (no TUN), so the
+capture needed no proxy work: `pktmon filter add game -t tcp -p 7001`, `pktmon start --capture`, then
+`pktmon etl2pcap` (392 packets). Decoded with `scratch/p153/pcapng.py` + `decode_capture.py`.
+
+This supersedes the P175 note that a version-matched capture was impossible: the standalone Darkwinter build is the
+build we emulate, and it is reachable with the user's own account.
+
+#### The 2.7 stage messages, byte for byte
+
+| Message | Structure |
+|---|---|
+| `SC_StageStart` 10305 | `f2` stage { `f1` battle id, `f2` stage id, `f4` seed, `f5` battle level **6**, `f7` side 1, `f8` userSides } |
+| `SC_StageUsableGuns` 10301 | `f1` stage id, `f2` packed, `f4` packed, `f7` { `f1`, `f2`, `f4` } |
+| `SC_StageInto` 10307 | `f2` stage { `f1`, `f2`, `f4`, `f5` **6**, `f7` 1, `f8` { uid → 1 }, `f9` camps, `f16` 1 } |
+
+Camp and unit, exactly as observed:
+
+```
+camp { f1 = side(1), f2 = unit*, f7 = "" }
+unit { f1 = <272B> }
+  f1 = <89B gun record>   f1 gun id, f2 timestamp, f3 level, f4 exp, f5 costume,
+                          f30 talents(25B), f31, f41, f42, f43, f45, f50, f52, f59, f60, f62
+  f2 = deploy point (e.g. 1441809)
+  f3 = "(0.0, 0.0, 0.0)"
+  f11, f22, f23          per-unit auxiliary blocks
+  f24 = unit index (1, 2, 3 …)
+```
+
+**Correction to P175.** The camp unit is *not* "five ints + one message + a kind enum" with `gun_id = 1`, `point_id = 2`,
+`kind = 7` as sibling integers. That mapping came from the 2.0.3936 capture and is wrong for 2.7. In 2.7 a unit is a
+wrapper whose single `f1` holds a message, and inside *that* message `f1` is the whole doll record and `f2` the deploy
+point. The observed 10307 carries **no** `FormationId`, `NeedSyncFormation`, `LeaderId` or `BattleType` at all.
+
+#### What each experiment measured
+
+| Payload | Client behaviour |
+|---|---|
+| no camps | battle runs, enemy only, no player unit |
+| 2.0-style unit (`f1` gun, `f2` point, `f7` kind) | **accepted** (0 retries); models instantiate (`Rebind Animator` ×6), no roles (`CurrentRole == null` ×20) |
+| nested record = our `Gun` message | **rejected** — 236 retries of `CS_StageInto` |
+| nested record = gun id only | accepted, still no roles |
+| + `exp` | rejected |
+| + `exp` + `level` + timestamp | rejected |
+| timestamp + `level` only | accepted |
+| + `costume` | rejected |
+| `BattleLevel` 1 → 6 | no change |
+| verbatim retail `SC_StageInto` | no dolls |
+| verbatim retail `SC_StageStart` | **black screen** — it carries retail's uid `3001102`, so the client cannot find its own side |
+| retail unit bytes with only gun ids swapped | hang — `f11`/`f22`/`f23` still reference retail's gun *instance* ids |
+
+#### What the client says while this happens
+
+- `[暗区] IntoStage useGun.point_id … useGun.gun_id …` — the client **does** read our camp units.
+- `[预部署] teamData teamIndex 1 Gun count 6`
+- `StcTableDataMap`1[PDAJAAGAPLM]表ID:0找不到` — a table lookup with id **0** fails.
+- `CurrentRole == null`; the AI log lists only enemy UIDs.
+- `收到 into stage 消息, ret code 为 -1000001` — `-1000001` is **Success** in the proto, not an error.
+- `此房间不进行人形放置` is a **lobby room event**, not battle; it is a red herring.
+
+#### Conclusion
+
+`SC_StageInto`'s shape is now known exactly, and it is **not sufficient on its own**: the unit's auxiliary blocks
+(`f11`, `f22`, `f23`) and its talent block reference per-account gun *instance* ids that must be generated from our own
+database. Substituting only the doll id leaves retail's instance ids in place, which is why that attempt hung. The
+next step is to decode those three blocks against a second capture where the same dolls are deployed differently, so
+their contents can be mapped to our `Guns` / `WeaponMods` rows rather than guessed.
+
+Everything tried here left the server at 0 errors; no client-side exception was ever produced by our payload except
+the two rejection modes above (retries = parse failure, hang = unresolved instance reference).
+
+### P205 — root cause: large replies must be length-masked (battle now works)
+
+**The dolls appear. Combat is playable.** The cause was never the team payload.
+
+A GF2 main message carries a 5-byte header: `sequence (LE u16) | body length (BE u16) | encryption byte`.
+When the encryption byte is **non-zero** the client XOR-masks the *low byte of the length* with it, and retail sets
+it to `body length >> 8`:
+
+```
+enc = bodyLength >> 8          // retail: 901-byte body -> enc = 3
+masked = [len_lo ^ enc, len_hi]
+```
+
+`MainMessage.WriteHeader` implements exactly this, but only when the encryption byte passed to the constructor is
+non-zero. The hand-built `SC_StageInto` path passed **0**, so the length went out unmasked. That is harmless while the
+body stays under 256 bytes — which is why every small experimental payload (the thin unit records, 279 bytes) was
+accepted, and why the real reply (895+ bytes) was silently discarded **forever**, with the client retrying
+`CS_StageInto` 235+ times and never logging `收到 into stage 消息` once.
+
+The fix is three lines in `StageHandler.SendStageIntoRaw`:
+
+```csharp
+ushort replyBodyLength = checked((ushort)(BasePacketHeader.HeaderLength + payload.Length));
+byte replyEncryption = (byte)(replyBodyLength >> 8);
+MainMessage main = new(requestSequence, replyEncryption, packet);
+```
+
+**Why this hid for so long.** Every experiment was judged by "did the client accept the message", and acceptance was
+inferred from the absence of retries. A thin payload always passed that test and then failed to spawn dolls, so the
+search kept pointing at the payload contents — the camp shape, the doll record, the field order — all of which were
+downstream of a message the client was throwing away. Once the framing was right, retail's camp structure worked on
+the first attempt.
+
+**Also required, and independently verified:**
+
+| Change | Why |
+|---|---|
+| stage fields written in retail's order (`f9` camps before `f16`) | camps were appended to an already-serialised stage, putting `f9` after `f16` |
+| reply carries the **request's** sequence id, read before the inventory query | `SendSequenceId` is whatever arrived last; a heartbeat during the query mis-sequenced the reply |
+| camp units copied from the live capture (`RetailUnits`, keyed by gun id) | carries the real `f11`/`f22`/`f23` blocks and talent data |
+
+**Known limitation, by design of the fix.** `RetailUnits` holds captured blocks for **1017 / 1008 / 1001** only — the
+three dolls in the capture, which the user also owns. Every other doll falls back to a thin record
+(`gun id + timestamp + level`). That fallback was never re-tested after the framing fix, so whether the thin record
+now spawns dolls is **unknown**; the hardcoded table exists to unblock the battle, not as the finished design.
+
+Next: deploy dolls outside `{1017, 1008, 1001}` and see whether the thin record works now that the frame is valid.
+If it does, `RetailUnits` can be deleted outright. If it does not, the `f11`/`f22`/`f23` blocks must be generated from
+`Guns` / `WeaponMods` — which is what the second capture was going to be for.

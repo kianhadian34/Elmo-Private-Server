@@ -233,36 +233,19 @@ Rules that save time:
 7. **Gacha sprawl** — `NTR_GACHA_MINIMAL=1` still suppresses the ~19-message side-effect batch, and
    `NTR_GACHA_COUNTERS` is still off.
 8. **Accessory selection does not survive a relaunch — ACCEPTED as-is (P160).** All costumes and accessories
-9. **Battles have no player units (P162-P174) — the current front, and now one field away.** The client is
-   told the right side (1) and has a synced formation ("Preset Synced Default"), but still fields nothing. Everything except the **field numbering inside a camp unit** is now correct.
-   Known: retail carries the team in `StageBattle.Camps` (side + units pairing gun with deploy point). 2.7's
-   camp-unit type `KNILHIIHMKM` has 5 ints + 1 message + 1 kind enum; the current mapping (`gun_id=1`,
-   `point_id=2`, `kind=7`) is inferred from the 2.0 capture. Next: permute the ids (swap, and `point_id` as
-   int64), fill f3-f5, or extract the 2.7 descriptor — it is NOT in NetworkProtocol.dll's base64 blobs nor in
-   process memory, and a version-matched capture needs a Sunborn account the user does not have.
- The arena loads, the enemy acts, and the
-   player never gets a unit. Now known: the client is IL2CPP with stripped assembly bodies and an encrypted
-   metadata string heap, so the code cannot be read offline; the client **log carries stack traces** with the
-   obfuscated method names of the whole battle path (`KELFLDOHINI.AKCFMHKEHJP` logs the `[暗区]` lines, called
-   from `LEBKEFNJHKH.MDFAGLHGIDA`). Also known: `[预部署] teamData … Gun count 0` is built *before* the server
-   reply and is the auto-fill of a saved formation, not the battle team (P162 misread it). Ruled out: weapons
-   (27/27 dolls have one), `SC_GetCustomFormation`, `lineup_guns` keying. Next: finish the memscan xref chain
-(slot -> table base -> code) to find what populates the team.
- Every mode, Target Practice and campaign
-   alike, loads the arena and starts the battle, but the client builds an empty team
-   (`[预部署] teamData teamIndex 0 Gun count 0`) and every turn is `CurrentRole == null`. Ruled out by live
-   test: `SC_GetCustomFormation` (now populated, no effect) and `SC_StageUsableGuns.lineup_guns` keyed by deploy
-   point (shrank the picker to 4 dolls; reverted). Combat *does* start in every mode — the arena loads and the
-   enemy acts — the dolls are simply never spawned for the player. Established: the client
-   sends its deployed dolls in `CS_StageInto.guns` and then discards them. Next: instrument the client with
-   `daiyan-patcher-0.2.0` to log the team builder's real input, or check the unimplemented `Battle*` message
-   family (`CS_BattleLogin`/`SC_BattleLogin`/`SC_BattleLoading`).
- The stage start, deployment list and `Combat Start`
-   are all answered now, and the battle scene runs, but the client builds an empty player team
-   (`[预部署] teamData teamIndex 0 Gun count 0`) so no dolls appear and turns pass with `CurrentRole == null`.
-   Untested candidates: `StageOther.Score` (this is a scoring mode) and the formation block
-   `SC_StageUsableGuns.LIEFANFADCA`. Decisive test: try a Campaign stage — same symptom means general battle
-   data, working campaign means Target-Practice-specific.
+9. ~~**Battles have no player units**~~ **FIXED in P205 — the dolls deploy and combat is playable.** The cause was
+   never the team payload: a GF2 main message with a **non-zero encryption byte** must XOR-mask the low byte of its
+   length, and retail sets that byte to `body length >> 8`. The hand-built `SC_StageInto` path passed `0`, so every
+   reply over 256 bytes was silently discarded (`CS_StageInto` retried 235+ times, `收到 into stage 消息` never logged),
+   while the small experimental payloads passed and merely failed to spawn dolls — which is why the search kept
+   chasing camp contents. Fix is three lines in `StageHandler.SendStageIntoRaw`; see the P205 section of the audit.
+   Two further requirements, both verified: the stage's fields must be written in retail's order (`f9` camps before
+   `f16`), and the reply must carry the **request's** sequence id, captured before the inventory query.
+   **Open sub-item:** camp units currently use blocks captured from the live battle for dolls `1017/1008/1001` only
+   (`RetailUnits`); every other doll falls back to a thin record that has not been re-tested since the framing fix.
+   Next: deploy a doll outside that set — if it works, delete `RetailUnits`; if not, generate `f11`/`f22`/`f23` from
+   `Guns`/`WeaponMods`.
+
 10. **Client static analysis is blocked (P162.4).** The shipped `Codes/*.dll.bytes` are NOT the running code —
    `BattleDirector`, a string logged every frame, appears in none of the 34 assemblies. The runtime code lives
    in the `*_HUDll.u` hot-update payloads. This also voids P158's "0 methods reference costume_parts" claim as

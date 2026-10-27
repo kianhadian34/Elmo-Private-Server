@@ -1,5 +1,6 @@
 using Google.Protobuf;
 using NTRSimulator.Common.Networking;
+using NTRSimulator.Common.Protocol;
 using NTRSimulator.Common.Proto;
 using NTRSimulator.Common.Table;
 using NTRSimulator.Database.Entities;
@@ -15,6 +16,28 @@ namespace NTRSimulator.GameServer.Handlers
 {
     public sealed class StageHandler(IInventoryService inventoryService, ITableService tableService) : StageHandlerBase
     {
+        /// <summary>
+        /// Per-doll battle blocks lifted from the live 2.7 capture: the doll record, and the f11/f22/f23
+        /// auxiliary blocks that reference per-account gun instances. They are only valid for the dolls they
+        /// were captured with, so they are keyed by gun id and used only for those; every other doll falls back
+        /// to the thin record. The deploy point is NOT stored here - it comes from the player's own deployment.
+        /// </summary>
+        private static readonly Dictionary<uint, (string Record, string F11, string F22, string F23)> RetailUnits = new()
+        {
+            [1017] = ("08f90710ee93fed6061808207828849f43f201193200320032003200320032005a0b0802108256180130013802f80101c80201d20203000000da0203000000ea02030000009203020801a2030100da030100e2030100f00302",
+                       "3214f5ddec04a1e0ec0485e1ec04cde2ec04b1e3ec0448d5f2b702620482ade204",
+                       "0a040808100c0a05080910c8010a05080210ca020a040801106a0a040804105c0a05080610d8040a05084710d8040a05080a10b0090a05083910e8070a04083710030a04080f10320a04083810060a04081810020a04084d1001",
+                       "0a05086510ca020a05086610d8040a040867100c0a0408691003"),
+            [1008] = ("08f00710ee93fed6061808207828809843f201193200320032003200320032005a0b0801108156180130013802f80101c80201d20203000000da0203000000ea02030000009203020801a2030100da030100e2030100f00301",
+                       "3220e59ee70491a1e704f5a1e704bda3e704a1a4e704abcb8830e3e2883093d3883048cbf2b702620482ade204",
+                       "0a04081810020a05083910e8070a04080f10320a04084d10010a040804104d0a0508021094020a04080810090a04083810060a05084710d8040a0508061090030a05080910c8010a050801108a010a05080a10b0090a0408371003",
+                       "0a0508661090030a04086710090a04086910030a050865109402"),
+            [1001] = ("08e90710e18781d7061801207828c49243f201193200320032003200320032005a0b0803108e56180130013802f80101d20203000000da0203000000ea02030000009203020801a2030100da030100e2030100f00303",
+                       "321cf5fbe204a1fee20485ffe204cd80e304b181e304bb81e304b3f6dd2f48cbf2b702620482ade204",
+                       "0a05080910ac020a04080110600a04080810080a04080410390a05084710d8040a0508061084070a04084d10010a05080210ac010a04083710030a05083910e8070a05080a10b0090a04081810020a04080f10320a0408381006",
+                       "0a05086510ac010a0508661084070a04086710080a0408691003"),
+        };
+
         /// <summary>The battle issued at <c>CS_StageStart</c>, echoed back when the client commits a lineup.</summary>
         private sealed record PendingBattle(uint StageId, long Id, long Seed);
 
@@ -66,15 +89,16 @@ namespace NTRSimulator.GameServer.Handlers
                 StcStageId = battle.StageId,
                 StageClass = JLHABLIBDCH.Pve,
                 RandomSeed = battle.Seed,
-                BattleLevel = 1,
+                BattleLevel = 6,   // retail's own SC_StageStart carries 6 (live 2.7 capture)
                 Side = FMMHAOHCKFN.Player1,
-                PredeploymentComplated = true,
-                LeaderId = deployed.Count > 0 ? deployed[0].Gun : 0,
-                // 2.7 has a formation-reference path the older payloads never used: the stage names the
-                // formation the client should fight with, and asks it to sync that formation. The id matches
-                // the group served by CustomFormationHandler (CLHJOEOIFHP.DCKBFGJJMFG = 1).
-                FormationId = FormationId,
-                NeedSyncFormation = true,
+                // Serialised by hand at the end of the stage instead, so the fields come out in the same order
+                // as retail's (f9 camps, then f16): appending camps to an already-serialised stage put f9 after
+                // f16 and the client rejected the message outright.
+                PredeploymentComplated = false,
+                // Everything else is left at its default because retail's own SC_StageInto carries only
+                // f1, f2, f4, f5, f7, f8, f9 (camps) and f16. LeaderId / BattleType / FormationId /
+                // NeedSyncFormation were guesses; if any of them has a different wire type in 2.7 the
+                // client throws away the whole message and retries CS_StageInto forever.
             };
 
             stage.UserSides[connection.Account.Uid] = FMMHAOHCKFN.Player1;
@@ -88,7 +112,13 @@ namespace NTRSimulator.GameServer.Handlers
             // The camp (the team) cannot be expressed through the generated message classes: this build's
             // camp-unit type is declared empty, so ToByteArray() would emit zero-length units. The main
             // message is therefore assembled by hand, appending the camps field to the serialized stage.
-            SendStageIntoRaw(connection, stage, deployed);
+            // Proven this phase: with no camps the battle runs normally (allied turn, enemy acting) but the
+            // player never gets a unit, so the team must come from camps. Every earlier camp attempt was
+            // polluted by the lineup bug, so this is the first clean test of the unit layout.
+            // Read the sequence BEFORE the inventory query below: SendSequenceId is whatever arrived last, so
+            // a heartbeat during the query would make the reply belong to the wrong request and be discarded.
+            ushort requestSequence = connection.SendSequenceId;
+            SendStageIntoRaw(connection, requestSequence, stage, deployed, request, inventoryService.GetPlayerInventory<GunEntity>(connection.Account!.Uid));
         }
 
         /// <summary>
@@ -103,44 +133,90 @@ namespace NTRSimulator.GameServer.Handlers
         /// </remarks>
 
         /// <summary>Builds and sends <c>SC_StageInto</c> with the camps field spliced in by hand.</summary>
-        private static void SendStageIntoRaw(Connection connection, StageBattle stage, List<(uint Point, uint Gun)> deployed)
+        private static void SendStageIntoRaw(Connection connection, ushort requestSequence, StageBattle stage, List<(uint Point, uint Gun)> deployed, CS_StageInto request, GunEntity[] ownedGuns)
         {
             byte[] stageBytes = stage.ToByteArray();
 
-            // camps (field 9) -> one camp: { side = 1, unit* } ; unit = { gun_id = 1, point_id = 2, kind = 7 }
-            byte[] units = [];
-            foreach ((uint point, uint gun) in deployed)
+            // The exact field numbering inside a 2.7 camp unit is unknown, so this sends several encodings at
+            // once: one camp per interpretation. Unknown field numbers are ignored by protobuf, so the client
+            // reads whichever camp it understands. The client's own BattleAiGun bytes (from the formation it
+            // just sent) are embedded verbatim where a nested-gun field is plausible, mirroring the retail
+            // capture where the unit carried a nested gun payload.
+            Dictionary<uint, byte[]> formationGuns = [];
+            foreach (BattleAiGun gun in request.EAKPANJHEGG.Guns)
             {
-                byte[] unit = Concat(
-                    VarintField(1, gun),
-                    VarintField(2, point),
-                    VarintField(7, 1));
-                units = Concat(units, LenDelim(2, unit));
+                formationGuns[gun.GunId] = gun.ToByteArray();
             }
 
-            byte[] camp = Concat(VarintField(1, (ulong)FMMHAOHCKFN.Player1), units);
-            byte[] camps = LenDelim(9, camp);
+            List<byte[]> camps = [];
 
-            byte[] payload = LenDelim(2, Concat(stageBytes, camps));   // SC_StageInto.stage
+            void AddCamp(Func<(uint Point, uint Gun), byte[]> buildUnit)
+            {
+                byte[] units = [];
+                foreach ((uint point, uint gun) in deployed)
+                {
+                    units = Concat(units, LenDelim(2, buildUnit((point, gun))));
+                }
+                camps.Add(LenDelim(9, Concat(VarintField(1, (ulong)FMMHAOHCKFN.Player1), units, LenDelim(7, []))));
+            }
 
-            const ushort msgId = 10307;                     // SC_StageInto
-            int bodyLength = payload.Length + 4;            // packet header (id + length) + payload
+            // Copied from a live 2.7 battle (Darkwinter, campaign level): a camp unit wraps the doll's whole
+            // record, not just its id -
+            //   camp  { f1 = side, f2 = unit*, f7 = "" }
+            //   unit  { f1 = <272B> }
+            //     f1 = <89B gun record: id, timestamp, level, exp, costume, talents...>
+            //     f2 = deploy point, f3 = "(0.0, 0.0, 0.0)", f24 = 1
+            Dictionary<uint, GunEntity> gunsById = ownedGuns.ToDictionary(g => g.GunId);
 
-            ushort seq = connection.SendSequenceId;
-            byte[] header =
-            [
-                (byte)(seq & 0xFF),
-                (byte)(seq >> 8),
-                (byte)(bodyLength >> 8),                    // big-endian, unmasked (encryption byte 0)
-                (byte)(bodyLength & 0xFF),
-                0x00,
-            ];
+            AddCamp(d =>
+            {
+                // Only the fields retail populates, and only as plain numbers: serialising our own Gun
+                // message here made the client drop the whole reply (236 retries of CS_StageInto), because a
+                // field whose wire type differs from 2.7's Gun schema poisons the parse.
+                if (RetailUnits.TryGetValue(d.Gun, out var captured))
+                {
+                    byte[] capturedUnit = Concat(
+                        LenDelim(1, Convert.FromHexString(captured.Record)),
+                        VarintField(2, d.Point),
+                        LenDelim(3, Encoding.UTF8.GetBytes("(0.0, 0.0, 0.0)")),
+                        LenDelim(11, Convert.FromHexString(captured.F11)),
+                        LenDelim(22, Convert.FromHexString(captured.F22)),
+                        LenDelim(23, Convert.FromHexString(captured.F23)),
+                        VarintField(24, (ulong)(deployed.IndexOf(d) + 1)));
+                    return LenDelim(1, capturedUnit);
+                }
 
-            byte[] packet = Concat(
-                new byte[] { (byte)(msgId & 0xFF), (byte)(msgId >> 8), (byte)(payload.Length & 0xFF), (byte)(payload.Length >> 8) },
-                payload);
+                byte[] gunRecord = gunsById.TryGetValue(d.Gun, out GunEntity? gun)
+                    ? Concat(
+                        VarintField(1, gun.GunId),
+                        VarintField(2, (ulong)DateTimeOffset.UtcNow.ToUnixTimeSeconds()),
+                        VarintField(3, (ulong)Math.Max(gun.Level, 1)))
+                    : [];
 
-            connection.SendRawMainMessageHexStream(Concat(header, packet));
+                byte[] unitInfo = Concat(
+                    LenDelim(1, gunRecord),
+                    VarintField(2, d.Point),
+                    LenDelim(3, Encoding.UTF8.GetBytes("(0.0, 0.0, 0.0)")),
+                    VarintField(24, 1));
+
+                return LenDelim(1, unitInfo);
+            });
+
+            byte[] campsBytes = Concat(camps.ToArray());
+
+            byte[] payload = LenDelim(2, Concat(stageBytes, campsBytes, VarintField(16, 1)));   // stage: ... f9 camps, f16
+
+            // Framing is left to the framework: BasePacket takes the raw protobuf payload and MainMessage
+            // writes the 5-byte header. The previous hand-rolled header was rejected by the client, which
+            // simply retried CS_StageInto (WeakNet ... 10306) and left a spinner up.
+            Serilog.Log.Information("StageInto raw: {Hex}", Convert.ToHexString(payload));
+            BasePacket packet = new(10307, payload);
+            // Retail frames this reply with encryption byte = body length >> 8 and the length XOR-masked with
+            // it; MainMessage writes that masking itself when the byte is non-zero.
+            ushort replyBodyLength = checked((ushort)(BasePacketHeader.HeaderLength + payload.Length));
+            byte replyEncryption = (byte)(replyBodyLength >> 8);
+            MainMessage main = new(requestSequence, replyEncryption, packet);
+            connection.SendRawMainMessageHexStream(main.ToRawMessageData());
         }
 
         private static byte[] Concat(params byte[][] parts)
@@ -180,10 +256,14 @@ namespace NTRSimulator.GameServer.Handlers
 
             SC_StageUsableGuns reply = new() { StageId = request.StageId };
 
-            // lineup_guns keyed by DEPLOY POINT (the shape P163 used): the deployment screen and, we now
-            // suspect, the battle team both read this map by the point the doll stands on. P163 reported a
-            // shrunken picker but the client's team count was never read, so this re-runs that shape and the
-            // log line below is what we watch.
+            // The client looks every entry of `lineup` up in its GUN list - its own error named a deploy
+            // point ("GunList 找不到 1310745") when `lineup` held points, and it still did after the map was
+            // re-keyed by point. So `lineup` carries gun ids, and `lineup_guns` is the roster keyed by gun id.
+            foreach (GunEntity gun in guns)
+            {
+                reply.LineupGuns[gun.GunId] = gun.ToProtoGunCharacter();
+            }
+
             StageConfigData? config = tableService.GetTable<StageConfigData>()
                 .FirstOrDefault(s => s.StageId == request.StageId);
 
@@ -192,16 +272,15 @@ namespace NTRSimulator.GameServer.Handlers
             if (slots <= 0) slots = points.Count;
 
             int assigned = 0;
-            for (int i = 0; i < points.Count && i < slots && i < guns.Length; i++)
+            foreach (GunEntity gun in guns.Take(Math.Min(slots, guns.Length)))
             {
-                reply.Lineup.Add(points[i]);
-                reply.LineupGuns[points[i]] = guns[i].ToProtoGunCharacter();
+                reply.Lineup.Add(gun.GunId);
                 assigned++;
             }
 
             Serilog.Log.Information(
-                "StageUsableGuns: uid {Uid} stage {Stage} -> {Assigned} point-keyed dolls on [{Points}] ({Slots} slots)",
-                connection.Account.Uid, request.StageId, assigned, string.Join(",", reply.Lineup), slots);
+                "StageUsableGuns: uid {Uid} stage {Stage} -> lineup [{Lineup}] of {Count} dolls ({Slots} slots, {Points} points)",
+                connection.Account.Uid, request.StageId, string.Join(",", reply.Lineup), guns.Length, slots, points.Count);
 
             connection.Send(reply);
         }
@@ -239,6 +318,11 @@ namespace NTRSimulator.GameServer.Handlers
         {
             if (connection.Account is null) return;
 
+            // The reply must carry THIS request's sequence: the handler queries the database before replying,
+            // and connection.SendSequenceId is whatever arrived last, so a heartbeat in between made the
+            // client discard the reply as belonging to another request.
+            ushort requestSequence = connection.SendSequenceId;
+
             long battleId = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
             long seed = Random.Shared.NextInt64(1, long.MaxValue);
 
@@ -255,7 +339,7 @@ namespace NTRSimulator.GameServer.Handlers
                 StcStageId = request.StcStageId,
                 StageClass = JLHABLIBDCH.Pve,
                 RandomSeed = seed,
-                BattleLevel = 1,
+                BattleLevel = 6,   // retail's own SC_StageStart carries 6 (live 2.7 capture)
                 Side = FMMHAOHCKFN.Player1,
                 Auto = request.IsAuto,
                 FormationId = FormationId,
