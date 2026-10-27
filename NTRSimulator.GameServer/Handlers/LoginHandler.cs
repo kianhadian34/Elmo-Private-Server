@@ -21,6 +21,17 @@ namespace NTRSimulator.GameServer.Handlers
         NTRSimulatorDbContext db
         ) : LoginHandlerBase
     {
+        /// <summary>
+        /// Materials a fresh account needs to actually use the systems we implement: the neural-expansion
+        /// Stock Boost Bars (T1-T7, item 8328-8334) and Analysis Blueprints (8301, the weapon level-up cost).
+        /// Counts are deliberately generous - this is a private server, not an economy.
+        /// </summary>
+        private static readonly (uint ItemId, int Count)[] StarterItems =
+        [
+            (8328, 9999), (8329, 9999), (8330, 9999), (8331, 9999), (8332, 9999), (8333, 9999), (8334, 9999),
+            (8301, 50000),
+        ];
+
         public override void HandleLogin(CS_Login req, Connection connection)
         {
             var session = PlayerSessionManager.Instance.GetSession(req.Token);
@@ -67,6 +78,31 @@ namespace NTRSimulator.GameServer.Handlers
                     inventoryService.AddAll<CostumePartEntity>(account.Uid);
                     Log.Information("Login: granted all costume accessories to uid {Uid} ({Before} -> {After})",
                         account.Uid, ownedParts, tableService.GetTable<PartsListData>().Count);
+                }
+            }
+
+            // Starter resources (P220). Granted once per account, keyed on the first id being absent, so a normal
+            // login is a single lookup. NTR_STARTER_ITEMS=0 disables it.
+            if (Environment.GetEnvironmentVariable("NTR_STARTER_ITEMS") != "0")
+            {
+                ItemEntity[] ownedItems = inventoryService.GetPlayerInventory<ItemEntity>(account.Uid);
+
+                // Skip anything already owned: an insert for an existing (account, item) pair violates the
+                // unique index and aborted the whole grant (P220).
+                List<uint> granted = [];
+                foreach ((uint itemId, int count) in StarterItems)
+                {
+                    if (ownedItems.Any(owned => owned.ItemId == itemId)) continue;
+
+                    inventoryService.Add<ItemEntity>(account.Uid,
+                        new ItemEntity { ItemId = itemId, Count = count, Type = 3 });
+                    granted.Add(itemId);
+                }
+
+                if (granted.Count > 0)
+                {
+                    Log.Information("Login: granted {Count} starter item stacks to uid {Uid} ({Items})",
+                        granted.Count, account.Uid, string.Join(",", granted));
                 }
             }
 

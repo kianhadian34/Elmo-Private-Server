@@ -142,7 +142,8 @@ namespace NTRSimulator.GameServer.Handlers
                 return;
             }
 
-            uint maxLevel = MaxGunLevel();
+            // The cap comes from the doll's expansion tier, not the table maximum: 20 at tier 1, +10 per tier.
+            uint maxLevel = LevelCapForClass(gun.GunClass);
             uint target = request.Level == 0 ? (uint)gun.Level + 1 : request.Level;
 
             if (target <= (uint)gun.Level || target > maxLevel)
@@ -191,6 +192,48 @@ namespace NTRSimulator.GameServer.Handlers
                 return 60;
             }
         }
+
+        /// <summary>
+        /// Neural Expansion ("Expand"). Unimplemented in the base class, so the button hung on a server error.
+        /// <c>gun_class</c> is the expansion tier: tier 1 caps the doll at level 20, and each further tier raises
+        /// the cap by 10 (the client's own screen says "Raises Maximum Level To 30"). Costs are not charged.
+        /// </summary>
+        public override void HandleGunClassUpdate(CS_GunClassUpdate request, Connection connection)
+        {
+            if (connection.Account is null) return;
+            uint uid = connection.Account.Uid;
+
+            GunEntity? gun = inventoryService.GetPlayerInventory<GunEntity>(uid)
+                .FirstOrDefault(candidate => candidate.GunId == request.GunId);
+
+            if (gun is null)
+            {
+                Log.Warning("GunClassUpdate: uid {Uid} has no doll {Doll}", uid, request.GunId);
+                return;
+            }
+
+            if (gun.GunClass < MaxGunClass)
+            {
+                gun.GunClass += 1;
+                db.SaveChanges();
+                Log.Information("GunClassUpdate: doll {Doll} expanded to class {Class} (level cap {Cap})",
+                    gun.GunId, gun.GunClass, LevelCapForClass(gun.GunClass));
+            }
+            else
+            {
+                Log.Information("GunClassUpdate refused: doll {Doll} already at max class {Class}",
+                    gun.GunId, gun.GunClass);
+            }
+
+            connection.Send(new SC_GunClassUpdate { GunId = gun.GunId, GunClass = gun.GunClass });
+
+        }
+
+        /// <summary>Highest expansion tier: tier 1 caps at level 20, tier 5 at 60.</summary>
+        private const uint MaxGunClass = 5;
+
+        /// <summary>Level cap for an expansion tier: 20, 30, 40, 50, 60.</summary>
+        private static uint LevelCapForClass(uint gunClass) => 20 + ((Math.Clamp(gunClass, 1, MaxGunClass) - 1) * 10);
 
         public override void HandleGunRemouldingPlugins(CS_GunRemouldingPlugins request, Connection connection)
         {

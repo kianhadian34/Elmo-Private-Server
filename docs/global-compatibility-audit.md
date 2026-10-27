@@ -19921,3 +19921,29 @@ talent block carries the weapon definition id at `f30.f11.f2`:
 with the same index repeated in `f62`. The shared template carried Groza's `11010`, so **every doll displayed Retired
 OTs-14 while her attack came from her own weapon** — the numbers were right and only the display was wrong.
 `BuildRecordTail` now builds the block per doll from her equipped weapon's definition id.
+
+### P220–P223 — neural expansion, starter materials, and the expansion animation
+
+**Neural Expansion ("Expand") was unimplemented**, exactly like the two level-ups: the client sent
+`CS_GunClassUpdate { gun_id }` (11109) and `HandleGunClassUpdate` threw `NotImplementedException`, so the button hung on
+a server spinner. Implemented in `GunHandler`: increments `GunEntity.GunClass`, saves, replies
+`SC_GunClassUpdate { gun_id, gun_class }`. Verified in game — `GunClassUpdate: doll 1017 expanded to class 2`.
+
+`GunClassData` confirms the tier model used: class `Ⅰ`→cap **20**, `Ⅱ`→30, `Ⅲ`→40, `Ⅳ`→50, `Ⅴ`→60. Doll level-up now
+takes its cap from the doll's class (`20 + (class-1)*10`) instead of the table maximum, so the two systems agree.
+
+**Starter materials.** The weapon level-up was blocked by an empty inventory, not by code: `GunWeaponExpData.CostItem`
+= **8301** (Analysis Blueprint). The neural-expansion bars are items **8328–8334** (Stock Boost Bar T1–T7), found by
+matching the English name table against `ItemData`. `LoginHandler` now grants a starter set (bars 8328-8334 x9999,
+blueprints 8301 x50000) on login, skipping anything already owned — the first version re-inserted an existing item and
+aborted the whole grant on `IX_Items_AccountUid_ItemId`. `NTR_STARTER_ITEMS=0` disables it.
+
+**The expansion animation is client-side and cannot be driven from the protocol.** Each doll has two clips, named
+`c_<model>01_Upgrade` and `c_<model>01_Class`; `GunCharacterData` f37/f38 only *override* those names when they
+deviate (e.g. `c_LevaSSR_Upgrade`), so a doll without the fields still has the animation. There is **no cutscene or
+animation message** anywhere near `MSG_CS_GunClassUpdate` (11109) — the nearest are unrelated `GetAvgInfo`/`LobbyWatchAvgDuo`.
+The client decides locally, so the expand succeeds and no animation plays. A refreshed `SC_Guns` after the class update
+was tried and made no difference; it was reverted rather than left in as speculative code.
+
+**Correction to an earlier claim in this session:** f37/f38 being absent does **not** mean a doll has no expansion
+animation — the fields are name overrides, and the clip name is conventional. Soppo and Sakura do have one.
