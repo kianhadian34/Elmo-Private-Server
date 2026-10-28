@@ -19,6 +19,11 @@ namespace NTRSimulator.GameServer.Handlers
         NTRSimulatorDbContext db,
         ITableService tableService) : GunHandlerBase
     {
+        /// <summary>
+        /// Combat Report — the item that pays for doll level-ups ("Can be used to upgrade Dolls").
+        /// </summary>
+        private const uint DollExpItemId = 25;
+
         public override void HandleGuns(CS_Guns request, Connection connection)
         {
             if (connection.Account == null) return;
@@ -124,9 +129,19 @@ namespace NTRSimulator.GameServer.Handlers
 
         /// <summary>
         /// The base class left this unimplemented, so a click on "level up" reached a NotImplementedException and
-        /// the client appeared to do nothing. Levels are applied directly here - the cost in EXP items is not
-        /// charged, which is intentional on a private server.
+        /// the client appeared to do nothing.
         /// </summary>
+        /// <remarks>
+        /// The client sends only <c>{ gunId, level }</c> — no item and no exp — so the server derives the price and
+        /// reports the resulting exp. It used to apply the level for free and echo back a stale <c>exp</c>: with
+        /// <c>exp = 120</c> stored on a level-2 doll whose next level needs 2, the client computed
+        /// <c>2 - 120 = -118</c> and printed the cost as "9999999/-118" (observed 2026-10-28).
+        ///
+        /// `Gun.exp` is progress *within* the current level, and `GunLevelExpData[level].Exp` is what that level
+        /// needs: the requirement for level 3 is 2. The price of a level-up is therefore
+        /// <c>required(target) - exp</c>, paid in Combat Reports (item 25, "Can be used to upgrade Dolls"), and exp
+        /// resets to 0 at the new level.
+        /// </remarks>
         public override void HandleGunLevelUp(CS_GunLevelUp request, Connection connection)
         {
             if (connection.Account is null) return;
@@ -159,9 +174,46 @@ namespace NTRSimulator.GameServer.Handlers
                 return;
             }
 
-            gun.Level = (int)target;
-            db.SaveChanges();
+            // ---- charge the level-up ----
+            GunLevelExpData? requirement = tableService.GetTable<GunLevelExpData>()
+                .FirstOrDefault(row => row.Level == target);
 
+            long owed = (long)(requirement?.Exp ?? 0) - gun.Exp;
+            if (owed < 0) owed = 0;
+
+            if (owed > 0)
+            {
+                ItemEntity? reports = inventoryService.GetPlayerInventory<ItemEntity>(uid)
+                    .FirstOrDefault(item => item.ItemId == DollExpItemId);
+
+                int held = reports?.Count ?? 0;
+
+                if (held < owed)
+                {
+                    Log.Information(
+                        "GunLevelUp refused: doll {Doll} -> level {Level} needs {Need} x item {Item}, has {Have}",
+                        gun.GunId, target, owed, DollExpItemId, held);
+
+                    // Answer with the untouched state so the client stops waiting and shows the real numbers.
+                    connection.Send(new SC_GunLevelUp
+                    {
+                        GunId = gun.GunId,
+                        Level = (uint)gun.Level,
+                        Exp = gun.Exp,
+                    });
+                    return;
+                }
+
+                reports!.Count -= (int)owed;
+                if (reports.Count <= 0) db.Items.Remove(reports);
+
+                Log.Information("GunLevelUp: doll {Doll} -> level {Level} cost {Cost} x item {Item}",
+                    gun.GunId, target, owed, DollExpItemId);
+            }
+
+            gun.Level = (int)target;
+            gun.Exp = 0;
+            db.SaveChanges();
             Log.Information("GunLevelUp: doll {Doll} -> level {Level}", gun.GunId, gun.Level);
 
             connection.Send(new SC_GunLevelUp
