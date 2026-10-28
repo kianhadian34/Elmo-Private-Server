@@ -95,59 +95,42 @@ harness, anything:
 Watch-and-inject stays enabled by default (`--no-watch` disables it) *because* it now goes through the same
 guard; that guard is the condition of its existence, not an optional extra.
 
-## Resetting the account to starter state
+## Resetting the account to the starter account
 
-Starter state = Nemesis `1008` + Groza `1017`, both Grade 0, each with its default weapon, no items,
-only their two default costumes.
-
-**Back up first** — `psql` is a native Windows binary, so it cannot read MSYS paths like `/c/Users/...`;
-use `C:/Users/...`:
+**The starter account is a snapshot, not a description.** `scripts/starter-account.sql` restores uid 1 to exactly the
+state the account was in when the snapshot was taken (captured 2026-10-28). Run it with the server stopped:
 
 ```bash
 export PATH="/c/Program Files/PostgreSQL/16/bin:$PATH"
-PW=$(grep -oE 'Password=[^";]*' NTRSimulator/appsettings.json | head -1 | cut -d= -f2-); export PGPASSWORD="$PW"
-B="C:/Users/IMMorTal34/AppData/Local/hermes/cache/scratch/pNNN/save-backup"; mkdir -p "$B"
-for t in Guns Weapons Items Costumes GachaProgress; do
-  psql -w -U postgres -h 127.0.0.1 -d ntrsimulator -c "\copy (SELECT * FROM \"$t\") TO '$B/$t.csv' CSV HEADER"
-done
+export PGPASSWORD=$(python -c "import json,re;print(re.search(r'Password=([^;]+)',json.load(open('NTRSimulator/appsettings.json'))['ConnectionStrings']['Postgres'],re.I).group(1))")
+psql -U postgres -d ntrsimulator -f scripts/starter-account.sql
 ```
 
-```sql
-BEGIN;
-DELETE FROM "Weapons" WHERE "GunId" NOT IN (SELECT "Id" FROM "Guns" WHERE "GunId" IN (1008,1017));
-DELETE FROM "Guns"    WHERE "GunId" NOT IN (1008,1017);
-DELETE FROM "Items"   WHERE "AccountUid" = 1;
-DELETE FROM "Costumes" WHERE "CostumeId" NOT IN (1100800, 1101700);
-UPDATE "GachaProgress" SET "Step" = 0;
-UPDATE "Guns" SET "Grade" = 0, "Level" = 1, "Exp" = 120, "Energy" = 120;
-COMMIT;
+The script deletes every account-scoped row for uid 1 and re-inserts the snapshot with **explicit row ids**
+(`OVERRIDING SYSTEM VALUE`), then re-seeds the identity sequences, so the restored rows are byte-identical — including
+`Guns.WeaponId` pointing at weapon rows 2069/2070.
+
+### What the starter account contains
+
+| Table | Rows | Contents |
+|---|---|---|
+| `Guns` | 2 | Nemesis `1008`, Groza `1017` — level 1, grade 0, class 1, exp/energy 120, costumes `1100803` / `1101705`, all talent state empty |
+| `Weapons` | 2 | `11009` (`.50 Nemesis`, OM50) on 1008, `11023` (**OTs-14**) on 1017 — level 1, `Weapons.GunId` = the **doll id** |
+| `Items` | 21 | starter gift box (Sardis Gold 50k, Combat Report 80k, Analysis Blueprint 90k, Credit Token 980, Access Key 10, Basic Info Core 6, Collapse Piece 1000, Targeted Access 100) + Stock Boost Bar T1-T7 x9999 + Transcription Conductor I-VI x9999 |
+| `Costumes` | 177 | every costume |
+| `CostumeParts` | 327 | every accessory |
+| `GachaProgress` | 18 | `Step 0`, pity counters as captured |
+
+Regenerate the snapshot after deliberately changing the starter definition:
+
+```bash
+python ~/AppData/Local/hermes/cache/scratch/p153/make_starter_snapshot.py   # rewrites scripts/starter-account.sql
 ```
 
-### The trap
+`Weapons.GunId` holds the **doll id** (`Guns.GunId`, e.g. 1008), NOT `Guns.Id`: `GunService.CreateDefaultWeapon` is
+called with `gData.Id` (the doll id) and the client resolves the weapon's owner through it. A row id there leaves the
+weapon screen showing `TEXTNAME` instead of the doll's name.
 
-`Weapons.GunId` holds the **doll id** (`Guns.GunId`, e.g. 1008), NOT `Guns.Id` — `GunService.CreateDefaultWeapon` is
-called with `gData.Id`, the doll id, and the client resolves the weapon's owner through it (a row id there leaves the
-weapon screen showing `TEXTNAME` instead of the doll's name). After the guns are
-deleted and re-created, their row ids change, and the weapon rows still pointing at the old ids get
-swept by the first `DELETE` — leaving both starter dolls weaponless while `Guns.WeaponId` references
-rows that no longer exist. Always re-create the weapons and relink:
-
-```sql
-INSERT INTO "Weapons" ("WeaponId","Level","CurExp","BreakTimes","GunId","TimeCreated","AccountUid","Flags","EquippedSkinId","EquippedModIds")
-SELECT 11009,1,0,1,g."GunId",now(),1,0,0,'{}' FROM "Guns" g WHERE g."GunId"=1008;
-INSERT INTO "Weapons" ("WeaponId","Level","CurExp","BreakTimes","GunId","TimeCreated","AccountUid","Flags","EquippedSkinId","EquippedModIds")
-SELECT 11023,1,0,1,g."GunId",now(),1,0,0,'{}' FROM "Guns" g WHERE g."GunId"=1017;
-UPDATE "Guns" g SET "WeaponId" = w."Id" FROM "Weapons" w WHERE w."GunId" = g."GunId";
-
--- verify (expect 2/2/0/2 and both weapons resolved)
-SELECT (SELECT count(*) FROM "Guns") guns, (SELECT count(*) FROM "Weapons") weapons,
-       (SELECT count(*) FROM "Items") items, (SELECT count(*) FROM "Costumes") costumes;
-SELECT g."GunId", g."Grade", g."WeaponId", w."WeaponId" AS weapon_def
-FROM "Guns" g LEFT JOIN "Weapons" w ON w."Id" = g."WeaponId" ORDER BY g."GunId";
-```
-
-Then restart the server and relaunch the client — the roster is sent at login, so an in-place reset is
-not visible until re-login.
 
 ## Restarting game + server (the loop to use for every test)
 
