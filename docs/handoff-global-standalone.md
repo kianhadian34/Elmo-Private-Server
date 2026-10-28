@@ -115,8 +115,8 @@ The script deletes every account-scoped row for uid 1 and re-inserts the snapsho
 | Table | Rows | Contents |
 |---|---|---|
 | `Guns` | 2 | Nemesis `1008`, Groza `1017` — level 1, grade 0, class 1, exp/energy 120, costumes `1100803` / `1101705`, all talent state empty |
-| `Weapons` | 2 | `11009` (`.50 Nemesis`, OM50) on 1008, `11023` (**OTs-14**) on 1017 — level 1, `Weapons.GunId` = the **doll id** |
-| `Items` | 21 | starter gift box (Sardis Gold 50k, Combat Report 80k, Analysis Blueprint 90k, Credit Token 980, Access Key 10, Basic Info Core 6, Collapse Piece 1000, Targeted Access 100) + Stock Boost Bar T1-T7 x9999 + Transcription Conductor I-VI x9999 |
+| `Weapons` | 52 | `11009` (`.50 Nemesis`, OM50) on 1008 and `11023` (**OTs-14**) on 1017, each level 1 with `Weapons.GunId` = the **doll id**; the remaining 50 are unassigned gacha weapons (`GunId = 0`) as captured |
+| `Items` | 22 | every stackable set to **999,999,999** (Sardis Gold, Combat Report, Analysis Blueprint, Credit Token, Access Key, Basic Info Core, Collapse Piece, Targeted Access Permission, Redundant Pieces, Stock Boost Bar T1-T7, Transcription Conductor I-VI) |
 | `Costumes` | 177 | every costume |
 | `CostumeParts` | 327 | every accessory |
 | `GachaProgress` | 18 | `Step 0`, pity counters as captured |
