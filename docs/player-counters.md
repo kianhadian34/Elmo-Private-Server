@@ -149,3 +149,42 @@ and confirmed the build regenerates `tcp/GF2Deobfuscated.cs` with `ValueFieldNum
 pushes a `SC_PlayerCounterSync` containing the condition counters after `SC_MomentFetch`.
 
 **Build:** `dotnet build NTRSimulator.sln` → 0 errors. Server up, 2 listeners, 0 errors.
+
+### 5.5 — first push of synthetic condition counters (failed)
+
+Built `DollConditionCounters` and pushed it from `HandleLogin`. Verified on the wire — the log shows the push with
+**10 condition counters**, correctly shaped and including Groza's:
+
+```
+id=900004 (sCounterSystemAchievement:410171) value={'value': 58} target=58 packed=[58, 1017]
+id=900005 (sCounterSystemAchievement:410172) value={'value': 58} target=58 packed=[58, 1017]
+```
+
+**Result: poses still locked.** So arriving at the client with the right shape is not sufficient.
+
+### 5.6 — retail-exact ids and values (failed)
+
+Retail's counter ids are not derived from the doll — Groza's is `4`, Nemesis's is `1`, Krolik's is `23` — and
+`Params.value` differs per doll (`34`, `60`, `1`). Hypothesised that the client matches on the counter id and/or the
+value, so the three known dolls were reproduced verbatim (retail's id, retail's value, one counter watching both of
+the doll's conditions) while unknown dolls kept the synthetic form.
+
+**Result: poses still locked** for all three mirrored dolls.
+
+### 5.7 — conclusion on counters: not the pose gate
+
+Two well-formed attempts fail, including a byte-faithful copy of retail's own counter for Groza. The counter system is
+therefore **not** what the dorm pose list reads, and this line of work is closed. The `SC_PlayerCounterSync` gap
+(81 vs 2 per session) is still a real difference from retail and worth filling for other reasons, but it does not
+explain the poses.
+
+`docs/global-compatibility-audit.md` P231 keeps the pose gate open. Next planned step: capture retail **while the pose
+panel is being opened**, so the message sequence immediately before the list is drawn can be read, instead of diffing
+a whole session.
+
+### 5.8 — the `IsAllTalentUnlock` hack is removed
+
+Every doll had `IsAllTalentUnlock = true`, which is what made the Neural Helix render its node tree at all (P225) — and
+it also left every doll with its Common Keys available, regardless of progression. At the account owner's request this
+is reverted: `IsAllTalentUnlock = false` on all dolls. The Helix tree is hidden again until the real unlock condition
+is modelled. Recorded here so the trade-off is explicit: a readable Helix with false state, or an honest empty one.

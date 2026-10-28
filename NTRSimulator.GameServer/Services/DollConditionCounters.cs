@@ -29,6 +29,22 @@ namespace NTRSimulator.GameServer.Services
         /// <summary>The satisfaction value retail uses for these counters.</summary>
         public const int TargetValue = 58;
 
+        /// <summary>
+        /// Counters copied verbatim from the live server, keyed by the doll they belong to.
+        /// </summary>
+        /// <remarks>
+        /// Retail's counter ids are not derived from the doll (Groza's is 4, Nemesis's is 1, Krolik's is 23), and the
+        /// value in `counter.Params.value` differs per doll (34, 60, 1). Our first attempt invented ids from 900000
+        /// with a uniform value of 58 and the poses stayed locked, so the id and/or value are part of the lookup and
+        /// these are reproduced exactly.
+        /// </remarks>
+        private static readonly Dictionary<uint, (uint CounterId, int Value, uint[] Conditions)> RetailCounters = new()
+        {
+            [1008] = (1, 60, [410081, 410082]),   // Nemesis
+            [1017] = (4, 34, [410171, 410172]),   // Groza
+            [1001] = (23, 1, [410011, 410012]),   // Krolik
+        };
+
         /// <summary>Condition id → owning doll id, taken from the client's dorm formation table.</summary>
         public static Dictionary<uint, SortedSet<uint>> ConditionsByDoll(ITableService tables)
         {
@@ -55,7 +71,7 @@ namespace NTRSimulator.GameServer.Services
             return conditionsByDoll;
         }
 
-        /// <summary>Appends one satisfied condition counter per owned doll and condition.</summary>
+        /// <summary>Appends one condition counter per owned doll and condition.</summary>
         public static void Append(SC_PlayerCounterSync reply, IEnumerable<GunEntity> guns, ITableService tables)
         {
             Dictionary<uint, SortedSet<uint>> conditionsByDoll = ConditionsByDoll(tables);
@@ -67,6 +83,34 @@ namespace NTRSimulator.GameServer.Services
             foreach (uint dollId in owned.OrderBy(id => id))
             {
                 if (!conditionsByDoll.TryGetValue(dollId, out SortedSet<uint>? conditions)) continue;
+
+                // Retail's own counter for this doll, reproduced verbatim (id, value, watcher set) when known.
+                if (RetailCounters.TryGetValue(dollId, out (uint CounterId, int Value, uint[] Conditions) known))
+                {
+                    PlayerCounter retailShaped = new() { Id = known.CounterId };
+
+                    foreach (uint condition in known.Conditions)
+                    {
+                        retailShaped.Watchers.Add(new PlayerCounter.Types.Watcher
+                        {
+                            SystemId = (PlayerCounterSystem)1,
+                            UniqueId = condition,
+                            Focused = true,
+                            GBBABCAJHBL = condition,
+                        });
+                    }
+
+                    retailShaped.Counter = new PlayerCounter.Types.Counter
+                    {
+                        Id = known.CounterId,
+                        Num = new PlayerCounter.Types.Params { Value = known.Value },
+                        DNGBLDDNGIN = TargetValue,
+                        BBFIKDDGMFN = { TargetValue, (int)dollId },
+                    };
+
+                    reply.Counters.Add(retailShaped);
+                    continue;
+                }
 
                 foreach (uint condition in conditions)
                 {
