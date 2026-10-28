@@ -125,17 +125,19 @@ COMMIT;
 
 ### The trap
 
-`Weapons.GunId` is a **foreign key to `Guns.Id` (the row id), not to the doll id**. After the guns are
+`Weapons.GunId` holds the **doll id** (`Guns.GunId`, e.g. 1008), NOT `Guns.Id` — `GunService.CreateDefaultWeapon` is
+called with `gData.Id`, the doll id, and the client resolves the weapon's owner through it (a row id there leaves the
+weapon screen showing `TEXTNAME` instead of the doll's name). After the guns are
 deleted and re-created, their row ids change, and the weapon rows still pointing at the old ids get
 swept by the first `DELETE` — leaving both starter dolls weaponless while `Guns.WeaponId` references
 rows that no longer exist. Always re-create the weapons and relink:
 
 ```sql
 INSERT INTO "Weapons" ("WeaponId","Level","CurExp","BreakTimes","GunId","TimeCreated","AccountUid","Flags","EquippedSkinId","EquippedModIds")
-SELECT 11009,1,0,1,g."Id",now(),1,0,0,'{}' FROM "Guns" g WHERE g."GunId"=1008;
+SELECT 11009,1,0,1,g."GunId",now(),1,0,0,'{}' FROM "Guns" g WHERE g."GunId"=1008;
 INSERT INTO "Weapons" ("WeaponId","Level","CurExp","BreakTimes","GunId","TimeCreated","AccountUid","Flags","EquippedSkinId","EquippedModIds")
-SELECT 11023,1,0,1,g."Id",now(),1,0,0,'{}' FROM "Guns" g WHERE g."GunId"=1017;
-UPDATE "Guns" g SET "WeaponId" = w."Id" FROM "Weapons" w WHERE w."GunId" = g."Id";
+SELECT 11023,1,0,1,g."GunId",now(),1,0,0,'{}' FROM "Guns" g WHERE g."GunId"=1017;
+UPDATE "Guns" g SET "WeaponId" = w."Id" FROM "Weapons" w WHERE w."GunId" = g."GunId";
 
 -- verify (expect 2/2/0/2 and both weapons resolved)
 SELECT (SELECT count(*) FROM "Guns") guns, (SELECT count(*) FROM "Weapons") weapons,
