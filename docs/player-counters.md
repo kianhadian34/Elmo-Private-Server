@@ -1,0 +1,151 @@
+# Player counters — the gate behind the dorm poses and the Neural Helix
+
+**Status:** in progress. This document is the working record for the counter work: what we tried, in what order, what
+the evidence was, and whether it worked. Nothing here is written from memory — every claim has the capture, query or
+run that produced it.
+
+Related: `global-compatibility-audit.md` (P231 has the dorm/pose context), `handoff-global-standalone.md`.
+
+---
+
+## 1. The observation that started this
+
+The dorm pose list gates three poses behind "Unlocked when <doll> reaches Level 20", and the Neural Helix gates node
+1-02 behind "Doll reaches level 1". Both stay locked for dolls whose level is demonstrably correct:
+
+- the client's own doll object holds `level = 20` (read out of live memory, `scratch/p153/scan_lewis.py`), and the
+  level-20 poses stay locked;
+- a fresh login with the doll at level 20 changes nothing (not a stale-snapshot problem);
+- the same happens with `exp = 685` (the value `GunLevelExpData` gives for level 20), with `auth_level = 20`, with
+  `grade = 6`/`gun_class = 5`/`level = 60`, and with affinity at 20;
+- retail's own `SC_Guns` record for Groza `1017` (level 8, exp 1, class 1, grade 0, costume `1101700`, affinity 1) was
+  reproduced on our server exactly, and the poses still stayed locked.
+
+Retail, on the same client build and the same client tables, shows those poses unlocked for a level-8 Groza. Our
+client tables are byte-identical to retail's (`DormFormationData`: 338 rows, the same 186 `unlockType` fields), so the
+answer is not table data either.
+
+## 2. What the dorm actually asks the server (retail capture, `retail6.pcap`)
+
+| Message | Retail reply |
+|---|---|
+| `SC_DormInfo` (11627) | `0a 00` — `info {}` empty |
+| `SC_GetDormFormationInfo` (10932) | zero-length |
+| `SC_GetCharacterDailyInfo` (10930) | zero-length |
+| `SC_EnterDorm` (11631) | echoes `gunId` |
+
+So the dorm's room list and pose unlock state are **client-side**. Everything our `DormHandler` used to invent (a
+hardcoded ten-doll map, then a roster map with guessed `273`/`545` room skins) was state retail never sends. Both
+handlers now answer exactly like retail (P231).
+
+## 3. Where the state actually lives: `SC_PlayerCounterSync`
+
+A session-wide diff of retail's traffic against ours showed a large gap in the counter system:
+
+| Message | Retail (one login session) | Ours before this work |
+|---|---|---|
+| `SC_PlayerCounterSync` (20038) | 81 messages, payloads to 3.3 KB, 102 distinct counters | 2 |
+| `SC_PlayerStatusCounterSync` (20063) | 50 messages, 372 status counters | 86, tiny |
+| `SC_NewGun` (11102) | 1 (60 B) | never sent |
+
+Decoding retail's `SC_PlayerCounterSync` produced the answer. Counters are `PlayerCounter { id, watchers[], counter }`,
+and the watchers name a `(system_id, unique_id)` condition. Three examples from the capture:
+
+```
+id=1   watchers=[s1:410081, s1:410082]   counter: num={2:60}  f4=58  packed=[58, 1008]
+id=4   watchers=[s1:410171, s1:410172]   counter: num={2:34}  f4=58  packed=[58, 1017]
+id=23  watchers=[s1:410011, s1:410012]   counter: num={2:1}   f4=58  packed=[58, 1001]
+```
+
+**`410171` and `410172` are exactly the `unlockType` values on Groza's two locked poses.** `410081`/`410082` are
+Nemesis's. So the pose gate and the Helix gate are the same mechanism: a player counter watching the condition id.
+
+### The condition id encodes the doll
+
+| Condition id | Decomposition | Meaning |
+|---|---|---|
+| `410081` | 4 · 1008 · 1 | doll 1008 (Nemesis), tier 1 |
+| `410171` | 4 · 1017 · 1 | doll 1017 (Groza), tier 1 |
+| `410621` | 4 · 1062 · 1 | doll 1062 (Lewis), tier 1 |
+| `410622` | 4 · 1062 · 2 | doll 1062 (Lewis), tier 2 |
+
+That is, `id = 4<dollId><tier>`, which matches every `unlockType` value found across `DormFormationData` for the dolls
+we checked (Groza `410171`/`410172`, Nemesis `410081`/`410082`, Lewis `410621`/`410622`).
+
+### Counter payload layout (wire → proto)
+
+| Wire field | Proto member | Retail value (id=4) |
+|---|---|---|
+| `f1` | `id` | 4 |
+| `f2` | `watchers[]` | `{system_id:1, unique_id:410171, focused:1, GBBABCAJHBL:410171}`, then `410172` |
+| `f3` | `counter.num` (`PlayerCounter.Params`) | `{f2: 34}` — **our proto had this message empty** |
+| `f4` | `counter.DNGBLDDNGIN` | 58 |
+| `f6` | `counter.BBFIKDDGMFN` | packed `[58, 1017]` |
+
+`f4 = 58` appears on every one of these condition counters, and `f6 = [58, dollId]`. `f3.f2` varies per doll
+(60 for Nemesis, 34 for Groza, 1 for Krolik), and is the only field our proto could not express.
+
+## 4. Plan
+
+1. Add the missing `PlayerCounter.Params` field (`f2`) to the proto so a counter can carry that value.
+2. Emit a condition counter for **every** `(doll, tier)` that appears in `DormFormationData.unlockType` for a doll the
+   account owns: watchers = `(system 1, conditionId)`, `DNGBLDDNGIN = 58`, `BBFIKDDGMFN = [58, dollId]`, `num = {58}`.
+3. Test in the dorm and on the Neural Helix.
+4. If the poses unlock, trim the emitter to only the counters that matter; if not, record it and move to mirroring
+   retail's full counter set verbatim.
+
+## 5. Log
+
+Newest entry last. Every attempt gets an entry, successful or not.
+
+### 5.1 — decoding retail's counters (succeeded)
+
+Wrote `scratch/p153/extract_counters.py`, which pulls every `SC_PlayerCounterSync` / `SC_PlayerStatusCounterSync`
+payload out of `retail6.pcap` and decodes it into `counters.json`:
+
+```
+raw payloads: 20038=81 20063=50
+distinct player counters: 102
+distinct status counters: 372
+watcher system ids: [(1, 131), (63, 56), (21, 6), (30, 4), (9, 4), (3, 4), (39, 4), (2, 3), (7, 1), (79, 1)]
+```
+
+The condition ids (`410171`, `410081`, …) are **not** in the status counter list, so "satisfied" is not expressed by
+membership there; it must come from the counter's own values.
+
+### 5.2 — failed attempt, recorded for the future: patching the client table
+
+Stripping the 186 `unlockType` fields from the client's `DormFormationData.bytes` produced a **black screen** on
+entering the dorm. The client evidently indexes that table rather than only parsing it, so a record-by-record rebuild
+is not a valid edit. Restored from `DormFormationData.bytes.orig-backup`, md5 verified
+(`29f6ebfe8e90d0d466112460cac52641`). Not to be retried without a writer that preserves the file's indexing.
+
+### 5.3 — the client never *asks* for counters (finding)
+
+First implementation was attached to `PlayerCounterHandler.HandlePlayerCounterSync`, which only runs when the client
+sends `CS_PlayerCounterSync`. It never does: a full login+dorm session produced **zero** requests, and therefore zero
+replies — verified by `grep -c 'MsgCsPlayerCounterSync'` on the server log (1 hit, and that hit is the handler-registry
+mapping line, not a request).
+
+That matches the retail capture: retail's **server pushes** `SC_PlayerCounterSync` 81 times a session. So the counters
+have to be pushed by us at login, not answered on demand.
+
+### 5.4 — implementation (built, awaiting in-game test)
+
+**Proto gap closed.** `PlayerCounter.Params` was declared empty in `GF2_deobfuscated.proto`, which made retail's
+`counter.Params.value` (34 for Groza, 60 for Nemesis, 1 for Krolik) unreachable from our code. Added `int32 value = 2;`
+and confirmed the build regenerates `tcp/GF2Deobfuscated.cs` with `ValueFieldNumber = 2` / `public int Value`.
+
+**Shared emitter.** New `NTRSimulator.GameServer/Services/DollConditionCounters.cs`:
+
+- `ConditionsByDoll(ITableService)` walks the client's own `DormFormationData`, takes each row's `unlockType`
+  (field 14, singular `uint`) and its doll id (field 3, `ALGACOIICPI`), and keeps the pairs where the id decomposes to
+  `4<dollId><tier>` with a matching doll. Nothing is computed that the client would not itself ask about.
+- `Append(reply, guns, tables)` emits, per owned doll and condition, a `PlayerCounter` with
+  watcher `(system 1, conditionId, focused, gb=conditionId)`, `Params.Value = 58`, `DNGBLDDNGIN = 58`,
+  `BBFIKDDGMFN = [58, dollId]`, ids starting at `900000` so they cannot collide with the captured static block.
+
+**Call sites.** `PlayerCounterHandler` now delegates to the helper for its request path, and `LoginHandler.HandleLogin`
+pushes a `SC_PlayerCounterSync` containing the condition counters after `SC_MomentFetch`.
+
+**Build:** `dotnet build NTRSimulator.sln` → 0 errors. Server up, 2 listeners, 0 errors.

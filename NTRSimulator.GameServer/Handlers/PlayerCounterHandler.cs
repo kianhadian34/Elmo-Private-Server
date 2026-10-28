@@ -1595,6 +1595,8 @@ namespace NTRSimulator.GameServer.Handlers
 
             //scPlayerCounterSync = PcapUtils.GetPacketFromPcap<SC_PlayerCounterSync>(MsgId.MsgScPlayerCounterSync, PacketType.RESPONSE);
 
+            DollConditionCounters.Append(scPlayerCounterSync, gunService.GetPlayerGuns(connection.Account.Uid), tableService);
+
             connection.SendAutoEncrypted(scPlayerCounterSync);
 
             SC_PlayerStatusCounterSync playerStatusCounterSync = new SC_PlayerStatusCounterSync
@@ -3025,5 +3027,6 @@ namespace NTRSimulator.GameServer.Handlers
 
             connection.SendUnsequenced(countSection6);
         }
+
     }
 }

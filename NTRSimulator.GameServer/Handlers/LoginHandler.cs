@@ -818,6 +818,14 @@ namespace NTRSimulator.GameServer.Handlers
                 IEKMOJNONDP = 0
             };
             connection.Send(scMomentFetch);
+
+            // The client never requests player counters — retail's server pushes them (81 `SC_PlayerCounterSync`
+            // messages in one retail session where our server sent 2). Push the per-doll condition counters so the
+            // dorm pose list and the Neural Helix have state to evaluate instead of defaulting to locked.
+            SC_PlayerCounterSync conditionCounters = new();
+            DollConditionCounters.Append(conditionCounters,
+                inventoryService.GetPlayerInventory<GunEntity>(connection.Account.Uid), tableService);
+            connection.Send(conditionCounters);
         }
     }
 }
