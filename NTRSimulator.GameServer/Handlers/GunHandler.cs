@@ -276,6 +276,23 @@ namespace NTRSimulator.GameServer.Handlers
         /// The node's unlocked state lives in Gun.TalentTree, keyed by that point id, so the reply echoes the node
         /// with level 1. Material costs are not charged.
         /// </summary>
+        /// <summary>
+        /// Answers a rejected activation so the client's loading spinner stops. An empty <c>FKOIBNPGCME</c> means
+        /// "nothing became active" — the client only marks a node activated from the ids in that list, so this
+        /// refuses without granting, and without the hang a silent return causes.
+        /// </summary>
+        private static void RefuseTalentActivation(Connection connection, CS_GunTalentLvUp request, string reason)
+        {
+            Log.Information("GunTalentLvUp refused: {Reason}", reason);
+
+            connection.Send(new SC_GunTalentLvUp
+            {
+                TalentId = request.TalentId,
+                GroupId = request.GroupId,
+                Level = 0,
+            });
+        }
+
         public override void HandleGunTalentLvUp(CS_GunTalentLvUp request, Connection connection)
         {
             if (connection.Account is null) return;
@@ -306,7 +323,7 @@ namespace NTRSimulator.GameServer.Handlers
 
             if (node is null)
             {
-                Log.Warning("GunTalentLvUp: doll {Doll} asked for unknown node {Point}", gun.GunId, pointId);
+                RefuseTalentActivation(connection, request, $"doll {gun.GunId} asked for unknown node {pointId}");
                 return;
             }
 
@@ -322,16 +339,52 @@ namespace NTRSimulator.GameServer.Handlers
 
                 if (!treeGroups.Contains(node.SquadTalentTreeGroup))
                 {
-                    Log.Warning("GunTalentLvUp: doll {Doll} node {Point} is not in tree {Tree}",
-                        gun.GunId, pointId, talentGun.SquadTalentTreeId);
+                    RefuseTalentActivation(connection, request,
+                        $"doll {gun.GunId} node {pointId} is not in tree {talentGun.SquadTalentTreeId}");
                     return;
                 }
             }
 
             if (gun.TalentTree.TryGetValue(pointId, out uint already) && already > 0)
             {
+                // Idempotent: the node is already active, so answer as a success rather than staying silent.
+                // A silent refusal leaves the client's loading spinner up forever (observed 2026-10-28 when
+                // clicking 1-02 a second time).
                 Log.Information("GunTalentLvUp: doll {Doll} node {Point} already active", gun.GunId, pointId);
+
+                connection.Send(new SC_GunTalentLvUp
+                {
+                    TalentId = request.TalentId,
+                    GroupId = request.GroupId,
+                    Level = already,
+                    FKOIBNPGCME = { (uint)pointId },
+                });
                 return;
+            }
+
+            // ---- validation step 2: a node with an UnlockCondition must follow an earlier node in the tree ----
+            // The condition ids (401702, 401703, ... 401710) do not resolve to any definition table — they collide
+            // with unrelated row ids all over the database, so they live in a client-side id space. What the data
+            // does show is the shape: every node carrying one sits after another group in the same tree, and the
+            // root node (the one that grants the Fixed Keys) carries none. So the rule enforced here is the chain:
+            // a conditioned node needs at least one active node in an earlier group of the same tree.
+            // NOTE: this is inferred from the table shape, not decoded from the id. The level component the client
+            // prints ("Doll reaches level N") is not represented in these ids and is still unaccounted for.
+            if (node.UnlockCondition != 0)
+            {
+                List<SquadTalentGroupData> allNodes = tableService.GetTable<SquadTalentGroupData>();
+
+                bool hasEarlierActiveNode = gun.TalentTree
+                    .Where(entry => entry.Value > 0)
+                    .Select(entry => allNodes.FirstOrDefault(row => row.PointId == (uint)entry.Key))
+                    .Any(row => row is not null && row.SquadTalentTreeGroup < node.SquadTalentTreeGroup);
+
+                if (!hasEarlierActiveNode)
+                {
+                    RefuseTalentActivation(connection, request,
+                        $"doll {gun.GunId} node {pointId}: condition {node.UnlockCondition} needs an earlier node");
+                    return;
+                }
             }
 
             List<ItemEntity> items = inventoryService.GetPlayerInventory<ItemEntity>(uid).ToList();
@@ -345,9 +398,8 @@ namespace NTRSimulator.GameServer.Handlers
                 {
                     // No reply on purpose: the client only marks a node activated from FKOIBNPGCME, so refusing
                     // here leaves the node untouched instead of granting it for free.
-                    Log.Information(
-                        "GunTalentLvUp: doll {Doll} node {Point} refused - needs {Need} x item {Item}, has {Have}",
-                        gun.GunId, pointId, entry.Value, entry.Key, have);
+                    RefuseTalentActivation(connection, request,
+                        $"doll {gun.GunId} node {pointId}: needs {entry.Value} x item {entry.Key}, has {have}");
                     return;
                 }
             }

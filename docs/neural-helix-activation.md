@@ -113,3 +113,24 @@ Item counts around the activation:
 **Not verified:** the refusal path. Every account item stack is at 999,999,999, so no node can fail its cost check and
 there is no way to trigger a shortfall from the client without editing the account first. The refusal branch is
 reviewed by reading, not by execution — recorded here so it is not mistaken for tested.
+
+### 4.3 — "server loading symbol" on node 1-02: silent refusals hang the client (fixed)
+
+Clicking the already-active node 1-02 left the client spinning forever. Cause: every refusal path in step 1/2 simply
+`return`ed without a reply, and the client keeps its loading spinner up until `SC_GunTalentLvUp` arrives. Node
+`1005001001` was already in `TalentTree` from the earlier paid activation, so the "already active" branch fired and
+nothing was ever sent back.
+
+Two fixes:
+
+- **Already active → idempotent success.** Reply with `Level = <existing>` and `FKOIBNPGCME = [pointId]`. The node is
+  active, so answering "success" is truthful and the spinner clears.
+- **Real refusals → explicit refusal.** New `RefuseTalentActivation(connection, request, reason)` sends
+  `SC_GunTalentLvUp` with `Level = 0` and an **empty** `FKOIBNPGCME`. The client only marks a node active from the ids
+  in that list, so this stops the spinner without granting anything. Used by: unknown node, node outside the doll's
+  tree, unmet `UnlockCondition`, and unaffordable `Cost`.
+
+**Lesson for the rest of this work:** on this client a handler that refuses must still reply. Staying silent is not a
+neutral no-op — it is a hang.
+
+Build: 0 errors (after stopping the running server, which had the output DLL locked).
