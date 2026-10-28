@@ -20170,3 +20170,57 @@ is fully explained by the old 0.6 % rate: P(2+ Elites in 10 pulls) at 0.6 % is *
 550, and the lifetime logs agree — 4 Elite drops across 62 ten-pulls, none sharing a ten-pull. At the new 20 % it is the
 common case (simulated 200 000 ten-pulls): 2+ Elites **62.4 %**, of which 2+ *different* dolls **51.7 %**; the remaining
 10.8 % draw the same doll twice, and the second copy converts to a 30-archive chip exactly as retail does.
+
+### P231 — the dormitory is entirely client-side, and the pose gate is not server data
+
+A retail capture against the live server (Dark Winter 2.7, same client build we patch; `retail6.pcap`, 2026-10-28)
+settles what the dorm actually asks for:
+
+| Message | Retail reply |
+|---|---|
+| `SC_DormInfo` (11627) | `0a 00` — `info {}`, **empty**: no room map, no default doll |
+| `SC_GetDormFormationInfo` (10932) | **zero-length payload** |
+| `SC_GetCharacterDailyInfo` (10930) | **zero-length payload** |
+| `SC_EnterDorm` (11631) | echoes the requested `gunId` |
+
+So the room list and the pose unlock state are computed client-side from the doll records in `SC_Guns`. Everything our
+`DormHandler` used to send — the hardcoded ten-doll map, then the roster-derived map with room-skin ids guessed as
+`273`/`545` — was invented state. Both handlers now answer exactly like retail.
+
+**Consequence:** the earlier "Unlocked after obtaining Lewis" toast was not an ownership bug in `SC_Guns`; it was the
+client reacting to the fabricated room map. With retail-shaped replies the door opens for owned dolls.
+
+**The pose gate remains open.** Evidence gathered:
+
+- Client holds `level = 20` for doll `1062` in memory, yet the level-20 poses stay locked.
+- Retail's own `SC_Guns` record for Groza `1017` (level 8, exp 1, class 1, grade 0, costume `1101700`, affinity 1) was
+  reproduced exactly on our server — poses still locked.
+- `level`, `exp`, `auth_level`, `grade`, `gun_class`, the formation unlock map, per-doll dorm config, login staleness
+  and affinity have each been eliminated as the input.
+- Retail's client tables are **identical** to ours (`DormFormationData`: 338 rows, the same 186 `unlockType` fields),
+  so the difference is not table data.
+
+**Leading remaining candidate — per-account counters.** Session-wide message diff (retail vs ours):
+
+| Message | Retail | Ours |
+|---|---|---|
+| `MsgScPlayerCounterSync` (20038) | 81 messages, payloads to 3.3 KB, 102 distinct `uniqueId` entries | 2 |
+| `MsgScPlayerStatusCounterSync` (20063) | 50 messages, to 1.3 KB | 86, all tiny |
+| `MsgScNewGun` (11102) | 1 (60 B) — "you obtained doll X" | never sent |
+
+### Busted: patching the client's DormFormationData in place
+
+Stripping the 186 `unlockType` fields out of the client's `DormFormationData.bytes` produced a **black screen** when
+entering the dorm: the client evidently indexes that table's records rather than merely parsing them, so a
+record-by-record rebuild is not a valid edit. Restored from `DormFormationData.bytes.orig-backup` and verified by md5
+(`29f6ebfe…`). Do not retry this without a writer that preserves the file's indexing.
+
+### Capture decoding — working recipe
+
+`scratch/p153/decode_retail.py` decodes retail traffic correctly:
+
+- main message: `[seq u16 LE][len u16 BE, XOR with (enc,0) when enc>0][enc u8][body]`
+- body: concatenated base packets `[rawMsgId u16 LE][msgLen u16 LE][payload]`
+- game traffic is **not** on 7016/7022 for this title; the live server is reached on **7001** (retail), and the retail
+  client on this host was also proxying through `127.0.0.1:4000` — filter 7001/7016/7022 and verify with
+  `Get-NetTCPConnection -OwningProcess <pid>` before capturing.
