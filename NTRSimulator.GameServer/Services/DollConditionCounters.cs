@@ -17,7 +17,8 @@ namespace NTRSimulator.GameServer.Services
     /// <c>410171</c> = doll 1017 tier 1, <c>410621</c> = doll 1062 tier 1. Ids are read from the client's own
     /// `DormFormationData.unlockType` rather than recomputed, so only conditions the client will ask about exist.
     ///
-    /// Retail reports <c>DNGBLDDNGIN = 58</c> and <c>BBFIKDDGMFN = [58, dollId]</c> on every one of these counters;
+    /// Retail reports <c>BBFIKDDGMFN = [dollId]</c> and no <c>DNGBLDDNGIN</c> on these counters (steam7);
+    /// the earlier `58` was a misread of retail6 and has been removed;
     /// only <c>counter.Params.value</c> varies (34 for Groza, 60 for Nemesis, 1 for Krolik) and its meaning is not
     /// yet established. Until it is, the condition is reported satisfied.
     /// </remarks>
@@ -147,8 +148,11 @@ namespace NTRSimulator.GameServer.Services
                             Value = (int)(levelByDoll.TryGetValue(dollId, out uint knownLevel) ? knownLevel : 0),
                             Level = (int)(levelByDoll.TryGetValue(dollId, out _) ? knownLevel : 0),
                         },
-                        DNGBLDDNGIN = TargetValue,
-                        BBFIKDDGMFN = { TargetValue, (int)dollId },
+                        // steam7 (live retail, 2026-10-28) shows the args carry the doll id alone —
+                        // `args = [1001]` for Krolik — and no DNGBLDDNGIN field at all. The 58 I had in
+                        // both places came from misreading retail6's counter, and made every counter
+                        // reference a definition id the client could not resolve.
+                        BBFIKDDGMFN = { (int)dollId },
                     };
 
                     reply.Counters.Add(retailShaped);
@@ -180,8 +184,7 @@ namespace NTRSimulator.GameServer.Services
                                 Value = (int)(levelByDoll.TryGetValue(dollId, out uint genericLevel) ? genericLevel : 0),
                                 Level = (int)(levelByDoll.TryGetValue(dollId, out _) ? genericLevel : 0),
                             },
-                            DNGBLDDNGIN = TargetValue,
-                            BBFIKDDGMFN = { TargetValue, (int)dollId },
+                            BBFIKDDGMFN = { (int)dollId },
                         },
                     });
                 }

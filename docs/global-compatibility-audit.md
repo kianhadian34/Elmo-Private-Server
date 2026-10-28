@@ -20465,3 +20465,71 @@ pose cannot be unlocked there either, and the "retail has it unlocked, we don't"
 wrong — in which case the tooltip is the game's normal state and only our *level-60* doll failing it is the anomaly.
 
 A single retail screenshot of the same pose list, with Groza's level visible, settles it.
+
+## Phase 237 — a trustworthy live capture, and the two handler assumptions it broke
+
+**Verdict: `SC_DormInfo` is not empty in a real account and our answer was structurally wrong; the condition
+counters carry `args = [dollId]` with no `DNGBLDDNGIN`. Both were wrong because of how P226 and P234 were captured,
+not because of what this server does.**
+
+### Getting a capture that is actually complete
+
+The earlier attempts failed for mechanical reasons, each now fixed:
+
+| Problem | Fix |
+|---|---|
+| `pktmon filter add -i <ip>` matched **nothing** (0 packets) | requires an address family: `-d IPv4` |
+| filtering on the game server IPs missed the session entirely | the client re-connects and the gateway IP changes per session |
+| IP-filtered capture of the right IPs returned 0 because the game had no game socket at that moment | check `netstat` for the client pid first |
+| full-machine capture lost 884 packets and yielded 6.5 KB of a session | capture the interface, not the machine: `--comp 97` is `wintun.sys / Xray Tunnel` |
+| `-c 97` silently did nothing | `-c` is `--capture`; the component selector is `--comp` |
+| a single lost segment made the linear decoder abandon 6.4 KB of 6.5 KB | captures are now drop-free, so the linear walk completes |
+
+Working recipe: `pktmon start --capture --comp 97 --pkt-size 0 --file-size 4096 -f steamN.etl`.
+`steam7.etl` is 19,252 packets with **zero drops**, and `final_decode.py` recovers every message.
+
+### Finding 1 — `SC_DormInfo` (11627) carries per-doll dorm state
+
+P226 concluded the dorm was client-side because retail6's `SC_DormInfo` was `0a 00`. That account simply had no
+dorm dolls. A populated account sends **215 bytes**:
+
+| Field | Contents | Examples from the capture |
+|---|---|---|
+| `info.PIOFFPPPEPK` | `dollId -> {OFOAKMGLEPL = dollId, PPMIBJEJABD = costumeId}` | `1048 -> {1048, 1104802}`, `1009 -> {1009, 1100901}`, `1021 -> {1021, 1102102}` |
+| `info.KBCJNGDOGKJ` | displayed doll | `1039` |
+| `GDJOKNOBNBM` | `costumeId -> room sceneId` | `1104402 -> 273`, `1106901 -> 546` |
+
+`PPMIBJEJABD` is the costume id (`1` + doll id + variant), which is exactly what `RoomSkinsByCostume` was built for
+before it was deleted on the strength of the empty capture. `HandleDormInfo` now answers with the roster-derived map:
+one entry per owned doll, her costume, the first doll as displayed, and costume→scene.
+
+`CS_EnterDorm`/`SC_EnterDorm` (11630/11631) were already correct — both carry `{gun_id}`, and ours echoes it.
+
+### Finding 2 — the condition counter's shape was wrong
+
+Retail's counter for Krolik (doll `1001`, level 6) decodes as:
+
+```
+counter { id = 17, watchers = [ s1:50078, s1:400107, … ],
+          counter_ { id = 17, num { level = 6 }, BBFIKDDGMFN = [1001] } }
+```
+
+So: `args` is the **doll id alone**, `num.level` is the doll's level, and there is **no `DNGBLDDNGIN`**. Our emitter
+sent `args = [58, dollId]` and `DNGBLDDNGIN = 58`, both taken from a misreading of retail6; `58` is not a definition
+id the client resolves, which is consistent with the client blocking login when retail's counters were replayed
+(P236). Both are removed.
+
+### What the session also confirms
+
+| Message | Payload | Note |
+|---|---|---|
+| `11111 CS_GunLevelUp` | `{gun 1001, level 6}` | one level per request in the UI path |
+| `11112 SC_GunLevelUp` | reply | |
+| `11116 CS_GunTalentLvUp` | `{gun 1001, point …}` | node activation is a point id, not a tree path |
+| `11117 SC_GunTalentLvUp` | same + `field5 = 1` | accepted |
+| `20038` | counters | see Finding 2 |
+
+### Still open
+
+Whether the populated `SC_DormInfo` actually unlocks the poses is **unverified** — it is the first change grounded in
+a byte-exact retail message rather than an inference, but it has not been tested on the client yet.

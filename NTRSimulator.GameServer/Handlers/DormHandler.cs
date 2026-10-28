@@ -24,22 +24,58 @@ namespace NTRSimulator.GameServer.Handlers
         private const uint DefaultRoomSkin = 273;
 
         /// <summary>
-        /// Retail sends this empty.
+        /// Answers with the real dorm state: which costume each owned doll wears in the dorm, which doll is
+        /// displayed, and the room scene per costume.
         /// </summary>
         /// <remarks>
-        /// Captured from the live server (retail6, 2026-10-28): <c>SC_DormInfo</c> is exactly <c>0a 00</c> —
-        /// <c>info {}</c> with no room map, no default doll — and <c>SC_GetDormFormationInfo</c> is a zero-length
-        /// payload. The dorm room list and the pose unlock state are therefore computed entirely client-side from
-        /// the doll records in <c>SC_Guns</c>.
+        /// This handler previously answered <c>info {}</c> — an empty payload — on the strength of a retail
+        /// capture (retail6) whose <c>SC_DormInfo</c> really was <c>0a 00</c>. That account had no dorm dolls, so
+        /// the emptiness was account state, not protocol shape. A capture of a populated account (steam6,
+        /// 2026-10-28, 215 bytes) shows the message is a per-doll map:
         ///
-        /// This handler used to answer with a hardcoded copy of the ten dolls the original capture's account
-        /// owned, then with a roster-derived map of guessed room skins. Both were inventing state retail never
-        /// sends, and the guessed <c>GDJOKNOBNBM</c> scene ids were the last thing making our client disagree with
-        /// retail about pose unlocks. Answer exactly like retail does.
+        ///   info.PIOFFPPPEPK : dollId -> { OFOAKMGLEPL = dollId, PPMIBJEJABD = costume id }
+        ///                      e.g. 1048 -> { 1048, 1104802 }, 1009 -> { 1009, 1100901 }
+        ///   info.KBCJNGDOGKJ : the displayed doll, e.g. 1039
+        ///   GDJOKNOBNBM      : costume id -> room scene id, e.g. 1104402 -> 273, 1106901 -> 546
+        ///
+        /// Answering empty leaves the client with no dorm record for a doll at all, which is why the dorm
+        /// screen contradicted the doll list.
         /// </remarks>
         public override void HandleDormInfo(CS_DormInfo request, Connection connection)
         {
-            connection.Send(new SC_DormInfo { Info = new NOMHELOJFLJ() });
+            List<GunEntity> guns = inventoryService
+                .GetPlayerInventory<GunEntity>(connection.Account.Uid)
+                .OrderBy(gun => gun.GunId)
+                .ToList();
+
+            NOMHELOJFLJ info = new();
+
+            if (guns.Count > 0)
+            {
+                info.KBCJNGDOGKJ = guns[0].GunId;
+            }
+
+            SC_DormInfo dormInfo = new() { Info = info };
+
+            foreach (GunEntity gun in guns)
+            {
+                uint costume = gun.CostumeId != 0 ? gun.CostumeId : gun.GunId;
+
+                info.PIOFFPPPEPK[gun.GunId] = new IIAPLDFGPNF
+                {
+                    OFOAKMGLEPL = gun.GunId,
+                    PPMIBJEJABD = costume,
+                };
+
+                if (!dormInfo.GDJOKNOBNBM.ContainsKey(costume))
+                {
+                    dormInfo.GDJOKNOBNBM[costume] = RoomSkinsByCostume.TryGetValue(costume, out uint skin)
+                        ? skin
+                        : DefaultRoomSkin;
+                }
+            }
+
+            connection.Send(dormInfo);
         }
 
         public override void HandleGetDormFormationInfo(CS_GetDormFormationInfo request, Connection connection)
