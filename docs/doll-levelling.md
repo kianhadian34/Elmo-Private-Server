@@ -141,9 +141,9 @@ MsgScGunClassUpdate: { "gunId": 1017, "gunClass": 2 }
 
 - **Is "must be at cap" the real rule?** The UI only offers Expand at 20/20, and enforcing it is the safe reading, but
   it is inferred from the button's availability rather than from a table field.
-- **The orange "!" on the Expand button — resolved.** It cleared once the cost became real and affordable, so it was
-  the client flagging the impossible price (the same `exp: 120` → negative cost that produced `9999999/-118` on the
-  training screen). Worth remembering as a UI signal: this client puts a "!" on an action whose computed price is
-  invalid.
+- **The orange "!" on the Expand button — a "you can do this" hint, not an error.** Corrected by the account owner: the
+  client raises the marker when the action is *available* (materials in hand), which is why it was there before the
+  cost was real and why it remained afterwards. It is **not** an invalid-price warning — do not read it as one. The
+  only signal of a broken price on this client is the printed number itself (`9999999/-118` on the training screen).
 - **Group mapping is unnecessary here** only because all groups share the same costs; if a future table version breaks
   that, the doll → `GunClassGroupId` mapping must be resolved (it is not in `GunData`'s scalar fields we inspected).
