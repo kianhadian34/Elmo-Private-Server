@@ -297,6 +297,68 @@ namespace NTRSimulator.GameServer.Handlers
                 return;
             }
 
+            // ---- validation step 1: the node must exist, belong to this doll's tree, and be paid for ----
+            // Until now any node id the client sent was stored as activated, which is why activating node
+            // 1005001001 handed out two Fixed Keys for free: the client grants them from the activated node, and
+            // nothing on the server had been spent or checked.
+            SquadTalentGroupData? node = tableService.GetTable<SquadTalentGroupData>()
+                .FirstOrDefault(row => row.PointId == (uint)pointId);
+
+            if (node is null)
+            {
+                Log.Warning("GunTalentLvUp: doll {Doll} asked for unknown node {Point}", gun.GunId, pointId);
+                return;
+            }
+
+            SquadTalentGunData? talentGun = tableService.GetTable<SquadTalentGunData>()
+                .FirstOrDefault(row => row.Id == gun.GunId);
+
+            if (talentGun is not null)
+            {
+                HashSet<uint> treeGroups = tableService.GetTable<SquadTalentTreeData>()
+                    .Where(row => row.SquadTalentTreeId == talentGun.SquadTalentTreeId)
+                    .Select(row => row.SquadTalentTreeGroupId)
+                    .ToHashSet();
+
+                if (!treeGroups.Contains(node.SquadTalentTreeGroup))
+                {
+                    Log.Warning("GunTalentLvUp: doll {Doll} node {Point} is not in tree {Tree}",
+                        gun.GunId, pointId, talentGun.SquadTalentTreeId);
+                    return;
+                }
+            }
+
+            if (gun.TalentTree.TryGetValue(pointId, out uint already) && already > 0)
+            {
+                Log.Information("GunTalentLvUp: doll {Doll} node {Point} already active", gun.GunId, pointId);
+                return;
+            }
+
+            List<ItemEntity> items = inventoryService.GetPlayerInventory<ItemEntity>(uid).ToList();
+
+            foreach (KeyValuePair<uint, uint> entry in node.Cost)
+            {
+                ItemEntity? held = items.FirstOrDefault(item => item.ItemId == entry.Key);
+                int have = held?.Count ?? 0;
+
+                if (have < entry.Value)
+                {
+                    // No reply on purpose: the client only marks a node activated from FKOIBNPGCME, so refusing
+                    // here leaves the node untouched instead of granting it for free.
+                    Log.Information(
+                        "GunTalentLvUp: doll {Doll} node {Point} refused - needs {Need} x item {Item}, has {Have}",
+                        gun.GunId, pointId, entry.Value, entry.Key, have);
+                    return;
+                }
+            }
+
+            foreach (KeyValuePair<uint, uint> entry in node.Cost)
+            {
+                ItemEntity held = items.First(item => item.ItemId == entry.Key);
+                held.Count -= (int)entry.Value;
+                if (held.Count <= 0) db.Items.Remove(held);
+            }
+
             uint level = gun.TalentTree.TryGetValue(pointId, out uint existing) && existing > 0 ? existing : 1;
             gun.TalentTree[pointId] = level;
             db.SaveChanges();
