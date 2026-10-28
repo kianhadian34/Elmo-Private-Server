@@ -20162,3 +20162,11 @@ retired 66.53 %.
 **Known cosmetic mismatch (not fixed):** the client's own banner disclosure page still prints the retail figures
 (0.6 % / 1.89 %), because those strings are client-side table data. The server hands out 20 % while the UI claims 0.6 %.
 Patching the disclosure would mean editing the client's `GachaData.bytes` / lang tables, which is a separate decision.
+
+**Multi-Elite ten-pulls (asked 2026-10-28):** nothing caps one Elite per ten-pull. `HandleGachaTentimes` loops
+`count` times and calls `RollOne` independently for each access, and `PickElite` only decides *which* Elite — it keeps
+no per-pull memory, so two Elites can land on two different dolls. The observation "never seen 2 Elites in one ten-pull"
+is fully explained by the old 0.6 % rate: P(2+ Elites in 10 pulls) at 0.6 % is **0.18 %**, i.e. roughly one ten-pull in
+550, and the lifetime logs agree — 4 Elite drops across 62 ten-pulls, none sharing a ten-pull. At the new 20 % it is the
+common case (simulated 200 000 ten-pulls): 2+ Elites **62.4 %**, of which 2+ *different* dolls **51.7 %**; the remaining
+10.8 % draw the same doll twice, and the second copy converts to a 30-archive chip exactly as retail does.
