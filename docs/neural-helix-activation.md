@@ -85,3 +85,31 @@ A refusal sends **no reply**. That is deliberate: the client marks a node activa
 `SC_GunTalentLvUp`, so staying silent leaves the node untouched rather than granting it.
 
 Build: `dotnet build NTRSimulator.sln` → 0 errors.
+
+### 4.2 — step 1 verified in game (succeeded)
+
+Groza's node `1005001001` was activated with `TalentTree` cleared beforehand, so the charge is unambiguous.
+
+Server log:
+
+```
+[17:40:31 INF] MsgCsGunTalentLvUp: { "talentId": 1017, "groupId": "1005001001" }
+[17:40:31 INF] GunTalentLvUp: doll 1017 node 1005001001 -> level 1 (1 node(s) unlocked)
+[17:40:31 INF] MsgScGunTalentLvUp: { "talentId": 1017, "groupId": "1005001001", "level": 1,
+                                     "FKOIBNPGCME": [ 1005001001 ] }
+```
+
+Item counts around the activation:
+
+| Item | Before | After | Charged | `Cost` says |
+|---|---|---|---|---|
+| 2 — Sardis Gold | 999,999,999 | 999,998,999 | −1,000 | 1,000 |
+| 9006 — Transcription Conductor I | 999,999,999 | 999,999,979 | −20 | 20 |
+| 9007 — Transcription Conductor II | 999,999,999 | 999,999,999 | 0 | not in this node |
+| 9012 — activation material | 999,999,999 | 999,999,999 | 0 | not in this node |
+
+`Guns.TalentTree` → `{"1005001001": 1}`.
+
+**Not verified:** the refusal path. Every account item stack is at 999,999,999, so no node can fail its cost check and
+there is no way to trigger a shortfall from the client without editing the account first. The refusal branch is
+reviewed by reading, not by execution — recorded here so it is not mistaken for tested.
