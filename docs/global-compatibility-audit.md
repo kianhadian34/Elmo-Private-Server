@@ -20542,3 +20542,14 @@ level share one counter per doll rather than one counter per condition.
 
 Whether the populated `SC_DormInfo` actually unlocks the poses is **unverified** — it is the first change grounded in
 a byte-exact retail message rather than an inference, but it has not been tested on the client yet.
+
+#### P237 addendum — the counter is per doll, not per condition
+
+Retail carries **one counter per doll** for the level path, not one per condition. Krolik's counter 17 watches
+`s1:50078` (the shared level watcher) *and* her ten condition ids (`400101`…`400109`), and its `num.level` is 6.
+Our emitter produced one counter per condition, so no single counter ever described the doll as a whole, and the
+shared level watcher never appeared at all.
+
+`DollConditionCounters.Append` now emits one counter per doll: the level watcher when known (`50078` for `1001`,
+`50077` for `1017` — these ids are observed, not derivable), then every condition id, with `num.value` and
+`num.level` both set to her level.
