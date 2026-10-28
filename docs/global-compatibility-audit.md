@@ -20627,53 +20627,55 @@ investigation at level 60; the panel previously read "Doll reaches level 1" in r
 The remolding pattern slot ("Unlocks after reaching Level 55") has not been re-tested against this mechanism, and
 the dorm pose list needs a re-check now that the same map is populated.
 
-## Phase 239 — Pattern Remolder: identified, but not reachable from retail traffic
+## Phase 239 — Pattern Remolder: data IS on the wire; my decoder could not read it
 
-**Verdict: the Refitting Room's "Pattern Remolder" slot is the per-doll Remoulding Core system. It is unimplemented
-here AND upstream, retail sends no core state at login, and the client never asks this server for it. Left as a
-documented gap rather than filled with invented messages.**
+**Verdict: the Refitting Room's "Pattern Remolder" is the per-doll Remoulding Core system. Retail does transmit its
+state — a clean capture of the 2.0 client contains it — but this investigation's decoder cannot walk that stream
+end-to-end, so the message carrying it is still unidentified. The system remains unimplemented.**
 
-### What the system is
+### Correction to an earlier draft of this phase
 
-`CoreData` holds **62 rows — one core per doll**, named after her and carrying per-level item ids `10040`…`60040`
-(levels 10 through 60):
+A first version of this entry claimed "retail sends no core state at login". That was wrong twice over:
 
-| Core | Name | Doll |
-|---|---|---|
-| 2 | Sentinel Core - Nemesis | 1008 |
-| 3 | Sentinel Core - Peritya | 1021 |
-| 16 | Vanguard Core - Krolik | 1001 |
-| 35 | Bulwark Core - Groza | 1017 |
-| 46 | Sentinel Core - Lewis | 1062 |
+1. It was based on `steam6`/`steam7`, whose account snapshot simply did not include the record.
+2. It searched ids `11158`–`11161`, which come from our **4.0-era proto**. The 2.0 client uses different ids: the
+   remoulding family actually present is `11162`, `11163`, `11171`, `11172`, `11183`, `11184`.
 
-A live retail screenshot (`Support Core - Vector, Lv.60/60`) confirms the runtime shape: core level with a Max Level
-button, Imago Factors, six Imagoform stages (Embryo → Blossom), six plugin slots, `Specialized Trait`.
-
-`CoreData` carries **no doll id**; the binding is by name only, and an automatic name→`GunData.EnName` matcher
-mismatched 11 of 62 (it assigned "Nemesis" to doll 1075 rather than 1008), so any full binding would need to be
-resolved by hand.
-
-### Why it was left open
-
-An attempt was made to push `SC_GunRemouldingCoreBelong` (11160) and `SC_GunRemouldingCoreLvUp` (11159) at login.
-It had no effect, and a byte-level scan of the retail login (steam6, raw buffer, independent of stream reassembly)
-shows why:
+A clean capture of the same account (`steam9`, 34,467 packets, **zero drops**) does contain the data:
 
 ```
-11163 SC_GunRemouldingPlugins : present (3 distinct payloads)
-11158 / 11159 / 11160 / 11161 : absent
+0a 09 08 94 08 18 3c 38 90 b4 43      ->  { doll 1044 (Vector), level 0x3c = 60, timestamp }
+0a 09 08 ad 08 18 3c 38 d4 c7 43      ->  { doll 1069, level 60, ... }
 ```
 
-Retail does not send core belonging or core level, even on an account whose core is Lv.60. The client only ever
-requests `CS_GunRemouldingPlugins` (11162) and this server answers that with a hardcoded plugin list whose entries
-all carry `gun_id = 0`.
+These per-doll records carrying level 60 appear repeatedly inside a large server→client message on the game socket
+(`172.65.178.147:7014`). So the client is told the core's level; this server never is.
 
-So the push was inventing protocol, and it has been **reverted** — the login again carries only messages retail
-actually sends. The Helix fix (P238) is unaffected and remains verified.
+### What blocks it
 
-### Note for future work
+The 344 KB server→client stream cannot be walked past its first few messages:
 
-The capture route cannot settle this: opening the Remoulding screen sends nothing (4,529 packets captured, zero
-drops, only keepalives), so the core's state is established somewhere this investigation has not found. Resolving it
-needs either the client's code (blocked by NEP2) or a capture that includes a transition the client actually
-transmits.
+- Anchoring on a chain of consecutive messages works (`seq` increments, bodies tile), but the chain breaks after
+  2–4 messages.
+- Applying P227's rule — when `encryptionByte > 0` the big-endian body length is XOR-masked with `[enc, 0]` — was
+  necessary but not sufficient.
+- The capture is clean at the packet level (zero pktmon drops), so the holes are in this decoder's reassembly, not in
+  the data. A walk that cannot resynchronise inside a message loses everything after the first hole.
+
+Until the stream decodes fully, the enclosing message id is unknown, and without it the core cannot be implemented
+honestly.
+
+### What is known and useful regardless
+
+`CoreData` holds **62 rows — one core per doll**, named after her, with per-level item ids `10040`…`60040`
+(levels 10–60): core `2` = Sentinel Core - Nemesis (`1008`), `3` = Peritya (`1021`), `16` = Krolik (`1001`),
+`35` = Groza (`1017`), `46` = Lewis (`1062`), `32` = Vector (`1044`). The table carries no doll id; the binding is by
+name, and an automatic matcher mismatched 11 of 62, so a full binding must be resolved by hand.
+
+The invented `SC_GunRemouldingCoreBelong`/`LvUp` login push was reverted in `0db556b`.
+
+### Next step, if resumed
+
+Fix reassembly, not capture: stitch the stream by overlap (retransmission-aware) instead of a strict `expect`
+pointer, or merge two captures of the same login so holes differ. Then the message id falls out, and the core can be
+implemented against real bytes.
