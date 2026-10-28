@@ -188,3 +188,28 @@ Every doll had `IsAllTalentUnlock = true`, which is what made the Neural Helix r
 it also left every doll with its Common Keys available, regardless of progression. At the account owner's request this
 is reverted: `IsAllTalentUnlock = false` on all dolls. The Helix tree is hidden again until the real unlock condition
 is modelled. Recorded here so the trade-off is explicit: a readable Helix with false state, or an honest empty one.
+
+### 5.9 — the two unearned "Fixed Keys" (my doing, reverted)
+
+The Key screen showed Groza holding two **Fixed Keys** she never earned. Cause, established by elimination:
+
+- `Items` holds no key rows at all (`select "Type", count(*) from "Items"` → a single `Type 3` group, 23 stacks of
+  currency/material only);
+- every doll's `PublicTalentSkillItems` / `PublicTalentSkillItemsUid` / `PrivateTalentSkillItems` were `{0,0,0}` and
+  `IsGetPublicTalentSkillItem = false`;
+- the server log for the Key screen confirms we send nothing: `PublicTalentSkillItems: uid 1 -> 0 item(s) across
+  0 doll(s)`, `MsgScPublicTalentSkillItems: { }`.
+
+What was left was the **talent tree**: `Guns.TalentTree` held `{"1005001001": 1}` for Groza — a node activated through
+the `HandleGunTalentLvUp` implementation from P228, which activates whatever node the client asks for with no key cost
+and no requirement check. The client renders the fixed keys from that activated state, so they were a side effect of
+my helix work rather than anything the account earned, and they cannot be "used up" because no server-side key
+inventory exists to spend.
+
+**Reverted:** `TalentTree = {}`, `GunTalentConsume = {}`, `IsGetPublicTalentSkillItem = false` and
+`IsAllTalentUnlock = false` on all five dolls.
+
+**Consequence worth stating:** `HandleGunTalentLvUp` is still implemented and still does not validate that the player
+holds the key or meets the requirement. Any node the client offers can be activated. That is a missing-rule problem,
+not a data problem, and it is the reason unearned keys can appear at all — a proper implementation has to consume the
+key item and refuse nodes whose condition is unmet, which depends on the condition work in P231 that is still open.
