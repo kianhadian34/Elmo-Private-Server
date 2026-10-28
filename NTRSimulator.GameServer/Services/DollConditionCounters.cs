@@ -105,7 +105,7 @@ namespace NTRSimulator.GameServer.Services
                         Id = known.CounterId,
                         Num = new PlayerCounter.Types.Params { Value = TargetValue },
                         DNGBLDDNGIN = TargetValue,
-                        BBFIKDDGMFN = { TargetValue, (int)dollId },
+                        BBFIKDDGMFN = { TargetValue, TargetValue },  // raise BOTH entries: we do not know which one is compared
                     };
 
                     reply.Counters.Add(retailShaped);
@@ -134,7 +134,7 @@ namespace NTRSimulator.GameServer.Services
                             Id = counterId,
                             Num = new PlayerCounter.Types.Params { Value = TargetValue },
                             DNGBLDDNGIN = TargetValue,
-                            BBFIKDDGMFN = { TargetValue, (int)dollId },
+                            BBFIKDDGMFN = { TargetValue, TargetValue },  // raise BOTH entries: we do not know which one is compared
                         },
                     });
                 }

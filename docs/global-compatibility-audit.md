@@ -20326,3 +20326,37 @@ image — which is exactly why a full dump cannot be lifted.
 carries a numeric value (34 for Groza, 60 for Nemesis, 1 for Krolik in retail). If the client compares that value
 against a threshold, then a huge value must satisfy every gate. All counters were raised to **999999** and the client
 restarted — the result would settle whether the counter path is live at all.
+
+### P234 — counters exonerated, and the requirement is not in any table
+
+Two findings, one negative and one structural.
+
+**Negative — the player-counter path is dead.** Every numeric field of every pose counter was raised to
+`999999` (`Params.value`, `DNGBLDDNGIN`, `BBFIKDDGMFN`) on a doll that is legitimately level 60, and both the dorm
+poses and the remolding slot stayed locked. Retail's own counter for Groza is reproduced verbatim in id, watcher set
+(`s1:410171`, `s1:410172`), system id and structure, so this is not a shape problem either. Counters are not the gate.
+
+**Structural — `HintData` is the condition → hint-text map**, and it is the only table that *names* a condition:
+
+| Condition | Hint text id | Where the condition is used |
+|---|---|---|
+| `410171` | `83410` | `DormFormationData.unlockType` on Groza poses 03/04 |
+| `410172` | `158732` | Groza pose, higher tier |
+| `410173` | `158733` | Groza pose, higher tier |
+| `410081` | `161664` | Nemesis tier 1 |
+| `410082` | `161665` | Nemesis tier 2 |
+
+`HintData` has 799 rows, all keyed in the `4xxxxx` range.
+
+Searching **all 1,515 tables** for `410171` returns only `DormFormationData`, `HintData`, `CharacterAvgData` and
+`CharacterDailyData` — and **none of them carries a requirement value**. There is no row anywhere of the form
+`id → (type, value)`, so the client cannot be reading "level 20" from table data.
+
+That is the important conclusion: **the requirement is resolved in code from the condition id**, which is why two
+years of guessing at data fields kept failing. It also means the earlier framing — "the client must be reading a
+doll field we send wrong" — was wrong in principle, not merely wrong in detail.
+
+By elimination the state that satisfies a condition is produced at runtime from something we still do not send, and
+the only experiment that can identify it from evidence is differential: capture the retail account twice, once on a
+doll whose poses are unlocked and once on one whose poses are locked, and diff everything. Guessing further is not
+worth the cycles.
