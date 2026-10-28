@@ -20505,19 +20505,28 @@ one entry per owned doll, her costume, the first doll as displayed, and costume�
 
 `CS_EnterDorm`/`SC_EnterDorm` (11630/11631) were already correct — both carry `{gun_id}`, and ours echoes it.
 
-### Finding 2 — the condition counter's shape was wrong
+### Finding 2 — the condition counter's shape, decoded correctly the second time
 
-Retail's counter for Krolik (doll `1001`, level 6) decodes as:
+Retail's counters for Krolik (doll `1001`, level 6) decode as:
 
 ```
-counter { id = 17, watchers = [ s1:50078, s1:400107, … ],
-          counter_ { id = 17, num { level = 6 }, BBFIKDDGMFN = [1001] } }
+counter { id = 17,
+          watchers = [ s1:50078, s1:400107, s1:400108, s1:400106, s1:400109, s1:400101..400105 ],
+          counter_ { id = 17, num { level = 6 }, BBFIKDDGMFN = [58, 1001] } }
+
+counter { id = 10095,
+          counter_ { id = 10095, num { value = 6 }, DNGBLDDNGIN = 58, BBFIKDDGMFN = [58, 1001] } }
 ```
 
-So: `args` is the **doll id alone**, `num.level` is the doll's level, and there is **no `DNGBLDDNGIN`**. Our emitter
-sent `args = [58, dollId]` and `DNGBLDDNGIN = 58`, both taken from a misreading of retail6; `58` is not a definition
-id the client resolves, which is consistent with the client blocking login when retail's counters were replayed
-(P236). Both are removed.
+**Correction to an earlier draft of this phase** (committed and then reverted within the same session): I first read
+`32 03 3a e9 07` as a single varint and concluded `args = [dollId]` with no `DNGBLDDNGIN`. Field 6 is
+**length-delimited packed**: `0x3a` is 58 and `0xe9 0x07` is 1001. Both fields are present, exactly as the original
+implementation had them, and that revision has been reverted. The episode is recorded because it is the second time a
+packed varint produced a confident wrong answer in this investigation.
+
+The genuinely new detail is the watcher set: a doll's **level counter carries her Helix condition ids**
+(`400101`…`400109` for Krolik) *and* `num.level`, together with the shared `s1:50078` watcher. So the helix and the
+level share one counter per doll rather than one counter per condition.
 
 ### What the session also confirms
 
