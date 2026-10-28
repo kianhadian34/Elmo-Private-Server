@@ -20136,3 +20136,29 @@ weapon rows (2069 / 2070) that `Guns.WeaponId` points at, so the link cannot bre
 
 Regeneration helper (writes the same file): `~/AppData/Local/hermes/cache/scratch/p153/make_starter_snapshot.py`.
 If "starter" ever needs to mean something else, take a **new snapshot** rather than editing this one.
+
+### P230 — Elite doll rate raised to 20 % on every banner (deliberate deviation from retail)
+
+`GachaRules.EliteRate` went from `0.006` (retail's disclosed 0.6 %) to **`0.20`**. This is a server owner's tuning
+decision, not a compatibility fix — it is marked as such in the source with an `NTR overrides` comment so nobody
+"corrects" it back to retail later.
+
+Scope and mechanics:
+
+- **Applies to every character and standard banner** (`type` 3 and 5), plus any other banner that draws dolls —
+  they all read the single `EliteRate` constant through `EliteRateFor`.
+- **Unchanged:** the 58→80 pity ramp (`SoftPityStart` / `CharacterPity`), the ramp's `1.0` cap, the per-banner pity
+  overrides, the 10th-access rarity floor, the featured/unfeatured split, and `StandardDollRate` / `StandardWeaponRate`
+  at 3 % each. The tier cascade is `elite` → `elite+0.03` → `elite+0.06` → retired, and at `0.20` it sums to exactly
+  `1.0`, so no tier is starved.
+- **Weapon banners are NOT changed** — `WeaponEliteRate` stays `0.007`. They drop weapons, not dolls; raise it too if
+  "20 % everywhere" is wanted.
+
+Verification (simulation of `RollOne`'s exact cascade and pity bookkeeping, 400 000 pulls): **20.06 % elite dolls**.
+Slightly above 20 % is expected — the 10th-access floor upgrades a retired slot to Standard, which does not consume the
+elite counter, so a few extra pulls land at base rate. Measured spread: standard doll 6.72 %, standard weapon 6.69 %,
+retired 66.53 %.
+
+**Known cosmetic mismatch (not fixed):** the client's own banner disclosure page still prints the retail figures
+(0.6 % / 1.89 %), because those strings are client-side table data. The server hands out 20 % while the UI claims 0.6 %.
+Patching the disclosure would mean editing the client's `GachaData.bytes` / lang tables, which is a separate decision.

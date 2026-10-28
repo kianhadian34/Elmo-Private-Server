@@ -22,7 +22,11 @@ namespace NTRSimulator.GameServer.Services
     /// </summary>
     public static class GachaRules
     {
-        public const double EliteRate = 0.006;
+        // ==== NTR overrides (this server's own tuning, not retail) ====
+        // Elite doll chance per pull. Retail discloses 0.6 %; this server intentionally runs 20 % on every
+        // character and standard banner, at the account owner's request, so that Elites are actually reachable
+        // while testing. The 58→80 pity ramp and the 10th-access floor are unchanged and still apply on top.
+        public const double EliteRate = 0.20;
         public const double StandardDollRate = 0.03;
         public const double StandardWeaponRate = 0.03;
 
