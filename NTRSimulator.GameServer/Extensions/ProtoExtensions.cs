@@ -38,6 +38,14 @@ public static class ProtoExtensions
         proto.PublicTalentSkillItems.AddRange(gun.PublicTalentSkillItems);
         proto.PublicTalentSkillItemsUid.AddRange(gun.PublicTalentSkillItemsUid);
 
+        // Mirror retail's key-state lists exactly. The live server sends `f52`, `f59` and `f60` as a
+        // single zero for a doll with no keys (retail6 capture, doll 1017), i.e. present-but-empty rather than
+        // missing. Omitting them entirely is the only remaining difference between a doll whose dorm poses are
+        // unlocked on retail and ours, which stay locked behind "Doll reaches level N" despite a higher level.
+        proto.NJKHKDCNJPK.Add(0);
+        proto.INKGHGACOKA.Add(0);
+        proto.HMKBFECHGJD.Add(0);
+
         foreach (KeyValuePair<ulong, uint> entry in gun.TalentTree)
         {
             proto.TalentTree[entry.Key] = entry.Value;
