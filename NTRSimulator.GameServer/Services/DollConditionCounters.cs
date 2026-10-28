@@ -27,7 +27,7 @@ namespace NTRSimulator.GameServer.Services
         public const uint IdBase = 900000;
 
         /// <summary>The satisfaction value retail uses for these counters.</summary>
-        public const int TargetValue = 999999;
+        public const int TargetValue = 58;
 
         /// <summary>
         /// Counters copied verbatim from the live server, keyed by the doll they belong to.
@@ -144,11 +144,11 @@ namespace NTRSimulator.GameServer.Services
                         Id = known.CounterId,
                         Num = new PlayerCounter.Types.Params
                         {
-                            Value = TargetValue,
-                            Level = (int)(levelByDoll.TryGetValue(dollId, out uint knownLevel) ? knownLevel : 0),
+                            Value = (int)(levelByDoll.TryGetValue(dollId, out uint knownLevel) ? knownLevel : 0),
+                            Level = (int)(levelByDoll.TryGetValue(dollId, out _) ? knownLevel : 0),
                         },
                         DNGBLDDNGIN = TargetValue,
-                        BBFIKDDGMFN = { TargetValue, TargetValue },  // raise BOTH entries: we do not know which one is compared
+                        BBFIKDDGMFN = { TargetValue, (int)dollId },
                     };
 
                     reply.Counters.Add(retailShaped);
@@ -177,11 +177,11 @@ namespace NTRSimulator.GameServer.Services
                             Id = counterId,
                             Num = new PlayerCounter.Types.Params
                             {
-                                Value = TargetValue,
-                                Level = (int)(levelByDoll.TryGetValue(dollId, out uint genericLevel) ? genericLevel : 0),
+                                Value = (int)(levelByDoll.TryGetValue(dollId, out uint genericLevel) ? genericLevel : 0),
+                                Level = (int)(levelByDoll.TryGetValue(dollId, out _) ? genericLevel : 0),
                             },
                             DNGBLDDNGIN = TargetValue,
-                            BBFIKDDGMFN = { TargetValue, TargetValue },  // raise BOTH entries: we do not know which one is compared
+                            BBFIKDDGMFN = { TargetValue, (int)dollId },
                         },
                     });
                 }

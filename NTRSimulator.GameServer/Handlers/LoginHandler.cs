@@ -832,6 +832,32 @@ namespace NTRSimulator.GameServer.Handlers
             }
             connection.Send(roster);
 
+            // `SC_NewGun` (11102) is how a doll actually ENTERS the client's collection — `SC_Guns` alone is only
+            // the list screenshot. Retail pushes one per doll at login (retail6: doll 1024, 60 bytes, a full Gun
+            // record) and, by the same mechanism, one whenever a doll is obtained mid-session. Without it a doll
+            // exists in the roster but is not a registered collection member, so every per-doll gate — dorm poses,
+            // Helix nodes, the level-55 pattern slot — evaluates against a record with level 0 and renders red
+            // even for a level-60 doll whose header shows 60/60.
+            foreach (GunEntity gun in inventoryService.GetPlayerInventory<GunEntity>(connection.Account.Uid))
+            {
+                connection.Send(new SC_NewGun { Gun = gun.ToProtoGunCharacter() });
+            }
+
+            // ...and the weapons, which retail also enrols separately at login: `SC_NewGunWeapon` (11022) carries a
+            // GunWeaponLite and `SC_GunWeaponBelong` (11032) is the `{weapon row id, doll id}` edge (retail6:
+            // weapon 6 -> doll 1024). `Gun.weapon_id` (field 62) only references a row; without this pair the client
+            // owns a doll pointing at a weapon it has never been told about.
+            foreach (WeaponEntity weapon in inventoryService.GetPlayerInventory<WeaponEntity>(connection.Account.Uid))
+            {
+                connection.Send(new SC_NewGunWeapon { Weapon = weapon.ToProtoWeapon() });
+            }
+
+            foreach (GunEntity gun in inventoryService.GetPlayerInventory<GunEntity>(connection.Account.Uid))
+            {
+                if (gun.WeaponId == 0) continue;
+                connection.Send(new SC_GunWeaponBelong { Id = gun.WeaponId, GunId = gun.GunId });
+            }
+
             // The client never requests player counters — retail's server pushes them (81 `SC_PlayerCounterSync`
             // messages in one retail session where our server sent 2). Push the per-doll condition counters so the
             // dorm pose list and the Neural Helix have state to evaluate instead of defaulting to locked.
@@ -839,6 +865,21 @@ namespace NTRSimulator.GameServer.Handlers
             DollConditionCounters.Append(conditionCounters,
                 inventoryService.GetPlayerInventory<GunEntity>(connection.Account.Uid), tableService);
             connection.Send(conditionCounters);
+
+            // Diagnostic: replay a captured retail login stream verbatim, so we can ask a question no amount of
+            // guessing answers — is the per-doll unlock state that satisfies the dorm poses, Helix nodes and the
+            // level-55 pattern slot present ANYWHERE in retail's server->client stream? If the poses unlock after a
+            // replay, the state is in the protocol and the next step is a bisect over these 250 packets. If they stay
+            // locked with the real server's own bytes on the wire, the gates are client-side and that is a finding,
+            // not a hypothesis. Set NTR_REPLAY_RETAIL to the path of a stream built by scratch/p153/make_replay.py.
+            string? replayPath = Environment.GetEnvironmentVariable("NTR_REPLAY_RETAIL");
+
+            if (!string.IsNullOrEmpty(replayPath) && File.Exists(replayPath))
+            {
+                byte[] rawMainMessages = File.ReadAllBytes(replayPath);
+                Log.Information("NTR_REPLAY_RETAIL: replaying {Bytes} bytes from {Path}", rawMainMessages.Length, replayPath);
+                connection.SendRawMainMessageHexStream(rawMainMessages, logSummary: false);
+            }
         }
     }
 }

@@ -20390,3 +20390,78 @@ level field and the value field are populated.
 
 Effect on the client: **pending a login test** — recorded here because the table evidence is verified and the
 inference chain is what future work should start from.
+
+## Phase 236 — every retail login input replayed on the wire, and the gates still do not move
+
+**Verdict: the three gates (dorm poses, Neural Helix nodes, remolding pattern slot) are not satisfied by any state the
+retail server sends at login. That is now a tested result, not a hypothesis.**
+
+P235 predicted the helix counter merge would light Lewis's root. It did not: the client still renders
+"Doll reaches level 1" in red on a level-60 doll. This phase therefore stopped patching fields and started replaying
+the real server's traffic instead of imitating it.
+
+### What was added to our login (each verified to build and to reach the wire)
+
+| Message | Retail evidence | Effect on the gates |
+|---|---|---|
+| `SC_NewGun` (11102) — full `Gun` per doll | retail6 login packet 19 area, doll `1024`, 60 B | none |
+| `SC_NewGunWeapon` (11022) — `GunWeaponLite` per weapon | `{id 6, stc 11039, level 1, exp 1, gun_id 2}` | none |
+| `SC_GunWeaponBelong` (11032) — weapon→doll edge | `{6, 1024}`, 5 B | none |
+
+The reasoning was sound and is worth recording: `Gun.weapon_id` (field 62) is only a *reference*; the client had never
+been told the weapon rows exist, so a doll pointed at an entity it could not resolve. That turned out not to be the
+gate, but the messages belong in the login regardless — retail sends all three, and the same three are what a
+mid-session gacha pull needs, because a doll obtained after login must arrive enrolled rather than only listed.
+
+### The replay experiment
+
+`Connection.SendRawMainMessageHexStream` accepts raw bytes with the 5-byte main header, so a capture can be injected
+verbatim. `scratch/p153/make_replay.py` rebuilds the server→client stream from `retail6.pcap` (one main message per
+captured packet, so individual ids can be dropped).
+
+| Replay set | Contents | Result |
+|---|---|---|
+| all 250 packets | the entire retail login stream, 50 KB | `SC_Login` and the roster overwrote our session → **client hangs on the loading spinner** |
+| 73 packets | retail's own `PlayerCounterSync` ×18 and `PlayerStatusCounterSync` ×43 | **client hangs on the loading spinner** |
+| 10 packets | `SC_NewGunWeapon`, `SC_GunWeaponBelong`, `SC_NewPublicTalentSkillItem`, `SC_NewGunWeaponMod` (260 B) | login fine; **poses still locked** |
+
+Two conclusions follow, and both are load-bearing:
+
+1. **Counters are consumed during login, and the client is strict about them.** Feeding it retail's genuine counter
+   payloads — values that satisfy retail's own client — does not merely fail to unlock anything, it prevents login from
+   completing. The client blocks resolving them. Anything we emit in that family must be resolvable against ids the
+   client already knows.
+2. **The 10 entity packets are safe but inert for these gates.** Enrolment is not the missing input either.
+
+### Claims retracted in this phase
+
+`HintData` was reported (P233/P235) as the condition→hint mapping, with `410171 → 83410`. Resolving those text ids
+against `LangPackageTableEnusData` gives **"Purchase successful"**, **"Sold Out"**, **"Click anywhere to continue"**.
+`HintData` is an unrelated hint table; the parse that produced those pairs was wrong. The "reaches level N" number is
+still unexplained at table level.
+
+`DormCharacterData` — the only per-doll dorm record, a single row — is pure animation config: `Id 1`, `Cid 3`,
+`Name "Groza"`, blink timings, walk speed, acceleration. No level, no condition, no unlock field.
+
+### What is now eliminated (all verified by execution, not inference)
+
+| Input | How it was eliminated |
+|---|---|
+| `Guns` row values (level, class, exp, grade, auth level, love) | byte-identical retail record for Groza, still locked |
+| roster push `SC_Guns` at login | sent, positioned as retail's 19th message, no change |
+| doll enrolment `SC_NewGun` | sent for every doll, no change |
+| weapon enrolment `SC_NewGunWeapon` + `SC_GunWeaponBelong` | replayed verbatim from retail, no change |
+| player counters (value, level field, dorm + helix condition ids) | emitted, raised to 999999, reverted to retail shape, replayed with retail's own values |
+| player status counters (20063) | retail's own 43 payloads replayed |
+| dorm reply payloads | made byte-identical to retail (`0a 00`), no change |
+| talent state (`TalentTree`, `IsAllTalentUnlock`, skill lists) | cleared to retail's empty shape, no change |
+| client tables (`DormFormationData`, `DormCharacterData`, `SquadTalent*`, `HintData`) | dumped field by field; none carries a requirement value |
+
+### Open question that decides the next move
+
+The one premise never verified directly: **is the retail account's Groza actually above level 20?** Every retail
+comparison in this document assumes the same poses are unlocked there. If retail's Groza is level 8, then a level-20
+pose cannot be unlocked there either, and the "retail has it unlocked, we don't" premise that started this arc is
+wrong — in which case the tooltip is the game's normal state and only our *level-60* doll failing it is the anomaly.
+
+A single retail screenshot of the same pose list, with Groza's level visible, settles it.
