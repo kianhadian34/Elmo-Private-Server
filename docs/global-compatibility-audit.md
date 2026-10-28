@@ -20360,3 +20360,33 @@ By elimination the state that satisfies a condition is produced at runtime from 
 the only experiment that can identify it from evidence is differential: capture the retail account twice, once on a
 doll whose poses are unlocked and once on one whose poses are locked, and diff everything. Guessing further is not
 worth the cycles.
+
+### P235 — the helix gates are per-doll condition counters, and we only ever emitted the dorm ones
+
+The account owner supplied the observation that broke the deadlock: **Groza's first Neural Helix node is unlocked, Lewis's
+first node is not** — same account, same level 60, same class, same (empty) talent state.
+
+The two rows are identical in the database, so the difference is in the tables:
+
+| Doll | Root point | Tree | `unlock_condition` |
+|---|---|---|---|
+| Groza | `1005001001` | `1005` | **0 — none**, free by definition |
+| Lewis | `1047001001` | `1047` | **`406401`** |
+
+So Groza's root was never "working"; it simply has no condition. Every gated node in both trees carries one
+(Groza `401702`…`401706`, Lewis `406401`…`406410`), and `SquadTalentGroupData.Level` — the field that looked like the
+requirement — is **absent on all 852 rows**. The "reaches level N" number is therefore derived in code from the
+condition id, which is consistent with P234's finding that no table defines a requirement value.
+
+**The actual gap:** `DollConditionCounters` built counters only from `DormFormationData.unlockType`. Helix conditions
+come from `SquadTalentGroupData.unlockCondition`, a different table that was never read, so every helix condition had
+no counter on the client — value 0 — and rendered red no matter how high the doll's level was. That also explains the
+"Nemesis pose counter shows 999999 but the node stays red" results: those were dorm conditions, not helix ones.
+
+`ConditionsByDoll` now merges both sources. Helix rows are attributed to a doll through
+`SquadTalentGunData.SquadTalentTreeId` (`1005`/`1047`), recovered from the point's `SquadTalentTreeGroup / 1000`
+(`1005001/1000 = 1005`). Every emitted counter also carries `Params.level = <doll level>` (P234's field), so both the
+level field and the value field are populated.
+
+Effect on the client: **pending a login test** — recorded here because the table evidence is verified and the
+inference chain is what future work should start from.

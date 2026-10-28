@@ -7,6 +7,7 @@ using NTRSimulator.Database.Entities;
 using NTRSimulator.Database.Core;
 using NTRSimulator.Database.Services;
 using NTRSimulator.GameServer.Services;
+using NTRSimulator.GameServer.Extensions;
 using NTRSimulator.Common.Table;
 using Serilog;
 using NTRSimulator.Common.Manager;
@@ -818,6 +819,18 @@ namespace NTRSimulator.GameServer.Handlers
                 IEKMOJNONDP = 0
             };
             connection.Send(scMomentFetch);
+
+            // Retail *pushes* the roster at login — `SC_Guns` (11101) is the 19th server message of a session,
+            // before any counter sync (retail6 capture: 2 doll records, 186 bytes). We only ever answered the
+            // client's own request, so any screen that reads the cached roster without asking — the dorm pose
+            // list and the Neural Helix both do — had no doll record to evaluate and fell back to showing the
+            // level requirement in red.
+            SC_Guns roster = new();
+            foreach (GunEntity gun in inventoryService.GetPlayerInventory<GunEntity>(connection.Account.Uid))
+            {
+                roster.Guns.Add(gun.ToProtoGunCharacter());
+            }
+            connection.Send(roster);
 
             // The client never requests player counters — retail's server pushes them (81 `SC_PlayerCounterSync`
             // messages in one retail session where our server sent 2). Push the per-doll condition counters so the

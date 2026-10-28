@@ -45,7 +45,7 @@ namespace NTRSimulator.GameServer.Services
             [1001] = (23, 1, [410011, 410012]),   // Krolik
         };
 
-        /// <summary>Condition id → owning doll id, taken from the client's dorm formation table.</summary>
+        /// <summary>Condition id → owning doll id, taken from the dorm formation table and the helix trees.</summary>
         public static Dictionary<uint, SortedSet<uint>> ConditionsByDoll(ITableService tables)
         {
             Dictionary<uint, SortedSet<uint>> conditionsByDoll = new();
@@ -68,6 +68,34 @@ namespace NTRSimulator.GameServer.Services
                 conditions.Add(condition);
             }
 
+            // Neural Helix nodes carry their own condition ids (Groza: 401702..401706, Lewis: 406401..406410) and
+            // the client resolves each one through a counter, exactly like the dorm poses. Only the tree's ROOT is
+            // ever free (Groza's root has `unlock_condition = 0`, Lewis's root requires 406401), which is why one
+            // doll's first node lights up while another's does not — a fact that pointed straight at this gap.
+            Dictionary<uint, uint> dollByTree = new();
+
+            foreach (SquadTalentGunData row in tables.GetTable<SquadTalentGunData>())
+            {
+                if (row.SquadTalentTreeId == 0) continue;
+                dollByTree[row.SquadTalentTreeId] = row.Id;
+            }
+
+            foreach (SquadTalentGroupData row in tables.GetTable<SquadTalentGroupData>())
+            {
+                if (row.UnlockCondition == 0) continue;
+
+                // Point ids are `<treeId><group><index>` (1005001001 → tree 1005), and SquadTalentTreeId uses the
+                // same 1005/1047 numbering, so the tree id is recovered from the point's group.
+                uint treeId = row.SquadTalentTreeGroup / 1000;
+
+                if (!dollByTree.TryGetValue(treeId, out uint dollId)) continue;
+
+                if (!conditionsByDoll.TryGetValue(dollId, out SortedSet<uint>? conditions))
+                    conditionsByDoll[dollId] = conditions = new SortedSet<uint>();
+
+                conditions.Add(row.UnlockCondition);
+            }
+
             return conditionsByDoll;
         }
 
@@ -76,7 +104,18 @@ namespace NTRSimulator.GameServer.Services
         {
             Dictionary<uint, SortedSet<uint>> conditionsByDoll = ConditionsByDoll(tables);
 
-            HashSet<uint> owned = guns.Select(gun => gun.GunId).ToHashSet();
+            // The doll's level goes into `Params.level` on every counter we emit. Retail does exactly this on the
+            // per-doll level counter (`num.level = 8` for a level-8 Groza); omitting it made the client read level 0
+            // and render even a "Doll reaches level 1" requirement in red (see docs/player-counters.md §6).
+            Dictionary<uint, uint> levelByDoll = new();
+
+            HashSet<uint> owned = new();
+
+            foreach (GunEntity gun in guns)
+            {
+                owned.Add(gun.GunId);
+                levelByDoll[gun.GunId] = (uint)gun.Level;
+            }
 
             uint nextId = IdBase;
 
@@ -103,7 +142,11 @@ namespace NTRSimulator.GameServer.Services
                     retailShaped.Counter = new PlayerCounter.Types.Counter
                     {
                         Id = known.CounterId,
-                        Num = new PlayerCounter.Types.Params { Value = TargetValue },
+                        Num = new PlayerCounter.Types.Params
+                        {
+                            Value = TargetValue,
+                            Level = (int)(levelByDoll.TryGetValue(dollId, out uint knownLevel) ? knownLevel : 0),
+                        },
                         DNGBLDDNGIN = TargetValue,
                         BBFIKDDGMFN = { TargetValue, TargetValue },  // raise BOTH entries: we do not know which one is compared
                     };
@@ -132,7 +175,11 @@ namespace NTRSimulator.GameServer.Services
                         Counter = new PlayerCounter.Types.Counter
                         {
                             Id = counterId,
-                            Num = new PlayerCounter.Types.Params { Value = TargetValue },
+                            Num = new PlayerCounter.Types.Params
+                            {
+                                Value = TargetValue,
+                                Level = (int)(levelByDoll.TryGetValue(dollId, out uint genericLevel) ? genericLevel : 0),
+                            },
                             DNGBLDDNGIN = TargetValue,
                             BBFIKDDGMFN = { TargetValue, TargetValue },  // raise BOTH entries: we do not know which one is compared
                         },
