@@ -3041,6 +3041,13 @@ namespace NTRSimulator.GameServer.Handlers
                 }
             }
 
+            // The remolding pattern slot ("Unlocks after reaching Level 55" on a maxed doll) is not a per-doll
+            // condition: its displayed hint is 398052, the single hint in the whole game whose text is an
+            // "Unlocks after reaching Level" line (HintData -> LangPackage 198885). Present with `false` did not
+            // unlock it, so the flag is set to `true` here: for the per-doll entries presence alone is what the
+            // client reads, but this entry is the only one whose value is being exercised both ways.
+            countSection6.Counters[0].Rewards[398052] = true;
+
             connection.SendUnsequenced(countSection6);
         }
 

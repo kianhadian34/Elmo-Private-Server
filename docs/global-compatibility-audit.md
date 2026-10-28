@@ -20626,3 +20626,54 @@ investigation at level 60; the panel previously read "Doll reaches level 1" in r
 
 The remolding pattern slot ("Unlocks after reaching Level 55") has not been re-tested against this mechanism, and
 the dorm pose list needs a re-check now that the same map is populated.
+
+## Phase 239 — Pattern Remolder: identified, but not reachable from retail traffic
+
+**Verdict: the Refitting Room's "Pattern Remolder" slot is the per-doll Remoulding Core system. It is unimplemented
+here AND upstream, retail sends no core state at login, and the client never asks this server for it. Left as a
+documented gap rather than filled with invented messages.**
+
+### What the system is
+
+`CoreData` holds **62 rows — one core per doll**, named after her and carrying per-level item ids `10040`…`60040`
+(levels 10 through 60):
+
+| Core | Name | Doll |
+|---|---|---|
+| 2 | Sentinel Core - Nemesis | 1008 |
+| 3 | Sentinel Core - Peritya | 1021 |
+| 16 | Vanguard Core - Krolik | 1001 |
+| 35 | Bulwark Core - Groza | 1017 |
+| 46 | Sentinel Core - Lewis | 1062 |
+
+A live retail screenshot (`Support Core - Vector, Lv.60/60`) confirms the runtime shape: core level with a Max Level
+button, Imago Factors, six Imagoform stages (Embryo → Blossom), six plugin slots, `Specialized Trait`.
+
+`CoreData` carries **no doll id**; the binding is by name only, and an automatic name→`GunData.EnName` matcher
+mismatched 11 of 62 (it assigned "Nemesis" to doll 1075 rather than 1008), so any full binding would need to be
+resolved by hand.
+
+### Why it was left open
+
+An attempt was made to push `SC_GunRemouldingCoreBelong` (11160) and `SC_GunRemouldingCoreLvUp` (11159) at login.
+It had no effect, and a byte-level scan of the retail login (steam6, raw buffer, independent of stream reassembly)
+shows why:
+
+```
+11163 SC_GunRemouldingPlugins : present (3 distinct payloads)
+11158 / 11159 / 11160 / 11161 : absent
+```
+
+Retail does not send core belonging or core level, even on an account whose core is Lv.60. The client only ever
+requests `CS_GunRemouldingPlugins` (11162) and this server answers that with a hardcoded plugin list whose entries
+all carry `gun_id = 0`.
+
+So the push was inventing protocol, and it has been **reverted** — the login again carries only messages retail
+actually sends. The Helix fix (P238) is unaffected and remains verified.
+
+### Note for future work
+
+The capture route cannot settle this: opening the Remoulding screen sends nothing (4,529 packets captured, zero
+drops, only keepalives), so the core's state is established somewhere this investigation has not found. Resolving it
+needs either the client's code (blocked by NEP2) or a capture that includes a transition the client actually
+transmits.
