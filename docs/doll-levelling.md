@@ -79,3 +79,69 @@ Final state: `Level = 4`, `Exp = 0`, `Items[25].Count = 999999992` — a total o
   level-15 requirement that blocks the Helix capture.
 - **`CS_UseItems` has no handler** (`ItemHandler.HandleUseItems` exists in the base and throws). Nothing in a level-up
   needs it, but any UI that spends exp items directly would break.
+
+---
+
+# Neural Expansion (raising the level cap)
+
+## How it works
+
+`CS_GunClassUpdate` carries only `{ gunId }` — the target class is implied as "current + 1". The client prices its
+Expand panel from **`GunClassData[ClassLevel = current class].ItemCost`** (note: the *current* class, not the target,
+which is why a 20→30 expansion shows the class-1 price).
+
+`ItemCost` is a `MapField<uint,uint>` — item id → count. All 62 `GunClassGroupId` groups carry **identical** costs per
+class, verified by grouping every row by `ClassLevel`:
+
+| Expand from | Cap becomes | Cost |
+|---|---|---|
+| class 1 (cap 20) | 30 | gold ×1,000 + item `8328` ×4 |
+| class 2 (cap 30) | 40 | gold ×2,000 + `8328` ×6 + `8329` ×8 |
+| class 3 (cap 40) | 50 | gold ×4,000 + `8329` ×16 + `8330` ×8 |
+| class 4 (cap 50) | 60 | gold ×12,000 + `8330` ×12 + `8331` ×5 |
+| class 5 (cap 60) | — | max, nothing to buy |
+
+## What was broken
+
+`HandleGunClassUpdate` incremented `GunClass` unconditionally: no level requirement, no cost, no checks. A level-1 doll
+could be expanded, and every expansion was free — the same "handler exists but charges nothing" pattern as
+`HandleGunTalentLvUp` and `HandleGunLevelUp`.
+
+## The fix
+
+Before incrementing:
+
+1. **require the doll to be at her current cap** (`LevelCapForClass(class)`), refusing otherwise;
+2. look up `GunClassData` for the current class and check every entry of `ItemCost`;
+3. on a shortfall, refuse **with a reply** (the client hangs on silence — see the 1-02 spinner incident);
+4. deduct every entry, removing rows that reach zero;
+5. increment the class and save.
+
+## Verification (succeeded)
+
+Groza, level 20 / class 1, expanded in game:
+
+```
+MsgCsGunClassUpdate: { "gunId": 1017 }
+GunClassUpdate: doll 1017 class 1 paid 4 x item 8328
+GunClassUpdate: doll 1017 class 1 paid 1000 x item 2
+GunClassUpdate: doll 1017 expanded to class 2 (level cap 30)
+MsgScGunClassUpdate: { "gunId": 1017, "gunClass": 2 }
+```
+
+| Item | Before | After | Charged | Table says |
+|---|---|---|---|---|
+| 2 — Sardis Gold | 999,997,999 | 999,996,999 | −1,000 | 1,000 |
+| 8328 — Stock Boost Bar T1 | 999,999,999 | 999,999,995 | −4 | 4 |
+| 8329 — Stock Boost Bar T2 | 999,999,999 | 999,999,999 | 0 | not in this row |
+
+`Level = 20`, `GunClass = 2`, cap now 30.
+
+## Open items
+
+- **Is "must be at cap" the real rule?** The UI only offers Expand at 20/20, and enforcing it is the safe reading, but
+  it is inferred from the button's availability rather than from a table field.
+- **The orange "!" on the Expand button** was present before the costs were real. Whether it was the client flagging an
+  unaffordable/negative price, or an unrelated hint, is not established.
+- **Group mapping is unnecessary here** only because all groups share the same costs; if a future table version breaks
+  that, the doll → `GunClassGroupId` mapping must be resolved (it is not in `GunData`'s scalar fields we inspected).

@@ -265,6 +265,52 @@ namespace NTRSimulator.GameServer.Handlers
 
             if (gun.GunClass < MaxGunClass)
             {
+                uint cap = LevelCapForClass(gun.GunClass);
+
+                // ---- expansion must be earned: max out the current cap, then pay the class's own cost ----
+                // The client's Expand panel prices itself from GunClassData[ClassLevel = current class], e.g. the
+                // class-1 row is gold 1,000 + 8328 x4 and the class-2 row is gold 2,000 + 8328 x6 + 8329 x8.
+                // All 62 GunClassGroupId groups carry identical costs per class, so no group mapping is needed.
+                if ((uint)gun.Level < cap)
+                {
+                    Log.Information("GunClassUpdate refused: doll {Doll} is level {Level}, needs {Cap} to expand",
+                        gun.GunId, gun.Level, cap);
+                    connection.Send(new SC_GunClassUpdate { GunId = gun.GunId, GunClass = gun.GunClass });
+                    return;
+                }
+
+                GunClassData? classRow = tableService.GetTable<GunClassData>()
+                    .FirstOrDefault(row => row.ClassLevel == gun.GunClass);
+
+                if (classRow is not null && classRow.ItemCost.Count > 0)
+                {
+                    List<ItemEntity> items = inventoryService.GetPlayerInventory<ItemEntity>(uid).ToList();
+
+                    foreach (KeyValuePair<uint, uint> entry in classRow.ItemCost)
+                    {
+                        int held = items.FirstOrDefault(item => item.ItemId == entry.Key)?.Count ?? 0;
+
+                        if (held < entry.Value)
+                        {
+                            Log.Information(
+                                "GunClassUpdate refused: doll {Doll} class {Class} needs {Need} x item {Item}, has {Have}",
+                                gun.GunId, gun.GunClass, entry.Value, entry.Key, held);
+                            connection.Send(new SC_GunClassUpdate { GunId = gun.GunId, GunClass = gun.GunClass });
+                            return;
+                        }
+                    }
+
+                    foreach (KeyValuePair<uint, uint> entry in classRow.ItemCost)
+                    {
+                        ItemEntity held = items.First(item => item.ItemId == entry.Key);
+                        held.Count -= (int)entry.Value;
+                        if (held.Count <= 0) db.Items.Remove(held);
+
+                        Log.Information("GunClassUpdate: doll {Doll} class {Class} paid {Count} x item {Item}",
+                            gun.GunId, gun.GunClass, entry.Value, entry.Key);
+                    }
+                }
+
                 gun.GunClass += 1;
                 db.SaveChanges();
                 Log.Information("GunClassUpdate: doll {Doll} expanded to class {Class} (level cap {Cap})",
