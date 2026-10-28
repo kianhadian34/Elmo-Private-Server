@@ -20571,3 +20571,58 @@ as the value elsewhere.
 this server never sends at all. Its shape is `{ repeated {system_id, unique_id}, num }`, and it references the same
 condition ids on `system_id = 1` (e.g. `s1:400101`) alongside entries on other systems. That family is the largest
 remaining protocol gap on the dorm path.
+
+## Phase 238 — the unlock map: `SC_CountSection` achievement rewards, not counters
+
+**Verdict: the per-doll gate was never a counter. The client resolves a doll's unlock entries from the
+Achievement rewards map in `SC_CountSection`. Adding the doll's conditions there unlocked Lewis's Neural Helix
+node 1-02 on a live client. Verified in game 2026-10-28.**
+
+This closes the arc that began at P224. Everything from P224 to P237 pushed values into `SC_PlayerCounterSync` —
+correct-looking values, replayed retail payloads, invented and retail-shaped ids — and none of it moved a gate,
+because the client was not reading counters for this decision at all.
+
+### How it was found
+
+Not by inference. A web search of the project's own upstream found `raphaeIl/NTRSimulator` (39★, 20 forks), and one
+fork's commit `8c1d6f7` is titled **"Fixed - 2D Dorm Unlocked (add char to player counter)"**. The diff is
+`PlayerCounterHandler` section 6:
+
+```csharp
+countSection6.Counters[0].Type = CommonQuestCounters.Types.Type.Achievement;
+foreach (GunEntity gun in gunService.GetPlayerGuns(uid))
+    countSection6.Counters[0].Rewards.Add(gunData[Id == gun.GunId].POBHEFFJGOP[0], false);
+```
+
+`GunData.POBHEFFJGOP[0]` is a per-doll id; its presence in that map is what makes the client treat the doll's
+unlock entries as existing. Our fork already carried this block verbatim, which is why the dorm half of the problem
+looked "implemented" while the gated nodes stayed red.
+
+### The change
+
+Section 6 listed only dorm ids. `PlayerCounterHandler.HandlePlayerCounterSync` now also lists each owned doll's
+Neural Helix condition ids, taken from the same `DollConditionCounters.ConditionsByDoll` map:
+
+```csharp
+foreach (uint condition in conditions)
+    countSection6.Counters[0].Rewards[condition] = false;
+```
+
+### Result
+
+**Lewis (`1062`), Neural Helix node 1-02 — unlocked in the client.** Node 1-01 and 1-02 were red for the entire
+investigation at level 60; the panel previously read "Doll reaches level 1" in red.
+
+### Lessons worth keeping
+
+1. **Check for prior work first.** Six minutes of searching replaced two days of protocol inference. The upstream
+   project and its forks are the primary reference for this codebase and were never consulted.
+2. **A gate that ignores every plausible input is the wrong mechanism, not the wrong value.** Twelve eliminated
+   input shapes should have triggered a search for a different channel rather than a thirteenth variant.
+3. **Counter edits are invisible to this path.** `SC_PlayerCounterSync` remains the right place for level/value
+   display data, but it does not gate unlocks.
+
+### Still open
+
+The remolding pattern slot ("Unlocks after reaching Level 55") has not been re-tested against this mechanism, and
+the dorm pose list needs a re-check now that the same map is populated.

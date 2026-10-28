@@ -3018,11 +3018,27 @@ namespace NTRSimulator.GameServer.Handlers
 
             countSection6.Counters[0].Type = CommonQuestCounters.Types.Type.Achievement;
 
+            // This section is how the client is told that per-doll unlock entries exist: one achievement reward
+            // per owned doll, keyed by `GunData.POBHEFFJGOP[0]` (the dorm id). A working community fork fixed
+            // "2D dorm unlocked" with exactly this block, which is why the counters never mattered for it.
+            //
+            // The Neural Helix reads its unlock state from the same family, so the doll's Helix condition ids are
+            // added here too (Groza 401702..401706, Lewis 406401..406410, ...). Only owned dolls' conditions are
+            // listed, so nothing is claimed for dolls the account does not have.
+            Dictionary<uint, SortedSet<uint>> conditionsByDoll = DollConditionCounters.ConditionsByDoll(tableService);
+
             foreach (GunEntity gun in gunService.GetPlayerGuns(connection.Account.Uid))
             {
                 uint dormId = gunData.Where(g => g.Id == gun.GunId).FirstOrDefault().POBHEFFJGOP[0];
 
                 countSection6.Counters[0].Rewards.Add(dormId, false);
+
+                if (!conditionsByDoll.TryGetValue(gun.GunId, out SortedSet<uint>? conditions)) continue;
+
+                foreach (uint condition in conditions)
+                {
+                    countSection6.Counters[0].Rewards[condition] = false;
+                }
             }
 
             connection.SendUnsequenced(countSection6);
