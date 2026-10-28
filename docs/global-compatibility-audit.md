@@ -20553,3 +20553,21 @@ shared level watcher never appeared at all.
 `DollConditionCounters.Append` now emits one counter per doll: the level watcher when known (`50078` for `1001`,
 `50077` for `1017` — these ids are observed, not derivable), then every condition id, with `num.value` and
 `num.level` both set to her level.
+
+#### P237 second addendum — two counters per doll, not one
+
+Retail keeps **two** counters per doll with different roles and different ids:
+
+| Role | Groza (retail6) | Krolik (steam7) | Watchers | `num` |
+|---|---|---|---|---|
+| level | counter `3` | counter `17` | `s1:<level watcher>` (`50077` / `50078`) | `level` |
+| value | counter `4` | counter `10095` | the doll's condition ids (`410171`/`410172`, `400101`…) | `value` |
+
+An intermediate revision merged them into one counter, so no counter carried the id retail uses for either role.
+`DollConditionCounters.Append` emits both again, with the captured ids and values where known and the doll's level
+as the value elsewhere.
+
+**Also captured but not yet implemented:** `SC_PlayerStatusCounterSync` (20063) — 43 messages per retail login, which
+this server never sends at all. Its shape is `{ repeated {system_id, unique_id}, num }`, and it references the same
+condition ids on `system_id = 1` (e.g. `s1:400101`) alongside entries on other systems. That family is the largest
+remaining protocol gap on the dorm path.

@@ -39,11 +39,18 @@ namespace NTRSimulator.GameServer.Services
         /// with a uniform value of 58 and the poses stayed locked, so the id and/or value are part of the lookup and
         /// these are reproduced exactly.
         /// </remarks>
-        private static readonly Dictionary<uint, (uint CounterId, int Value, uint[] Conditions)> RetailCounters = new()
+        private static readonly Dictionary<uint, (uint ValueCounterId, int Value)> RetailCounters = new()
         {
-            [1008] = (1, 60, [410081, 410082]),   // Nemesis
-            [1017] = (4, 34, [410171, 410172]),   // Groza
-            [1001] = (23, 1, [410011, 410012]),   // Krolik
+            [1008] = (1, 60),    // Nemesis  (retail6)
+            [1017] = (4, 34),    // Groza    (retail6)
+            [1001] = (10095, 6), // Krolik   (steam7)
+        };
+
+        /// <summary>Retail's separate level counter id per doll, where captured.</summary>
+        private static readonly Dictionary<uint, uint> LevelCounterByDoll = new()
+        {
+            [1017] = 3,    // retail6: counter 3 watches s1:50077 with num.level = 8
+            [1001] = 17,   // steam7:  counter 17 watches s1:50078 with num.level = 6
         };
 
         /// <summary>
@@ -138,31 +145,55 @@ namespace NTRSimulator.GameServer.Services
             {
                 if (!conditionsByDoll.TryGetValue(dollId, out SortedSet<uint>? conditions)) continue;
 
-                // retail7 (steam7) shows ONE counter per doll for the level path: Krolik's counter 17 watches the
-                // shared level watcher `s1:50078` *and* her ten Helix/dorm condition ids, and carries `num.level`.
-                // We previously emitted one counter per condition, which meant no counter ever carried a level for
-                // the doll as a whole. The level watcher id is only known for the dolls we captured; when unknown we
-                // still merge the conditions, because that is the part the client looks up by id.
-                uint counterId = RetailCounters.TryGetValue(dollId, out (uint CounterId, int Value, uint[] Conditions) known)
-                    ? known.CounterId
+                // Retail keeps TWO counters per doll and they mean different things:
+                //
+                //   level counter  Groza 3,  Krolik 17   -> watches s1:<level watcher>, num { level }
+                //   value counter  Groza 4,  Krolik 10095 -> watches the doll's condition ids, num { value },
+                //                                            DNGBLDDNGIN = 58, args = [58, dollId]
+                //
+                // They were merged into a single counter in the previous revision, which meant no counter had the
+                // id retail uses for either role. Both are emitted again, and the value counter carries the value
+                // observed in the capture when the doll is one we have it for.
+                uint level = levelByDoll.TryGetValue(dollId, out uint knownLevel) ? knownLevel : 0;
+
+                if (LevelCounterByDoll.TryGetValue(dollId, out uint levelCounterId))
+                {
+                    PlayerCounter levelCounter = new() { Id = levelCounterId };
+
+                    if (LevelWatcherByDoll.TryGetValue(dollId, out uint levelWatcher))
+                    {
+                        levelCounter.Watchers.Add(new PlayerCounter.Types.Watcher
+                        {
+                            SystemId = (PlayerCounterSystem)1,
+                            UniqueId = levelWatcher,
+                            Focused = true,
+                            GBBABCAJHBL = levelWatcher,
+                        });
+                    }
+
+                    levelCounter.Counter = new PlayerCounter.Types.Counter
+                    {
+                        Id = levelCounterId,
+                        Num = new PlayerCounter.Types.Params { Level = (int)level },
+                        BBFIKDDGMFN = { (int)DefinitionId, (int)dollId },
+                    };
+
+                    reply.Counters.Add(levelCounter);
+                }
+
+                uint valueCounterId = RetailCounters.TryGetValue(dollId, out (uint ValueCounterId, int Value) known)
+                    ? known.ValueCounterId
                     : nextId++;
 
-                PlayerCounter counter = new() { Id = counterId };
+                int value = RetailCounters.TryGetValue(dollId, out (uint ValueCounterId, int Value) knownValue)
+                    ? knownValue.Value
+                    : (int)level;
 
-                if (LevelWatcherByDoll.TryGetValue(dollId, out uint levelWatcher))
-                {
-                    counter.Watchers.Add(new PlayerCounter.Types.Watcher
-                    {
-                        SystemId = (PlayerCounterSystem)1,
-                        UniqueId = levelWatcher,
-                        Focused = true,
-                        GBBABCAJHBL = levelWatcher,
-                    });
-                }
+                PlayerCounter valueCounter = new() { Id = valueCounterId };
 
                 foreach (uint condition in conditions)
                 {
-                    counter.Watchers.Add(new PlayerCounter.Types.Watcher
+                    valueCounter.Watchers.Add(new PlayerCounter.Types.Watcher
                     {
                         SystemId = (PlayerCounterSystem)1,
                         UniqueId = condition,
@@ -171,22 +202,16 @@ namespace NTRSimulator.GameServer.Services
                     });
                 }
 
-                uint level = levelByDoll.TryGetValue(dollId, out uint knownLevel) ? knownLevel : 0;
-
-                counter.Counter = new PlayerCounter.Types.Counter
+                valueCounter.Counter = new PlayerCounter.Types.Counter
                 {
-                    Id = counterId,
-                    Num = new PlayerCounter.Types.Params
-                    {
-                        Value = (int)level,
-                        Level = (int)level,
-                    },
+                    Id = valueCounterId,
+                    Num = new PlayerCounter.Types.Params { Value = value },
                     DNGBLDDNGIN = DefinitionId,
                     // `32 03 3a e9 07` is PACKED: 0x3a = 58, then 0xe9 0x07 = 1001 (steam7, Krolik).
                     BBFIKDDGMFN = { (int)DefinitionId, (int)dollId },
                 };
 
-                reply.Counters.Add(counter);
+                reply.Counters.Add(valueCounter);
             }
         }
     }
