@@ -20106,3 +20106,33 @@ level, `TalentTree` contents, key items in the inventory, the public talent item
 (`f42/f43/f45/f51/f52/f59`, P227). The requirement text ids are referenced by no table, so the comparison is code-side.
 The next step with real information content is a retail capture of an **actual activation** (the test account's retail
 Papasha offers Activate Node at Lv20), which would show what a real server sends when a node goes live.
+
+### P229 — the starter account is a snapshot file, not a procedure
+
+The account reset used to be prose: a hand-written list of DELETEs plus "re-create the weapons and relink". That is
+how `Weapons.GunId` ended up holding the gun **row id** instead of the **doll id**, which left both starter dolls'
+weapons unresolvable and made the weapon screen render `TEXTNAME` where the doll's name belongs.
+
+**It is now a generated snapshot: `scripts/starter-account.sql`.** The script deletes every account-scoped row for
+uid 1 (`Guns`, `Weapons`, `Items`, `Costumes`, `CostumeParts`, `GachaProgress`, `Backgrounds`, `AvgDuos`,
+`WeaponMods`, `WeaponSkins`, `WeaponModSkins`) and re-inserts the captured rows with **explicit ids**
+(`INSERT ... OVERRIDING SYSTEM VALUE` — the `Id` columns are `GENERATED ALWAYS`), then re-seeds the identity
+sequences with `setval(pg_get_serial_sequence(...), MAX("Id"))`. Explicit ids matter: the restore reproduces the same
+weapon rows (2069 / 2070) that `Guns.WeaponId` points at, so the link cannot break.
+
+**Contents as captured (2026-10-28):**
+
+| Table | Rows | Contents |
+|---|---|---|
+| `Guns` | 2 | Nemesis `1008`, Groza `1017` — level 1, grade 0, class 1, exp/energy 120, costumes `1100803`/`1101705`, all talent state empty |
+| `Weapons` | 52 | `11009` (`.50 Nemesis`) on 1008 and `11023` (**OTs-14**) on 1017 at level 1 with `GunId` = doll id; 50 unassigned gacha weapons (`GunId = 0`) |
+| `Items` | 22 | every stackable at **999,999,999** — int-safe, deliberately not `int.MaxValue`, which risks overflow when the client sums stacks |
+| `Costumes` | 177 | every costume |
+| `CostumeParts` | 327 | every accessory |
+| `GachaProgress` | 19 | `Step 0`, pity counters as captured |
+
+**Verified by running it**, not by writing it: restore reports 0 errors and the counts above, and the relink check shows
+`1008 -> weapon 2069 (11009)` and `1017 -> weapon 2070 (11023)`.
+
+Regeneration helper (writes the same file): `~/AppData/Local/hermes/cache/scratch/p153/make_starter_snapshot.py`.
+If "starter" ever needs to mean something else, take a **new snapshot** rather than editing this one.
