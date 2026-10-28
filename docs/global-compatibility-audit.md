@@ -20224,3 +20224,51 @@ record-by-record rebuild is not a valid edit. Restored from `DormFormationData.b
 - game traffic is **not** on 7016/7022 for this title; the live server is reached on **7001** (retail), and the retail
   client on this host was also proxying through `127.0.0.1:4000` — filter 7001/7016/7022 and verify with
   `Get-NetTCPConnection -OwningProcess <pid>` before capturing.
+
+### P232 — the level gates are client-side and the doll record is provably not the input
+
+Decisive test (2026-10-28): Groza was levelled **in game, through the normal flow**, to `Level 60 / Class 5 / Exp 0`
+— the endgame cap, with every step charged against `GunLevelExpData` and every expansion charged against
+`GunClassData`. No SQL edits, no flags, no fabricated dorm maps. On that doll:
+
+| System | Requirement shown | Her level | Result |
+|---|---|---|---|
+| Dorm poses | "Doll reaches level 20" | 60 | **still locked** |
+| Remolding pattern | "Unlocks after reaching Level 55" | 60 | **still locked** |
+
+A maxed doll failing a level-20 gate ends the theory that the client merely reads a level field we send wrong, and it
+also disproves the optimistic reading in P231 that the gate was working and the dolls were simply below it.
+
+**Full field parity was then achieved** and did not help:
+
+- `f52 NJKHKDCNJPK`, `f59 INKGHGACOKA`, `f60 HMKBFECHGJD` are now sent as a single zero, exactly as the live server
+  sends them for a doll with no keys (`ProtoExtensions.ToProtoGunCharacter`);
+- `Gun.TalentTree` cleared, so `f46` is absent as in retail's empty-tree dolls;
+- level, class and affinity (`Gun.love`, field 1 = 1 — confirmed by the account owner as the affinity system) all match
+  or exceed retail's sample doll.
+
+**Against retail, on the same client build:** a level-8 Groza has every pose unlocked, and the dorm is served nothing
+at all — `SC_DormInfo` is `0a 00`, `SC_GetDormFormationInfo` and `SC_GetCharacterDailyInfo` are zero-length (P231). So
+the client unlocks those poses from account state it acquired somewhere else.
+
+Eliminated as the input, each by direct test: `level` (1, 20 and 60), `exp`, `auth_level`, `grade`, `gun_class`,
+`Gun.love`/affinity, the formation unlock map, per-doll dorm config, login staleness, the player-counter system (two
+attempts, including a byte-faithful copy of retail's counter), the dorm room map, the retail talent block
+(`f42/f43/f45/f51/f52/f59`), the per-doll index (`SC_Index` system 10 — ours already marks owned dolls `true`),
+`DormFavorData` (seven named personalities, not per-doll levels) and `CS_DormSetLove` (carries only a gun id, so it is
+a "displayed doll" toggle rather than a favor level).
+
+**Conclusion:** the gate reads account-level state that our server neither models nor sends, and the candidate space in
+the 454 client tables is exhausted. The remaining routes, in order of cost:
+
+1. **IL2CPP disassembly of the condition evaluator.** `global-metadata.dat` names every method; find the one that
+   formats the "Unlocked when …" string and read which field it compares. Expensive, but it is the only route that
+   yields the answer by reading code instead of guessing data.
+2. **A retail capture on an account that can reach those screens with a levelled doll.** Blocked today: the retail
+   account needs level 15 before the Neural Helix opens, and its dolls are level 1-9.
+3. **Accept and document.** The gates stay closed; every other system on the account is honest and charged.
+
+Also recorded here: the two session-level messages retail sends that we never do, both decoded from `retail6.pcap` —
+`SC_SystemUnlock` (10412) as a bare system id (24000, 24002, 26001) and `SC_NewGun` (11102) carrying a full `Gun`
+record. Neither was wired up: they are generic account unlocks and a "you obtained doll X" push, and nothing ties them
+to a pose or node gate.
