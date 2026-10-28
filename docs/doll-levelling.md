@@ -147,3 +147,27 @@ MsgScGunClassUpdate: { "gunId": 1017, "gunClass": 2 }
   only signal of a broken price on this client is the printed number itself (`9999999/-118` on the training screen).
 - **Group mapping is unnecessary here** only because all groups share the same costs; if a future table version breaks
   that, the doll → `GunClassGroupId` mapping must be resolved (it is not in `GunData`'s scalar fields we inspected).
+
+## 6. Multi-level jumps were charged as a single level (bug found at level 60)
+
+The handler first charged `GunLevelExpData[target]` alone. That is correct for a one-level step but wrong for the
+client's "max" action, which jumps several levels in one request. Groza went 20 → 30 → 40 → 50 → 60 with:
+
+| Jump | Charged (target only) | Correct (sum of range) | Shortfall |
+|---|---|---|---|
+| 20 → 30 | 2,320 | 15,860 | 13,540 |
+| 30 → 40 | 10,815 | 61,465 | 50,650 |
+| 40 → 50 | 26,135 | 203,050 | 176,915 |
+| 50 → 60 | 31,360 | 290,090 | 258,730 |
+
+Total: **70,630** charged instead of **570,465**.
+
+The arithmetic is self-consistent: item 25 went 999,999,999 → 999,928,677 (−71,322), which is the four jumps
+(70,630) plus 2 + 5 + 685 from the earlier single-level steps.
+
+**Fix:** the price is now the sum of every level in `(current, target]`, minus `gun.Exp`. Expansions were unaffected —
+all four class costs (gold 1,000/2,000/4,000/12,000 with bars `8328`×4, `8328`×6+`8329`×8, `8329`×16+`8330`×8,
+`8330`×12+`8331`×5) matched their rows exactly.
+
+**Not retro-active:** Groza keeps level 60 with the underpaid total. Re-charging was not attempted; the account holds
+~1e9 reports, so the only cost is accounting tidiness.

@@ -175,10 +175,17 @@ namespace NTRSimulator.GameServer.Handlers
             }
 
             // ---- charge the level-up ----
-            GunLevelExpData? requirement = tableService.GetTable<GunLevelExpData>()
-                .FirstOrDefault(row => row.Level == target);
+            // The client can jump several levels in one request (its "max" action sent 20 -> 30, 30 -> 40, ...),
+            // so the price is the sum of every level in the range, not just the target's requirement. Charging only
+            // `table[target]` let a 20 -> 60 doll through for 70,630 reports instead of 570,465 (observed 2026-10-28).
+            Dictionary<uint, uint> curve = tableService.GetTable<GunLevelExpData>()
+                .ToDictionary(row => row.Level, row => row.Exp);
 
-            long owed = (long)(requirement?.Exp ?? 0) - gun.Exp;
+            long required = 0;
+            for (uint level = (uint)gun.Level + 1; level <= target; level++)
+                required += curve.TryGetValue(level, out uint cost) ? cost : 0;
+
+            long owed = required - gun.Exp;
             if (owed < 0) owed = 0;
 
             if (owed > 0)
