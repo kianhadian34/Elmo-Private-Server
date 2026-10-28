@@ -27,7 +27,7 @@ namespace NTRSimulator.GameServer.Services
         public const uint IdBase = 900000;
 
         /// <summary>The satisfaction value retail uses for these counters.</summary>
-        public const int TargetValue = 58;
+        public const int TargetValue = 999999;
 
         /// <summary>
         /// Counters copied verbatim from the live server, keyed by the doll they belong to.
@@ -103,7 +103,7 @@ namespace NTRSimulator.GameServer.Services
                     retailShaped.Counter = new PlayerCounter.Types.Counter
                     {
                         Id = known.CounterId,
-                        Num = new PlayerCounter.Types.Params { Value = known.Value },
+                        Num = new PlayerCounter.Types.Params { Value = TargetValue },
                         DNGBLDDNGIN = TargetValue,
                         BBFIKDDGMFN = { TargetValue, (int)dollId },
                     };

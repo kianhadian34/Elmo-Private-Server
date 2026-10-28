@@ -20272,3 +20272,57 @@ Also recorded here: the two session-level messages retail sends that we never do
 `SC_SystemUnlock` (10412) as a bare system id (24000, 24002, 26001) and `SC_NewGun` (11102) carrying a full `Gun`
 record. Neither was wired up: they are generic account unlocks and a "you obtained doll X" push, and nothing ties them
 to a pose or node gate.
+
+### P233 — IL2CPP reversing attempt: the metadata is protected, and what that costs us
+
+Goal: read the client's own condition evaluator instead of guessing its inputs (P232's route 1).
+
+**What the client ships**
+
+| File | Size | State |
+|---|---|---|
+| `GameAssembly.dll` | 87.9 MB | normal IL2CPP binary |
+| `GF2_Exilium_Data/il2cpp_data/Metadata/global-metadata.dat` | 16.6 MB | **encrypted** |
+| `NEP2.dll`, `necrashpad.dll` | — | NetEase protection layer |
+
+The metadata is not merely obfuscated: after the 4-byte sanity magic `0xFAB11BAF` the file is high-entropy
+(7.9 bits/byte, **zero** printable runs of 16 characters across the whole 16.6 MB). Bytes 4-8 hold the file size
+rather than a Unity metadata version, i.e. the format is `[magic][size][encrypted body]`. The CN build (`4.0.5136`,
+17.9 MB) and the Steam build (`2.0.3936`, 14.4 MB) are wrapped the same way, so this is not a Global-only measure.
+
+**Dumping the live process.** `meta_find.py` scans committed readable regions for the magic with a sane version and
+validates the header's own offset table. The running client holds two candidates:
+
+| Address | Type | Verdict |
+|---|---|---|
+| mapped file region | `MEM_MAPPED`, read-only | the encrypted file image |
+| private RW copy | `MEM_PRIVATE` | **decrypted**, header parses cleanly |
+
+The decrypted copy is real: magic intact, coherent `(offset,size)` section table, string-literal data reading
+`"The {0} enumeration value, {1}, …"`. Il2CppDumper accepts it as **metadata 24.4 / il2cpp 24.4** (Unity 2019.4, as the
+audit already guessed) and finds `CodeRegistration: 0x1844e52b0`, `MetadataRegistration: 0x1844ed990`.
+
+**But it is the wrong metadata.** The resulting `dump.cs` lists **134 images** — mscorlib, System.*, UnityEngine.*,
+Sentry, Live2D, third-party — and **no game assembly at all**: no `Assembly-CSharp`, no `NetworkProtocol`, no
+`StaticTable`, and `grep -c Gun dump.cs` is **0**. The game's own types are simply not in that image.
+
+That is a deliberate defence, not a parsing mistake: the same scan finds three `SC_Guns` strings in memory whose
+neighbourhoods are printable but which are UTF-16 fragments, not a real identifier table, and no magic exists within
+20 MB before any of them. So NEP2 decrypts the metadata **per section on demand** and keeps no complete plaintext
+image — which is exactly why a full dump cannot be lifted.
+
+**Consequences, stated plainly**
+
+- Il2CppDumper/Cpp2IL give us signatures and RVAs for framework code only; Cpp2IL's `dll_il_recovery` output matched
+  the same 134 images and therefore contains no game logic.
+- The dummy DLLs already sitting in scratch (`Assembly-CSharp.dll` 25.4 MB, `NetworkProtocol.dll` 11.6 MB,
+  `StaticTable.dll` 13.0 MB, `asmscan/*`) do carry game type *names* — they came from an earlier, successful parse of a
+  real metadata — but their method bodies are placeholder bytecode (ILSpy reports "invalid branch target", "stack
+  underflow"), so they cannot answer logic questions either.
+- Reading the evaluator now requires either reversing NEP2's section decryptor in native code, or a retail capture
+  taken from an account that can reach the gates. Both are larger than a data fix.
+
+**Cheap test that came out of this:** the pose condition is a `PlayerCounter` watcher (`s1:410171`), and the counter
+carries a numeric value (34 for Groza, 60 for Nemesis, 1 for Krolik in retail). If the client compares that value
+against a threshold, then a huge value must satisfy every gate. All counters were raised to **999999** and the client
+restarted — the result would settle whether the counter path is live at all.
