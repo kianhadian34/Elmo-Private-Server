@@ -1,5 +1,10 @@
 # Instant Dorm Lobby Packet Order
 
+
+> **Build provenance: not recorded.** This note predates the Haoplay/Darkwinter split and names no
+> client build, and it cannot be recovered after the fact. Treat every message id and payload here as
+> **unverified against any current client** — re-derive from a fresh capture before relying on it.
+> Flagged 2026-10-29; see `docs/README.md`.
 This note tracks the official 3D dorm / dorm lobby capture. The capture path was: login, reach the normal lobby, immediately enter the 3D dorm lobby, land there, then close the game.
 
 Sources:

@@ -64,8 +64,11 @@ one passes ~250) and add the chapter to `audit/README.md`. Do not append to the 
 | [`instant-dorm-lobby-packet-order.md`](instant-dorm-lobby-packet-order.md) | 3D dorm lobby entry | not recorded |
 | [`instant-gacha-packet-order.md`](instant-gacha-packet-order.md) | gacha request/response bundle | not recorded |
 
-These four predate the Haoplay/Darkwinter distinction and state no build. Treat their message ids as
-2.0-era Haoplay until proven otherwise.
+These four predate the Haoplay/Darkwinter distinction, state no build, and **the build is not recoverable**
+from the files themselves. They are therefore marked *provenance unknown* in their own headers: nothing in
+them should be trusted until re-derived from a fresh capture. Where a message id from these notes has been
+used in the code, it has since been confirmed against live traffic — but the notes themselves carry no
+guarantee.
 
 ## Conventions used across these documents
 

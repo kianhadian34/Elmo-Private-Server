@@ -1,5 +1,10 @@
 # Login/Lobby Packet Order Comparison
 
+
+> **Build provenance: not recorded.** This note predates the Haoplay/Darkwinter split and names no
+> client build, and it cannot be recovered after the fact. Treat every message id and payload here as
+> **unverified against any current client** — re-derive from a fresh capture before relying on it.
+> Flagged 2026-10-29; see `docs/README.md`.
 This note compares the official client log with the private-server client log for the login-to-lobby flow.
 
 Sources:

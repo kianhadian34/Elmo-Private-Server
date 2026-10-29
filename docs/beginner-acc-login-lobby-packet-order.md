@@ -1,5 +1,10 @@
 # Beginner Account Login/Lobby Packet Order
 
+
+> **Build provenance: not recorded.** This note predates the Haoplay/Darkwinter split and names no
+> client build, and it cannot be recovered after the fact. Treat every message id and payload here as
+> **unverified against any current client** — re-derive from a fresh capture before relying on it.
+> Flagged 2026-10-29; see `docs/README.md`.
 This is the beginner-account copy of `docs/login-lobby-packet-order.md`, generated from the official Frida log and cross-checked against the parsed beginner account packet dump.
 
 Sources:
