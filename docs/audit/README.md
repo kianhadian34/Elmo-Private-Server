@@ -15,9 +15,9 @@ both copies are kept, because both were written.
 | [`03-phases-100-149.md`](03-phases-100-149.md) | 100–149 | 42 |
 | [`04-phases-150-199.md`](04-phases-150-199.md) | 150–176 | 23 |
 | [`05-phases-200-240.md`](05-phases-200-240.md) | 205–240 | 24 |
-| [`06-phases-241-300.md`](06-phases-241-300.md) | 241–276 | 29 |
+| [`06-phases-241-300.md`](06-phases-241-300.md) | 241–277 | 30 |
 
-Total: **199 chapter headings** across the six era files — 49 + 32 + 42 + 23 + 24 + 29, counted with
+Total: **200 chapter headings** across the six era files — 49 + 32 + 42 + 23 + 24 + 30, counted with
 `grep -cE '^## (Phase|Phases)'`. The earlier "193 / 194 chapters" figures were inflated by the `06` row, which
 claimed 23–24 chapters while the file held 17.
 
@@ -249,6 +249,7 @@ claimed 23–24 chapters while the file held 17.
 | 274 | The level confound is broken: two of P273's claims were wrong | 1824 |
 | 275 | The growth is equipment, not level: keys and attachments are in `f30`, as slots | 1904 |
 | 276 | Keys are equipment, proven: a level-3 doll with three keys fills `f30.f8` | 1971 |
+| 277 | Attachments land in `f9`, and the last five fields are level-correlated after all | 2032 |
 
 *Line numbers verified 2026-10-29. The six anchors for 250–262 previously read 6–10, which pointed into Phase
 241; the Phase 263 row added by `44760bc` also carried `6` and is now `940`.*
