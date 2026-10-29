@@ -672,3 +672,33 @@ install and uninstall share one message so key state is a toggle; `SC_NewGun` do
 
 **Docs:** `docs/neural-helix.md` §12 (the key column and the blocker) and §13 (install/uninstall mechanics);
 audit Phases 258, 259, 260.
+
+## Resume here — 2026-10-29 (Phases 261–262: the three key rings)
+
+**Where it stands:** all three rings work in game — activate nodes, install/uninstall a Fixed, Common or Peak key in
+any slot, install a *universal* key on a doll other than its owner, and every screen repaints live without a relog.
+Build 0 errors / 80 warnings (project baseline). Committed and pushed as `a9f8958`.
+
+### The protocol facts that cost the most to learn
+
+| Fact | Detail |
+|---|---|
+| `SC_GunTalentLvUp` field 5 (`FKOIBNPGCME`) is the **activation mask**, not a level and not a node id | retail's lone capture (`2a 01 01`) was ambiguous because that player had one node. Send `DollTalentMask.Build(...)` on **every** path, including refusals |
+| Install vs uninstall on msg **11141** differ only by payload | install `{gunId, slot, publicTalentSkillItemUid}`; uninstall `{gunId, slot}`. `slot` is zero-based. Answer **both** — a silent `return` hangs the client forever |
+| Common Key family is **universal** | any doll may install any type-2 key (retail doll 1069 holds `901044` = doll 1044's key). Fixed and Peak are doll-bound |
+| Peak key lives **only** in `Gun` field 52 | never in `SC_PublicTalentSkillItems` — retail lists 0 of 119 ids in the 920xxx range. Listing it made it selectable for Common slots |
+| The account key list must be re-pushed after every key change | it is otherwise fetched on request only, so the store room kept showing "Already Equipped on Groza" |
+| Replies must describe **persisted** state | `db.Entry(gun).Reload()` before replying; the in-memory array and the database disagreed and the ring followed the database |
+
+### Deferred / brute-forced (unchanged, do not report as fixed)
+
+The Common Key **node** `#-02` still cannot be activated — client-side "Must unlock all previous nodes", unreadable
+IL2CPP (Phases 258–259). The server force-grants the key and sets field 44 so the column reads *Claimed*. The node bit
+stays off, its effect never applies. See "Deferred / brute-forced" under Open issues, `docs/neural-helix.md` §12
+status banner, and audit Phase 262.
+
+### Next action when work resumes on this system
+
+The remaining unhandled Helix messages: `GunSpTalentLvUp` (11187), `PublicTalentItemLevelUp` (11191),
+`LockGunPublicTalentItem` (11189), GunTalentReset, and the Fortification tab. None were touched in 261–262.
+

@@ -210,11 +210,17 @@ nodes as newly active and pay their rewards. It was worst on **repeat** clicks, 
 
 ### Fix
 
-Both reply paths (`GunHandler.cs:466` and `:546`) now send `FKOIBNPGCME = [level]`, i.e. `[1]`, and
-omit the deprecated `level` field — matching retail's captured bytes exactly.
+Both reply paths now send the field, and omit the deprecated `level` field — matching retail's captured bytes.
 
-**Verified in game:** activating 1-02 lit the node (Attack 39.0 / Defense 21.0 applied), and a relog
-produced **no phantom rewards**.
+> **Superseded reading (Phase 253).** This section originally recorded `FKOIBNPGCME = [1]` as "the level", and every
+> later phase inherited that mistake. Field 5 is the doll's **whole activation mask**, not a level and not a node id:
+> `[1]` is only correct for a doll with one node, which is exactly what retail's single capture showed. Sending a
+> node id — or a stale `[1]` — **overwrote the client's tree**, which is what made progress collapse mid-session
+> (Phases 250–252) until it was fixed in Phase 253. The handler now sends `DollTalentMask.Build(...)` on every reply
+> path, including the refusal and already-active branches.
+
+**Verified in game:** activating 1-02 lit the node (Attack 39.0 / Defense 21.0 applied), and a relog produced **no
+phantom rewards**.
 
 ---
 
@@ -340,7 +346,7 @@ Kept as history — every one of these is a plausible-looking attempt at a mecha
 
 | # | Channel | Payload | Result | Why it could not work |
 |---|---|---|---|---|
-| 1 | Replay at login, right after `SC_Guns` + `SC_NewGun` | `FKOIBNPGCME = [pointId]` | node still dark | the client never reads a pushed `SC_GunTalentLvUp` as state |
+| 1 | Replay at login, right after `SC_Guns` + `SC_NewGun` | `FKOIBNPGCME = [pointId]` | node still dark **and the tree collapsed** | the client never reads a pushed `SC_GunTalentLvUp` as state — it reads it as a mask (Phase 253) |
 | 2 | Replay at login, same position | `FKOIBNPGCME = [level]` (`[1]`) | node still dark | same |
 | 3 | Replay on `CS_PublicTalentSkillItems` (11137), the request the helix makes when it opens | `FKOIBNPGCME = [level]` | node still dark (`server-p324.log`) | same — the reply only paints the click |
 | 4 | Populate `Gun.TalentTree` (f46) and re-send it | map of point id → level | node still dark | retail never sends f46; the client does not decode it |
@@ -409,7 +415,7 @@ label, same live stat contribution, after a fresh login.
 |---|---|
 | Unlock is driven by condition presence in `SC_CountSection` achievement map | **verified** (user-tested) |
 | Root nodes with conditions were unactivatable due to our own validation | **verified** (log line) |
-| `FKOIBNPGCME` determines whether the UI marks a node activated | **verified** (with it, node lights; `[1]` vs `[pointId]` changes behaviour) |
+| `FKOIBNPGCME` is the doll's whole activation mask | **verified** (Phase 253: `[1]` = root only; a node id or a stale `[1]` overwrites the tree) |
 | Echoing the point id causes phantom rewards on repeat activation | **verified** (user-tested) |
 | In-place dictionary mutation is not persisted by EF | **verified** (DB round-trip at next login) |
 | Client ignores `talent_tree` when restoring activation | **verified** (stored ids re-sent, UI dark, three channels) |

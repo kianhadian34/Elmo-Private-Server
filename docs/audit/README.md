@@ -15,9 +15,9 @@ both copies are kept, because both were written.
 | [`03-phases-100-149.md`](03-phases-100-149.md) | 100–149 | 42 |
 | [`04-phases-150-199.md`](04-phases-150-199.md) | 150–176 | 23 |
 | [`05-phases-200-240.md`](05-phases-200-240.md) | 205–240 | 24 |
-| [`06-phases-241-300.md`](06-phases-241-300.md) | 241–262 | 22 |
+| [`06-phases-241-300.md`](06-phases-241-300.md) | 241–262 | 23 |
 
-Total: **192 chapters** across six era files, plus `00-preface.md` (the original preamble and reading conventions).
+Total: **193 chapters** across six era files, plus `00-preface.md` (the original preamble and reading conventions).
 
 ## 01-phases-002-049.md
 
@@ -228,6 +228,7 @@ Total: **192 chapters** across six era files, plus `00-preface.md` (the original
 | 248 | Resetting the account to the starter account (snapshot, not an ad-hoc wipe) | 476 |
 | 249 | Neural Helix: the relog restore is field 51, and it was never being sent | 533 |
 
+| 250–257 | The repaint hunt, the mask discovery, and the write that must never be repeated | 8 |
 | 258 | Why the client cannot be decompiled, and the tool that proves it (IL2CPP, encrypted metadata) | 8 |
 | 259 | The key column: field meanings, the equip mistake, and the agreed Common Key workaround | 7 |
 | 260 | Key installation: persistence, uninstall intent, and the Peak key field (52) | 9 |
