@@ -4,7 +4,7 @@
 > patcher were all built against `2.7.4330`. Treat every version-specific claim below as *2.7-era* until the
 > migration in `docs/README.md` is done, and re-verify message ids and table layouts against the new build.
 
-Last updated: 2026-10-29 (after Phase 240). Read this first, then `docs/audit/` (index: `audit/README.md`).
+Last updated: 2026-10-29 (after Phase 241 — 3.0.5400 migration in progress). Read this first, then `docs/audit/` (index: `audit/README.md`).
 
 **Current workstream: the Neural Helix.** Read [`docs/neural-helix.md`](neural-helix.md) before touching talents,
 counters or the dorm/remolding gates — it records what is fixed, what is verified in game and what is still open,
@@ -251,6 +251,13 @@ Rules that save time:
    `BattleDirector`, a string logged every frame, appears in none of the 34 assemblies. The runtime code lives
    in the `*_HUDll.u` hot-update payloads. This also voids P158's "0 methods reference costume_parts" claim as
    evidence; the live experiments remain the support for the accessory limitation.
+0. **3.0.5400 migration — IN PROGRESS (P241), do not run the 2.7 script.** The client updated to
+   `3.0.5400`; `GameAssembly.dll` is `SizeOfImage 0x05E1C000` (2.7 was `0x05740000`). The patcher had no
+   profile for it and silently installed no hooks, which is why the client reached the real SDK hosts and the
+   emulator saw zero packets. A fourth profile (`global-3.0.5400-mica-us`, make `0x3E7AB40`, set `0x3E72AF0`)
+   fixes the redirect, and `scripts/run-server-global-3.0.cmd` clears the force-update gate. Blocked now on
+   `LuaPack DownLoadFailed!` — the client never reaches the game socket, so no 3.0 protocol has been tested.
+   Full record: `docs/audit/06-phases-241-300.md`.
 11. **Neural Helix activation does not survive a relog — OPEN (P240).** The gate is fixed, activation works and
    charges correctly, and the ids are written to `Guns.TalentTree` and re-sent in `SC_Guns` — but the client does
    not rebuild node activation from `talent_tree`: every login the node is back to "Activate Node". Three replay
@@ -527,3 +534,23 @@ Remolding/Refit screen renders correctly. The blocker is the client-side **level
 
 **Standing rules** — run fully offline, launch via `scripts/run-server-global.cmd` and `scripts/run-client.cmd`,
 and never drive or capture the in-game UI: change, restart, then ask the user to test.
+
+## Resume here — 2026-10-29 (Phase 241, 3.0.5400 migration)
+
+**State:** client at `3.0.5400`, patcher fixed, SDK handshake reaching the emulator, game socket never opened.
+
+| Commit/file | What |
+|---|---|
+| `daiyan/src/rvas.rs` | new profile `global-3.0.5400-mica-us` — image `0x05E1C000`, make `0x3E7AB40`, set `0x3E72AF0`, policy `GlobalMicaUs` |
+| `daiyan/src/util.rs` | `IMAGE_SIZE_STANDALONE_GLOBAL_3_0` |
+| `scripts/run-server-global-3.0.cmd` | 3.0 version advertisement, empty `MUST_UPDATE_*` |
+
+**Verified this phase:** injection now installs hooks (SDK endpoints `/configs/5`, `/zone/gatelist`,
+`/zone/client_res_v1`, `/client_config`, `/zone/collect_res` all answered 200 by the emulator); the
+force-update box is gone; the client logs `二进制版本号是3.0.5400.3300`.
+
+**Blocked on:** `LuaPack DownLoadFailed!` immediately after `collect_res`, before any `CS_Login`.
+
+**Do not:** start the server with `scripts/run-server-global.cmd` (2.7 versions) against this client — it
+forces an update prompt. Do not assume the helixes/dorm/remolding findings carry over by id: the tables
+were rewritten and condition ids moved.

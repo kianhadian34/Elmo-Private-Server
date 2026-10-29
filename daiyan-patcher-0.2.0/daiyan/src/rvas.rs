@@ -147,8 +147,39 @@ static STANDALONE_GLOBAL: BuildProfile = BuildProfile {
     },
 };
 
+/// Standalone Global (Mica channel) client `3.0.5400` — the 2026-10 update.
+///
+/// Derived, not carried over. Two independent facts pin each RVA:
+///
+/// * a 32-byte window taken from the `2.7.4330` body of `MakeInitialUrl` occurs **exactly once**
+///   in this image — at `file 0x3E79F40` = `RVA 0x3E7AB40`;
+/// * the `make - set` distance is `0x8050` in `2.7.4330`, and the byte at
+///   `0x3E7AB40 - 0x8050` is a `SetRequestHeader` prologue preceded by `CC` padding, i.e. a
+///   function boundary rather than a coincidence inside a body.
+///
+/// Both sites still start with `SIG_MAKE_INITIAL_URL` / `SIG_SET_REQUEST_HEADER`, which is what
+/// `check_site` verifies at install time. Behavioural confirmation is the patcher logging a
+/// rewritten zone-info URL and the emulator receiving the SDK request on 443.
+static STANDALONE_GLOBAL_3_0: BuildProfile = BuildProfile {
+    id: "global-3.0.5400-mica-us",
+    client_version: "3.0.5400",
+    image_size: util::IMAGE_SIZE_STANDALONE_GLOBAL_3_0,
+    policy: util::HostPolicy::GlobalMicaUs,
+    make_initial_url: HookSite {
+        name: "MakeInitialUrl",
+        rva: 0x3E7A_B40,
+        sig: SIG_MAKE_INITIAL_URL,
+    },
+    set_request_header: HookSite {
+        name: "SetRequestHeader",
+        rva: 0x3E72_AF0,
+        sig: SIG_SET_REQUEST_HEADER,
+    },
+};
+
 /// All supported builds. Private: a raw profile must not leave this module.
-static PROFILES: [&BuildProfile; 3] = [&CN, &GLOBAL, &STANDALONE_GLOBAL];
+static PROFILES: [&BuildProfile; 4] =
+    [&CN, &GLOBAL, &STANDALONE_GLOBAL, &STANDALONE_GLOBAL_3_0];
 
 /// Select the profile whose `SizeOfImage` matches.
 ///
@@ -341,7 +372,7 @@ mod tests {
 
     #[test]
     fn every_shipped_site_fits_inside_its_own_image() {
-        for profile in [&CN, &GLOBAL] {
+        for profile in [&CN, &GLOBAL, &STANDALONE_GLOBAL, &STANDALONE_GLOBAL_3_0] {
             for site in profile.sites() {
                 assert!(
                     site_bounds(profile.image_size, site).is_ok(),
@@ -358,7 +389,7 @@ mod tests {
     fn every_profile_exposes_only_the_network_sites() {
         // Phase 74 removed the certificate-validation site. A profile must describe
         // exactly the hooks the installer still attaches, and no TLS site.
-        for profile in [&CN, &GLOBAL] {
+        for profile in [&CN, &GLOBAL, &STANDALONE_GLOBAL, &STANDALONE_GLOBAL_3_0] {
             let sites = profile.sites();
             assert_eq!(sites.len(), 2);
             assert_eq!(sites[0].name, "MakeInitialUrl");

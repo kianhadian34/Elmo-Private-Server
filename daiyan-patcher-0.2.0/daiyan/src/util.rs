@@ -97,6 +97,13 @@ pub const IMAGE_SIZE_CN: u64 = 0x05D7_2000;
 pub const IMAGE_SIZE_GLOBAL: u64 = 0x04E8_1000;
 /// Standalone Global (Mica channel) client `2.7.4330`: `87,980,096` B on disk.
 pub const IMAGE_SIZE_STANDALONE_GLOBAL: u64 = 0x0574_0000;
+/// Standalone Global (Mica channel) client `3.0.5400`: `95,104,576` B on disk.
+///
+/// The 3.0 update replaced the `GameAssembly.dll` that the 2.7 profile was derived from —
+/// `SizeOfImage` went `0x0574_0000` -> `0x05E1_C000`. Until this profile existed the patcher
+/// selected nothing and installed no hooks, so the client followed the real SDK hosts and the
+/// emulator saw no traffic at all (see docs/neural-helix.md for how that was diagnosed).
+pub const IMAGE_SIZE_STANDALONE_GLOBAL_3_0: u64 = 0x05E1_C000;
 
 /// Hosts the standalone Global (Mica, US region) client uses for SDK traffic.
 ///
