@@ -15,9 +15,9 @@ both copies are kept, because both were written.
 | [`03-phases-100-149.md`](03-phases-100-149.md) | 100–149 | 42 |
 | [`04-phases-150-199.md`](04-phases-150-199.md) | 150–176 | 23 |
 | [`05-phases-200-240.md`](05-phases-200-240.md) | 205–240 | 24 |
-| [`06-phases-241-300.md`](06-phases-241-300.md) | 241–271 | 24 |
+| [`06-phases-241-300.md`](06-phases-241-300.md) | 241–272 | 25 |
 
-Total: **194 chapter headings** across the six era files — 49 + 32 + 42 + 23 + 24 + 24, counted with
+Total: **195 chapter headings** across the six era files — 49 + 32 + 42 + 23 + 24 + 25, counted with
 `grep -cE '^## (Phase|Phases)'`. The earlier "193 / 194 chapters" figures were inflated by the `06` row, which
 claimed 23–24 chapters while the file held 17.
 
@@ -244,6 +244,7 @@ claimed 23–24 chapters while the file held 17.
 | 269 | `CS_StageResultNext` is gzip-compressed on 3.0, and the capture tool proves it | 1389 |
 | 270 | Tightening that disproved its own first answer: what a live capture can actually prove | 1456 |
 | 271 | `gf2cap` lands: the seventh decoder is the first tracked one, and it closes the P239 gap | 1546 |
+| 272 | Hole tolerance proved against a real loss, and the inference it replaced was wrong | 1644 |
 
 *Line numbers verified 2026-10-29. The six anchors for 250–262 previously read 6–10, which pointed into Phase
 241; the Phase 263 row added by `44760bc` also carried `6` and is now `940`.*

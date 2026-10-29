@@ -866,6 +866,11 @@ decodes `steam9` at 100 % coverage with 0 holes, which closes the gap that `fram
 (that tool is now deprioritised). It is the only decoder in the project: `capture.py`'s private copy was
 deleted, so `capture.py stop` and `gf2cap decode` agree by construction.
 
+Hole tolerance is no longer a promise (P272): `tools/captures/steam6-hole.pcapng` is `steam6` with one
+1,424 B server segment removed, and `verify` asserts the loss lands at byte 172,195 with 1,424 B, that ≥ 230
+server messages survive, and that coverage stays ≥ 90 %. Holes are read from **TCP sequence continuity** —
+they were previously inferred from parse failures, which located this loss 11 kB late.
+
 Corrections it established, all recorded in `EXPECT` with notes: steam6 is **241 messages / 133 encrypted**
 (not 242/134); `steam9` and `retail6` are **not** partial; `steam8` is a full session, not keepalives.
 

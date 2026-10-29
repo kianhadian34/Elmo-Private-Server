@@ -166,16 +166,38 @@ def collect(path: str):
     return flows, stats
 
 
-def stream_bytes(flow: dict, epoch: dict) -> tuple[bytes, list[tuple[int, float]]]:
-    """Assemble one epoch in sequence order → (buffer, [(buffer_offset, ts), …])."""
+def stream_bytes(flow: dict, epoch: dict):
+    """Assemble one epoch in sequence order → (buffer, holes, times).
+
+    Holes come from **TCP sequence continuity**, not from parse failures. A missing segment is
+    authoritative: the gap between one segment's end and the next one's start is exactly how many
+    bytes the network dropped, and it lands at exactly the right offset. Inferring holes from a walk
+    that fails is guesswork in comparison — with a 1,424 B segment removed at byte 172,195, the
+    parse-failure detector only noticed at byte 183,278 and had meanwhile accepted ~11 kB of garbage
+    as valid messages (P272).
+
+    The buffer keeps stream coordinates: holes are zero-filled so an offset in the report is an
+    offset in the stream, and `holes` says which spans must not be walked.
+    """
     seqs = sorted(epoch["segs"])
     buf = bytearray()
+    holes: list[tuple[int, int]] = []
     times: list[tuple[int, float]] = []
+    cursor = seqs[0] if seqs else 0
     for s in seqs:
         ts, payload = epoch["segs"][s]
+        if s > cursor:                       # the network dropped [cursor, s)
+            holes.append((len(buf), s - cursor))
+            buf += b"\x00" * (s - cursor)
+        elif s < cursor:                     # retransmission overlapping bytes we already have
+            skip = cursor - s
+            if skip >= len(payload):
+                continue
+            payload = payload[skip:]
         times.append((len(buf), ts))
         buf += payload
-    return bytes(buf), times
+        cursor = max(cursor, s + len(payload))
+    return bytes(buf), holes, times
 
 
 # --------------------------------------------------------------------------- message walk
@@ -243,6 +265,34 @@ def walk(buf: bytes):
     if i < n:
         holes.append((i, n - i))
     return msgs, holes
+
+
+def walk_ranges(buf: bytes, net_holes: list[tuple[int, int]]):
+    """Walk each contiguous range separately → (messages, parse_holes).
+
+    `net_holes` are authoritative byte spans that are simply not in the capture. Walking across one
+    is how a decoder invents messages out of a message's tail, so they are excluded and reported as
+    themselves. Anything unparseable *inside* a range is a separate finding (`parse_holes`) — that is
+    framing or decoder trouble, not packet loss, and the two must never be conflated.
+    """
+    msgs: list[dict] = []
+    parse_holes: list[tuple[int, int]] = []
+    bounds, prev = [], 0
+    for off, length in sorted(net_holes):
+        if off > prev:
+            bounds.append((prev, off))
+        prev = max(prev, off + length)
+    if prev < len(buf):
+        bounds.append((prev, len(buf)))
+    for start, end in bounds:
+        found, holes = walk(buf[start:end])
+        for msg in found:
+            msg["offset"] += start
+            msg["end"] += start
+            msgs.append(msg)
+        for off, length in holes:
+            parse_holes.append((start + off, length))
+    return msgs, parse_holes
 
 
 def stamp(times: list[tuple[int, float]], offset: int) -> float | None:
@@ -355,10 +405,10 @@ def analyse(path: str, game_port: int | None = None):
             continue
         direction = "server→client" if sport == game_port else "client→server"
         for idx, epoch in enumerate(flow["epochs"]):
-            buf, times = stream_bytes(flow, epoch)
+            buf, net_holes, times = stream_bytes(flow, epoch)
             if not buf:
                 continue
-            msgs, holes = walk(buf)
+            msgs, parse_holes = walk_ranges(buf, net_holes)
             decoded = sum(m["end"] - m["offset"] for m in msgs)
             ids = collections.Counter()
             sizes = []
@@ -377,7 +427,8 @@ def analyse(path: str, game_port: int | None = None):
                 "decoded": decoded,
                 "coverage": (decoded / len(buf) * 100) if buf else 0.0,
                 "messages": msgs,
-                "holes": holes,
+                "holes": net_holes,          # authoritative: bytes the network dropped
+                "parse_holes": parse_holes,  # unparseable bytes inside contiguous data
                 "ids": ids,
                 "sizes": sizes,
                 "gzip_payloads": gz,
@@ -391,7 +442,7 @@ def analyse(path: str, game_port: int | None = None):
 def merged(analysis: dict, direction: str | None = None) -> dict:
     total_b = total_d = total_m = total_p = total_e = 0
     ids = collections.Counter()
-    sizes, holes, gaps = [], [], 0
+    sizes, holes, parse_holes = [], [], []
     for s in analysis["streams"]:
         if direction and s["direction"] != direction:
             continue
@@ -403,10 +454,11 @@ def merged(analysis: dict, direction: str | None = None) -> dict:
         ids.update(s["ids"])
         sizes += s["sizes"]
         holes += [(s["flow"], o, n) for o, n in s["holes"]]
-        gaps += len(s["holes"])
+        parse_holes += [(s["flow"], o, n) for o, n in s["parse_holes"]]
     return {"bytes": total_b, "decoded": total_d, "messages": total_m, "packets": total_p,
             "encrypted": total_e, "ids": ids,
-            "sizes": sorted(sizes), "holes": holes, "gaps": gaps,
+            "sizes": sorted(sizes), "holes": holes, "parse_holes": parse_holes,
+            "gaps": len(holes) + len(parse_holes),
             "coverage": (total_d / total_b * 100) if total_b else 0.0}
 
 
@@ -452,9 +504,12 @@ def report_decode(analysis: dict, direction: str | None, names: dict[int, str],
         top = sorted(m["ids"].items(), key=lambda kv: (-kv[1], kv[0]))[:5]
         print("largest id     " + ", ".join(
             f"msg {mid} ×{n} ({names.get(mid, 'unmapped')})" for mid, n in top))
-    print(f"gaps           {m['gaps']}")
+    print(f"gaps           {m['gaps']} ({len(m['holes'])} lost to the network · "
+          f"{len(m['parse_holes'])} unparseable inside contiguous data)")
     for flow, off, length in m["holes"][:10]:
-        print(f"  hole         {flow} @ byte {off:,} ({length:,} B)")
+        print(f"  lost         {flow} @ byte {off:,} ({length:,} B absent from the capture)")
+    for flow, off, length in m["parse_holes"][:10]:
+        print(f"  unparsed     {flow} @ byte {off:,} ({length:,} B present but not a message)")
     if goldens:
         ok = bad = 0
         for mid, path in sorted(goldens.items()):
@@ -560,9 +615,11 @@ def cmd_streams(args) -> int:
     for s in analysis["streams"]:
         print(f"\n{s['flow']}  epoch {s['epoch']}  ({s['direction']})")
         print(f"  {s['bytes']:,} B · {len(s['messages'])} msgs · coverage {s['coverage']:.1f}% · "
-              f"{len(s['holes'])} hole(s)")
+              f"{len(s['holes'])} lost span(s) · {len(s['parse_holes'])} unparsed span(s)")
         for off, length in s["holes"][:20]:
-            print(f"  hole @ {off:,} ({length:,} B)")
+            print(f"  lost @ {off:,} ({length:,} B)")
+        for off, length in s["parse_holes"][:20]:
+            print(f"  unparsed @ {off:,} ({length:,} B)")
     m = merged(analysis)
     return exit_for(m["coverage"])
 
@@ -603,6 +660,13 @@ EXPECT: dict[str, dict] = {
         "note": "expected 'lossy, exit 1'; the surviving SC_DormInfo still decodes to exactly 0a 00",
     },
     "mica-pull.pcapng": {"has_id": 10402, "note": "MsgScGachaAcquirement (the spec misspelled it 'Acquirment')"},
+    "steam6-hole.pcapng": {
+        "lost_spans": 1, "lost_bytes": 1424, "lost_at": 172195,
+        "server": {"messages_min": 230}, "coverage_min": 90.0,
+        "note": "steam6 with ONE 1,424 B server segment surgically removed at stream byte 172,195. "
+                "The hole is read from TCP sequence continuity, so it lands exactly there; resync "
+                "recovers every message after it, losing only the 26 KB message the hole cut in half",
+    },
     "retail3.pcap": {"server": {"coverage": 100.0, "messages": 250, "encrypted": 137}},
     "dw.pcap": {"server": {"coverage": 100.0, "messages": 13}, "ids": {10307: 1},
                 "note": "the 2.7 battle capture: one SC_StageInto, as P176 derived"},
@@ -647,10 +711,17 @@ def cmd_verify(args) -> int:
     checks: list[tuple[str, bool, str]] = []
     for scope_name in ("both", "server"):
         for key, want in (expect.get(scope_name) or {}).items():
-            got = scopes[scope_name][key]
+            base = {"coverage_min": "coverage", "messages_min": "messages"}.get(key, key)
+            got = scopes[scope_name][base]
             if key == "coverage":
                 ok = abs(got - want) < 0.05
                 detail = f"got {got:.2f}%"
+            elif key == "coverage_min":
+                ok = got >= want
+                detail = f"got {got:.2f}%"
+            elif key == "messages_min":
+                ok = got >= want
+                detail = f"got {got}"
             elif key == "ids":
                 ok = all(scopes[scope_name]["ids"].get(mid, 0) == n for mid, n in want.items())
                 detail = ", ".join(f"{mid}×{scopes[scope_name]['ids'].get(mid, 0)}" for mid in want)
@@ -658,6 +729,26 @@ def cmd_verify(args) -> int:
                 ok = got == want
                 detail = f"got {got}"
             checks.append((f"{scope_name}.{key}", ok, detail))
+    if "lost_spans" in expect:
+        checks.append((f"lost spans == {expect['lost_spans']}", len(both["holes"]) == expect["lost_spans"],
+                       f"got {len(both['holes'])}"))
+    if "lost_bytes" in expect:
+        got = sum(length for _f, _o, length in both["holes"])
+        checks.append((f"lost bytes == {expect['lost_bytes']}", got == expect["lost_bytes"], f"got {got}"))
+    if "lost_at" in expect:
+        offs = [o for _f, o, _n in both["holes"]]
+        checks.append((f"lost at byte {expect['lost_at']:,}", expect["lost_at"] in offs,
+                       f"got {offs}"))
+    if "messages_min" in expect:
+        checks.append((f"messages >= {expect['messages_min']}", both["messages"] >= expect["messages_min"],
+                       f"got {both['messages']}"))
+    if "coverage_min" in expect:
+        checks.append((f"coverage >= {expect['coverage_min']}%", both["coverage"] >= expect["coverage_min"],
+                       f"got {both['coverage']:.2f}%"))
+    if "unparsed_spans" in expect:
+        checks.append((f"unparsed spans == {expect['unparsed_spans']}",
+                       len(both["parse_holes"]) == expect["unparsed_spans"],
+                       f"got {len(both['parse_holes'])}"))
     for mid, n in (expect.get("ids") or {}).items():
         checks.append((f"id {mid} ×{n}", both["ids"].get(mid, 0) == n, f"got {both['ids'].get(mid, 0)}"))
     if "has_id" in expect:
@@ -726,7 +817,18 @@ def main(argv: list[str] | None = None) -> int:
     v.set_defaults(func=cmd_verify)
 
     args = ap.parse_args(argv)
-    return args.func(args)
+    try:
+        return args.func(args)
+    except SystemExit:
+        raise
+    except Exception as exc:  # noqa: BLE001 — a CLI must fail loudly, never silently
+        # A bug of mine inside `verify` once produced an empty stdout and exit 2, which reads like
+        # "no assertions ran" rather than "the tool broke". Print the traceback and name the file.
+        import traceback
+        traceback.print_exc()
+        print(f"REFUSED: gf2cap failed on {getattr(args, 'capture', '?')} — {type(exc).__name__}: {exc}",
+              file=sys.stderr)
+        return EXIT_REFUSED
 
 
 if __name__ == "__main__":

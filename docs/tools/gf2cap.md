@@ -68,6 +68,7 @@ These are settled and must not be re-derived. Sources are given so a disagreemen
 | **Payload compression** | **not always plain:** a length-delimited field can hold a **gzip** stream (`12 dd 34 | 1f 8b 08 …` = field 2 of `CS_StageResultNext`). Detect it structurally, never by testing `payload[:2]` — the magic sits *inside* the payload | P269, P271 |
 | TUN framing | the adapter emits **bare IPv4** while the pcapng interface claims linktype 1 (Ethernet). Detect the IP-version nibble at offset 0; never trust the linktype | P227, `how-to-capture.md` §4 |
 | Duplication | pktmon records each packet ~4×: dedupe on TCP sequence before assembling | P166 |
+| **Loss** | a hole is **TCP sequence discontinuity** — the gap between one segment's end and the next one's start. Never infer a hole from a failed parse: that misses both its location and its size, and accepts garbage as messages until it happens to notice | P272 |
 | 4-tuple reuse | the same 4-tuple is reused across sessions: split into epochs on a sequence restart | P249 |
 | Direction | keep the stream whose **source port** is the game port; mixing directions yields plausible-but-wrong ids | `how-to-capture.md` §4 |
 
@@ -116,6 +117,7 @@ carries a `note` explaining the change.
 | `steam3.0-5388-battle.pcap` | 65 messages, `SC_StageInto` ×2, `SC_StageStart` ×2, 100 % | ✅ 4/4 |
 | `steam3.0-5388-stage-result.pcap` | 44 messages, `CS_StageResultNext` ×2, one carrying gzip | ✅ 4/4 |
 | `steam3.0-5388-cafe-dorm.pcap` | 71 messages (73 packets), 45 ids, 100 % | ✅ 4/4 |
+| **`steam6-hole.pcapng`** | `steam6` with one 1,424 B server segment removed at byte 172,195: exactly **1 lost span of 1,424 B at 172,195**, server messages ≥ 230, coverage ≥ 90 % | ✅ 5/5 |
 
 ## 8. Open questions
 
@@ -126,8 +128,13 @@ carries a `note` explaining the change.
   captures to fill holes has no demonstrated use yet.
 - ~~**Where does `retail6`'s lossiness come from?**~~ **Answered (P271): it was the old decoders.** The fixture
   decodes at 100 % and its `SC_DormInfo` is intact.
-- **New:** the hole-tolerance path has never run on real data — every fixture has 0 holes. It stays a design
-  property rather than a proven behaviour until a truncated capture exercises it.
+- ~~**Hole tolerance has never run on real data.**~~ **Answered (P272):** `steam6-hole.pcapng` removes one
+  1,424 B segment from a real 345,694 B retail stream. The tool reports the loss at exactly byte 172,195 with
+  exactly 1,424 B, recovers every message after it, and loses only the one 26 KB message the hole cut in half
+(241 → 240 messages, coverage 92.4 %). Asserted permanently in `EXPECT`.
+- **New:** only a *single* known loss has been exercised. Concurrent loss, loss inside a small message, and
+  loss spanning an epoch boundary are untested. The epoch split (sequence restart beyond 1 MB) is likewise
+  still a heuristic that no fixture exercises.
 
 ## 9. Links
 

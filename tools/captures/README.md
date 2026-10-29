@@ -18,6 +18,7 @@ audit arcs had to be re-derived because a capture had been deleted.
 
 | File | Bytes | Packets / drops | Build & publisher | What it is worth | Decode status |
 |---|---:|---|---|---|---|
+| `steam6-hole.pcapng` | 2,019,732 | 9,192 / 0 | derived from `steam6` — **one 1,424 B server segment removed** | The loss fixture: proves the decoder reads holes from TCP sequence continuity and recovers every message after them. Loss lands at stream byte 172,195; one 26 KB message is the only casualty (241 → 240), coverage 92.4 % | used by `gf2cap verify` (P272) |
 | `steam6.pcap` | 2,021,364 | 9,193 / 0 | Haoplay `2.0.3936` | Retail **login**: ~70 distinct ids; populated `SC_DormInfo` (215 B — the one that disproves the "dorm is always empty" reading); `SC_GunWeapons`; counter pushes. Krolik before her root was activated | **full** — 345,694 B / 242 messages on the server→client stream, 134 encrypted (P227, P249) |
 | `steam7.pcap` | 2,916,520 | 19,252 / 0 | Haoplay `2.0.3936` | Retail **gameplay**: the Helix activation itself (`CS_GunTalentLvUp` 11116 → `SC_GunTalentLvUp` 11117), `CS_GunLevelUp` 11111, `CS_EnterDorm` 11630, counter pushes | full |
 | `steam8.pcap` | 1,332,124 | 4,529 / 0 | Haoplay `2.0.3936` | **Negative control**: idle Remoulding Core screen, keepalives only. A decoder that finds structure here is inventing it | full (by construction: almost nothing) |

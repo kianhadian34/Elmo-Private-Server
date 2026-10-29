@@ -1,6 +1,7 @@
 # `tools/gf2cap/` — capture decoder with a coverage verdict
 
-**Status: verified (P271).** 11/11 fixtures pass `verify`; decodes `steam9` at 100 % coverage.
+**Status: verified (P271–P272).** 12/12 fixtures pass `verify`; decodes `steam9` at 100 % coverage and
+proves hole tolerance against a fixture with a known 1,424 B loss.
 Document: [`docs/tools/gf2cap.md`](../../docs/tools/gf2cap.md).
 
 Decodes a `.pcap`/`.pcapng` into GF2 main messages and, unlike every previous generation, **refuses to be
