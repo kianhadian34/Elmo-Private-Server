@@ -4,7 +4,7 @@
 > patcher were all built against `2.7.4330`. Treat every version-specific claim below as *2.7-era* until the
 > migration in `docs/README.md` is done, and re-verify message ids and table layouts against the new build.
 
-Last updated: 2026-10-29 (after Phase 241 — 3.0.5400 migration in progress). Read this first, then `docs/audit/` (index: `audit/README.md`).
+Last updated: 2026-10-29 (after Phase 241 — 3.0.5400 client reaches the lobby). Read this first, then `docs/audit/` (index: `audit/README.md`).
 
 **Current workstream: the Neural Helix.** Read [`docs/neural-helix.md`](neural-helix.md) before touching talents,
 counters or the dorm/remolding gates — it records what is fixed, what is verified in game and what is still open,
@@ -29,10 +29,11 @@ so a fresh session does not re-litigate settled questions.
 ### Running it
 
 ```
-# server — the Global env vars are mandatory; scripts/run-server-global.cmd sets them.
-# Without them StaticConfig advertises the CN build (4.0.5136.*) and the client fails the
-# pack download with "Unknown error occurred during download".
-"C:/Personal Programs/NTRSimulator-main/scripts/run-server-global.cmd"
+# server — USE THE 3.0 SCRIPT. The installed client is 3.0.5400; the 2.7 script advertises 2.7
+# versions and the client answers with a force-update box.
+"C:/Personal Programs/NTRSimulator-main/scripts/run-server-global-3.0.cmd"
+
+# (scripts/run-server-global.cmd is the 2.7 profile, kept for reference only.)
 
 # client (watch-and-inject launcher) — run-client.cmd clears HTTP(S)_PROXY first
 "C:/Personal Programs/NTRSimulator-main/scripts/run-client.cmd"
@@ -251,7 +252,11 @@ Rules that save time:
    `BattleDirector`, a string logged every frame, appears in none of the 34 assemblies. The runtime code lives
    in the `*_HUDll.u` hot-update payloads. This also voids P158's "0 methods reference costume_parts" claim as
    evidence; the live experiments remain the support for the accessory limitation.
-0. **3.0.5400 migration — IN PROGRESS (P241), do not run the 2.7 script.** The client updated to
+0. ~~**3.0.5400 migration — client reaches the lobby (P241).**~~ **Login verified on 3.0.5400**: `CS_Login`
+   answered, 175 sequenced packets, no download or force-update gates. The patcher needed a fourth profile
+   (image `0x05E1C000`) and the server needed the official `ResVersion 3.0.5400.15024.28917`. **Still 2.7-era:
+   the server's table set** — back up `bin/Debug/net8.0/Resources/Tables` (not in git, no table dir in the E:
+   backup) before staging the 3.0 tables, and re-test every subsystem. Was: The client updated to
    `3.0.5400`; `GameAssembly.dll` is `SizeOfImage 0x05E1C000` (2.7 was `0x05740000`). The patcher had no
    profile for it and silently installed no hooks, which is why the client reached the real SDK hosts and the
    emulator saw zero packets. A fourth profile (`global-3.0.5400-mica-us`, make `0x3E7AB40`, set `0x3E72AF0`)
@@ -549,8 +554,17 @@ and never drive or capture the in-game UI: change, restart, then ask the user to
 `/zone/client_res_v1`, `/client_config`, `/zone/collect_res` all answered 200 by the emulator); the
 force-update box is gone; the client logs `二进制版本号是3.0.5400.3300`.
 
-**Blocked on:** `LuaPack DownLoadFailed!` immediately after `collect_res`, before any `CS_Login`.
+**Result: lobby reached.** `CS_Login` (10001) at 13:06:33, then `CS_ChangeLanguage`, `CS_GetPrefaceRecord`,
+`CS_StageRecord`; 175 sequenced packets, zero download failures, zero message boxes. User-verified.
+
+The last gate was the pack download: `ResVersion` must be the **official** `3.0.5400.15024.28917`. The
+client's own `GameConfig.CacheResVersion` has `0` in the fourth segment and produces
+`Unknown error occurred during download` at `0.00MB/0.00MB` with `LuaPack DownLoadFailed!`. Fetch the value
+from `/zone/client_res_v1` rather than reading the client's config.
 
 **Do not:** start the server with `scripts/run-server-global.cmd` (2.7 versions) against this client — it
-forces an update prompt. Do not assume the helixes/dorm/remolding findings carry over by id: the tables
-were rewritten and condition ids moved.
+forces an update prompt. Do not assume the Helix/dorm/remolding findings carry over by id: the tables were
+rewritten and condition ids moved.
+
+**Next after this:** stage the 3.0 tables into the server (back them up first — they are not in git and the
+E: backup has no `Table/` directory), then re-test each subsystem in game.

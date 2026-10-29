@@ -9,7 +9,7 @@ time and produced wrong conclusions in this documentation:
 
 | Name | What it is | Version | Path | Role |
 |---|---|---|---|---|
-| **Darkwinter** | the build we **emulate** | `3.0.5400.15024.28917.3300` (was `2.7.4330` — migration in progress) | `F:\Exilium Standalone Global\GF2Exilium\GF2 Game` | the target — all compatibility work is against this |
+| **Darkwinter** | the build we **emulate** | `3.0.5400.15024.28917.3300` (was `2.7.4330`) — patcher and login migrated, server tables still 2.7 | `F:\Exilium Standalone Global\GF2Exilium\GF2 Game` | the target — all compatibility work is against this |
 | **Haoplay** | Steam retail | `3.0.5388.15024.28917.3300` (was `2.0.3936` when our captures were made) — 12 builds behind Darkwinter, same `3.0` protocol generation | `C:\Personal Programs\Steam\steamapps\common\EXILIUM` | reference only, for protocol captures |
 | **CN** | Chinese client | `4.0.5136` | `F:\EXILIUM CN\GF2Exilium\GF2 Game` | explicitly out of scope |
 
@@ -19,6 +19,8 @@ Consequences:
   this table existed sometimes say "Global 2.0.3936" as if it were our client — that is Haoplay.
 * Captures are labelled by publisher in the newer documents and by capture name in the older ones
   (`steam6`, `steam7`, `steam9` are all Haoplay `2.0.3936`).
+* **Login on 3.0 is verified** (P241); the server's table set, and every subsystem's behaviour, is still
+  2.7-era and unverified on the new client. Launch with `scripts/run-server-global-3.0.cmd`.
 * **Both retailers have moved to `3.0`.** Our reference captures are `2.0`, and our emulated target *was*
   `2.7` — so every message id and payload shape derived from those captures must be re-verified against `3.0`
   before being trusted. Nothing in the 2.0 or 2.7 findings is proven for 3.0 yet.
