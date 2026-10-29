@@ -4,7 +4,7 @@
 > patcher were all built against `2.7.4330`. Treat every version-specific claim below as *2.7-era* until the
 > migration in `docs/README.md` is done, and re-verify message ids and table layouts against the new build.
 
-Last updated: 2026-10-29 (after Phase 242 — 3.0.5400 content gates are date-driven). Read this first, then `docs/audit/` (index: `audit/README.md`).
+Last updated: 2026-10-29 (after Phase 243 — future dolls are modelled; visibility is clock-gated to Cecilia). Read this first, then `docs/audit/` (index: `audit/README.md`).
 
 **Current workstream: the 2.7 -> 3.0.5400 client migration** (Phases 241-242). The ordered playbook for
 this and for the next patch is [`docs/client-migration.md`](client-migration.md) — read it before touching a
@@ -252,6 +252,14 @@ Rules that save time:
    `BattleDirector`, a string logged every frame, appears in none of the 34 assemblies. The runtime code lives
    in the `*_HUDll.u` hot-update payloads. This also voids P158's "0 methods reference costume_parts" claim as
    evidence; the live experiments remain the support for the accessory limitation.
+0b. **Future dolls: modelled, clock-gated, and the gate stops at Cecilia (P243).** `NTR_SERVER_TIME` is
+   pinned to **1793349000 (2026-10-30 12:00)** — one day past the rotation start. Stepping further shows
+   Koleda `1079`, Asteria `1080` (unowned, fully modelled) and Cecilia `1082`, but **Eagletta `1081`,
+   Agent `1083` and Colphne Doppelgaenger `1084` never appear at any date up to +210 days**, and the order
+   is not the release ordinal. The eight current banners had their `end_time` extended +2 years
+   (→ 2028-11-18) so the rail survives a forward clock; `GachaData.bytes.orig-backup` predates all edits.
+   Full record: `docs/audit/06-phases-241-300.md` P243 and `docs/doll-release-order.md`.
+
 0a. **Content gates on 3.0.5400 are date-driven (P242).** New dolls/banners appear only when the server
    clock is inside the table window; `scripts/run-server-global-3.0.cmd` pins `NTR_SERVER_TIME=1793349000`
    (2026-10-30 12:00) for that reason. Two server defects were also fixed and should be kept regardless:

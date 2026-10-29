@@ -61,6 +61,30 @@ For each of `1079`–`1084`, the row is complete enough to use:
 
 So they can be granted server-side today (GunEntity + weapon + costume) even though no banner sells them.
 
+## Visibility gate — measured, 2026-10-29 (P243)
+
+The unreleased dolls are **fully modelled**: Asteria (`1080`) rendered in the refitting room while unowned,
+with a 3D model, stats `108/250/71`, Support/Physical and "Obtain Methods: Targeted Procurement".
+
+Which of them the client *shows* is gated by its clock (server-supplied via `SC_Sync.timestamp`):
+
+| Clock | Visible |
+|---|---|
+| 2026-10-30 (baseline) | none of the six |
+| 2026-12-13 | Koleda, **Asteria** |
+| 2027-01-27 | + **Cecilia** |
+| 2027-02-26 / 2027-04-12 / 2027-05-27 | unchanged — **Cecilia is the last** |
+
+Three conclusions:
+
+* the gate is **not** the release ordinal — Eagletta (`64`) never appears while Cecilia (`65`) does;
+* there is a hard stop at Cecilia; +210 days changes nothing;
+* no loose table carries the date: no row pairs a future doll with an epoch, `GunData.f72` is `1` on one
+  row, `LobbyGunData` is one identical-shaped row per doll. The schedule is in compiled data.
+
+Practical consequence: to show Koleda/Asteria/Cecilia, pin the clock forward **and** extend the current
+banners' `end_time` (+2 years, P147's single `int64` write) so the rail does not empty.
+
 ## What is *not* in the data
 
 Nothing above `1084` exists in any table: a scan of all root tables for doll-like ids `1085–1200` returns
