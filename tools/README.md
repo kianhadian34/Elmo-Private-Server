@@ -1,0 +1,58 @@
+# `tools/` — tracked tooling for NTRSimulator
+
+**Status:** structure established 2026-10-29 (audit Phase 264). Three tools specified, none implemented yet.
+
+Everything in this folder is **tracked by git** — that is the point of it. Before this folder existed the
+project had 55 Python scripts in the Hermes scratch directory (which is pruned after 24h idle) and the
+capture decoder existed in six successive generations (`gf2cap` → `decode_capture` → `final_decode` →
+`decode_retail`/`decode3`/`decode4` → `decode_xor` → `resync`/`anchored_decode`). Each generation was
+written because the previous one lived in a path that had already been deleted, and the audit document
+still cites those dead paths (`scratch/pNNN/...`) as if they resolve.
+
+The rule this folder enforces: **a tool that is not here does not exist**, and a tool that is here has a
+page in [`docs/tools/`](../docs/tools/README.md) describing what it is for, what it refuses to do, and
+which documented failure it ends.
+
+---
+
+## Layout
+
+| Path | What |
+|---|---|
+| [`captures/`](captures/README.md) | The fixture captures and the golden payloads every tool self-tests against |
+| [`capture/`](capture/README.md) | **Tool 1** — capture preflight/postflight: arm a session, refuse a worthless one |
+| [`gf2cap/`](gf2cap/README.md) | **Tool 2** — lossless capture decoder with a coverage verdict |
+| [`framing/`](framing/README.md) | **Tool 3** — framing hypothesis sweep for streams that do not decode |
+| `ClientInspect/`, `X64Scan/`, `ClientIL/`, `IlProbe/`, `IlInjector/` | Pre-existing client-analysis/injection projects, now tracked for the first time (they were masked by the upstream `tools/` ignore rule) |
+
+Build output under this tree is **not** tracked: `.gitignore` excludes `tools/**/target/`, `tools/**/*.rlib`,
+`tools/**/*.rmeta`, and the global rules already exclude `[Bb]in/` and `[Oo]bj/`.
+
+## Tool index
+
+| # | Tool | Folder | Status | Ends this failure class |
+|---|---|---|---|---|
+| 1 | capture preflight/postflight | `tools/capture/` | **spec** | captures that were never valid: wrong port, wrong component, truncation, 443-only, loopback invisible, duplicate frames |
+| 2 | lossless decoder + coverage verdict | `tools/gf2cap/` | **spec** | decoders that return plausible-but-wrong output, and lose everything after the first hole |
+| 3 | framing sweep | `tools/framing/` | **spec** | the one documented open decoder gap: `steam9`'s 344 KB stream stops after 2–4 messages |
+| 4 | log triage (client + server) | `tools/ntrlog/` | backlog | "the client hangs": unanswered `CS_*` requests, retry storms, wrong-install `Player.log` |
+| 5 | table inspector/patcher | `tools/ntrtables/` | backlog | repeated-field collapse, packed varints, unsafe table rebuilds |
+| 6 | message coverage report | `tools/coverage/` | backlog | diffing handlers against the wrong enum |
+
+Backlog rows get their folder when work starts, not before. Their specs live in
+[`docs/tools/README.md`](../docs/tools/README.md#backlog-scoped).
+
+## Conventions every tool here follows
+
+1. **One folder, one tool.** The folder holds the code and a `README.md` that is a pointer, not the document.
+2. **The document lives in `docs/tools/<name>.md`** and follows the fixed skeleton in
+   [`docs/tools/README.md`](../docs/tools/README.md): status → why it exists → interface → invariants →
+   design decisions → test plan → open questions → links.
+3. **A known-answer test against `tools/captures/` is mandatory.** A tool that cannot be shown to reproduce a
+   documented result on a fixture does not get used on new data.
+4. **Read-only by default.** Anything that writes takes an explicit flag (`--apply`) and prints what it will do
+   first. Nothing writes into the client install.
+5. **Python 3, standard library only** unless a dependency is argued for in the tool's document. The host
+   `python` is 3.14.7; `python3` does not exist here.
+6. **Exit codes are meaningful**: `0` success, `1` usable-but-degraded, `2` refused / not usable as evidence.
+   The suite is built to be called from a script and to *stop* an investigation rather than feed it bad data.

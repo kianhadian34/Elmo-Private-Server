@@ -1,0 +1,20 @@
+# `tools/gf2cap/` — capture decoder with a coverage verdict
+
+**Status: spec. Not implemented.** Document: [`docs/tools/gf2cap.md`](../../docs/tools/gf2cap.md).
+
+Decodes a `.pcap`/`.pcapng` into GF2 main messages and, unlike every previous generation, **refuses to be
+believed when coverage is low**.
+
+```text
+python tools/gf2cap/gf2cap.py decode <capture> [--out DIR] [--expect id:file,...]
+python tools/gf2cap/gf2cap.py verify <capture>          # self-test against tools/captures/
+python tools/gf2cap/gf2cap.py ids <capture>             # per-id histogram
+```
+
+It is the tracked replacement for six scratch decoders (`gf2cap.py`, `decode_capture.py`, `final_decode.py`,
+`decode_retail.py`, `decode_xor.py`, `resync.py`), and it takes the good parts of each: `pcapng.py`'s raw
+IP/TCP extraction, `decode_xor.py`'s XOR-unmask and epoch split, `resync.py`'s hole tolerance.
+
+The bug that forced it: `final_decode.py` read the big-endian body length **without** the XOR unmask, so every
+message of 256 bytes or more — `SC_Guns` included — was silently discarded. That single defect hid the Helix
+relog-restore field for four phases (P227 → P249).

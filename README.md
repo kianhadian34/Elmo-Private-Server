@@ -50,7 +50,8 @@ Relationship to that commit, exactly:
 | `NTRSimulator.Command/` | In-game command dispatcher |
 | `NTRSimulator.Common.Table/`, `NTRSimulator.Common.Proto/` | Generated table / Proto support |
 | `NTRSimulator.PcapParser/` | Packet capture inspection |
-| `docs/` | Protocol notes and `global-compatibility-audit.md` — the phase-by-phase record of the Global port |
+| `docs/` | Protocol notes, [`docs/tools/`](docs/tools/README.md) (one page per tool) and the phase-by-phase record under [`docs/audit/`](docs/audit/README.md) |
+| `tools/` | Tracked tooling — one sub-folder per tool, plus [`tools/captures/`](tools/captures/README.md) (the committed capture fixtures and golden payloads) |
 | `daiyan-patcher-0.2.0/` | Rust DLL: build-gated hook patcher |
 
 ## Requirements
@@ -127,6 +128,12 @@ Other points to be aware of:
 - No game client binaries, and no client assembly or data files.
 - No credentials, tokens, keys, or `.env` files.
 - No build output, logs, crash dumps, or local backups.
+
+**One deliberate exception, added in Phase 264:** `tools/captures/` carries nine protocol captures (18 MB) and six
+extracted payloads. They are evidence, not client files — and they are the reason the repository stays private:
+they contain a retail account's uid, doll records and inventory. See
+[`tools/captures/README.md`](tools/captures/README.md) for provenance and
+[`docs/tools/captures.md`](docs/tools/captures.md) for which claim each one proves.
 
 `.gitignore` enforces the last point; `.reasonix/` (agent runtime state), `.idea/`,
 `target/`, `bin/`, `obj/`, `*.log`, `*.bak`, `.env*` and the client binaries

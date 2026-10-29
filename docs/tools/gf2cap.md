@@ -1,0 +1,129 @@
+# `gf2cap` — capture decoder with a coverage verdict
+
+## 1. Status
+
+**spec** — documented 2026-10-29 (audit Phase 264). Not implemented. The wire rules in §4 are what it must
+implement; they are settled facts, not proposals.
+
+Folder: [`tools/gf2cap/`](../../tools/gf2cap/README.md)
+
+## 2. Why it exists
+
+The project has written this decoder **six times**, and three of the six produced confident, wrong answers.
+
+| Generation | Scratch path | What it got wrong |
+|---|---|---|
+| 1. `gf2cap.py` | `p153/` | assumed Ethernet framing under a TUN capture; three captures "looked empty" (P227) |
+| 2. `decode_capture.py` | `p153/` | same linktype assumption; no XOR unmask on the length |
+| 3. `final_decode.py` | `p153/` | **read the big-endian body length without the XOR unmask**, so every message ≥ 256 B failed its tiling test and was silently dropped — `SC_Guns` included. The surviving payloads in `p153/` are all 2–235 bytes for this reason (P249 §7.3) |
+| 4. `decode_retail.py` | `p153/` | correct recipe, but a linear walk that abandons the rest of a 344 KB stream after one hole (P239) |
+| 5. `decode_xor.py` | `p249/` | correct: unmasks, splits a reused 4-tuple into epochs, then tiles. Found `SC_Guns`, hence field 51 |
+| 6. `resync.py`, `anchored_decode.py` | `p153/` | hole-tolerant attempts, never consolidated |
+
+Generation 3 is the one that matters: it hid the Helix relog-restore field across four phases, and the answer
+was sitting in a capture the project already owned. Generation 5 found it in one run.
+
+The lesson is not "use XOR". It is that **a decoder must publish how much of the stream it actually decoded**,
+because the failure mode is not an exception — it is a smaller, plausible output.
+
+## 3. Interface
+
+```text
+python tools/gf2cap/gf2cap.py decode <capture> [--out DIR] [--stream both|client|server]
+                                              [--json] [--expect id:path,...]
+python tools/gf2cap/gf2cap.py verify <capture>        # run the fixture assertions for that capture
+python tools/gf2cap/gf2cap.py ids    <capture>        # per-id message counts, largest first
+python tools/gf2cap/gf2cap.py streams <capture>       # 4-tuples, epochs, byte counts, hole list
+```
+
+Exit: `0` coverage ≥ 99 % · `1` 50–99 % (usable with holes, **report it**) · `2` < 50 % or a failed assertion.
+
+`decode` prints, and `--json` emits, this summary — the shape is the point:
+
+```text
+capture        steam6.pcap            9,193 frames → 2,431 unique segments (deduped by TCP seq)
+streams        2 (client→server 118,204 B · server→client 345,694 B · epochs 1)
+coverage       server→client 100.0% (345,694/345,694 B) · client 100.0%
+messages       242 (134 encrypted) · distinct ids 71
+sizes          min 2 B · median 41 B · max 26,338 B          ← a tiny-only histogram means BROKEN
+largest id     msg 10321 ×1 (26,338 B), msg 10833 ×6 (24,908 B), msg 11101 ×1 (6,004 B)
+gaps            0
+goldens        6/6 byte-identical
+```
+
+## 4. Wire rules it must implement
+
+These are settled and must not be re-derived. Sources are given so a disagreement can be checked.
+
+| Layer | Rule | Source |
+|---|---|---|
+| Main header | `[seq u16 LE @0][bodyLen u16 BE @2][enc u8 @4][body]` — `bodyLen` covers the body only, not the header | `docs/gf2_encryption_logic.md`, `MainMessage.cs` |
+| Length mask | when `enc > 0`, XOR bytes 2–3 with `[enc, 0]` before reading BE | same |
+| **`enc` value** | **`enc = bodyLen >> 8`** — `MainMessageHeader.ComputeEncryptionByte`, `NTRSimulator.Common/Protocol/MainMessage.cs:110`. The `bodyLen / 255` formula still printed in `docs/gf2_encryption_logic.md` is **wrong** and is refuted by that document's own examples (audit P10). The doc is being corrected in the same change as this page | P10, P205 |
+| Client quirk | when `enc == 0` the client reads only the low length byte, so any body ≥ 256 B **must** be sent with `enc > 0` | P205 |
+| Packet | `[msgId u16 LE][payloadLen u16 LE][payload]`, repeated, tiling the body exactly | P227 |
+| Payload | plain protobuf, no compression, no per-packet encryption. Bool-**map** wire patching (`ProtobufGameWireSerializer`) affects payload bytes only | `gf2_encryption_logic.md` |
+| TUN framing | the adapter emits **bare IPv4** while the pcapng interface claims linktype 1 (Ethernet). Detect the IP-version nibble at offset 0; never trust the linktype | P227, `how-to-capture.md` §4 |
+| Duplication | pktmon records each packet ~4×: dedupe on TCP sequence before assembling | P166 |
+| 4-tuple reuse | the same 4-tuple is reused across sessions: split into epochs on a sequence restart | P249 |
+| Direction | keep the stream whose **source port** is the game port; mixing directions yields plausible-but-wrong ids | `how-to-capture.md` §4 |
+
+Hand-checkable validation, to be used as a first sanity test on any decode: `CS_EnterDorm` is `08 <gunId>`;
+`SC_EnterDorm` echoes it (`P231`).
+
+## 5. Invariants
+
+- **Must not** report success without the coverage number. `0.0%` printed as "no messages" is exactly the
+  failure that cost four phases.
+- **Must not** drop a message silently. Every unparsed byte is either inside a reported hole or the run exits
+  non-zero.
+- **Must not** print only the ids. The **size histogram** is the acceptance test: all-tiny payloads mean the
+  decoder is broken, not that the client is quiet (P249 §7.3).
+- **Must not** guess a value into existence: no fabricated ids, no "probably 7001", no assumed linktype.
+- **Must not** overwrite a fixture or a golden file. `--out` is the only write path.
+- **Must not** depend on dict/set iteration order — the same input must produce the same output byte for byte.
+- **Must not** hardcode a capture's expected numbers in the decoder; the expectations live in `verify` only.
+
+## 6. Design decisions
+
+| Decision | Rejected | Why |
+|---|---|---|
+| Coverage as the primary output | "messages found" | Message count is not a measure of correctness; a dropped 6 KB `SC_Guns` barely moves the count |
+| Hole-tolerant walk with overlap stitching | Linear `expect` pointer | One lost segment abandoned 6.4 KB of a 6.5 KB session (P237) |
+| Epoch split on sequence restart | One stream per 4-tuple | Produced garbage ids (1, 302, 49,917) that read like findings |
+| Detect encapsulation, don't configure it | A `--linktype` flag | The wrong flag was set three times; the IP nibble cannot be wrong |
+| Dedupe by TCP seq before counting | Trust pktmon's packet count | ~4× inflation made tool-to-tool comparisons meaningless |
+| `--expect id:path` known-answer assertions | Compare against the tool's own previous output | Self-consistent garbage passes that test — that is precisely what generation 3 did |
+
+## 7. Test plan
+
+Run `verify` before believing any new decode. Expectations are the documented ones, not the tool's opinion.
+
+| Fixture | Assertion |
+|---|---|
+| `steam6.pcap` | server→client **100 %**, **345,694 bytes / 242 messages**, **134 encrypted**, `SC_Guns` (11101) present and byte-identical to `golden/msg_11101_0.bin` |
+| `steam7.pcap` | full decode; `SC_GunTalentLvUp` (11117) byte-identical to `golden/msg_11117_0.bin` |
+| `steam8.pcap` | decodes fully and contains **no** game ids beyond keepalives — a "find" here is a tool bug |
+| `steam9.pcap` | **partial**, exit `1`, with the stream it cannot walk named and its byte offset reported. This is the tool's honest answer, not a pass |
+| `retail6.pcap` | lossy: exit `1`, and `SC_DormInfo` (11627) decodes to exactly `0a 00` |
+| `mica-pull.pcapng` | the ten-pull bundle decodes: `SC_GachaAcquirment` present, duplicate conversion per P139 |
+| golden comparison | all six files in `tools/captures/golden/` reproduced byte for byte |
+
+## 8. Open questions
+
+- **Is `steam9` a framing difference or a reassembly failure?** P239 says the capture is clean at the packet
+  level (0 pktmon drops) and blames the decoder's reassembly; `how-to-capture.md` §5 blames "a 2.0-era framing
+  variant that has not been derived". Both cannot be right. This tool settles it by reporting *where* the walk
+  stops and what the remaining bytes look like — and `framing.py` follows up by testing variants.
+- **Do we need a merged-capture mode?** P239 proposes merging two captures of the same login so holes differ.
+  Cheap to add once hole reporting exists; not before.
+- **Where does `retail6`'s lossiness come from?** It has no recorded drop count. Labelled partial; no conclusion
+  should rest on an absence in it.
+
+## 9. Links
+
+- Wire format: [`docs/gf2_encryption_logic.md`](../gf2_encryption_logic.md) (with the `/255` correction)
+- Capture recipe: [`docs/how-to-capture.md`](../how-to-capture.md)
+- Framing follow-up: [`docs/tools/framing.md`](framing.md)
+- Fixtures: [`docs/tools/captures.md`](captures.md)
+- Audit: P205 (length masking), P227 (linktype), P237 (holes), P239 (the open gap), P249 (the XOR fix)

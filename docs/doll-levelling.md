@@ -1,7 +1,7 @@
 # Doll levelling — the cost, the exp, and the negative number
 
-**Status:** fixed and verified in game. Related: `neural-helix-activation.md` (the same "handler exists but charges
-nothing" pattern), `audit/README.md`.
+**Status:** fixed and verified in game. Related: [`neural-helix.md`](neural-helix.md) (the same "handler exists but charges
+nothing" pattern), [`audit/README.md`](audit/README.md).
 
 ---
 

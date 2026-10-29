@@ -15,9 +15,11 @@ both copies are kept, because both were written.
 | [`03-phases-100-149.md`](03-phases-100-149.md) | 100–149 | 42 |
 | [`04-phases-150-199.md`](04-phases-150-199.md) | 150–176 | 23 |
 | [`05-phases-200-240.md`](05-phases-200-240.md) | 205–240 | 24 |
-| [`06-phases-241-300.md`](06-phases-241-300.md) | 241–263 | 24 |
+| [`06-phases-241-300.md`](06-phases-241-300.md) | 241–264 | 17 |
 
-Total: **194 chapters** across six era files, plus `00-preface.md` (the original preamble and reading conventions).
+Total: **187 chapter headings** across the six era files — 49 + 32 + 42 + 23 + 24 + 17, counted with
+`grep -cE '^## (Phase|Phases)'`. The earlier "193 / 194 chapters" figures were inflated by the `06` row, which
+claimed 23–24 chapters while the file holds 17.
 
 ## 01-phases-002-049.md
 
@@ -227,11 +229,14 @@ Total: **194 chapters** across six era files, plus `00-preface.md` (the original
 | 247 | Weapon banners are a separate family and must be extended by `f4 == 4` | 437 |
 | 248 | Resetting the account to the starter account (snapshot, not an ad-hoc wipe) | 476 |
 | 249 | Neural Helix: the relog restore is field 51, and it was never being sent | 533 |
+| 250–257 | The repaint hunt, the mask discovery, and the write that must never be repeated (one chapter) | 602 |
+| 258 | Why the client cannot be decompiled, and the tool that proves it (IL2CPP, encrypted metadata) | 636 |
+| 259 | The key column: field meanings, the equip mistake, and the agreed Common Key workaround | 741 |
+| 260 | Key installation: persistence, uninstall intent, and the Peak key field (52) | 794 |
+| 261 | Common Keys are universal; Fixed and Peak Keys are doll-bound | 882 |
+| 262 | The three key rings: six defects fixed, and the Common Key unlock marked deferred / brute-forced | 905 |
+| 263 | A universal key lives in one ring — move it on install, repaint the doll that lost it | 940 |
+| 264 | Tooling: a tracked home for the capture pipeline, and two facts the fixtures settled | 981 |
 
-| 250–257 | The repaint hunt, the mask discovery, and the write that must never be repeated | 8 |
-| 258 | Why the client cannot be decompiled, and the tool that proves it (IL2CPP, encrypted metadata) | 8 |
-| 259 | The key column: field meanings, the equip mistake, and the agreed Common Key workaround | 7 |
-| 260 | Key installation: persistence, uninstall intent, and the Peak key field (52) | 9 |
-| 261 | Common Keys are universal; Fixed and Peak Keys are doll-bound | 6 |
-| 262 | The three key rings: six defects fixed, and the Common Key unlock marked deferred / brute-forced | 10 |
-| 263 | A universal key lives in one ring: move it on install, repaint the doll that lost it | 6 |
+*Line numbers verified 2026-10-29. The six anchors for 250–262 previously read 6–10, which pointed into Phase
+241; the Phase 263 row added by `44760bc` also carried `6` and is now `940`.*

@@ -1,0 +1,76 @@
+# Capture fixtures — the evidence set and which claim each one proves
+
+## 1. Status
+
+**established** — committed 2026-10-29 (audit Phase 264). Nine captures (18 MB) and six golden payloads live in
+[`tools/captures/`](../../tools/captures/README.md); the operational manifest is that folder's `README.md`, and this
+page is the **lookup table**: which capture answers which question, so a later session does not decode all of them.
+
+## 2. Why this page exists
+
+Until today the captures lived in the Hermes scratch directory, which is pruned after 24 h idle, and the audit
+refers to them by names (`steam6`, `steam9`, `retail6`, `mica-pull`) that resolved to nothing for a fresh
+session. Three consequences, all of them already paid for:
+
+- Two arcs had to be re-derived because the capture behind them was gone (P239's core records, P237's counter
+  shape).
+- A decoder was rewritten six times because its input kept moving.
+- "The client does not send X" was concluded twice from a capture that could not support the claim, and
+  retracted twice (P231 → P237, and the `steam6`-only dorm reading).
+
+The rule this page enforces: **a claim cites a committed fixture, or it is labelled inferred.**
+
+## 3. Lookup — question → capture
+
+| If you need… | Capture | Phase | Note |
+|---|---|---|---|
+| the duplicate-conversion contract (`item_id` = doll, `ext_items { CoreItemId: 30 }`, no `item_num`) | `mica-pull.pcapng`, `retail-gacha.pcapng` | P139 | ten-pull bundle; second capture for cross-check |
+| **the 2.7 battle camp structure** (`SC_StageInto` 10307, unit = wrapper whose `f1` is the doll record) | `dw.pcap` | P176 | the only 2.7 game-protocol capture; real Ethernet, tcp/7001, 392 packets |
+| the length-mask rule in one clean example (901-byte body, `enc = 3`) | `dw.pcap` | P205 | header `f6 00 00 85 03` |
+| a **populated** `SC_DormInfo` (215 B, per-doll map + costume→scene) | `steam6.pcap` | P237 | disproves "the dorm is always empty" |
+| an **empty** `SC_DormInfo` (`0a 00`) | `retail6.pcap` | P231 | an account with no dorm dolls — not retail behaviour |
+| the per-doll counter shape (`num.level`, `DNGBLDDNGIN = 58`, `args [58, dollId]`) | `retail6.pcap`, `steam7.pcap` | P237 | Krolik's counter 17 is the decoded example |
+| the achievement map that unlocks gated Helix nodes / dorm poses | `steam6.pcap`, `steam9.pcap` | P238 | `SC_CountSection` 10833 — golden `msg_10833_0.bin` |
+| field 51 (`DKKBDFJPOOA`) absent → present across a session | `steam6.pcap` vs `steam9.pcap` | P249 | the relog-restore field; Krolik's root between the two |
+| the activation reply bytes (`08 e9 07 10 a9 a0 a8 dd 03 2a 01 01`) | `steam7.pcap` | P253 | golden `msg_11117_0.bin`, byte-identical |
+| `SC_NewGun` / `SC_NewGunWeapon` shapes (60 B / 13 B) | `retail6.pcap` | P236 | goldens `msg_11102_0.bin`, `msg_11022_0.bin` |
+| a decoder that decodes **fully**, as the reference | `steam6.pcap`, `steam7.pcap`, `retail3.pcap` | P227 | `retail3` has the widest id coverage (81+ ids) |
+| a **negative control** — a capture that must yield nothing | `steam8.pcap` | P237 | idle Remoulding screen, keepalives only |
+| the **open decoder gap** — a stream that stops after 2–4 messages | `steam9.pcap` | P239 | tool 3's target; 344 KB, zero drops |
+| item/currency update messages (`SC_UpdateItem` 11212 ×180) | `retail3.pcap` | P251 | the `11202`/`11212` bundle family |
+
+## 4. What the fixtures are **not** good for
+
+| Temptation | Why it fails |
+|---|---|
+| "Retail sends no X" argued from `retail6` | it is lossy **and** its account is atypical (no dorm dolls) — this exact mistake was made and retracted (P231→P237) |
+| "Our server sends X" argued from a capture | our server's behaviour is proved from the **server log**, not from captures; captures are retail evidence |
+| Counting packets as segments | `pktmon` records each packet ~4×; every count needs TCP-seq dedupe first |
+| Trusting the file extension | all nine files are pcapng, including the `.pcap` ones |
+| Treating `steam8`'s emptiness as a finding | it is a control, by design |
+
+## 5. Fixture integrity
+
+- Golden payloads were **byte-checked against the sentence they pin** before being committed; two
+  (`msg_11101_0.bin`, `msg_10833_0.bin`) are sized-only and are marked as such in
+  [`golden/README.md`](../../tools/captures/golden/README.md).
+- The `>>8` vs `/255` formula was settled **from these bytes** (four discriminating messages, all matching
+  `>>8`), not from reasoning — see the manifest's "What the fixtures proved" and the corrected
+  [`docs/gf2_encryption_logic.md`](../gf2_encryption_logic.md).
+- A capture with a non-zero drop count is labelled **partial** in the manifest, and no conclusion may rest on an
+  absence inside it.
+
+## 6. Adding a capture
+
+1. Name it `<publisher>-<build>-<purpose>-<yymmdd>.pcap` (historical `steamN`/`retailN` names are kept because the
+   audit cites them).
+2. Record in the manifest: bytes, packet count, **drop count**, build, the screen, and the claim it is evidence for.
+3. If it is meant to be a known answer, extract goldens and state which documented sentence each pins.
+4. Only then cite it in an audit phase.
+
+## 7. Links
+
+- Manifest (operational): [`tools/captures/README.md`](../../tools/captures/README.md)
+- Goldens: [`tools/captures/golden/README.md`](../../tools/captures/golden/README.md)
+- Decoder: [`docs/tools/gf2cap.md`](gf2cap.md) · capture recipe: [`docs/how-to-capture.md`](../how-to-capture.md)
+- Index of all tool docs: [`docs/tools/README.md`](README.md)

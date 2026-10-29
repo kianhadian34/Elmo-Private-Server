@@ -385,7 +385,16 @@ NTRSimulator.Common.Proto/**/*.proto
 
 temp/
 
-tools/
+# tools/ is TRACKED in this fork (one sub-folder per tool). Upstream ignored
+# it; the fork needs the capture pipeline to survive sessions, so the ignore
+# line is removed here and build output under tools/ is excluded in the fork
+# section at the bottom of this file. See tools/README.md and docs/tools/.
+tools/**/target/
+tools/**/*.rlib
+tools/**/*.rmeta
+# Rust build output anywhere (the workspace's own .gitignore covered the patcher;
+# this makes the root README's claim true for tools/ too).
+target/
 
 .vscode/
 

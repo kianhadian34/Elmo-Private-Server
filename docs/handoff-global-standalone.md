@@ -5,18 +5,23 @@
 > 2026-10-29). Claims below written before P241 remain *2.7-era* where they describe message shapes or in-game
 > behaviour; re-verify ids against the running build rather than trusting the phrasing.
 
-Last updated: 2026-10-29 (after Phase 249 — Neural Helix activation now survives a relogin, verified in game). Read this first, then `docs/audit/` (index: `audit/README.md`).
+Last updated: 2026-10-29 (after Phase 264 — the capture pipeline now has a tracked home: `tools/`, per-tool docs in
+`docs/tools/`, and the capture fixtures committed). Read this first, then `docs/audit/` (index: `audit/README.md`).
 
-**Current workstream: the Neural Helix.** [`docs/neural-helix.md`](neural-helix.md) is the operative document
-and is current: P249 closed the relog restore (field 51, `DKKBDFJPOOA`). What remains on that subsystem is the
-level-gated text (dorm poses, Pattern Remolder) and the unhandled talent messages — see its §11. The
-`2.7 -> 3.0.5400` migration itself is done and login-verified (P241); the ordered playbook for the next client
-patch is [`docs/client-migration.md`](client-migration.md).
+**Current workstream: tooling.** [`tools/README.md`](../tools/README.md) is the index and
+[`docs/tools/`](tools/README.md) is the documentation: capture preflight/postflight, a decoder that reports
+coverage, and a framing sweep for the one stream that still does not decode. All three are **specified, not
+implemented**. The Helix work stands where P262/P263 left it — the three key rings work, the Common Key node is
+deferred and brute-forced, and the level-gated text (dorm poses, Pattern Remoulder) is still open. The
+`2.7 -> 3.0.5400` migration is done and login-verified (P241); the ordered playbook for the next client patch is
+[`docs/client-migration.md`](client-migration.md).
 ## Where things stand
 
-- Repo `C:\Personal Programs\NTRSimulator-main`, branch `main`, **tree clean** at `757fa6d`; push status **not re-verified**.
-  Latest work: **P249** (Neural Helix relog restore — the client reads `Gun.DKKBDFJPOOA`, field 51, a
-  bitmask of activated nodes; verified in game on `3.0.5400`), **P248** (starter account is a snapshot),
+- Repo `C:\Personal Programs\NTRSimulator-main`, branch `main`, HEAD **`44760bc` (P263 — a universal key lives in
+  one ring)**; push status **not re-verified**. The tooling phase (**P264**) is in the working tree, uncommitted.
+- Latest work: **P264** (tooling: tracked `tools/`, committed capture fixtures, per-tool docs), **P263** (universal
+  key moves between rings instead of being duplicated), **P262** (the three key rings), then **P249** (Helix relog
+  restore — the client reads `Gun.DKKBDFJPOOA`, field 51), **P248** (starter account is a snapshot),
   **P247/P246** (all banners live, deduped per family), **P245/P244** (a future doll is visible but not
   deployable — client-side), **P243** (future dolls are clock-gated to Cecilia), **P241–P242** (3.0.5400
   migration + the content clock gate).
@@ -61,6 +66,30 @@ Env for the standalone run: `NTR_CLIENT_VERSION=2.7.4330.0.0`, `NTR_GAME_CLIENT_
 Client tree: `F:/Exilium Standalone Global/GF2Exilium/GF2 Game`. DB: PostgreSQL 16, `ntrsimulator`,
 password in `NTRSimulator/appsettings.json`. Client log: `GF2_Exilium_Data/LocalCache/Log/*.bin_c1`
 (UTF-16LE).
+
+## Tooling — captures, decoding, and where tools live
+
+Tooling is **tracked** as of P264. One sub-folder per tool under [`tools/`](../tools/README.md); one page per tool
+under [`docs/tools/`](tools/README.md). The code folder holds a pointer, the doc holds the design, the invariants
+and the test plan — read the doc before using or changing a tool.
+
+| Path | What | Status |
+|---|---|---|
+| [`tools/captures/`](../tools/captures/README.md) | **9 captures (18 MB) + 6 golden payloads** — the evidence set every tool self-tests against | committed |
+| [`tools/capture/`](../tools/capture/README.md) | capture preflight/postflight — arm a session, refuse a worthless one | **spec** |
+| [`tools/gf2cap/`](../tools/gf2cap/README.md) | decoder that reports **coverage**, not message count | **spec** |
+| [`tools/framing/`](../tools/framing/README.md) | framing hypothesis sweep for `steam9`'s 344 KB stream | **spec** |
+| `tools/ClientInspect/`, `X64Scan/`, `ClientIL/`, `IlProbe/`, `IlInjector/` | client analysis / injection projects — tracked for the first time (the upstream `tools/` ignore rule had been masking them) | as before |
+
+Two facts established while assembling the fixtures, both measured rather than reasoned:
+
+- **Every capture is pcapng**, including the eight named `.pcap` (`0a 0d 0d 0a`). Sniff the magic; a decoder that
+  dispatches on the extension picks the wrong parser and it reads as a framing problem.
+- **`encryptionByte = bodyLen >> 8`**, proven on four messages where `>>8` and `/255` disagree (`steam6`,
+  `retail3`). `docs/gf2_encryption_logic.md` has been corrected; `MainMessage.cs:110` was right all along.
+
+Which capture proves which claim is a table, not folklore: [`docs/tools/captures.md`](tools/captures.md). A claim
+cites a committed fixture or it is labelled inferred.
 
 ## Hard rule: never inject into the Steam-managed install
 
@@ -702,4 +731,34 @@ status banner, and audit Phase 262.
 
 The remaining unhandled Helix messages: `GunSpTalentLvUp` (11187), `PublicTalentItemLevelUp` (11191),
 `LockGunPublicTalentItem` (11189), GunTalentReset, and the Fortification tab. None were touched in 261–262.
+
+## Resume here — 2026-10-29 (Phase 264, tooling)
+
+**State:** no gameplay work this phase. `tools/` is now tracked and the capture pipeline has documentation but
+**no implementation**. Nothing was built, restarted or launched, and no account state was touched.
+
+| What landed | Where |
+|---|---|
+| `tools/` un-ignored, one folder per tool, build output still excluded (`tools/**/target/`, `*.rlib`, `*.rmeta`) | `.gitignore` |
+| 9 captures + 6 golden payloads, with a manifest saying which claim each proves | `tools/captures/` |
+| per-tool docs (fixed 8-section skeleton) + index + status vocabulary | `docs/tools/` |
+| map fixes: era `06` was missing from two tables and both said "append to `05`"; `audit/README.md` claimed 23–24 chapters for a file holding 17 and had six wrong line anchors | `docs/README.md`, `docs/audit/README.md`, `docs/global-compatibility-audit.md` |
+| transport doc corrected: `enc = bodyLen >> 8`, measured on four messages | `docs/gf2_encryption_logic.md` |
+| broken link `neural-helix-activation.md` → `neural-helix.md` | `docs/doll-levelling.md` |
+
+**Next action, in order** (each ships its fixture test before it is used on new data):
+
+1. `tools/capture/capture.py` — the arming tool. It is first because every later conclusion depends on the input
+   being valid. Open blocker to settle before code: `pktmon` needs an elevated shell, and the tool must refuse
+   loudly rather than silently no-op.
+2. `tools/gf2cap/gf2cap.py` — decoder with the **coverage verdict**; its self-test is the six goldens plus the
+   documented `steam6` figures (345,694 B / 242 messages / 134 encrypted).
+3. `tools/framing/framing.py` — control on `steam6` first, then the verdict on `steam9`.
+
+**Do not** re-derive the framing by hand, and do not trust a decode that reports messages without a coverage
+number — that is precisely the defect (`final_decode.py`, P249) the tool exists to end.
+
+**Standing rules unchanged:** run fully offline; only the standalone Darkwinter client is ever driven; the agent
+launches the client itself but never drives or captures the in-game UI; one variable per live test; a restart is a
+user test.
 

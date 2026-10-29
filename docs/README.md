@@ -9,7 +9,7 @@ time and produced wrong conclusions in this documentation:
 
 | Name | What it is | Version | Path | Role |
 |---|---|---|---|---|
-| **Darkwinter** | the build we **emulate** | `3.0.5400.15024.28917.3300` (was `2.7.4330`) — patcher and login migrated, server tables still 2.7 | `F:\Exilium Standalone Global\GF2Exilium\GF2 Game` | the target — all compatibility work is against this |
+| **Darkwinter** | the build we **emulate** | `3.0.5400.15024.28917.3300` (was `2.7.4330`) — patcher, login and the server's root table set (1,572 files, byte-identical) migrated; subsystem behaviour is still 2.7-era and unverified on the new client | `F:\Exilium Standalone Global\GF2Exilium\GF2 Game` | the target — all compatibility work is against this |
 | **Haoplay** | Steam retail | `3.0.5388.15024.28917.3300` (was `2.0.3936` when our captures were made) — 12 builds behind Darkwinter, same `3.0` protocol generation | `C:\Personal Programs\Steam\steamapps\common\EXILIUM` | reference only, for protocol captures |
 | **CN** | Chinese client | `4.0.5136` | `F:\EXILIUM CN\GF2Exilium\GF2 Game` | explicitly out of scope |
 
@@ -19,8 +19,9 @@ Consequences:
   this table existed sometimes say "Global 2.0.3936" as if it were our client — that is Haoplay.
 * Captures are labelled by publisher in the newer documents and by capture name in the older ones
   (`steam6`, `steam7`, `steam9` are all Haoplay `2.0.3936`).
-* **Login on 3.0 is verified** (P241); the server's table set, and every subsystem's behaviour, is still
-  2.7-era and unverified on the new client. Launch with `scripts/run-server-global-3.0.cmd`.
+* **Login on 3.0 is verified** (P241) and the server's root table set is **byte-identical to the client's**
+  (1,572 files, md5, re-checked 2026-10-29). Every subsystem's *behaviour* is still 2.7-era and unverified on the
+  new client. Launch with `scripts/run-server-global-3.0.cmd`.
 * **Both retailers have moved to `3.0`.** Our reference captures are `2.0`, and our emulated target *was*
   `2.7` — so every message id and payload shape derived from those captures must be re-verified against `3.0`
   before being trusted. Nothing in the 2.0 or 2.7 findings is proven for 3.0 yet.
@@ -38,6 +39,22 @@ Consequences:
 | capture retail traffic (`pktmon`) and decode it | [`how-to-capture.md`](how-to-capture.md) |
 | understand the transport encryption | [`gf2_encryption_logic.md`](gf2_encryption_logic.md) |
 | find out what was tried in an earlier phase, and why it failed | [`audit/README.md`](audit/README.md) — the phase index |
+| **take a capture, decode one, or work on the tooling** | [`tools/README.md`](tools/README.md) — one page per tool, plus the fixture set |
+
+## Tools
+
+The project's capture pipeline is tracked in [`tools/`](../tools/README.md) — one sub-folder per tool — and
+documented one page per tool here. The code folder holds a pointer; these pages hold the design, the invariants
+and the test plan.
+
+| Tool | Doc | Status | Answers |
+|---|---|---|---|
+| capture preflight/postflight | [`tools/capture.md`](tools/capture.md) | spec | "why is this capture empty?" — before it is taken |
+| capture decoder | [`tools/gf2cap.md`](tools/gf2cap.md) | spec | "did this decode actually work?" — coverage, not message count |
+| framing sweep | [`tools/framing.md`](tools/framing.md) | spec | "why does this stream stop after 4 messages?" |
+| capture fixtures | [`tools/captures.md`](tools/captures.md) | established | "which capture proves X?" |
+
+Conventions, status vocabulary and the fixed document skeleton: [`tools/README.md`](tools/README.md).
 
 ## The audit archive
 
@@ -52,12 +69,13 @@ split by era and indexed per chapter:
 | [`audit/03-phases-100-149.md`](audit/03-phases-100-149.md) | 100–149 | 42 |
 | [`audit/04-phases-150-199.md`](audit/04-phases-150-199.md) | 150–176 | 23 |
 | [`audit/05-phases-200-240.md`](audit/05-phases-200-240.md) | 205–240 | 24 |
+| [`audit/06-phases-241-300.md`](audit/06-phases-241-300.md) | 241–264 | 17 |
 
 The split was verified lossless — 15,855 non-blank lines, 0 missing, 0 extra, original order preserved.
 Phase numbers have gaps (74 numbers were never used); those phases were never written.
 
-**When appending a new phase:** write it in `audit/05-phases-200-240.md` (or a new era file once this
-one passes ~250) and add the chapter to `audit/README.md`. Do not append to the stub.
+**When appending a new phase:** write it in `audit/06-phases-241-300.md` (the current era file) and add the chapter
+to `audit/README.md`. Do not append to the stub, and do not append to `05` — that file closed at Phase 240.
 
 ## Capture notes
 
@@ -73,6 +91,10 @@ from the files themselves. They are therefore marked *provenance unknown* in the
 them should be trusted until re-derived from a fresh capture. Where a message id from these notes has been
 used in the code, it has since been confirmed against live traffic — but the notes themselves carry no
 guarantee.
+
+**Captures themselves are fixtures, not notes.** The decoded evidence set (nine captures + six golden payloads,
+with which claim each proves) now lives in the repository:
+[`tools/captures/`](../tools/captures/README.md) and [`tools/captures.md`](tools/captures.md).
 
 ## Conventions used across these documents
 

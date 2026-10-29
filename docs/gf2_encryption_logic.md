@@ -76,12 +76,32 @@ ushort bodyLength = BinaryPrimitives.ReadUInt16BigEndian(lengthBytes);
 
 NTRSimulator’s **server-side reader** always uses full 16-bit BE (with optional XOR). The **game client** does not — see below.
 
-## Encryption byte formula (confirmed from logs)
+## Encryption byte formula — **corrected in P264**
 
-The encryption byte is **not** chosen arbitrarily. For every encrypted main message in `server_log_without_extra_gun`, this holds:
+> **Correction, measured.** This section previously stated `encryptionByte = floor(bodyLength / 255)`. The rule the
+> code and the client actually use is **`encryptionByte = bodyLength >> 8`**
+> (`MainMessageHeader.ComputeEncryptionByte`, `NTRSimulator.Common/Protocol/MainMessage.cs:110`). The `/255` form
+> is wrong: it was fitted to log lines whose lengths happen to agree under both formulas, and the two diverge as
+> soon as the high byte and `n / 255` disagree (2,553 → `>>8` = 9, `/255` = 10).
+>
+> It was settled against the committed fixtures, not by reasoning: four messages exist where the two rules
+> disagree — two in `steam6`, two in `retail3` — and every one carries `enc == bodyLength >> 8`.
+>
+> | Capture | Header on the wire | `enc` | Unmasked body | `>>8` | `/255` |
+> |---|---|---:|---:|---:|---:|
+> | `steam6` | `00 00 00 f9 09` | 9 | 2,553 | **9** ✓ | 10 ✗ |
+> | `steam6` | `ce 00 00 fb 09` | 9 | 2,555 | **9** ✓ | 10 ✗ |
+> | `retail3` | `00 00 00 fa 0c` | 12 | 3,322 | **12** ✓ | 13 ✗ |
+> | `retail3` | `00 00 00 ff 09` | 9 | 2,559 | **9** ✓ | 10 ✗ |
+>
+> Fixtures: [`tools/captures/`](../tools/captures/README.md). Claim-to-capture map:
+> [`docs/tools/captures.md`](tools/captures.md). Audit P10 had already refuted `/255` analytically from this
+> document's own wire examples; P264 reproduced it on real bytes.
+
+The encryption byte is **not** chosen arbitrarily. For every encrypted main message in `server_log_without_extra_gun`, it is the high byte of the body length:
 
 ```text
-encryptionByte = floor(bodyLength / 255)   // integer division, same as (byte)(bodyLength / 255)
+encryptionByte = bodyLength >> 8          // (byte)(bodyLength / 256) — NOT bodyLength / 255
 ```
 
 Where `bodyLength` is the main-message **body only** (sum of all packet headers + payloads), **not** including the 5-byte main header.
@@ -106,25 +126,25 @@ XOR key for the length field is always `[encryptionByte, 0]`.
 From `server_log_without_extra_gun` line 638:
 
 ```text
-total bytes 2441  →  body = 2436  →  2436 / 255 = 9  →  header ends with ... 00 84 09
+total bytes 2441  →  body = 2436  →  2436 >> 8 = 9   →  header ends with ... 00 84 09
 ```
 
-`LoginHandler` hardcodes `SendEncrypted(0x09, ...)` because that bundle’s body is always ~2436 bytes. The value **is** `body / 255`, not an unrelated constant.
+`LoginHandler` hardcodes `SendEncrypted(0x09, ...)` because that bundle’s body is always ~2436 bytes. The value **is** `body >> 8`, not an unrelated constant.
 
 ### Client length decode (two modes)
 
 | encryptionByte | Client body-length decode |
 |----------------|---------------------------|
 | `0` | Reads **only byte at offset 3** (works when body &lt; 256) |
-| `body / 255` (non-zero) | XOR bytes 2–3 with `[encryptionByte, 0]`, then uint16 **BE** |
+| `body >> 8` (non-zero) | XOR bytes 2–3 with `[encryptionByte, 0]`, then uint16 **BE** |
 
 When `body >= 256` and `encryptionByte == 0`, byte at offset 3 is the **low** byte of the real length (e.g. `0x08` instead of 264) → stream desync.
 
-Use `connection.SendAutoEncrypted(...)` to set `encryptionByte = bodyLength / 255`. All other `Send` overloads are unchanged.
+Use `connection.SendAutoEncrypted(...)` to set `encryptionByte = bodyLength >> 8`. All other `Send` overloads are unchanged.
 
 ### Handlers that previously hardcoded the byte (now redundant)
 
-These already matched `body / 255` and needed no manual value once auto-compute exists:
+These already matched `body >> 8` and needed no manual value once auto-compute exists:
 
 | Handler | Old call | Typical body | Expected byte |
 |---------|----------|--------------|---------------|
@@ -135,7 +155,7 @@ These already matched `body / 255` and needed no manual value once auto-compute 
 | `StoreHandler` | `Send(8, ...)` | ~2218 | 8 |
 | `SystemHandler` | `Send(4, ...)` | ~1128 | 4 |
 | `IndexHandler` | `Send(2, ...)` | ~628 | 2 |
-| `ItemHandler`, `SupportHandler`, `QuestCountHandler`, etc. | `Send(1, ...)` | 255–509 | 1 |
+| `ItemHandler`, `SupportHandler`, `QuestCountHandler`, etc. | `Send(1, ...)` | 256–511 | 1 |
 | `GachaHandler` | `SendEncrypted(0x0C, ...)` | ~3060+ | 12 |
 
 ### Failure case found in logs
@@ -146,7 +166,7 @@ Only one message had `body >= 256` with `encryptionByte = 0`:
 |-----|---------|------|---------|--------|
 | `server_log_with_extra_gun.log` | `MsgScGuns` 5 guns | 264 | 0 | Client desync |
 
-Fixed by auto-compute (`264 / 255 = 1`).
+Fixed by auto-compute (`264 >> 8 = 1`).
 
 ## Client behavior (observed)
 
@@ -200,17 +220,17 @@ Decode:   → 264 ✓
 
 ### Rule of thumb for the private server
 
-**Opt-in:** `connection.SendAutoEncrypted(message)` — sets `encryptionByte = (byte)(bodyLength / 255)`.
+**Opt-in:** `connection.SendAutoEncrypted(message)` — sets `encryptionByte = (byte)(bodyLength >> 8)`.
 
 | bodyLength | encryptionByte | On-wire length bytes (before XOR) |
 |------------|----------------|-----------------------------------|
-| &lt; 255 | 0 | Plain BE; client reads offset 3 only |
-| 255–509 | 1 | XOR with `[01, 00]` |
-| 510–764 | 2 | XOR with `[02, 00]` |
+| &lt; 256 | 0 | Plain BE; client reads offset 3 only |
+| 256–511 | 1 | XOR with `[01, 00]` |
+| 512–767 | 2 | XOR with `[02, 00]` |
 | … | n | XOR with `[n, 00]` |
 
 ```csharp
-public static byte ComputeEncryptionByte(ushort bodyLength) => (byte)(bodyLength / 255);
+public static byte ComputeEncryptionByte(ushort bodyLength) => (byte)(bodyLength >> 8);   // NOT /255
 ```
 
 ## Case study: MsgScGuns (11101) and the “extra gun” bug
@@ -226,7 +246,7 @@ Gun IDs 1032 and 1103200 are fine; the failure is purely framing once body lengt
 
 ### Fix
 
-Use `connection.SendAutoEncrypted(scGuns)` in `GunHandler`. Five guns → body 264 → `264 / 255 = 1` → header `0C 00 00 08 01`.
+Use `connection.SendAutoEncrypted(scGuns)` in `GunHandler`. Five guns → body 264 → `264 >> 8 = 1` → header `0C 00 00 08 01`.
 
 ## Inner packet layer (unchanged by encryption byte)
 
