@@ -1,4 +1,8 @@
-# Handoff — Global standalone client (`2.7.4330.14886.28279.3201`)
+# Handoff — Global standalone client (`3.0.5400.15024.28917.3300`)
+
+> **Migration pending.** The installed Darkwinter client is now `3.0.5400`; this document, the server and the
+> patcher were all built against `2.7.4330`. Treat every version-specific claim below as *2.7-era* until the
+> migration in `docs/README.md` is done, and re-verify message ids and table layouts against the new build.
 
 Last updated: 2026-10-29 (after Phase 240). Read this first, then `docs/audit/` (index: `audit/README.md`).
 
