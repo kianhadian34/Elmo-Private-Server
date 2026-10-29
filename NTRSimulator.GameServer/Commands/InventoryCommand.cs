@@ -272,7 +272,7 @@ public sealed class InventoryCommand(IInventoryService inventoryService, ITableS
     {
         SC_Guns response = new();
         foreach (GunEntity gun in inventoryService.GetPlayerInventory<GunEntity>(accountUid))
-            response.Guns.Add(gun.ToProtoGunCharacter());
+            response.Guns.Add(gun.ToProtoGunCharacter(tableService));
 
         return response;
     }

@@ -213,6 +213,11 @@ namespace NTRSimulator.Database.Migrations
                     b.Property<bool>("IsAllTalentUnlock")
                         .HasColumnType("boolean");
 
+                    b.Property<bool>("IsPeakTalentKeyInstalled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
                     b.Property<bool>("IsGetPublicTalentSkillItem")
                         .HasColumnType("boolean");
 

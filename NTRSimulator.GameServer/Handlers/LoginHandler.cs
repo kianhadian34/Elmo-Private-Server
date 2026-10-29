@@ -828,7 +828,12 @@ namespace NTRSimulator.GameServer.Handlers
             SC_Guns roster = new();
             foreach (GunEntity gun in inventoryService.GetPlayerInventory<GunEntity>(connection.Account.Uid))
             {
-                roster.Guns.Add(gun.ToProtoGunCharacter());
+                // Reconcile the keys each doll's activated nodes have already earned (fixed keys → field 42,
+                // Common/Expansion → fields 43/44). Idempotent, so an account that activated nodes before this
+                // existed converges on its next login instead of carrying empty key lists.
+                if (TalentKeyClaims.Apply(tableService, gun)) db.SaveChanges();
+
+                roster.Guns.Add(gun.ToProtoGunCharacter(tableService));
             }
             connection.Send(roster);
 
@@ -840,7 +845,7 @@ namespace NTRSimulator.GameServer.Handlers
             // even for a level-60 doll whose header shows 60/60.
             foreach (GunEntity gun in inventoryService.GetPlayerInventory<GunEntity>(connection.Account.Uid))
             {
-                connection.Send(new SC_NewGun { Gun = gun.ToProtoGunCharacter() });
+                connection.Send(new SC_NewGun { Gun = gun.ToProtoGunCharacter(tableService) });
             }
 
             // The refitting room filters its two tabs on this payload ("player's set"), and the 3.0.5400 client

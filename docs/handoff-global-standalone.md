@@ -1,21 +1,25 @@
 # Handoff — Global standalone client (`3.0.5400.15024.28917.3300`)
 
-> **Migration pending.** The installed Darkwinter client is now `3.0.5400`; this document, the server and the
-> patcher were all built against `2.7.4330`. Treat every version-specific claim below as *2.7-era* until the
-> migration in `docs/README.md` is done, and re-verify message ids and table layouts against the new build.
+> **Migration status.** The installed Darkwinter client is `3.0.5400`; login is verified on it (P241) and the
+> server's root table set is now **byte-identical to that client's** (all 1,572 files match, md5, re-checked
+> 2026-10-29). Claims below written before P241 remain *2.7-era* where they describe message shapes or in-game
+> behaviour; re-verify ids against the running build rather than trusting the phrasing.
 
-Last updated: 2026-10-29 (after Phase 243 — future dolls are modelled; visibility is clock-gated to Cecilia). Read this first, then `docs/audit/` (index: `audit/README.md`).
+Last updated: 2026-10-29 (after Phase 249 — Neural Helix activation now survives a relogin, verified in game). Read this first, then `docs/audit/` (index: `audit/README.md`).
 
-**Current workstream: the 2.7 -> 3.0.5400 client migration** (Phases 241-242). The ordered playbook for
-this and for the next patch is [`docs/client-migration.md`](client-migration.md) — read it before touching a
-newly updated client. For the Helix specifically, [`docs/neural-helix.md`](neural-helix.md) still holds the
-mechanism, but its condition ids are 2.7-era and the 3.0 tables have renumbered them.
+**Current workstream: the Neural Helix.** [`docs/neural-helix.md`](neural-helix.md) is the operative document
+and is current: P249 closed the relog restore (field 51, `DKKBDFJPOOA`). What remains on that subsystem is the
+level-gated text (dorm poses, Pattern Remolder) and the unhandled talent messages — see its §11. The
+`2.7 -> 3.0.5400` migration itself is done and login-verified (P241); the ordered playbook for the next client
+patch is [`docs/client-migration.md`](client-migration.md).
 ## Where things stand
 
 - Repo `C:\Personal Programs\NTRSimulator-main`, branch `main`, **tree clean** at `757fa6d`; push status **not re-verified**.
-  Latest work: **P240** (Neural Helix — activation deadlock, phantom rewards and `TalentTree` persistence
-  fixed; relog restore open), **P239** (Pattern Remolder gap), **P238** (Helix unlock via the `SC_CountSection`
-  achievement map, verified in game).
+  Latest work: **P249** (Neural Helix relog restore — the client reads `Gun.DKKBDFJPOOA`, field 51, a
+  bitmask of activated nodes; verified in game on `3.0.5400`), **P248** (starter account is a snapshot),
+  **P247/P246** (all banners live, deduped per family), **P245/P244** (a future doll is visible but not
+  deployable — client-side), **P243** (future dolls are clock-gated to Cecilia), **P241–P242** (3.0.5400
+  migration + the content clock gate).
 - **Launch** (both scripts clear `HTTP(S)_PROXY` first, see P159/P161):
   `scripts/run-server-global.cmd` and `scripts/run-client.cmd`. The Global env vars are mandatory — without them
   the server advertises the CN build and the client fails the pack download.
@@ -128,8 +132,8 @@ The script deletes every account-scoped row for uid 1 and re-inserts the snapsho
 | `Weapons` | 52 | `11009` (`.50 Nemesis`, OM50) on 1008 and `11023` (**OTs-14**) on 1017, each level 1 with `Weapons.GunId` = the **doll id**; the remaining 50 are unassigned gacha weapons (`GunId = 0`) as captured |
 | `Items` | 22 | every stackable set to **999,999,999** (Sardis Gold, Combat Report, Analysis Blueprint, Credit Token, Access Key, Basic Info Core, Collapse Piece, Targeted Access Permission, Redundant Pieces, Stock Boost Bar T1-T7, Transcription Conductor I-VI) |
 | `Costumes` | 177 | every costume |
-| `CostumeParts` | 327 | every accessory |
-| `GachaProgress` | 18 | `Step 0`, pity counters as captured |
+| `CostumeParts` | 327 in the script | every accessory. The file restores **327** rows; a login then tops the account up to `PartsListData`'s **338** rows (P155 grant), so a live account reads **338** — both numbers are correct for their moment |
+| `GachaProgress` | 19 | `Step 0`, pity counters as captured (P248 measured 19; the earlier "18" here was stale) |
 
 Regenerate the snapshot after deliberately changing the starter definition:
 
@@ -205,6 +209,20 @@ Rules that save time:
 
 ## Open issues
 
+### Deferred / brute-forced — do not report as fixed
+
+- **Common Key node `#-02` (`1005007001`) cannot be activated.** The client refuses it with *"Must unlock all
+  previous nodes"* even with all twelve predecessors active (mask `4095`), and the rule lives in IL2CPP code that
+  cannot be read (`ilspycmd` aborts, `global-metadata.dat` is encrypted at rest, a 3 GB live-memory sweep found no
+  decrypted header — audit Phases 258–259). **We force it**: every owned doll gets its Common Key in the key
+  inventory plus field 44 set, so the column reads *Claimed* and the key is installable. The node bit stays **off**,
+  so the node's own effect never applies. This is a workaround, not parity.
+- Everything else about the rings — activation of ordinary nodes, per-slot install/uninstall, cross-doll installation
+  of universal keys, live repaint — is real server behaviour and was verified in game.
+
+_Full detail: `docs/neural-helix.md` §12 (status banner) and §13; audit Phase 262._
+
+
 1. ~~**Banner disappears by itself after rendering.**~~ **Closed in P131** — the cause was the server
    clock, not the cumulative payload: `SC_Sync.timestamp` is seconds, the heartbeat sent milliseconds.
    Contract kept for reference: `SC_GetGachaCumulativeInfo.EMFOHMKKMKA` = `bannerId → KBDFEEOPPJK
@@ -279,11 +297,14 @@ Rules that save time:
    fixes the redirect, and `scripts/run-server-global-3.0.cmd` clears the force-update gate. Blocked now on
    `LuaPack DownLoadFailed!` — the client never reaches the game socket, so no 3.0 protocol has been tested.
    Full record: `docs/audit/06-phases-241-300.md`.
-11. **Neural Helix activation does not survive a relog — OPEN (P240).** The gate is fixed, activation works and
-   charges correctly, and the ids are written to `Guns.TalentTree` and re-sent in `SC_Guns` — but the client does
-   not rebuild node activation from `talent_tree`: every login the node is back to "Activate Node". Three replay
-   channels tried (login push with the point id, login push with the level, replay on `CS_PublicTalentSkillItems`)
-   and all failed. Record and ranked next steps: `docs/neural-helix.md` sections 7 and 11.
+11. ~~**Neural Helix activation does not survive a relog**~~ **CLOSED in P249 — fixed and verified in game.**
+   The client does not rebuild activation from `talent_tree` (f46); it reads `Gun.DKKBDFJPOOA` (**field 51**), a
+   packed `repeated uint32` bitmask of the doll's activated nodes (a 14-node doll reads `16383` when full,
+   `1` with only her root). Retail never sends f46 at all — absent on all 39 dolls of `steam6`/`steam9` — which
+   is why three replay channels failed. `Services/DollTalentMask.cs` now derives the mask from `TalentTree` and
+   every `Gun` construction site sends it. The evidence needed a decoder fix first: the body length is
+   XOR-masked, and the old decoder skipped every message ≥ 256 bytes, `SC_Guns` included. Record:
+   `docs/neural-helix.md` §7.
 12. **Dorm poses still level-gated — OPEN.** `SC_DormInfo` now carries the real per-doll map, yet Deep Sleep /
    Observing / Pondering stay padlocked on a level-60 doll. "Decorating" unlocking was the *wear this skin*
    condition, so it is **not** evidence that the level gate moved.
@@ -587,8 +608,10 @@ from `/zone/client_res_v1` rather than reading the client's config.
 forces an update prompt. Do not assume the Helix/dorm/remolding findings carry over by id: the tables were
 rewritten and condition ids moved.
 
-**Next after this:** stage the 3.0 tables into the server (back them up first — they are not in git and the
-E: backup has no `Table/` directory), then re-test each subsystem in game.
+**Next after this:** ~~stage the 3.0 tables into the server~~ — **done, verified 2026-10-29**: all 1,572 root
+tables in `NTRSimulator/bin/Debug/net8.0/Resources/Tables` are md5-identical to the client's
+`LocalCache/Data/Table` set, `SquadTalent*`, `GunData`, `GunClassData`, `DormFormationData` and
+`TalentKeyData` included. Then re-test each subsystem in game.
 
 ### Phase 242 — the date gate (do this first next time)
 
@@ -597,3 +620,55 @@ E: backup has no `Table/` directory), then re-test each subsystem in game.
 2. `NTR_SERVER_TIME=<epoch>` in `scripts/run-server-global-3.0.cmd` is the lever; no system clock change needed.
 3. Only then look at tables or messages. This phase burned three layers (banner list, costume table, index
    literal) on a symptom a single clock comparison explains.
+
+---
+
+## Resume here — 2026-10-29 (Phase 249, Neural Helix relog restore)
+
+**State:** activation survives a relogin, verified in game on `3.0.5400`. Stack unchanged: server from
+`scripts/run-server-global-3.0.cmd`, client via `scripts/run-client.cmd`.
+
+| What | Where |
+|---|---|
+| The restore field is `Gun.DKKBDFJPOOA` (**51**), a packed bitmask of the doll's activated nodes | `docs/neural-helix.md` §7.1 |
+| Bit index = node ordinal by ascending point id (Groza `19` = root, 2-01, 3-01) | §7.2 |
+| The decoder that hid it: body length is XOR-masked, so the old one dropped every message ≥ 256 B | §7.3 |
+| Fix: `Services/DollTalentMask.cs` + `ProtoExtensions.ToProtoGunCharacter(gun, tables)` + 6 call sites | §7.5 |
+| Why the three earlier replay channels could not have worked | §7.4 |
+
+**Do not re-try:** replaying `SC_GunTalentLvUp` at login or on `CS_PublicTalentSkillItems`; populating
+`talent_tree` (f46 — retail never sends it); or setting `is_all_talnet_unlock` (f47) to make nodes appear. The
+mask replaced all three.
+
+**Next, in order:**
+1. Activate a **second** node on the same doll and relog — the multi-bit path is proven against retail's bytes,
+   never by a click (our account has only ever had one node active).
+2. The level-gated text (dorm poses, Pattern Remolder) is a *separate, still-open* mechanism. It is not
+   affected by P249 and the counter family is eliminated; the next lever is a retail capture of that screen.
+3. Unhandled Helix messages still hang the client until answered: `GunSpTalentLvUp` (11187),
+   `PublicTalentItemLevelUp` (11191), `LockGunPublicTalentItem` (11189), `GunTalentReset`.
+
+**Account state as left by this phase:** Groza `1017` level 30 / class 2, `TalentTree {"1005001001": 1}`,
+`IsAllTalentUnlock` false; items 2 and 9006 reduced by her node's cost; everything else at the starter
+snapshot. Server log for the run: `scratch/p249/server-p249.log`.
+
+## Resume here — 2026-10-29 (Phases 258–260: Neural Helix key system)
+
+**State:** the Helix is functional end to end except the Common Key node's own activation, which is a documented
+client-side dead end.
+
+| Area | Status |
+|---|---|
+| Node activation, persistence, live repaint, cost accounting | working (P249–P253) |
+| Fixed Key install/uninstall (field 42, 3 slots) | working (P260) |
+| Expansion / Peak Key install/uninstall (field 52 + `IsPeakTalentKeyInstalled`) | working (P260) |
+| Common Key claim + inventory presence | working via `SC_PublicTalentSkillItems` (P259) |
+| Common Key **node activation** (`#-02`) | blocked — client refuses with "Must unlock all previous nodes"; rule is in protected IL2CPP code, unreachable offline (P258) |
+| Common Key install/uninstall | **open** — deferred at the operator's request (P260) |
+
+**Traps recorded so they are not repeated:** untracked entities from `inventoryService` make `SaveChanges` a no-op;
+install and uninstall share one message so key state is a toggle; `SC_NewGun` does not repaint the key ring,
+`SC_Guns` does; field 52 is the Peak key, field 42 fixed, field 43 universal.
+
+**Docs:** `docs/neural-helix.md` §12 (the key column and the blocker) and §13 (install/uninstall mechanics);
+audit Phases 258, 259, 260.

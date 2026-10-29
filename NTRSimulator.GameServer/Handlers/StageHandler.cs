@@ -454,7 +454,7 @@ namespace NTRSimulator.GameServer.Handlers
             // re-keyed by point. So `lineup` carries gun ids, and `lineup_guns` is the roster keyed by gun id.
             foreach (GunEntity gun in guns)
             {
-                reply.LineupGuns[gun.GunId] = gun.ToProtoGunCharacter();
+                reply.LineupGuns[gun.GunId] = gun.ToProtoGunCharacter(tableService);
             }
 
             StageConfigData? config = tableService.GetTable<StageConfigData>()

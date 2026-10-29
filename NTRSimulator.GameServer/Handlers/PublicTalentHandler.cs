@@ -1,50 +1,36 @@
 using NTRSimulator.Common.Networking;
 using NTRSimulator.Common.Proto;
 using NTRSimulator.Common.Protocol;
+using NTRSimulator.Common.Table;
 using NTRSimulator.Database.Entities;
 using NTRSimulator.GameServer.Services;
 
 namespace NTRSimulator.GameServer.Handlers
 {
     /// <summary>
-    /// The Neural Helix asks for this on open and builds each doll's talent state from it.
-    ///
-    /// The captured payload this used to send has the right item ids (91025 / 93007 / 91021 - the
-    /// "Universal Key: Attribute" plug-ins) but GunId = 0, so the client files all three under no doll. Every
-    /// doll therefore had an empty talent entry and the helix evaluated its requirements against a level of 0,
-    /// which is why a level-60 doll showed "Doll reaches level 1" in red. The same ids are now emitted per doll,
-    /// from the plug-ins that doll actually has equipped (Gun.PublicTalentSkillItems + their instance ids).
+    /// Serves the account-level key inventory — the list the Key Regulation picker and the store room read.
     /// </summary>
+    /// <remarks>
+    /// <para>
+    /// `GunId` on an entry means "bound to this doll", which the client renders as <b>already equipped</b>. Retail
+    /// therefore leaves it unset on keys that are merely owned (its captured list contains bare
+    /// `{uid, stcId}` entries) and only sets it for keys actually installed in a doll's ring. Putting the doll id on
+    /// every entry made the store room claim "Groza — Already Equipped" while the ring was empty.
+    /// </para>
+    /// <para>
+    /// The Expansion (Peak) Key is deliberately absent: retail's list holds 119 distinct ids across two captures and
+    /// not one is in the 920xxx Peak range — that key lives only in the doll record (field 52).
+    /// </para>
+    /// </remarks>
     public sealed class PublicTalentHandler(
-        IInventoryService inventoryService) : PublicTalentHandlerBase
+        IInventoryService inventoryService,
+        ITableService tableService) : PublicTalentHandlerBase
     {
         public override void HandlePublicTalentSkillItems(CS_PublicTalentSkillItems request, Connection connection)
         {
             if (connection.Account is null) return;
 
-            SC_PublicTalentSkillItems reply = new();
-
-            foreach (GunEntity gun in inventoryService.GetPlayerInventory<GunEntity>(connection.Account.Uid))
-            {
-                for (int slot = 0; slot < gun.PublicTalentSkillItems.Length; slot++)
-                {
-                    uint stcId = gun.PublicTalentSkillItems[slot];
-                    if (stcId == 0) continue;
-
-                    ulong id = slot < gun.PublicTalentSkillItemsUid.Length
-                        ? gun.PublicTalentSkillItemsUid[slot]
-                        : 0;
-
-                    reply.PublicSkillItems.Add(new PublicSkillItem
-                    {
-                        Id = id,
-                        StcId = stcId,
-                        GunId = gun.GunId,
-                        Locked = 0,
-                        MDFIDAFPBJN = false,
-                    });
-                }
-            }
+            SC_PublicTalentSkillItems reply = Build(inventoryService, tableService, connection.Account.Uid);
 
             Serilog.Log.Information(
                 "PublicTalentSkillItems: uid {Uid} -> {Count} item(s) across {Dolls} doll(s)",
@@ -53,24 +39,66 @@ namespace NTRSimulator.GameServer.Handlers
 
             connection.Send(reply);
 
-            // Restore Neural Helix activation. `Gun.talent_tree` is persisted and comes back in `SC_Guns`, but the
-            // client does not build node activation from it (verified in game: stored ids re-sent at login still
-            // showed every node as "Activate Node"), and a replay pushed at login did nothing either — it arrived
-            // before the client had asked for talent state. This request IS that moment: the helix asks for it on
-            // open, so the replay is sent here, after the reply. Shape matches the click reply that visibly activates
-            // a node: FKOIBNPGCME = [level].
-            foreach (GunEntity gun in inventoryService.GetPlayerInventory<GunEntity>(connection.Account.Uid))
+            // Activation is NOT replayed here (P240/P253): field 5 of `SC_GunTalentLvUp` is the doll's activation
+            // mask, and replaying it once per node overwrote the client's state with `1`, collapsing the tree.
+        }
+
+        /// <summary>
+        /// Builds the account key list. Also sent directly after an install or uninstall so the picker and the store
+        /// room stop showing a key as bound to a doll the moment it leaves the ring.
+        /// </summary>
+        public static SC_PublicTalentSkillItems Build(IInventoryService inventoryService, ITableService tableService, uint accountUid)
+        {
+            SC_PublicTalentSkillItems reply = new();
+
+            // Account-wide: one entry per key id, and an INSTALLED entry always wins over the "merely owned" copy of
+            // the same key. Common keys are universal, so the same id can be owned by one doll and installed on
+            // another — without this the list carried duplicates and the client could not tell which was bound.
+            HashSet<uint> emitted = [];
+
+            void Add(uint stcId, ulong id, uint boundTo)
             {
-                foreach (KeyValuePair<ulong, uint> node in gun.TalentTree.Where(entry => entry.Value > 0))
+                if (stcId == 0 || !emitted.Add(stcId)) return;
+
+                reply.PublicSkillItems.Add(new PublicSkillItem
                 {
-                    connection.Send(new SC_GunTalentLvUp
-                    {
-                        TalentId = gun.GunId,
-                        GroupId = node.Key,
-                        FKOIBNPGCME = { node.Value },
-                    });
+                    Id = id,
+                    StcId = stcId,
+                    GunId = boundTo,
+                    Locked = 0,
+                    MDFIDAFPBJN = false,
+                });
+            }
+
+            List<GunEntity> dolls = inventoryService.GetPlayerInventory<GunEntity>(accountUid).ToList();
+
+            // Pass 1: installed keys (bound to their doll).
+            foreach (GunEntity gun in dolls)
+            {
+
+                // 1. Keys installed in the doll's ring — bound, so the client shows them as equipped.
+                for (int slot = 0; slot < gun.PublicTalentSkillItems.Length; slot++)
+                {
+                    uint installed = gun.PublicTalentSkillItems[slot];
+
+                    if (installed == 0) continue;
+
+                    ulong id = slot < gun.PublicTalentSkillItemsUid.Length ? gun.PublicTalentSkillItemsUid[slot] : 0;
+                    Add(installed, id, gun.GunId);
+                }
+
+            }
+
+            // Pass 2: owned but not installed — unbound, so the player can put them into any doll's ring.
+            foreach (GunEntity gun in dolls)
+            {
+                if (TalentKeyClaims.CommonKey(tableService, gun.GunId) is uint commonKey)
+                {
+                    Add(commonKey, TalentKeyClaims.InstanceId(gun.GunId, commonKey, 0xB000000000000000UL), 0);
                 }
             }
+
+            return reply;
         }
     }
 }

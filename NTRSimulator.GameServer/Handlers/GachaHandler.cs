@@ -482,7 +482,7 @@ namespace NTRSimulator.GameServer.Handlers
             // not add anything to the collection, so the refitting room and roster stay stale.
             SC_Guns roster = new SC_Guns();
             foreach (GunEntity gun in inventoryService.GetPlayerInventory<GunEntity>(uid))
-                roster.Guns.Add(gun.ToProtoGunCharacter());
+                roster.Guns.Add(gun.ToProtoGunCharacter(tableService));
 
             SC_GunWeapons weaponsMsg = new SC_GunWeapons();
             foreach (WeaponEntity weapon in inventoryService.GetPlayerInventory<WeaponEntity>(uid))

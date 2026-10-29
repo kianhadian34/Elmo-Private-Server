@@ -1,11 +1,13 @@
 using NTRSimulator.Common.Proto;
+using NTRSimulator.Common.Table;
 using NTRSimulator.Database.Entities;
+using NTRSimulator.GameServer.Services;
 
 namespace NTRSimulator.GameServer.Extensions;
 
 public static class ProtoExtensions
 {
-    public static Gun ToProtoGunCharacter(this GunEntity gun)
+    public static Gun ToProtoGunCharacter(this GunEntity gun, ITableService tables)
     {
         ArgumentNullException.ThrowIfNull(gun);
 
@@ -38,22 +40,55 @@ public static class ProtoExtensions
         proto.PublicTalentSkillItems.AddRange(gun.PublicTalentSkillItems);
         proto.PublicTalentSkillItemsUid.AddRange(gun.PublicTalentSkillItemsUid);
 
+        // Every owned doll is marked as HAVING its public talent skill item (the Common Key) — field 44, which is
+        // what turns the key node into "Claimed". The key itself is served in the account-level
+        // `SC_PublicTalentSkillItems` list (PublicTalentHandler) and is NOT written into field 43 here: 43 is the
+        // equip list the Key Regulation ring renders as installed, and the server must not install keys for the
+        // player. Ensured here as well as in the login reconciliation so a doll obtained mid-session has it at once.
+        if (TalentKeyClaims.CommonKey(tables, gun.GunId) is not null)
+        {
+            proto.IsGetPublicTalentSkillItem = true;
+        }
+
         // Mirror retail's key-state lists exactly. The live server sends `f52`, `f59` and `f60` as a
         // single zero for a doll with no keys (retail6 capture, doll 1017), i.e. present-but-empty rather than
         // missing. Omitting them entirely is the only remaining difference between a doll whose dorm poses are
         // unlocked on retail and ours, which stay locked behind "Doll reaches level N" despite a higher level.
-        proto.NJKHKDCNJPK.Add(0);
+        // Field 52 (`NJKHKDCNJPK`) is the doll's PEAK (Expansion) Key: retail doll 1048 carries `[921048]` here
+        // once its Expansion Key node is active, and `[0]` before that (1069, 1049), while its fixed keys live in
+        // field 42 and its universal keys in field 43. Every other value we sent was a bare 0, which is why the
+        // Peak slot in the Key Regulation ring never rendered anything.
+        proto.NJKHKDCNJPK.Add(TalentKeyClaims.PeakKey(tables, gun) ?? 0);
+
         proto.INKGHGACOKA.Add(0);
         proto.HMKBFECHGJD.Add(0);
 
+        // Two fields carry Neural Helix state and they do different jobs in the client:
+        //   * field 51 `DKKBDFJPOOA` PAINTS the tree (which nodes look active),
+        //   * field 46 `talent_tree` is what the client's *requirement* maths reads — the key nodes ("#-02",
+        //     "#-03") decide "all previous nodes" from it, and with it absent they refuse every key node even
+        //     though every gated node is active and painted (observed 2026-10-29: 12 of 14 nodes active, mask
+        //     4095, "#-02 Common Key" still showed "Must unlock all previous nodes").
+        // Keys are the point ids (`SquadTalentPointData.GroupId`), values the level.
         foreach (KeyValuePair<ulong, uint> entry in gun.TalentTree)
         {
             proto.TalentTree[entry.Key] = entry.Value;
         }
-
         foreach (KeyValuePair<uint, uint> entry in gun.GunTalentConsume)
         {
             proto.GunTalentConsume[entry.Key] = entry.Value;
+        }
+
+        // Neural Helix activation travels in field 51 as a bitmask of the doll's activated nodes. Retail sends it
+        // (Krolik 1001: absent before her first activation, `1` in the next session) and this server never did —
+        // which is why `TalentTree` was stored and re-sent in field 46 while the panel came back dark. Field 46 is
+        // absent on all 39 dolls of the retail captures, so it is not the restore path. A doll with nothing
+        // activated must send no value at all, exactly as retail does. See DollTalentMask for the bit ordering.
+        uint talentMask = DollTalentMask.Build(tables, gun);
+
+        if (talentMask != 0)
+        {
+            proto.DKKBDFJPOOA.Add(talentMask);
         }
 
         return proto;

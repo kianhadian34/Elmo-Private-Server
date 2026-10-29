@@ -13,7 +13,7 @@ Companion documents:
 | `docs/how-to-capture.md` | pktmon + decoder recipe used for all retail reference data |
 | `docs/audit/` (index: `audit/README.md`) | phase-by-phase audit, P235–P239 cover this arc |
 
-Status at time of writing (2026-10-29, client `SUNBORN 2.7.4330`):
+Status at time of writing (2026-10-29, client `SUNBORN 3.0.5400`; the arc itself was worked on `2.7.4330`):
 
 | Behaviour | State |
 |---|---|
@@ -21,7 +21,7 @@ Status at time of writing (2026-10-29, client `SUNBORN 2.7.4330`):
 | Clicking "Activate Node" activates the node, charges the cost, applies the effect | **works** — verified in game |
 | Phantom rewards (wrong nodes paying out on repeat activation) | **fixed** — verified in game |
 | Activation persisted to the database | **works** — verified by reading it back off the wire at next login |
-| Activation restored in the UI after relog | **BROKEN — unresolved.** Three delivery channels tried, all failed |
+| Activation restored in the UI after relog | **works — fixed in P249** (field 51, `DKKBDFJPOOA`); verified in game on `3.0.5400`. See §7 |
 
 ---
 
@@ -93,12 +93,13 @@ Relevant `Gun` fields (the doll record):
 
 | Field | # | Meaning |
 |---|---|---|
-| `talent_tree` | 46 | `map<uint64, uint32>` — node point id → level |
+| `talent_tree` | 46 | `map<uint64, uint32>` — node point id → level. **Stored by this server, but retail never sends it and the client does not use it to restore activation** (§7.1) |
 | `gun_talent_consume` | 35 | `map<uint32, uint32>` — per-node consumed resources |
-| `is_all_talnet_unlock` | 47 | bool |
+| `is_all_talnet_unlock` | 47 | bool — blanket "every node available" switch, not progression state |
 | `public_talent_skill_items` | 43 | plug-in item ids |
 | `public_talent_skill_items_uid` | 45 | plug-in instance ids |
 | `is_get_public_talent_skill_item` | 44 | bool |
+| `DKKBDFJPOOA` | 51 | **`repeated uint32` — the activation bitmask the client restores nodes from** (§7). Omitted entirely when nothing is activated |
 
 Retail reference (Krolik activating her root, `steam7.pcap`):
 
@@ -262,39 +263,143 @@ db.SaveChanges();
 
 ---
 
-## 7. The unresolved part: the UI never restores activation
+## 7. The relog restore — cause found, fixed, verified in game (P249, 2026-10-29)
 
-Every relog shows the node dark with an "Activate Node" button, even though the id is stored and is
-being re-sent. Three delivery channels were tried:
+**Status: fixed and verified in game.** An activated node now survives a relogin on the `3.0.5400` client.
 
-| # | Channel | Payload | Result |
+The node that carries activation between sessions is **`Gun.DKKBDFJPOOA`, field 51** — a packed
+`repeated uint32` holding a **bitmask of the doll's activated nodes** — and this server never sent it. It
+stored the activation in `TalentTree` and re-sent that in field 46, which retail does not use for this at
+all: f46 is absent on **all 39 dolls** of both retail captures examined.
+
+So the three "delivery channels" below were never the mechanism, and the panel came back dark because the
+one field the client reads was missing from the record — not because the replay was mistimed or shaped
+wrongly.
+
+### 7.1 The evidence, from captures this project already owned
+
+`steam6` (login) and `steam9` (a later session, same retail account, ~2 h later) both contain a full
+`SC_Guns`. Krolik (`1001`) activated her root between them. Her entire record, field by field:
+
+| Field | `steam6` — before the activation | `steam9` — after | Note |
 |---|---|---|---|
-| 1 | Replay at login, right after `SC_Guns` + `SC_NewGun` | `FKOIBNPGCME = [pointId]` | node still dark |
-| 2 | Replay at login, same position | `FKOIBNPGCME = [level]` (`[1]`) | node still dark |
-| 3 | Replay appended to the reply of `CS_PublicTalentSkillItems` (11137) — the request the helix makes when it opens | `FKOIBNPGCME = [level]` | node still dark (final test, `server-p324.log`) |
+| `id` / `timestamp` / `costume` / `grade` / `gun_class` | `1001` / `1733395788` / `1100103` / `6` / `1` | identical | unchanged |
+| `level` | 5 | 6 | the only other change |
+| `private_talent_skill_items` (42), `public_…` (43), `…_uid` (45) | `{0,0,0}` | `{0,0,0}` | **not** the carrier |
+| `talent_tree` (46) | **absent** | **absent** | **not** the carrier |
+| `gun_talent_consume` (35) | absent | absent | not the carrier |
+| `DKKBDFJPOOA` (51) | **absent** | **`1`** | **the carrier** |
 
-What this establishes: the client does **not** build node activation from `Gun.talent_tree`, and it
-does not apply an `SC_GunTalentLvUp` pushed outside a click either. Since the click reply is now
-byte-equivalent to retail's, the difference must be elsewhere — a sibling field on the `Gun` record, or a
-state the client is granted only while it is showing that panel.
+Value distribution across the 39-doll account, which fixes what the mask means:
 
-### Candidate causes, none yet excluded
+| Doll | Nodes in her tree | `DKKBDFJPOOA` | Reading |
+|---|---|---|---|
+| 30 dolls (the account's developed roster) | 13 or 14 | `16383` (14 bits) / `8191` (13 bits) | every node activated |
+| `1017` Groza | 14 | `19` = `0b10011` | bits 0, 1, 4 |
+| `1041` | 14 | `3` = `0b11` | bits 0, 1 |
+| `1036`, `1061`, `1001` | 14 | `1` | bit 0 only |
 
-| Candidate | Why it is plausible | How to settle it |
+`16383` is exactly `2^14-1` and `8191` is `2^13-1`, and 14 / 13 are the only two node counts in
+`SquadTalentGroupData` (50 trees have 14, 18 have 13). One bit per node, no padding.
+
+### 7.2 The bit order, and the sample that settles it
+
+Bit index = **the node's position in the doll's tree ordered by point id**, ascending, root first.
+
+Groza's `19` is the discriminating sample: sorted ascending her points are `1005001001`(0),
+`1005002001`(1), `1005002002`(2), `1005002003`(3), `1005003001`(4). Bits 0, 1 and 4 are the root, **2-01**
+and **3-01** — the main spine, exactly what a player unlocks first. Ordering by *group* would have put
+`1005003001` at bit 2 and produced `7`, not `19`; grouping the three nodes that share a condition into one
+bit would make 2-01 / 2-02 / 2-03 indistinguishable, which the UI contradicts. So the ordinal is derived
+from a capture, not assumed.
+
+The algorithm was reproduced against retail **before any code was written**, from the server's own tables:
+root-only → `0x1` ✓ (Krolik), Groza's three → `0x13` ✓ (Groza), full 14-node tree → `0x3fff` ✓, full
+13-node tree → `0x1fff` ✓.
+
+### 7.3 Why this took so long: the decoder skipped every message ≥ 256 bytes
+
+`SC_Guns` for a 39-doll account is ~6 KB, and the main-message body length is **XOR-masked with the
+encryption byte** for anything that size (`docs/gf2_encryption_logic.md`). The capture decoder used by
+P227–P240 read the big-endian length **without** unmasking it, so every encrypted message failed its
+"packets must tile the body exactly" test and was dropped. What survived was only small `enc = 0` traffic —
+which is why the recovered payloads in `scratch/p153/` are all 2–235 bytes and why no `msg_11101.bin`
+existed to look at. §7 of the previous revision of this document concluded "retail traversal is not the
+easy answer" on that basis; the answer was in `steam6`/`steam9` the whole time, one XOR away.
+
+Corrected decoder: `~/AppData/Local/hermes/cache/scratch/p249/decode_xor.py` (unmasks the length, splits a
+reused 4-tuple into epochs, then tiles). First run on `steam6` recovered 345,694 bytes / 242 messages on
+the server→client stream, 134 of them encrypted, including `11101`.
+
+**Rule for the next capture question: a decoder that returns only tiny payloads is broken, not "the client
+does not send that".** The size histogram of what was recovered is the tell.
+
+### 7.4 What was tried before, and why none of it could work
+
+Kept as history — every one of these is a plausible-looking attempt at a mechanism that does not exist.
+
+| # | Channel | Payload | Result | Why it could not work |
+|---|---|---|---|---|
+| 1 | Replay at login, right after `SC_Guns` + `SC_NewGun` | `FKOIBNPGCME = [pointId]` | node still dark | the client never reads a pushed `SC_GunTalentLvUp` as state |
+| 2 | Replay at login, same position | `FKOIBNPGCME = [level]` (`[1]`) | node still dark | same |
+| 3 | Replay on `CS_PublicTalentSkillItems` (11137), the request the helix makes when it opens | `FKOIBNPGCME = [level]` | node still dark (`server-p324.log`) | same — the reply only paints the click |
+| 4 | Populate `Gun.TalentTree` (f46) and re-send it | map of point id → level | node still dark | retail never sends f46; the client does not decode it |
+| 5 | Set `is_all_talnet_unlock` (f47) | `true` on every doll | nodes lit — **by the wrong mechanism** | it lights everything regardless of progression; rejected by the account owner and reverted |
+
+The expensive part was not the field, it was the framing: each attempt was judged by "does the node come
+back lit", so a wrong mechanism looked like a wrong *value* and invited a sixth variant instead of a
+different channel.
+
+### 7.5 The fix
+
+New `NTRSimulator.GameServer/Services/DollTalentMask.cs` builds the mask from `Gun.TalentTree` plus the
+doll's tree (`SquadTalentGunData.SquadTalentTreeId` → the tree's points from `SquadTalentGroupData`,
+ordered ascending) and returns `0` when nothing is activated, so the field is **omitted** exactly as retail
+omits it:
+
+```csharp
+int bit = points.IndexOf((long)node.Key);   // ordinal in the tree, ascending point id
+mask |= 1u << bit;
+```
+
+`ProtoExtensions.ToProtoGunCharacter` now takes `ITableService` and appends the mask
+(`proto.DKKBDFJPOOA.Add(talentMask)`). Every construction site of a `Gun` record was updated in the same
+change — `GunHandler.HandleGuns`, `LoginHandler` (roster push **and** `SC_NewGun`), `GachaHandler`'s
+post-draw roster, `StageHandler`'s lineup and the `/inventory` command — because a partial fix moves the
+symptom instead of removing it.
+
+Deliberately **not** touched: `IsAllTalentUnlock` (still `false` on every doll), the counter emitters, and
+the activation reply. This is one variable.
+
+### 7.6 Verification, in order
+
+| Layer | Check | Result |
 |---|---|---|
-| `is_all_talnet_unlock` (field 47) | if the client requires this flag before trusting `talent_tree`, our `false` makes the tree look virgin | set it `true` for one doll only and relog |
-| `gun_talent_consume` (field 35) | retail may record consumed resources per node as the "this happened" marker | compare with retail's `SC_Guns` for Krolik after her activation |
-| `public_talent_skill_items`/`_uid` (43/45) | activation may be materialised as skill-item instances, not a node map | inspect retail's fields 43/45 for Krolik |
-| Ordering | the login replay may arrive before the gun list is committed | send per-doll replay *between* `SC_Guns` and `SC_NewGun` |
-| Field 46 dropped on the wire | our log prints the proto object, not the bytes; a malformed map would be silently ignored | dump the outbound `SC_Guns` bytes and decode field 46 |
+| Algorithm | mask reproduced from the server's tables vs retail's values | `0x1`, `0x13`, `0x3fff`, `0x1fff` — all match |
+| Build | `dotnet build NTRSimulator.sln` | **0 errors**, 80 warnings (the project's usual count) |
+| Pre-state | `SC_Guns` on a virgin account | no `DKKBDFJPOOA` at all — correct, nothing activated |
+| Activation | 15:49:04 `GunTalentLvUp: doll 1017 node 1005001001 -> level 1 (1 node(s) unlocked)` | charged: item 2 `999,999,999 → 999,997,999`, item 9006 `→ 999,999,979`, item 9007 untouched — exactly the node's `Cost` |
+| Wire, after relog | 15:49:37 new `CS_Login`; the roster push and `SC_NewGun` carry `"DKKBDFJPOOA": [ 1 ]` | **3 sends**, session-wide |
+| Database | `Guns.TalentTree` for `1017` = `{"1005001001": 1}`, `GunTalentConsume` `{}`, `IsAllTalentUnlock` **f** | persisted honestly, no blanket flag |
+| **In game** | activate node 1-02 → relog → reopen the panel | **still activated** ("Node activated", Attack 25.0 / Defense 23.0), user-supplied screenshots |
 
-### Why retail traversal is not the easy answer
+The two screenshots are the first time this project has seen a Helix node survive a relogin: same node, same
+label, same live stat contribution, after a fresh login.
 
-Decoding retail's `SC_Guns` for a doll with an activated node would settle candidates 2–3 immediately —
-but the 2.0 captures resist framing: a naive `[u16 seq][u16 len][u8 enc]` scan over `steam9.pcap`
-yields **43,854 distinct "message ids"**, i.e. mostly false positives. Getting a trustworthy answer
-needs proper per-connection stream demux plus a validated message dictionary before any field can be
-read. `docs/how-to-capture.md` documents the approach and the known limitation.
+### 7.7 What this does *not* mean
+
+- **Activation ≠ availability.** Which nodes are *offered* is still the `SC_CountSection` achievement map
+  (§3); the mask only tells the client what is already active. Two mechanisms, both per-doll, neither a
+  level comparison.
+- **The red "reaches Level N" line is still display.** Nothing here changes the level-gated text, and the
+  dorm pose / Pattern Remolder gates are untouched and still open.
+- **Revoking progression is now correct by construction**: clear `Guns.TalentTree` and the mask disappears
+  from the next `SC_Guns` without any extra code.
+- **Not tested:** a doll with a *partially* activated tree (our account only ever had one node active, so
+  the multi-bit path is proven against retail's bytes and the table arithmetic, not by a click); a second
+  activation in the same session; and the `2.7` client, where the field is presumably identical but was not
+  re-tested.
+
 
 ---
 
@@ -308,9 +413,12 @@ read. `docs/how-to-capture.md` documents the approach and the known limitation.
 | Echoing the point id causes phantom rewards on repeat activation | **verified** (user-tested) |
 | In-place dictionary mutation is not persisted by EF | **verified** (DB round-trip at next login) |
 | Client ignores `talent_tree` when restoring activation | **verified** (stored ids re-sent, UI dark, three channels) |
+| Retail never sends `talent_tree` (f46) | **verified** (absent on all 39 dolls, `steam6` + `steam9`) |
+| The relog restore field is `DKKBDFJPOOA` (f51), a bitmask of activated nodes | **verified** (Krolik absent → `1` across two sessions; reproduced in game) |
+| Bit index = node ordinal by ascending point id | **verified** (Groza `19` reproduces; group ordering would give `7`) |
 | Retail reply is `group_id = node`, `FKOIBNPGCME = [1]`, no `level` field | **verified** (byte decode) |
-| The label "1-02" maps to `1047001001` | **observed** (log + screenshot pairing), encoding not derived |
-| Which field restores activation on relog | **unknown** |
+| The label "1-02" maps to `1047001001` | **observed** (log + screenshot pairing); on our account 1-02 = `1005001001` in the server log |
+| Which field restores activation on relog | **answered: field 51** (§7) |
 
 ---
 
@@ -335,8 +443,19 @@ Confirm the reply shape in the log — it must show `FKOIBNPGCME: [ 1 ]`, never 
 MsgScGunTalentLvUp: { "talentId": 1062, "groupId": "1047001001", "FKOIBNPGCME": [ 1 ] }
 ```
 
+Confirm the activation mask is on the wire after a relogin — a doll with one node active must show
+`"DKKBDFJPOOA": [ 1 ]` in the `SC_Guns` dump, and a doll with nothing active must show no
+`DKKBDFJPOOA` key at all:
+
+```bash
+grep -o 'DKKBDFJPOOA": \[[^]]*\]' server-p*.log | sort | uniq -c
+grep -o 'MsgScGuns: .*' server-p*.log | tail -1 | grep -o '"id": 1017[^}]*'
+```
+
 Retail captures used for reference: `steam6` (login, ~70 ids), `steam7` (gameplay, activation of
-Krolik's root), `steam9` (level-60 remoulding session). All in `scratch/p153/`.
+Krolik's root), `steam9` (level-60 remoulding session). All in `scratch/p153/`. Decode them with
+`~/AppData/Local/hermes/cache/scratch/p249/decode_xor.py`, **not** `final_decode.py` — the latter does not
+unmask the body length and therefore silently drops every message of 256 bytes or more (§7.3).
 
 ---
 
@@ -354,20 +473,30 @@ Krolik's root), `steam9` (level-60 remoulding session). All in `scratch/p153/`.
 | `server-p321` | login replay with `[level]` — dark, but phantom rewards gone |
 | `server-p322` | replay moved to `CS_PublicTalentSkillItems` — dark |
 | `server-p323`/`p324` | confirmation run, then stop-work |
+| `server-p249` | **fixed**: corrected decoder (§7.3) → retail `SC_Guns` readable → field 51 identified → `DollTalentMask` emits it → node survives relog, verified in game |
 
 ---
 
 ## 11. Where to resume
 
-1. **Set `is_all_talnet_unlock = true` for one doll only** (Groza, so Lewis stays a control) and relog.
-   Cheapest test of the most likely sibling field.
-2. **Dump our outbound `SC_Guns` bytes** and decode field 46 by hand. If the map is on the wire and
-   correct, the client is ignoring it deliberately; if it is missing, the serialization is the bug and
-   everything else in §7 is moot.
-3. **Compare with retail's `SC_Guns`** for Krolik from `steam7`/`steam9`, fields 35/43/45/46/47 — but
-   only after the framing problem in §7 is solved, otherwise the output is noise.
-4. Do **not** replay activation more than once per login until item 3 is understood: field 5 is what
-   makes the client pay rewards, so a working replay could pay them repeatedly.
+The relog restore is **closed** (§7). What is left on this subsystem, in priority order:
+
+1. **The level-gated text is still unexplained and still open.** Dorm poses ("Doll reaches level 20") and the
+   Pattern Remolder slot ("Unlocks after reaching Level 55") remain locked on a doll above the printed
+   threshold; that was `docs/player-counters.md`'s arc and is **not** affected by this fix. Do not re-test
+   the counter family — it is eliminated three ways. The next real lever is a retail capture of that screen
+   being opened on an account where the pose is unlocked.
+2. **A partial tree has never been exercised in game.** Our account activated exactly one node, so the
+   multi-bit path is proven against retail's bytes (`1017` = `19`, `1041` = `3`) and the table arithmetic,
+   not by a click. Two activations on one doll, then a relog, is the cheap confirmation.
+3. **The rest of the Helix is still unhandled messages**: `GunSpTalentLvUp` (11187),
+   `PublicTalentItemLevelUp` (11191), `LockGunPublicTalentItem` (11189), `GunTalentReset` and the
+   Fortification tab. Each one hangs the client until implemented — reply even on refusal.
+4. **Do not replay activation.** With field 51 carrying state, a replay is not merely useless, it can pay
+   node rewards again through field 5. The mask is the mechanism; leave §7.4's channels in the ground.
+5. If a future patch renumbers the trees, `DollTalentMask` follows the tables automatically (it resolves
+   the doll's tree and orders its points); only the *bit order convention* would need re-checking against a
+   fresh capture.
 
 ---
 
@@ -502,14 +631,160 @@ nothing was ever sent back.
 
 Two fixes:
 
-- **Already active → idempotent success.** Reply with `Level = <existing>` and `FKOIBNPGCME = [pointId]`. The node is
-  active, so answering "success" is truthful and the spinner clears.
-- **Real refusals → explicit refusal.** New `RefuseTalentActivation(connection, request, reason)` sends
-  `SC_GunTalentLvUp` with `Level = 0` and an **empty** `FKOIBNPGCME`. The client only marks a node active from the ids
-  in that list, so this stops the spinner without granting anything. Used by: unknown node, node outside the doll's
-  tree, unmet `UnlockCondition`, and unaffordable `Cost`.
+- **Already active → idempotent success.** Reply with `Level = <existing>` and the doll's current activation mask in
+  `FKOIBNPGCME` (see §12 — that field is the mask, not a node id, and sending anything else overwrites the client's
+  tree state). The node is active, so answering "success" is truthful and the spinner clears.
+- **Real refusals → explicit refusal.** `RefuseTalentActivation(connection, request, gun, reason)` sends
+  `SC_GunTalentLvUp` with `Level = 0` and the doll's **current** mask, so no bit is newly set and nothing is granted.
+  Used by: unknown node, node outside the doll's tree, unmet `UnlockCondition`, and unaffordable `Cost`.
 
 **Lesson for the rest of this work:** on this client a handler that refuses must still reply. Staying silent is not a
 neutral no-op — it is a hang.
 
 Build: 0 errors (after stopping the running server, which had the output DLL locked).
+
+## 12 — The Common Key column (`#-02`, `#-03`): what it is, what we send, and the one thing we cannot do
+
+> **STATUS: DEFERRED — the Common Key unlock is BRUTE-FORCED, not fixed.**
+> `#-02` cannot be activated: the client refuses it with "Must unlock all previous nodes" no matter how correct our
+> state is, and that check lives in IL2CPP code we cannot read (Phases 258–259). The node bit stays **off**. What we
+> shipped instead is a forced grant: every owned doll is handed its Common Key in the key inventory and gets field 44
+> set, so the column reads *Claimed* and the key is usable. That is a workaround, not parity — the node's own effect
+> will not apply. Do not report the column as working, and do not "fix" it by tightening the grant. Revisit only if
+> the client's IL ever becomes readable.
+
+### The fields involved
+
+| Field | Meaning | Retail evidence |
+|---|---|---|
+| `Gun` 42 `private_talent_skill_items` | **Fixed Keys the doll has EQUIPPED** (3 slots) | doll 1048 `[204802, 204801, 204804]`; it is not an ownership list |
+| `Gun` 43 `public_talent_skill_items` | Common / Expansion Key ids the doll holds (3 slots) | 1048 `[91030, 93013, 93011]`; 1069 `[901044, 93016, 0]` |
+| `Gun` 44 `is_get_public_talent_skill_item` | "this doll has its public talent skill item" — this is what makes the key node read **Claimed** | true on every doll at 13/14 nodes or more, absent below |
+| `Gun` 45 `public_talent_skill_items_uid` | instance ids for the above | matches slot for slot |
+| `SC_PublicTalentSkillItems` (11138) | the ACCOUNT-level key list — what the Key Regulation belt shows | ~50 entries in the retail capture, each `{uid, stcId, gunId}` |
+
+Key ids come from `TalentKeyData`: type 1 = Fixed (`200000 + (dollId % 100)·100 + n`), type 2 = Common
+(`900000 + dollId`), type 3 = Expansion (`920000 + dollId`). Verified for 1017 (`201701..201706`, `901017`,
+`921017`), 1048 (`204801..204809`) and 1049 (`204901..204909`).
+
+### What the server does now
+
+Ownership and installation are kept strictly apart:
+
+| Piece | Behaviour |
+|---|---|
+| `Gun` 44 `is_get_public_talent_skill_item` | set for **every owned doll** — this is the "unlocked / Claimed" flag |
+| `Gun` 43 / 45 (equip list) | **never written by the server**; only the player's install action writes it |
+| `SC_PublicTalentSkillItems` | the key **inventory**: every doll's Common Key plus anything the player has installed. The Expansion Key is **not** listed — it lives only in field 52 (retail: 0 of 119 ids are in the 920xxx range) |
+| `HandleLockGunPublicTalentItem` (11189) | the player's install/uninstall — persists the slot in field 43/45 (arrays replaced, not mutated, or EF sees no change) |
+
+Earlier revisions got this wrong twice: field 42 filled from activated Fixed Key nodes silently **equipped** three
+fixed keys, and field 43 filled from the Common Key grant silently **equipped** the common key. Both writes are gone.
+
+### The blocker, stated precisely
+
+`#-02` (`1005007001`, `PointType 4`, no unlock condition) refuses activation with **"Must unlock all previous
+nodes"** even when all twelve of its predecessors are active (mask `4095`, all painted) and every other state we
+control matches retail. Varied one at a time against a live client, with no effect on that message:
+
+| Varied | Result |
+|---|---|
+| Activation mask (field 51) | correct and painted — not the gate |
+| `talent_tree` (field 46), present and absent | no effect |
+| `is_get_public_talent_skill_item` (field 44) | **changes the message** to "Claimed" — but the node still does not activate |
+| Field 43/45 key list populated | key appears in the belt; node still refused |
+| Fixed keys in field 42 | node still refused (and it equipped them — reverted) |
+| Reply shape, `SC_ResourceUpdate`, `SC_UpdateItem` | reel accounting only, no effect |
+
+The check lives in client code. That code cannot be read: the client is **IL2CPP** (`GameAssembly.dll`, no Mono),
+`global-metadata.dat` is encrypted at rest (18 identifier searches, all zero), the `il2cpp_*` exports are renamed
+(0 of 240), and a 3 GB sweep of live process memory found no decrypted metadata header. Phases 258–259 in the audit
+record each of those with its evidence.
+
+### Consequence to expect in game
+
+`#-02` will read **Claimed — "will come into effect after installation"** and its effect will not apply, because the
+node bit stays off. `#-03` (Expansion Key) is reachable and activatable normally, and its key is recorded when it is.
+That is the agreed end state, not a defect to "fix" by tightening the grant.
+
+**Deferred, not done.** The unlock is brute-forced: ownership is asserted (field 44 + a key in the inventory) rather
+than earned through an activation the client will accept. Tracked as a known gap in `docs/handoff-global-standalone.md`
+under "Deferred / brute-forced".
+
+## 13 — Installing and uninstalling keys (the three rings)
+
+### Where each key category lives
+
+| Category | Ring | `Gun` field | Stored in |
+|---|---|---|---|
+| Exclusive / Fixed (`201701…`) | left | 42 `private_talent_skill_items`, 3 slots | `Guns.PrivateTalentSkillItems` |
+| Universal / Common (`901017`) | right | 43 `public_talent_skill_items` + 45 uids, 3 slots | `Guns.PublicTalentSkillItems(Uid)` |
+| Peak / Expansion (`921017`) | centre | **52 `NJKHKDCNJPK`, single value** | `Guns.IsPeakTalentKeyInstalled` (bool, migration `20261029200000`) |
+
+The Peak key is *not* an array slot: retail's doll 1048 carries `[921048]` in field 52 when its Expansion Key node is
+active and `[0]` otherwise (1069, 1049). Deriving it from the node alone was wrong — the player could never take it
+out of the ring — so the flag decides and field 52 follows it.
+
+### The protocol has no install/uninstall distinction
+
+```
+install   : CS_GunPrivateTalentSkillItemBelong2 { gunId 1017, privateTalentSkillItemId 921017 }
+uninstall : CS_GunPrivateTalentSkillItemBelong2 { gunId 1017, privateTalentSkillItemId 921017 }
+```
+
+Identical, even with the client knowing the key is installed. So installation is a **toggle** keyed on the current
+state, which only behaves correctly if the client is told the result (see below). The client also routes Peak keys
+down the *private* message with no `slot` field, so slot category must follow the key's own type, not the message.
+
+### Repainting the ring
+
+The ring renders from the doll record, so a state change needs a roster push. `SC_NewGun` (11102) is ignored by that
+screen; `SC_Guns` (11101) works. That push is safe now — the P250 corruption came from field 5 carrying `[1]` instead
+of the activation mask, fixed in P253.
+
+### Persistence trap that silently ate every write
+
+`inventoryService.GetPlayerInventory<GunEntity>()` returns instances the handler's `DbContext` does **not** track.
+`db.SaveChanges()` then writes nothing while the in-memory copy (and therefore the reply) looks correct. Every
+handler that mutates a doll must load it itself:
+
+```csharp
+GunEntity? gun = db.Guns.FirstOrDefault(g => g.GunId == request.GunId && g.Account.Uid == uid);
+```
+
+Symptom to recognise: the reply shows the new value, the next request behaves as if it never happened.
+
+### Validation the client does not do
+
+The install UI offers any key for any slot, and it has sent the Expansion Key down the Fixed Key path and another
+doll's key onto the wrong doll. The server therefore checks ownership per category
+(`TalentKeyClaims.IsFixedKeyOf` / `IsPublicKeyOf`) and refuses anything else, while still answering the request so the
+client never spins.
+
+### Which keys are doll-bound, and which are universal
+
+| Family | Bound to | Installable on another doll? |
+|---|---|---|
+| Exclusive / Fixed (`2017xx`, type 1) | one doll | **no** — refused server-side |
+| Peak / Expansion (`9210xx`, type 3) | one doll | **no** — refused server-side |
+| Common / Universal (`9010xx`, type 2) | granted by one doll, **owned account-wide** | **yes** |
+
+The Common Key family is universal by design, and retail proves it: doll **1069** carries `901044` in its public
+slots, while `901044 = 900000 + 1044` — another doll's Common Key, installed on 1069 (steam6/steam9 captures). So
+the server accepts any type-2 key for any doll, and the key list is de-duplicated account-wide with an installed
+entry taking precedence over the "merely owned" copy of the same id.
+
+The install UI does not enforce any of this; it offers every universal key for every doll and toasts success
+regardless of the reply. Category and ownership rules therefore live on the server.
+
+**Install vs uninstall on `CS_GunPublicTalentSkillItemBelong2` (11141)**
+
+| Intent | Payload |
+|---|---|
+| Install | `{ gunId, slot, publicTalentSkillItemUid }` |
+| Uninstall | `{ gunId, slot }` — no uid |
+
+`slot` is zero-based and is the ring position (the ring's "1" is slot 0). The uninstall must be applied to the slot
+it names: clearing the first occupied slot instead removed a different key than the one the player emptied
+(installing into slot 2 uninstalled slot 1). A request with neither uid nor slot falls back to slot 0 and still gets
+a reply — a silent return leaves the client spinning forever.

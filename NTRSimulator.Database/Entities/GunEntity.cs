@@ -36,6 +36,13 @@ namespace NTRSimulator.Database.Entities
 
         public bool IsAllTalentUnlock { get; set; }
 
+        /// <summary>
+        /// Whether the doll's Peak (Expansion) Key is installed in the Key Regulation ring. The key itself is
+        /// carried in <c>Gun.NJKHKDCNJPK</c> (field 52) only while this is true, so the player can uninstall it
+        /// without losing the Helix node that grants it.
+        /// </summary>
+        public bool IsPeakTalentKeyInstalled { get; set; }
+
         public uint Preset { get; set; }
 
         public uint PresetId { get; set; }

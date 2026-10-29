@@ -32,7 +32,7 @@ namespace NTRSimulator.GameServer.Handlers
 
             foreach (GunEntity gun in inventoryService.GetPlayerInventory<GunEntity>(connection.Account.Uid))
             {
-                scGuns.Guns.Add(gun.ToProtoGunCharacter());
+                scGuns.Guns.Add(gun.ToProtoGunCharacter(tableService));
             }
 
             //uint[] chars = new uint[] { 1017, 1024, 1001, 1008 };
@@ -382,11 +382,54 @@ namespace NTRSimulator.GameServer.Handlers
         /// with level 1. Material costs are not charged.
         /// </summary>
         /// <summary>
-        /// Answers a rejected activation so the client's loading spinner stops. An empty <c>FKOIBNPGCME</c> means
-        /// "nothing became active" — the client only marks a node activated from the ids in that list, so this
-        /// refuses without granting, and without the hang a silent return causes.
+        /// Confirms the materials an activation consumed, in the two channels retail uses: the currency goes out
+        /// in <c>SC_ResourceUpdate</c> and every other stack in its own <c>SC_UpdateItem</c>.
         /// </summary>
-        private static void RefuseTalentActivation(Connection connection, CS_GunTalentLvUp request, string reason)
+        /// <remarks>
+        /// Shape taken from the only captured retail activation (`steam7`, Krolik's root, seq 375): the reply
+        /// <c>11117</c> is followed by <c>11202 { 2: newGold }</c> and <c>11212 { 9006, 398 }</c>. Without them the
+        /// client never learns the charge happened — the panel keeps showing the pre-charge counts — and the
+        /// Helix tree does not repaint the node it just activated. See `docs/neural-helix.md` §12.
+        ///
+        /// A stack that was spent to zero is sent as an explicit `0`, not omitted.
+        /// </remarks>
+        private static void PushTalentCost(Connection connection, IEnumerable<KeyValuePair<uint, uint>> cost, List<ItemEntity> items)
+        {
+            SC_ResourceUpdate resources = new();
+
+            foreach (KeyValuePair<uint, uint> entry in cost)
+            {
+                ItemEntity? held = items.FirstOrDefault(item => item.ItemId == entry.Key);
+                uint remaining = (uint)Math.Max(held?.Count ?? 0, 0);
+
+                if (entry.Key == GoldItemId)
+                {
+                    resources.ResourceEx[entry.Key] = (int)remaining;
+                    continue;
+                }
+
+                connection.Send(new SC_UpdateItem { ItemId = entry.Key, ItemNum = (int)remaining });
+            }
+
+            if (resources.ResourceEx.Count > 0)
+            {
+                connection.Send(resources);
+            }
+        }
+
+        /// <summary>Sardis Gold (`Items.ItemId` 2) — the stack retail reports through `SC_ResourceUpdate`.</summary>
+        private const uint GoldItemId = 2;
+
+        /// <summary>
+        /// Answers a rejected activation so the client's loading spinner stops.
+        /// </summary>
+        /// <remarks>
+        /// Field 5 is **not** a level and **not** a node id — it is the doll's whole activation mask, the same
+        /// value `Gun.DKKBDFJPOOA` carries, and the client *replaces* its state with it (see the note on the
+        /// success path). So a refusal sends the mask unchanged: no bit is newly set, nothing is granted, and the
+        /// tree does not collapse the way an empty list makes it.
+        /// </remarks>
+        private void RefuseTalentActivation(Connection connection, CS_GunTalentLvUp request, GunEntity gun, string reason)
         {
             Log.Information("GunTalentLvUp refused: {Reason}", reason);
 
@@ -395,6 +438,7 @@ namespace NTRSimulator.GameServer.Handlers
                 TalentId = request.TalentId,
                 GroupId = request.GroupId,
                 Level = 0,
+                FKOIBNPGCME = { DollTalentMask.Build(tableService, gun) },
             });
         }
 
@@ -428,7 +472,7 @@ namespace NTRSimulator.GameServer.Handlers
 
             if (node is null)
             {
-                RefuseTalentActivation(connection, request, $"doll {gun.GunId} asked for unknown node {pointId}");
+                RefuseTalentActivation(connection, request, gun, $"doll {gun.GunId} asked for unknown node {pointId}");
                 return;
             }
 
@@ -444,7 +488,7 @@ namespace NTRSimulator.GameServer.Handlers
 
                 if (!treeGroups.Contains(node.SquadTalentTreeGroup))
                 {
-                    RefuseTalentActivation(connection, request,
+                    RefuseTalentActivation(connection, request, gun,
                         $"doll {gun.GunId} node {pointId} is not in tree {talentGun.SquadTalentTreeId}");
                     return;
                 }
@@ -461,10 +505,11 @@ namespace NTRSimulator.GameServer.Handlers
                 {
                     TalentId = request.TalentId,
                     GroupId = request.GroupId,
-                    // Field 5 = [1]. Verified in game: this shape stops the phantom rewards that appear when the
-                    // point id is echoed back on an already-active node.
-                    FKOIBNPGCME = { already },
+                    // Field 5 is the doll's activation mask (see the success-path note). Re-sending it unchanged is
+                    // the truthful answer for an idempotent click and cannot pay rewards, because no bit is new.
+                    FKOIBNPGCME = { DollTalentMask.Build(tableService, gun) },
                 });
+
                 return;
             }
 
@@ -490,7 +535,7 @@ namespace NTRSimulator.GameServer.Handlers
 
                 if (!conditionIsPublished)
                 {
-                    RefuseTalentActivation(connection, request,
+                    RefuseTalentActivation(connection, request, gun,
                         $"doll {gun.GunId} node {pointId}: condition {node.UnlockCondition} is not published for this doll");
                     return;
                 }
@@ -507,7 +552,7 @@ namespace NTRSimulator.GameServer.Handlers
                 {
                     // No reply on purpose: the client only marks a node activated from FKOIBNPGCME, so refusing
                     // here leaves the node untouched instead of granting it for free.
-                    RefuseTalentActivation(connection, request,
+                    RefuseTalentActivation(connection, request, gun,
                         $"doll {gun.GunId} node {pointId}: needs {entry.Value} x item {entry.Key}, has {have}");
                     return;
                 }
@@ -534,6 +579,10 @@ namespace NTRSimulator.GameServer.Handlers
             gun.TalentTree = updatedTree;
             db.SaveChanges();
 
+            // The node also claims its key: Fixed Key nodes put an id in the doll's private list, the Common /
+            // Expansion Key nodes fill the public slots. Recorded only for nodes that are actually active.
+            if (TalentKeyClaims.Apply(tableService, gun)) db.SaveChanges();
+
             Log.Information("GunTalentLvUp: doll {Doll} node {Point} -> level {Level} ({Count} node(s) unlocked)",
                 gun.GunId, pointId, level, gun.TalentTree.Count);
 
@@ -541,10 +590,24 @@ namespace NTRSimulator.GameServer.Handlers
             {
                 TalentId = request.TalentId,
                 GroupId = request.GroupId,
-                // Field 5 = [level], matching retail's captured reply (`2a 01 01`). The deprecated `level` field is
-                // omitted. Echoing the point id here made repeat activations pay out rewards again.
-                FKOIBNPGCME = { level },
+                // `level` (field 3) is deprecated and omitted.
+                //
+                // Field 5 (`FKOIBNPGCME`) is NOT the activation level and NOT the node id — it is the doll's whole
+                // activation mask, the same value `Gun.DKKBDFJPOOA` (field 51) carries, and the client REPLACES its
+                // tree state with it. Retail's only captured reply is `2a 01 01` = [1], which reads as "level 1"
+                // but is really "the root and nothing else is active" — the person in that capture had activated
+                // exactly one node, so the two readings were indistinguishable for twenty phases.
+                //
+                // Sending [1] (or the point id) therefore overwrote the client's mask with a single bit: every
+                // other node went dark the instant anything was activated, while the server's own state stayed
+                // correct. That collapse is what P250 chased; the point id produced the same thing with many bits
+                // set, which is what paid out unrelated nodes' rewards (P228's "phantom rewards").
+                FKOIBNPGCME = { DollTalentMask.Build(tableService, gun) },
             });
+
+            // Retail follows the reply with the cost confirmation (steam7: 11202 + 11212); the client uses it to
+            // update the displayed material counts and to repaint the node. See PushTalentCost.
+            PushTalentCost(connection, node.Cost, items);
         }
 
         /// <summary>Highest expansion tier: tier 1 caps at level 20, tier 5 at 60.</summary>
@@ -1142,6 +1205,323 @@ namespace NTRSimulator.GameServer.Handlers
                 GunId = request.GunId,
                 KOPLHBNFPIN = request.KOPLHBNFPIN,
             });
+        }
+
+        /// <summary>
+        /// Re-sends the full doll roster so screens that render from the doll record — the Key Regulation ring in
+        /// particular — repaint after a server-side change.
+        /// </summary>
+        /// <remarks>
+        /// `SC_NewGun` is ignored by the ring screen (verified: the client answered with nothing and did not
+        /// change), while `SC_Guns` is the message it rebuilds from. Safe to push mid-session since P253: the P250
+        /// corruption came from field 5 carrying `[1]` instead of the activation mask.
+        /// </remarks>
+        /// <summary>
+        /// Re-sends the account key inventory so the store room and the key picker stop showing a key as bound to a
+        /// doll the moment it leaves its ring (or start showing it when it enters).
+        /// </summary>
+        private void PushKeyList(Connection connection)
+        {
+            if (connection.Account is null) return;
+
+            connection.Send(PublicTalentHandler.Build(inventoryService, tableService, connection.Account.Uid));
+        }
+
+        private void PushRoster(Connection connection)
+        {
+            if (connection.Account is null) return;
+
+            SC_Guns roster = new();
+
+            foreach (GunEntity entity in db.Guns.Where(candidate => candidate.Account.Uid == connection.Account.Uid).ToList())
+            {
+                roster.Guns.Add(entity.ToProtoGunCharacter(tableService));
+            }
+
+            connection.Send(roster);
+        }
+
+        /// <summary>
+        /// Installs a Fixed Key into one of the doll's three Exclusive Key slots.
+        /// </summary>
+        /// <remarks>
+        /// This is the Key Regulation ring's install action for the left-hand ring. The base class threw
+        /// <c>NotImplementedException</c> and sent nothing, which is exactly the "loading symbol, then nothing"
+        /// the player saw: the client waits for <c>SC_GunPrivateTalentSkillItemBelong2</c> before it stops spinning.
+        /// The server records the choice (field 42 is the equip list) and echoes the doll's resulting slots.
+        /// </remarks>
+        public override void HandleGunPrivateTalentSkillItemBelong2(CS_GunPrivateTalentSkillItemBelong2 request, Connection connection)
+        {
+            uint keyId = request.PrivateTalentSkillItemId;
+            uint? keyType = TalentKeyClaims.KeyType(tableService, keyId);
+
+            Log.Information("GunPrivateTalentSkillItemBelong2: gun {Gun} slot {Slot} key {Key} (type {Type})",
+                request.GunId, request.Slot, keyId, keyType?.ToString() ?? "?");
+
+            if (connection.Account is null) return;
+
+            if (keyId == 0)
+            {
+                // Nothing to change, but the client must still be answered or it spins.
+                SC_GunPrivateTalentSkillItemBelong2 emptyReply = new() { GunId = request.GunId };
+
+                GunEntity? owner = db.Guns.FirstOrDefault(entity =>
+                    entity.GunId == request.GunId && entity.Account.Uid == connection.Account.Uid);
+
+                if (owner is not null) emptyReply.GunPrivateTalents.AddRange(owner.PrivateTalentSkillItems);
+
+                connection.Send(emptyReply);
+                return;
+            }
+
+            // Loaded through THIS handler's context so the change is tracked and actually saved. The inventory
+            // service returns instances this context does not track, so every install was echoed correctly and then
+            // silently discarded — each new key wiped the previous one from the ring and nothing survived a relog.
+            GunEntity? gun = db.Guns.FirstOrDefault(entity =>
+                entity.GunId == request.GunId && entity.Account.Uid == connection.Account.Uid);
+
+            if (gun is null)
+            {
+                Log.Warning("GunPrivateTalentSkillItemBelong2: uid {Uid} has no doll {Gun}",
+                    connection.Account.Uid, request.GunId);
+                return;
+            }
+
+            bool belongs = keyType switch
+            {
+                // Fixed keys and the Peak key both arrive on this private message; Common keys may too.
+                1 or 3 => TalentKeyClaims.IsFixedKeyOf(tableService, gun.GunId, keyId),
+                2 => TalentKeyClaims.IsPublicKeyOf(tableService, gun.GunId, keyId),
+                _ => false,
+            };
+
+            if (!belongs)
+            {
+                Log.Warning("GunPrivateTalentSkillItemBelong2 refused: key {Key} does not belong to doll {Gun}",
+                    keyId, gun.GunId);
+            }
+            else if (keyType == 3)
+            {
+                // The client sends this same message to install AND to uninstall a Peak key — there is no other
+                // signal — so the flag toggles. The key rides on field 52 only while the flag is set.
+                // TOGGLE, and the message carries no intent: install and uninstall are the same request
+                // (`{ gunId, privateTalentSkillItemId 921017 }` either way, verified in the log), so the only
+                // signal is the state itself. Toggling is correct BECAUSE the roster push below makes the client
+                // show the new state — before that fix the client never learned it was installed and every click
+                // meant "install", which made the toggle flip on each click.
+                gun.IsPeakTalentKeyInstalled = !gun.IsPeakTalentKeyInstalled;
+                db.SaveChanges();
+
+                // Repaint the ring, which renders the Peak slot from field 52 in the doll record.
+                PushRoster(connection);
+                PushKeyList(connection);
+
+                Log.Information("Peak key {Key} on doll {Gun} -> installed {Installed}",
+                    keyId, gun.GunId, gun.IsPeakTalentKeyInstalled);
+            }
+            else
+            {
+                uint[] items = (uint[])gun.PrivateTalentSkillItems.Clone();
+
+                int existing = Array.IndexOf(items, keyId);
+
+                if (existing >= 0)
+                {
+                    // Already in the ring: the same request means "take it out".
+                    items[existing] = 0;
+                }
+                else
+                {
+                    int slot = Math.Clamp((int)request.Slot, 0, items.Length - 1);
+                    items[slot] = keyId;
+                }
+
+                gun.PrivateTalentSkillItems = items;
+                db.SaveChanges();
+
+                PushKeyList(connection);
+            }
+
+            SC_GunPrivateTalentSkillItemBelong2 reply = new() { GunId = request.GunId };
+            reply.GunPrivateTalents.AddRange(gun.PrivateTalentSkillItems);
+
+            connection.Send(reply);
+        }
+
+        public override void HandleGunPublicTalentSkillItemBelong2(CS_GunPublicTalentSkillItemBelong2 request, Connection connection)
+        {
+            uint keyId = (uint)(request.PublicTalentSkillItemUid & 0xFFFFF);
+
+            Log.Information("GunPublicTalentSkillItemBelong2: gun {Gun} slot {Slot} uid {Uid} -> key {Key}",
+                request.GunId, request.Slot, request.PublicTalentSkillItemUid, keyId);
+
+            if (connection.Account is null) return;
+
+            GunEntity? gun = db.Guns.FirstOrDefault(entity =>
+                entity.GunId == request.GunId && entity.Account.Uid == connection.Account.Uid);
+
+            if (gun is null)
+            {
+                Log.Warning("GunPublicTalentSkillItemBelong2: uid {Uid} has no doll {Gun}",
+                    connection.Account.Uid, request.GunId);
+                return;
+            }
+
+            if (request.PublicTalentSkillItemUid == 0)
+            {
+                // UNINSTALL: the client sends the SLOT and no uid — `{ gunId 1017, slot 1 }` (verified in the log).
+                // Clearing the first occupied slot instead removed the wrong key: emptying slot 2 took the key out
+                // of slot 1. The slot is honoured verbatim; only a request with no slot at all falls back to 0.
+                uint[] current = (uint[])gun.PublicTalentSkillItems.Clone();
+                ulong[] currentUids = (ulong[])gun.PublicTalentSkillItemsUid.Clone();
+
+                int target = Math.Clamp((int)request.Slot, 0, current.Length - 1);
+
+                if (current[target] != 0)
+                {
+                    Log.Information("GunPublicTalentSkillItemBelong2: uninstalled key {Key} from doll {Gun} slot {Slot}",
+                        current[target], gun.GunId, target);
+
+                    current[target] = 0;
+                    currentUids[target] = 0;
+
+                    gun.PublicTalentSkillItems = current;
+                    gun.PublicTalentSkillItemsUid = currentUids;
+                    db.SaveChanges();
+                }
+
+                SC_GunPublicTalentSkillItemBelong2 clearReply = new()
+                {
+                    Gun1 = new GunAndSkills { GunId = request.GunId },
+                };
+
+                clearReply.Gun1.PublicSkillItem.AddRange(gun.PublicTalentSkillItems);
+                clearReply.Gun1.PublicSkillItemUid.AddRange(gun.PublicTalentSkillItemsUid);
+
+                connection.Send(clearReply);
+
+                // The ring renders public slots from the doll record, which this reply does not carry; and the key
+                // list must be re-sent or the store room keeps calling the key "equipped on Groza".
+                PushRoster(connection);
+                PushKeyList(connection);
+
+                return;
+            }
+
+            if (!TalentKeyClaims.IsPublicKeyOf(tableService, gun.GunId, keyId))
+            {
+                Log.Warning(
+                    "GunPublicTalentSkillItemBelong2 refused: key {Key} (uid {Uid}) does not belong to doll {Gun}",
+                    keyId, request.PublicTalentSkillItemUid, gun.GunId);
+            }
+            else
+            {
+                uint[] items = (uint[])gun.PublicTalentSkillItems.Clone();
+                ulong[] uids = (ulong[])gun.PublicTalentSkillItemsUid.Clone();
+
+                int existing = Array.IndexOf(items, keyId);
+
+                if (existing >= 0)
+                {
+                    // Same request again = uninstall.
+                    items[existing] = 0;
+                    uids[existing] = 0;
+                }
+                else
+                {
+                    int slot = Math.Clamp((int)request.Slot, 0, items.Length - 1);
+                    items[slot] = keyId;
+                    uids[slot] = request.PublicTalentSkillItemUid;
+                }
+
+                gun.PublicTalentSkillItems = items;
+                gun.PublicTalentSkillItemsUid = uids;
+                db.SaveChanges();
+
+                // Read back what the database actually holds before replying. The first reply for a slot-1 install
+                // came out as `[0,0,0]` even though the request was accepted, which made the ring and the reply
+                // disagree; the reply must describe persisted state, never an in-memory guess.
+                db.Entry(gun).Reload();
+
+                Log.Information("GunPublicTalentSkillItemBelong2: doll {Gun} public slots now [{Slots}]",
+                    gun.GunId, string.Join(",", gun.PublicTalentSkillItems));
+
+                PushKeyList(connection);
+            }
+
+            SC_GunPublicTalentSkillItemBelong2 reply = new()
+            {
+                Gun1 = new GunAndSkills { GunId = request.GunId },
+                Public1 = new PublicSkillItem
+                {
+                    Id = request.PublicTalentSkillItemUid,
+                    StcId = keyId,
+                    GunId = request.GunId,
+                    Locked = 0,
+                },
+            };
+
+            reply.Gun1.PublicSkillItem.AddRange(gun.PublicTalentSkillItems);
+            reply.Gun1.PublicSkillItemUid.AddRange(gun.PublicTalentSkillItemsUid);
+
+            connection.Send(reply);
+        }
+
+        /// Installs or removes a public talent skill item (Common / Expansion Key) in the doll's Key Regulation ring.
+        /// </summary>
+        /// <remarks>
+        /// The ids are the instance ids the server issued in field 45: `0xB0…` for a Common Key, `0xB1…` for an
+        /// Expansion Key, with the doll id in bits 20-51 and the key id in the low 20 bits (see
+        /// <see cref="TalentKeyClaims.InstanceId"/>). Installing is the PLAYER's action, so it is the only place that
+        /// writes the equip list (field 43); the server never equips on its own. EF tracks the property, not the
+        /// array contents, so the arrays are replaced rather than mutated.
+        /// </remarks>
+        public override void HandleLockGunPublicTalentItem(CS_LockGunPublicTalentItem request, Connection connection)
+        {
+            Log.Information(
+                "LockGunPublicTalentItem: uid {Uid} {Count} key(s) [{Ids}] locked {Locked}",
+                connection.Account?.Uid, request.Ids.Count, string.Join(",", request.Ids), request.Locked);
+
+            if (connection.Account is not null)
+            {
+                List<GunEntity> guns = inventoryService.GetPlayerInventory<GunEntity>(connection.Account.Uid).ToList();
+
+                foreach (ulong instanceId in request.Ids)
+                {
+                    uint gunId = (uint)((instanceId >> 20) & 0xFFFFFFFF);
+                    uint keyId = (uint)(instanceId & 0xFFFFF);
+
+                    GunEntity? gun = guns.FirstOrDefault(entity => entity.GunId == gunId);
+
+                    if (gun is null || keyId == 0) continue;
+
+                    int slot = Array.IndexOf(gun.PublicTalentSkillItems, request.Locked ? 0u : keyId);
+
+                    if (request.Locked && slot < 0)
+                    {
+                        // No free slot; replace the last one rather than growing the record beyond the protocol's
+                        // three-slot shape.
+                        slot = gun.PublicTalentSkillItems.Length - 1;
+                    }
+
+                    if (slot < 0) continue;
+
+                    uint[] items = (uint[])gun.PublicTalentSkillItems.Clone();
+                    ulong[] uids = (ulong[])gun.PublicTalentSkillItemsUid.Clone();
+
+                    items[slot] = request.Locked ? keyId : 0;
+                    uids[slot] = request.Locked ? instanceId : 0;
+
+                    gun.PublicTalentSkillItems = items;
+                    gun.PublicTalentSkillItemsUid = uids;
+                    db.SaveChanges();
+                }
+            }
+
+            SC_LockGunPublicTalentItem reply = new() { Locked = request.Locked };
+            reply.Ids.AddRange(request.Ids);
+
+            connection.Send(reply);
         }
     }
 }

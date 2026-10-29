@@ -15,9 +15,9 @@ both copies are kept, because both were written.
 | [`03-phases-100-149.md`](03-phases-100-149.md) | 100–149 | 42 |
 | [`04-phases-150-199.md`](04-phases-150-199.md) | 150–176 | 23 |
 | [`05-phases-200-240.md`](05-phases-200-240.md) | 205–240 | 24 |
-| [`06-phases-241-300.md`](06-phases-241-300.md) | 241–248 | 8 |
+| [`06-phases-241-300.md`](06-phases-241-300.md) | 241–262 | 22 |
 
-Total: **170 chapters** across 5 era files, plus `00-preface.md` (the original preamble and reading conventions).
+Total: **192 chapters** across six era files, plus `00-preface.md` (the original preamble and reading conventions).
 
 ## 01-phases-002-049.md
 
@@ -213,3 +213,23 @@ Total: **170 chapters** across 5 era files, plus `00-preface.md` (the original p
 | 238 | the unlock map: `SC_CountSection` achievement rewards, not counters | 938 |
 | 239 | Pattern Remolder: data IS on the wire; my decoder could not read it | 994 |
 | 240 | Neural Helix: activation, phantom rewards, and the persistence dead end | 1048 |
+
+## 06-phases-241-300.md
+
+| Phase | Title | Line |
+|---:|---|---:|
+| 241 | 3.0.5400 client: the patcher was the whole failure, and the update gate is beaten | 6 |
+| 242 | 3.0.5400 content gates: the clock decides dolls, the tables only decided two smaller things | 148 |
+| 243 | Future dolls: models ship, visibility is clock-gated, and the gate stops at Cecilia | 215 |
+| 244 | A granted doll with no weapon collapses the deploy list (`Deploy 0/0`) | 283 |
+| 245 | Why Koleda empties the deploy list: a client-side `ArgumentOutOfRangeException`, not a data gap | 330 |
+| 246 | All banners live at once, deduplicated to one card per featured item | 395 |
+| 247 | Weapon banners are a separate family and must be extended by `f4 == 4` | 437 |
+| 248 | Resetting the account to the starter account (snapshot, not an ad-hoc wipe) | 476 |
+| 249 | Neural Helix: the relog restore is field 51, and it was never being sent | 533 |
+
+| 258 | Why the client cannot be decompiled, and the tool that proves it (IL2CPP, encrypted metadata) | 8 |
+| 259 | The key column: field meanings, the equip mistake, and the agreed Common Key workaround | 7 |
+| 260 | Key installation: persistence, uninstall intent, and the Peak key field (52) | 9 |
+| 261 | Common Keys are universal; Fixed and Peak Keys are doll-bound | 6 |
+| 262 | The three key rings: six defects fixed, and the Common Key unlock marked deferred / brute-forced | 10 |

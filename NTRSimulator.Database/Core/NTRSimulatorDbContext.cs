@@ -56,6 +56,7 @@ namespace NTRSimulator.Database.Core
                 e.Property(g => g.Energy).HasDefaultValue(120u);
                 e.Property(g => g.GunClass).HasDefaultValue(1u);
                 e.Property(g => g.LoveLevel).HasDefaultValue(1u);
+                e.Property(g => g.IsPeakTalentKeyInstalled).HasDefaultValue(false);
                 e.Property(g => g.PrivateTalentSkillItems).HasDefaultValue(new uint[] { 0, 0, 0 });
                 e.Property(g => g.PublicTalentSkillItems).HasDefaultValue(new uint[] { 0, 0, 0 });
                 e.Property(g => g.PublicTalentSkillItemsUid).HasColumnType("numeric(20,0)[]").HasDefaultValue(new ulong[] { 0, 0, 0 });
