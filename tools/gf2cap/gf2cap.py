@@ -800,6 +800,13 @@ EXPECT: dict[str, dict] = {
     "retail-gacha.pcapng": {"both": {"coverage": 100.0, "messages": 403}, "ids": {10439: 1, 10440: 1},
                             "note": "gacha cumulative-info exchange; no SC_GachaAcquirement here — that is "
                                     "mica-pull.pcapng"},
+    "steam3.0-5388-keys-equipped.pcap": {
+        "both": {"coverage": 100.0, "messages": 137},
+        "ids": {10307: 1},
+        "goldens": {10307: "msg_10307_keys_3.0-5388.bin"},
+        "note": "one level-3 doll carrying three common keys (92030/92031) — the sample that proved keys are "
+                "equipment-driven and live in f30.f8 (P276)",
+    },
     "retail3.pcap": {"server": {"coverage": 100.0, "messages": 250, "encrypted": 137}},
     "dw.pcap": {"server": {"coverage": 100.0, "messages": 13}, "ids": {10307: 1},
                 "note": "the 2.7 battle capture: one SC_StageInto, as P176 derived"},

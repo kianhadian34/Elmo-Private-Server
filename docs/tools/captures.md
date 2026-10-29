@@ -25,6 +25,7 @@ The rule this page enforces: **a claim cites a committed fixture, or it is label
 | If you need… | Capture | Phase | Note |
 |---|---|---|---|
 | the duplicate-conversion contract (`item_id` = doll, `ext_items { CoreItemId: 30 }`, no `item_num`) | `mica-pull.pcapng`, `retail-gacha.pcapng` | P139 | ten-pull bundle; second capture for cross-check |
+| a doll with **keys but no attachments** at low level | `steam3.0-5388-keys-equipped.pcap` + `golden/msg_10307_keys_3.0-5388.bin` | P276 | level 3, three common keys, `f30.f8` 3/3 |
 | a **low-level** 3.0 battle (separates schema from doll level) | `steam3.0-5388-lowlevel-battle.pcap` + `golden/msg_10307_lowlevel_3.0-5388.bin` | P274 | units at levels 6/15/20/1/1 |
 | the **richest** 3.0 session (45 ids: dorm, sim café, dark zone) | `steam3.0-5388-cafe-dorm.pcap` | P270 | 73 messages; two unmapped ids |
 | an **unmapped** message (21917, 12.4 kB) | `steam3.0-5388-cafe-dorm.pcap` + `golden/msg_21917_3.0-5388.bin` | P270 | not in `MsgId.cs` nor the 2,946-name generated enum |
