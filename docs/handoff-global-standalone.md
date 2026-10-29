@@ -6,10 +6,10 @@
 
 Last updated: 2026-10-29 (after Phase 242 — 3.0.5400 content gates are date-driven). Read this first, then `docs/audit/` (index: `audit/README.md`).
 
-**Current workstream: the Neural Helix.** Read [`docs/neural-helix.md`](neural-helix.md) before touching talents,
-counters or the dorm/remolding gates — it records what is fixed, what is verified in game and what is still open,
-so a fresh session does not re-litigate settled questions.
-
+**Current workstream: the 2.7 -> 3.0.5400 client migration** (Phases 241-242). The ordered playbook for
+this and for the next patch is [`docs/client-migration.md`](client-migration.md) — read it before touching a
+newly updated client. For the Helix specifically, [`docs/neural-helix.md`](neural-helix.md) still holds the
+mechanism, but its condition ids are 2.7-era and the 3.0 tables have renumbered them.
 ## Where things stand
 
 - Repo `C:\Personal Programs\NTRSimulator-main`, branch `main`, **tree clean** at `757fa6d`; push status **not re-verified**.

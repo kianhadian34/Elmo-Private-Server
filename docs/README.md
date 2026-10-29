@@ -30,6 +30,7 @@ Consequences:
 | If you want to… | Read |
 |---|---|
 | run the server and client, or see what currently works | [`handoff-global-standalone.md`](handoff-global-standalone.md) |
+| **take the server to a newly patched client** | [`client-migration.md`](client-migration.md) — ordered playbook (2.7 → 3.0) |
 | know the current state of the Neural Helix, including what is broken | [`neural-helix.md`](neural-helix.md) |
 | understand the counter/condition plumbing the whole client hangs off | [`player-counters.md`](player-counters.md) |
 | work on doll levels, expansion, class and talent costs | [`doll-levelling.md`](doll-levelling.md) |
