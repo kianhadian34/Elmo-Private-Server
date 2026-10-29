@@ -461,8 +461,9 @@ namespace NTRSimulator.GameServer.Handlers
                 {
                     TalentId = request.TalentId,
                     GroupId = request.GroupId,
-                    Level = already,
-                    FKOIBNPGCME = { (uint)pointId },
+                    // Field 5 = [1]. Verified in game: this shape stops the phantom rewards that appear when the
+                    // point id is echoed back on an already-active node.
+                    FKOIBNPGCME = { already },
                 });
                 return;
             }
@@ -477,17 +478,20 @@ namespace NTRSimulator.GameServer.Handlers
             // prints ("Doll reaches level N") is not represented in these ids and is still unaccounted for.
             if (node.UnlockCondition != 0)
             {
-                List<SquadTalentGroupData> allNodes = tableService.GetTable<SquadTalentGroupData>();
+                // The condition is satisfied by this server when it is one we publish for the doll in the
+                // SC_CountSection achievement map — that is what tells the client the node is unlocked, so the
+                // server must agree or the two deadlock. Previously this required "at least one active node in an
+                // earlier group", which made a ROOT node with a condition (Lewis 1047001001 / 406401) permanently
+                // unactivatable: the client offered it and the server always refused.
+                Dictionary<uint, SortedSet<uint>> published = DollConditionCounters.ConditionsByDoll(tableService);
 
-                bool hasEarlierActiveNode = gun.TalentTree
-                    .Where(entry => entry.Value > 0)
-                    .Select(entry => allNodes.FirstOrDefault(row => row.PointId == (uint)entry.Key))
-                    .Any(row => row is not null && row.SquadTalentTreeGroup < node.SquadTalentTreeGroup);
+                bool conditionIsPublished = published.TryGetValue(gun.GunId, out SortedSet<uint>? dollConditions)
+                    && dollConditions.Contains(node.UnlockCondition);
 
-                if (!hasEarlierActiveNode)
+                if (!conditionIsPublished)
                 {
                     RefuseTalentActivation(connection, request,
-                        $"doll {gun.GunId} node {pointId}: condition {node.UnlockCondition} needs an earlier node");
+                        $"doll {gun.GunId} node {pointId}: condition {node.UnlockCondition} is not published for this doll");
                     return;
                 }
             }
@@ -517,7 +521,17 @@ namespace NTRSimulator.GameServer.Handlers
             }
 
             uint level = gun.TalentTree.TryGetValue(pointId, out uint existing) && existing > 0 ? existing : 1;
-            gun.TalentTree[pointId] = level;
+
+            // `TalentTree` is a Dictionary persisted as a JSON column through a value converter. EF tracks the
+            // property, not the dictionary's contents, so mutating it in place (`gun.TalentTree[id] = lvl`) marks
+            // nothing as changed and SaveChanges() writes no UPDATE — activation was silently lost on relog, which
+            // is why an already-activated node came back deactivated. Replacing the instance is what EF notices.
+            Dictionary<ulong, uint> updatedTree = new(gun.TalentTree)
+            {
+                [pointId] = level,
+            };
+
+            gun.TalentTree = updatedTree;
             db.SaveChanges();
 
             Log.Information("GunTalentLvUp: doll {Doll} node {Point} -> level {Level} ({Count} node(s) unlocked)",
@@ -527,10 +541,9 @@ namespace NTRSimulator.GameServer.Handlers
             {
                 TalentId = request.TalentId,
                 GroupId = request.GroupId,
-                Level = level,
-                // FKOIBNPGCME is the only unexplained field on the reply; treating it as the list of node ids that
-                // are now active. Without it the client accepted the packet but never marked the node as activated.
-                FKOIBNPGCME = { (uint)pointId },
+                // Field 5 = [level], matching retail's captured reply (`2a 01 01`). The deprecated `level` field is
+                // omitted. Echoing the point id here made repeat activations pay out rewards again.
+                FKOIBNPGCME = { level },
             });
         }
 

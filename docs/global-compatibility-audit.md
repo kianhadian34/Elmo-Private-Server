@@ -20679,3 +20679,30 @@ The invented `SC_GunRemouldingCoreBelong`/`LvUp` login push was reverted in `0db
 Fix reassembly, not capture: stitch the stream by overlap (retransmission-aware) instead of a strict `expect`
 pointer, or merge two captures of the same login so holes differ. Then the message id falls out, and the core can be
 implemented against real bytes.
+
+## Phase 240 — Neural Helix: activation, phantom rewards, and the persistence dead end
+
+**Verdict: two real bugs fixed and verified in game; relog restore remains unresolved and is now
+documented in full rather than half-solved.**
+
+Full record: `docs/neural-helix.md`.
+
+Fixed this phase:
+
+1. **Activation deadlock.** Our own validation refused every activation of a root node carrying a
+   condition (`GunTalentLvUp refused: ... condition 406401 needs an earlier node`) — a root has no
+   earlier node, so Lewis's whole tree was unactivatable while the client showed it as unlocked. A
+   conditioned node is now allowed when the condition is one we publish in the achievement map.
+2. **Phantom rewards.** The activation reply echoed the nine-digit point id in `FKOIBNPGCME`; that is
+   what marks activation, so unrelated nodes were re-marked and paid out. Both reply paths now send
+   `[level]` and omit the deprecated `level` field, matching retail's captured bytes
+   (`08 e9 07 | 10 a1 f1 e9 dc 03 | 2a 01 01`).
+3. **Activation was never saved.** `GunEntity.TalentTree` is a dictionary serialized to JSON by an EF
+   value converter; mutating it in place marks nothing modified, so `SaveChanges()` wrote no UPDATE.
+   The dictionary is now replaced instead of mutated. Verified by reading the nodes back off the wire
+   in the next login's `SC_Guns`.
+
+Still open: the client does not rebuild node activation from `Gun.talent_tree`, and activation
+messages replayed at login (point id and level) or on `CS_PublicTalentSkillItems` all left the node
+dark. Next candidates and the capture work needed to settle them are listed in `docs/neural-helix.md`
+§7 and §11. No invented protocol was left in the tree to paper over it.

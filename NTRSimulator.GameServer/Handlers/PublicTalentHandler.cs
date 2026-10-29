@@ -52,6 +52,25 @@ namespace NTRSimulator.GameServer.Handlers
                 reply.PublicSkillItems.Select(item => item.GunId).Distinct().Count());
 
             connection.Send(reply);
+
+            // Restore Neural Helix activation. `Gun.talent_tree` is persisted and comes back in `SC_Guns`, but the
+            // client does not build node activation from it (verified in game: stored ids re-sent at login still
+            // showed every node as "Activate Node"), and a replay pushed at login did nothing either — it arrived
+            // before the client had asked for talent state. This request IS that moment: the helix asks for it on
+            // open, so the replay is sent here, after the reply. Shape matches the click reply that visibly activates
+            // a node: FKOIBNPGCME = [level].
+            foreach (GunEntity gun in inventoryService.GetPlayerInventory<GunEntity>(connection.Account.Uid))
+            {
+                foreach (KeyValuePair<ulong, uint> node in gun.TalentTree.Where(entry => entry.Value > 0))
+                {
+                    connection.Send(new SC_GunTalentLvUp
+                    {
+                        TalentId = gun.GunId,
+                        GroupId = node.Key,
+                        FKOIBNPGCME = { node.Value },
+                    });
+                }
+            }
         }
     }
 }
