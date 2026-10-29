@@ -12,8 +12,8 @@ document. The code folder points here; this folder never points at scratch paths
 | Tool | Document | Status | Tool folder | Ends |
 |---|---|---|---|---|
 | Capture preflight/postflight | [`capture.md`](capture.md) | **verified** (29/29, live P267) | [`tools/capture/`](../../tools/capture/README.md) | worthless captures: wrong port/component, truncation, 443-only, loopback invisible, duplicate frames |
-| Capture decoder | [`gf2cap.md`](gf2cap.md) | **spec** | [`tools/gf2cap/`](../../tools/gf2cap/README.md) | plausible-but-wrong decodes; dropping every message ≥256 B; losing everything after the first hole |
-| Framing sweep | [`framing.md`](framing.md) | **spec** | [`tools/framing/`](../../tools/framing/README.md) | the one open decoder gap: `steam9`'s 344 KB stream |
+| Capture decoder | [`gf2cap.md`](gf2cap.md) | **verified** (11/11, P271) | [`tools/gf2cap/`](../../tools/gf2cap/README.md) | plausible-but-wrong decodes; dropping every message ≥256 B; losing everything after the first hole |
+| Framing sweep | [`framing.md`](framing.md) | **spec — deprioritised** | [`tools/framing/`](../../tools/framing/README.md) | was for `steam9`'s gap; that gap closed in P271, leaving no stream this tool is needed for |
 | Capture fixtures | [`captures.md`](captures.md) | **established** | [`tools/captures/`](../../tools/captures/README.md) | captures lost to scratch pruning; "which capture proves X" |
 | Log triage | *not written* | backlog | — | unanswered `CS_*` hangs, retry storms, wrong-install `Player.log` |
 | Table inspector/patcher | *not written* | backlog | — | repeated-field collapse, packed varints, unsafe table rebuilds |

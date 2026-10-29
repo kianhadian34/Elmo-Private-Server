@@ -33,8 +33,8 @@ Build output under this tree is **not** tracked: `.gitignore` excludes `tools/**
 | # | Tool | Folder | Status | Ends this failure class |
 |---|---|---|---|---|
 | 1 | capture preflight/postflight | `tools/capture/` | **verified** (29/29; live capture P267, hardened P268) | captures that were never valid: wrong port, wrong component, truncation, 443-only, loopback invisible, duplicate frames |
-| 2 | lossless decoder + coverage verdict | `tools/gf2cap/` | **spec** | decoders that return plausible-but-wrong output, and lose everything after the first hole |
-| 3 | framing sweep | `tools/framing/` | **spec** | the one documented open decoder gap: `steam9`'s 344 KB stream stops after 2–4 messages |
+| 2 | lossless decoder + coverage verdict | `tools/gf2cap/` | **verified** (11/11 fixtures, P271) | decoders that return plausible-but-wrong output, and lose everything after the first hole |
+| 3 | framing sweep | `tools/framing/` | **spec — deprioritised** | was aimed at `steam9`'s 344 KB stream; gf2cap now decodes it at 100 % (P271), so the hypothesis it tests is unsupported |
 | 4 | log triage (client + server) | `tools/ntrlog/` | backlog | "the client hangs": unanswered `CS_*` requests, retry storms, wrong-install `Player.log` |
 | 5 | table inspector/patcher | `tools/ntrtables/` | backlog | repeated-field collapse, packed varints, unsafe table rebuilds |
 | 6 | message coverage report | `tools/coverage/` | backlog | diffing handlers against the wrong enum |

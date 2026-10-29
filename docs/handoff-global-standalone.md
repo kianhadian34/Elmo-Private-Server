@@ -828,7 +828,7 @@ python tools/capture/capture.py stop
 If the verdict says **unusable** with 0 GF2 messages while counters moved, the adapter was wrong — re-run with
 `--comp <the other id>` before concluding anything about the client.
 
-## Resume here — 2026-10-29 (Phase 268, the capture tool is finished)
+## Resume here — 2026-10-29 (Phase 271, both tools finished: capture + gf2cap)
 
 **State:** the pipeline works end to end. A Steam `3.0.5388` session on **V2Ray TUN mode** was captured on the
 Xray Tunnel adapter: **1,467,622 packets, 0 drops, 74 s of game traffic, 65 messages / 22 ids / 100 % coverage**,
@@ -860,6 +860,16 @@ tail. `arm`/`status` now print a measured rate and the minutes of headroom; `--n
 `stop` removes the filter. Also settled: `All counters are zero.` is a zero (not unreadable), a pre-allocated
 `.etl` is not throughput, and an idle client is reported as idle rather than as a broken decode.
 
+**`gf2cap` is also finished (P271).** `tools/gf2cap/gf2cap.py` — `decode` / `ids` / `streams` / `verify`, exit
+`0` ≥ 99 % coverage, `1` 50–99 %, `2` below or a failed assertion. **11/11 fixtures pass `verify`**, and it
+decodes `steam9` at 100 % coverage with 0 holes, which closes the gap that `framing.py` was written for
+(that tool is now deprioritised). It is the only decoder in the project: `capture.py`'s private copy was
+deleted, so `capture.py stop` and `gf2cap decode` agree by construction.
+
+Corrections it established, all recorded in `EXPECT` with notes: steam6 is **241 messages / 133 encrypted**
+(not 242/134); `steam9` and `retail6` are **not** partial; `steam8` is a full session, not keepalives.
+
 **Next:** diff the 3.0 `SC_StageInto` against `dw.pcap`'s 2.7 payload — the camp field map we use was reverse
-engineered on 2.7/2.0 and has never been checked on 3.0. Then build `gf2cap`.
+engineered on 2.7/2.0 and has never been checked on 3.0. Then identify `21917` (12,447 B) and `21935`
+(1,537 B).
 

@@ -452,169 +452,52 @@ def append_marker(path: str, label: str) -> dict:
     return rec
 
 
-# ------------------------------------------------------------------ capture reading
+# ----------------------------------------------------------------------- capture reading
 
+def load_gf2cap():
+    """The decoder lives in `tools/gf2cap/`. One decoder, two tools.
 
-def frames(path: str):
-    """Yield (ts_seconds, linktype, frame_bytes), streaming, magic-sniffed.
-
-    The extension lies (pktmon writes pcapng as .pcap) and a TUN capture reaches gigabytes within a
-    minute, so this reads block by block instead of loading the file.
+    This file used to carry its own `frames`/`tcp_streams`/`walk_messages`/`quick_scan`. They drifted:
+    the local scan reported 73 messages where the real decoder reports 71 (it was printing the packet
+    count), so the copy is gone rather than kept in step by hand. Duplication here is how this project
+    once ended up with six decoder generations.
     """
-    with open(path, "rb") as fh:
-        magic = fh.read(4)
-        if magic == b"\x0a\x0d\x0d\x0a":  # pcapng
-            fh.seek(0)  # the magic was sniffed by consuming it; block walking starts at 0
-            linktypes: dict[int, int] = {}
-            while True:
-                head = fh.read(8)
-                if len(head) < 8:
-                    return
-                btype, blen = struct.unpack("<II", head)
-                if blen < 12:
-                    return
-                body = fh.read(blen - 12)
-                if len(body) < blen - 12:
-                    return
-                fh.read(4)  # trailing block length
-                if btype == 1:  # Interface Description Block
-                    linktypes[len(linktypes)] = struct.unpack_from("<H", body, 0)[0]
-                elif btype == 6:  # Enhanced Packet Block
-                    iface, ts_hi, ts_lo, caplen, _ = struct.unpack_from("<IIIII", body, 0)
-                    yield (((ts_hi << 32) | ts_lo) / 1_000_000,
-                           linktypes.get(iface, 1), body[20:20 + caplen])
-                elif btype == 3:  # Simple Packet Block
-                    origlen = struct.unpack_from("<I", body, 0)[0]
-                    yield 0.0, linktypes.get(0, 1), body[4:4 + origlen]
-            return
-        if magic in (b"\xd4\xc3\xb2\xa1", b"\x4d\x3c\xb2\xa1"):
-            endian = "<"
-        elif magic in (b"\xa1\xb2\xc3\xd4", b"\xa1\xb2\x3c\x4d"):
-            endian = ">"
-        else:
-            return
-        rest = fh.read(20)
-        if len(rest) < 20:
-            return
-        linktype = struct.unpack_from(endian + "I", rest, 16)[0]
-        while True:
-            hdr = fh.read(16)
-            if len(hdr) < 16:
-                return
-            ts_s, ts_us, caplen, _ = struct.unpack(endian + "IIII", hdr)
-            data = fh.read(caplen)
-            if len(data) < caplen:
-                return
-            yield ts_s + ts_us / 1_000_000, linktype, data
+    import importlib.util
+    path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                        "gf2cap", "gf2cap.py")
+    if not os.path.exists(path):
+        raise SystemExit(f"REFUSED: the decoder is missing — expected {path}")
+    spec = importlib.util.spec_from_file_location("gf2cap_decoder", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
-def tcp_streams(path: str, port_filter: int | None = None):
-    """→ (flows, port_hist, frame_count).
+def quick_scan(pcap: str, game_port: int | None = None) -> dict:
+    """Decode `pcap` through gf2cap and return the flat shape the verdict needs.
 
-    Handles both encapsulations: Ethernet if the link layer really is Ethernet, otherwise the
-    bare-IPv4 frames a TUN adapter emits under a fake Ethernet linktype (P227). Deduped by TCP
-    sequence because pktmon records each packet ~4× (P166).
-
-    `port_filter` keeps only payloads for flows touching that port — a TUN capture carries every
-    other byte on the machine, and retaining them costs gigabytes of RAM for no evidence.
+    Shapes are unchanged (`bytes_seen`, `bytes_decoded`, `coverage` as a 0-1 fraction, `ports`, `ids`,
+    `sizes`, `messages`, `stops`) so `verdict_for`, `cmd_stop` and the self-test keep working.
     """
-    flows: dict[tuple[int, int], dict[int, bytes]] = collections.defaultdict(dict)
-    ports: collections.Counter = collections.Counter()
-    n = 0
-    for _ts, lt, frame in frames(path):
-        n += 1
-        ip = frame
-        if lt == 1 and len(frame) > 14 and frame[12:14] == b"\x08\x00":
-            ip = frame[14:]
-        if len(ip) < 20 or (ip[0] >> 4) != 4 or ip[9] != 6:
-            continue
-        ihl = (ip[0] & 0x0F) * 4
-        tcp = ip[ihl:]
-        if len(tcp) < 20:
-            continue
-        sport, dport = struct.unpack_from(">HH", tcp, 0)
-        seq = struct.unpack_from(">I", tcp, 4)[0]
-        doff = (tcp[12] >> 4) * 4
-        payload = tcp[doff:]
-        ports[dport] += 1
-        ports[sport] += 1
-        if payload and (port_filter is None or port_filter in (sport, dport)):
-            flows[(sport, dport)].setdefault(seq, payload)
-    ordered = {}
-    for key, segs in flows.items():
-        ordered[key] = b"".join(segs[s] for s in sorted(segs))
-    return ordered, ports, n
-
-
-def walk_messages(buf: bytes):
-    """Walk GF2 main messages: [seq u16 LE][bodyLen u16 BE, XOR [enc,0]][enc u8][body].
-
-    `enc == bodyLen >> 8` (MainMessage.cs:110 — NOT /255). Returns (messages, stop_reason, stop_at).
-    """
-    msgs, i = [], 0
-    while i + 5 <= len(buf):
-        hi, lo, enc = buf[i + 2], buf[i + 3], buf[i + 4]
-        if enc:
-            hi ^= enc
-        blen = (hi << 8) | lo
-        if blen == 0:
-            return msgs, "zero-length body", i
-        if i + 5 + blen > len(buf):
-            return msgs, f"truncated body ({blen} B wanted, {len(buf) - i - 5} B left)", i
-        body = buf[i + 5 : i + 5 + blen]
-        j, ok, ids = 0, True, []
-        while j + 4 <= len(body):
-            mid, ln = struct.unpack_from("<HH", body, j)
-            if ln > len(body) - j - 4:
-                ok = False
-                break
-            ids.append((mid, ln))
-            j += 4 + ln
-        if not ok or j != len(body):
-            return msgs, "packets do not tile the body", i
-        msgs.append({"offset": i, "enc": enc, "body": blen, "packets": ids})
-        i += 5 + blen
-    return msgs, None, i
-
-
-def quick_scan(pcap: str, game_port: int | None):
-    """First-pass histogram. gf2cap supersedes this; it exists so `stop` can give a verdict."""
-    flows, ports, nframes = tcp_streams(pcap, port_filter=game_port)
-    hist = collections.Counter()
-    sizes = []
-    encrypted = 0
-    decoded = total = 0
-    stops = []
-    for (sport, dport), buf in flows.items():
-        if game_port and game_port not in (sport, dport):
-            continue
-        msgs, reason, at = walk_messages(buf)
-        total += len(buf)
-        for m in msgs:
-            decoded += 5 + m["body"]
-            if m["enc"]:
-                encrypted += 1
-            for mid, ln in m["packets"]:
-                hist[mid] += 1
-                sizes.append(ln)
-        if reason:
-            stops.append({"flow": f"{sport}->{dport}", "reason": reason, "offset": at})
+    gf = load_gf2cap()
+    analysis = gf.analyse(pcap, game_port)
+    merged = gf.merged(analysis)
     return {
-        "frames": nframes,
-        "flows": len(flows),
-        "ports": ports,
-        "bytes_seen": total,
-        "bytes_decoded": decoded,
-        "coverage": (decoded / total) if total else 0.0,
-        "messages": sum(hist.values()),
-        "encrypted": encrypted,
-        "ids": hist,
-        "sizes": sizes,
-        "stops": stops,
+        "frames": analysis["stats"]["frames"],
+        "flows": len(analysis["streams"]),
+        "ports": collections.Counter(analysis["stats"]["ports"]),
+        "bytes_seen": merged["bytes"],
+        "bytes_decoded": merged["decoded"],
+        "coverage": merged["coverage"] / 100.0,
+        "messages": merged["messages"],
+        "packets": merged["packets"],
+        "encrypted": merged["encrypted"],
+        "compressed": sum(s["gzip_payloads"] for s in analysis["streams"]),
+        "ids": merged["ids"],
+        "sizes": merged["sizes"],
+        "stops": [(flow, off, length) for flow, off, length in merged["holes"]],
+        "game_port": analysis["game_port"],
     }
-
-
-# --------------------------------------------------------------------------- checks
 
 
 def check_elevation(report: list) -> bool:

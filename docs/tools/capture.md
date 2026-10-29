@@ -186,7 +186,9 @@ verdict: REFUSED (1 blocking) — arm would produce nothing usable
 ## 8. Links
 
 - Recipe and failure table: [`docs/how-to-capture.md`](../how-to-capture.md)
-- Decoder it feeds: [`docs/tools/gf2cap.md`](gf2cap.md)
+- Decoder it feeds: [`docs/tools/gf2cap.md`](gf2cap.md) — since P271 `quick_scan` is a thin adapter over
+  `gf2cap`, and the private copy that used to live here (165 lines) is deleted. `capture.py stop` and
+  `gf2cap decode` report the same numbers by construction, not by being kept in step by hand.
 - Fixtures: [`docs/tools/captures.md`](captures.md)
 - Audit: P116/P117 (TUN vs proxy), P161 (proxy env), P166 (TUN framing), P237 (the mechanical list),
   **P265/P266 (this tool)**

@@ -1,14 +1,21 @@
 # `tools/gf2cap/` — capture decoder with a coverage verdict
 
-**Status: spec. Not implemented.** Document: [`docs/tools/gf2cap.md`](../../docs/tools/gf2cap.md).
+**Status: verified (P271).** 11/11 fixtures pass `verify`; decodes `steam9` at 100 % coverage.
+Document: [`docs/tools/gf2cap.md`](../../docs/tools/gf2cap.md).
 
 Decodes a `.pcap`/`.pcapng` into GF2 main messages and, unlike every previous generation, **refuses to be
 believed when coverage is low**.
 
 ```text
-python tools/gf2cap/gf2cap.py decode <capture> [--out DIR] [--expect id:file,...]
-python tools/gf2cap/gf2cap.py verify <capture>          # self-test against tools/captures/
-python tools/gf2cap/gf2cap.py ids <capture>             # per-id histogram
+python tools/gf2cap/gf2cap.py decode  <capture> [--port N] [--out DIR] [--stream ...] [--json] [--expect id:file]
+python tools/gf2cap/gf2cap.py verify  <capture>         # the documented assertions for that fixture
+python tools/gf2cap/gf2cap.py ids     <capture>         # per-id histogram, largest payload each
+python tools/gf2cap/gf2cap.py streams <capture>         # 4-tuples, epochs, byte counts, holes
+
+Exit: 0 ≥ 99 % coverage · 1 50–99 % (usable with holes, reported) · 2 below 50 % or a failed assertion.
+
+It is also the decoder behind `tools/capture/capture.py`: that tool's private copy was deleted in P271, so
+`capture.py stop` and `gf2cap decode` now report the same numbers by construction.
 ```
 
 It is the tracked replacement for six scratch decoders (`gf2cap.py`, `decode_capture.py`, `final_decode.py`,

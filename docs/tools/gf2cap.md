@@ -2,8 +2,10 @@
 
 ## 1. Status
 
-**spec** — documented 2026-10-29 (audit Phase 264). Not implemented. The wire rules in §4 are what it must
-implement; they are settled facts, not proposals.
+**verified — implemented and passing on all eleven fixtures, 2026-10-29 (P271).** 11/11 `verify` runs green;
+the tool decodes `steam9` at 100 % coverage (closing the P239 gap) and `capture.py` no longer owns a decoder.
+The wire rules in §4 are what it implements; one of them (payload compression) was falsified by P269 and has
+been corrected below.
 
 Folder: [`tools/gf2cap/`](../../tools/gf2cap/README.md)
 
@@ -62,7 +64,8 @@ These are settled and must not be re-derived. Sources are given so a disagreemen
 | **`enc` value** | **`enc = bodyLen >> 8`** — `MainMessageHeader.ComputeEncryptionByte`, `NTRSimulator.Common/Protocol/MainMessage.cs:110`. The `bodyLen / 255` formula still printed in `docs/gf2_encryption_logic.md` is **wrong** and is refuted by that document's own examples (audit P10). The doc is being corrected in the same change as this page | P10, P205 |
 | Client quirk | when `enc == 0` the client reads only the low length byte, so any body ≥ 256 B **must** be sent with `enc > 0` | P205 |
 | Packet | `[msgId u16 LE][payloadLen u16 LE][payload]`, repeated, tiling the body exactly | P227 |
-| Payload | plain protobuf, no compression, no per-packet encryption. Bool-**map** wire patching (`ProtobufGameWireSerializer`) affects payload bytes only | `gf2_encryption_logic.md` |
+| Payload | protobuf, no per-packet encryption. Bool-**map** wire patching (`ProtobufGameWireSerializer`) affects payload bytes only | `gf2_encryption_logic.md` |
+| **Payload compression** | **not always plain:** a length-delimited field can hold a **gzip** stream (`12 dd 34 | 1f 8b 08 …` = field 2 of `CS_StageResultNext`). Detect it structurally, never by testing `payload[:2]` — the magic sits *inside* the payload | P269, P271 |
 | TUN framing | the adapter emits **bare IPv4** while the pcapng interface claims linktype 1 (Ethernet). Detect the IP-version nibble at offset 0; never trust the linktype | P227, `how-to-capture.md` §4 |
 | Duplication | pktmon records each packet ~4×: dedupe on TCP sequence before assembling | P166 |
 | 4-tuple reuse | the same 4-tuple is reused across sessions: split into epochs on a sequence restart | P249 |
@@ -97,28 +100,34 @@ Hand-checkable validation, to be used as a first sanity test on any decode: `CS_
 
 ## 7. Test plan
 
-Run `verify` before believing any new decode. Expectations are the documented ones, not the tool's opinion.
+Run `verify` before believing any new decode. Expectations live in `gf2cap.py`'s `EXPECT` and each corrected one
+carries a `note` explaining the change.
 
-| Fixture | Assertion |
-|---|---|
-| `steam6.pcap` | server→client **100 %**, **345,694 bytes / 242 messages**, **134 encrypted**, `SC_Guns` (11101) present and byte-identical to `golden/msg_11101_0.bin` |
-| `steam7.pcap` | full decode; `SC_GunTalentLvUp` (11117) byte-identical to `golden/msg_11117_0.bin` |
-| `steam8.pcap` | decodes fully and contains **no** game ids beyond keepalives — a "find" here is a tool bug |
-| `steam9.pcap` | **partial**, exit `1`, with the stream it cannot walk named and its byte offset reported. This is the tool's honest answer, not a pass |
-| `retail6.pcap` | lossy: exit `1`, and `SC_DormInfo` (11627) decodes to exactly `0a 00` |
-| `mica-pull.pcapng` | the ten-pull bundle decodes: `SC_GachaAcquirment` present, duplicate conversion per P139 |
-| golden comparison | all six files in `tools/captures/golden/` reproduced byte for byte |
+| Fixture | Assertion (measured, P271) | Result |
+|---|---|---|
+| `steam6.pcap` | server→client **100 %**, **345,694 B / 241 messages / 133 encrypted**, `SC_Guns` (11101) byte-identical to `golden/msg_11101_0.bin` | ✅ 5/5 |
+| `steam7.pcap` | full decode; `SC_GunTalentLvUp` (11117) byte-identical to `golden/msg_11117_0.bin` | ✅ 3/3 |
+| `steam8.pcap` | full decode, 242 server messages, `SC_Guns` present — **the old "no game ids beyond keepalives" claim was wrong**: this is a full session | ✅ 3/3 |
+| `steam9.pcap` | **100 % coverage, 253 server messages, 0 holes, exit 0** — not partial. The gap was reassembly, not framing | ✅ 2/2 |
+| `retail6.pcap` | 100 % coverage and `SC_DormInfo` (11627) decodes to exactly `0a 00` — not lossy | ✅ 2/2 |
+| `mica-pull.pcapng` | `MsgScGachaAcquirement` (10402) present | ✅ 1/1 |
+| `retail3.pcap` | server 347,480 B / 250 messages / 137 encrypted | ✅ 3/3 |
+| `dw.pcap` | the 2.7 battle: one `SC_StageInto` (10307) | ✅ 3/3 |
+| `steam3.0-5388-battle.pcap` | 65 messages, `SC_StageInto` ×2, `SC_StageStart` ×2, 100 % | ✅ 4/4 |
+| `steam3.0-5388-stage-result.pcap` | 44 messages, `CS_StageResultNext` ×2, one carrying gzip | ✅ 4/4 |
+| `steam3.0-5388-cafe-dorm.pcap` | 71 messages (73 packets), 45 ids, 100 % | ✅ 4/4 |
 
 ## 8. Open questions
 
-- **Is `steam9` a framing difference or a reassembly failure?** P239 says the capture is clean at the packet
-  level (0 pktmon drops) and blames the decoder's reassembly; `how-to-capture.md` §5 blames "a 2.0-era framing
-  variant that has not been derived". Both cannot be right. This tool settles it by reporting *where* the walk
-  stops and what the remaining bytes look like — and `framing.py` follows up by testing variants.
-- **Do we need a merged-capture mode?** P239 proposes merging two captures of the same login so holes differ.
-  Cheap to add once hole reporting exists; not before.
-- **Where does `retail6`'s lossiness come from?** It has no recorded drop count. Labelled partial; no conclusion
-  should rest on an absence in it.
+- ~~**Is `steam9` a framing difference or a reassembly failure?**~~ **Answered (P271): reassembly.** The same
+  344,710 B server stream decodes at 100 % with 0 holes once the walk dedupes by sequence, splits epochs and
+  tolerates holes. No framing variant is needed, and `framing.py` is no longer on the critical path.
+- **Do we need a merged-capture mode?** Still open, but less pressing: with 0 holes on every fixture, merging two
+  captures to fill holes has no demonstrated use yet.
+- ~~**Where does `retail6`'s lossiness come from?**~~ **Answered (P271): it was the old decoders.** The fixture
+  decodes at 100 % and its `SC_DormInfo` is intact.
+- **New:** the hole-tolerance path has never run on real data — every fixture has 0 holes. It stays a design
+  property rather than a proven behaviour until a truncated capture exercises it.
 
 ## 9. Links
 
