@@ -1167,6 +1167,32 @@ namespace NTRSimulator.GameServer.Handlers
             connection.Send(1, response);
         }
 
+        /// <summary>Builds the room's "player's set" payload: one entry per doll the account owns.</summary>
+        /// <remarks>
+        /// Shared with the login push in <c>LoginHandler</c> because the 3.0.5400 client **never requests**
+        /// <c>CS_LobbyGetGunSetting</c> (every 2.7 session asked for it once), so answering only on request
+        /// left the refitting room without the list it filters against: a doll pulled afterwards was in
+        /// <c>SC_Guns</c> but absent from the room (P242).
+        /// </remarks>
+        internal static SC_LobbyGetGunSetting BuildGunSetting(IInventoryService inventoryService, uint uid)
+        {
+            SC_LobbyGetGunSetting response = new();
+
+            foreach (GunEntity gun in inventoryService.GetPlayerInventory<GunEntity>(uid))
+            {
+                response.Guns.Add(new JBHAOOEHJOO
+                {
+                    GunId = gun.GunId,
+                    CostumeId = gun.CostumeId,
+                    CostumeParts = gun.CostumeParts,
+                    PFPHNDEDJHN = 0,
+                    PFIECLBKOMF = 0,
+                });
+            }
+
+            return response;
+        }
+
         public override void HandleLobbyGunCostumeParts(CS_LobbyGunCostumeParts request, Connection connection)
         {
             connection.Send(new SC_LobbyGunCostumeParts());

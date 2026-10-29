@@ -4,7 +4,7 @@
 > patcher were all built against `2.7.4330`. Treat every version-specific claim below as *2.7-era* until the
 > migration in `docs/README.md` is done, and re-verify message ids and table layouts against the new build.
 
-Last updated: 2026-10-29 (after Phase 241 — 3.0.5400 client reaches the lobby). Read this first, then `docs/audit/` (index: `audit/README.md`).
+Last updated: 2026-10-29 (after Phase 242 — 3.0.5400 content gates are date-driven). Read this first, then `docs/audit/` (index: `audit/README.md`).
 
 **Current workstream: the Neural Helix.** Read [`docs/neural-helix.md`](neural-helix.md) before touching talents,
 counters or the dorm/remolding gates — it records what is fixed, what is verified in game and what is still open,
@@ -252,6 +252,14 @@ Rules that save time:
    `BattleDirector`, a string logged every frame, appears in none of the 34 assemblies. The runtime code lives
    in the `*_HUDll.u` hot-update payloads. This also voids P158's "0 methods reference costume_parts" claim as
    evidence; the live experiments remain the support for the accessory limitation.
+0a. **Content gates on 3.0.5400 are date-driven (P242).** New dolls/banners appear only when the server
+   clock is inside the table window; `scripts/run-server-global-3.0.cmd` pins `NTR_SERVER_TIME=1793349000`
+   (2026-10-30 12:00) for that reason. Two server defects were also fixed and should be kept regardless:
+   `SC_Index` type 10 is now derived from `GunData` × ownership (the literal ended at `1077` and hardcoded the
+   old account's flags), and `SC_LobbyGetGunSetting` is pushed at login (the 3.0 client never requests it,
+   the 2.7 one always did). The `us/GachaData.bytes` window patch is now redundant and can be reverted from
+   `GachaData.bytes.orig-backup`.
+
 0. ~~**3.0.5400 migration — client reaches the lobby (P241).**~~ **Login verified on 3.0.5400**: `CS_Login`
    answered, 175 sequenced packets, no download or force-update gates. The patcher needed a fourth profile
    (image `0x05E1C000`) and the server needed the official `ResVersion 3.0.5400.15024.28917`. **Still 2.7-era:
@@ -317,6 +325,11 @@ Everything below is verified in game unless marked otherwise. Full reasoning liv
 
 ### The one thing not to get wrong
 
+**The clock gates CONTENT, not just banners — dolls included.** Doll availability on `3.0.5400` is
+date-gated by `SC_Sync.timestamp` exactly like a banner card: with the host clock before the rotation's
+start (`2026-10-29 16:30`) the new dolls were absent from the refitting room in **both** tabs, and no table
+or message change fixed it. `NTR_SERVER_TIME` set past the start made them appear (P242). Check
+`SC_Sync.timestamp` against the table windows **before** touching tables — see the old note below.
 **Do not pin the server clock to make banners behave.** `StaticConfig.ServerTimeUnix` now follows the host
 clock, and that clock **selects the banner rotation**: the client carries the whole shipped schedule and lists
 the entries whose window contains it. Pinning to 2026-05-23 (P131) made banners stop disappearing *and silently
@@ -568,3 +581,11 @@ rewritten and condition ids moved.
 
 **Next after this:** stage the 3.0 tables into the server (back them up first — they are not in git and the
 E: backup has no `Table/` directory), then re-test each subsystem in game.
+
+### Phase 242 — the date gate (do this first next time)
+
+1. Print `SC_Sync.timestamp` and compare it to the window in the table (`GachaData.start/end`, and the
+   doll's availability). A rotation that starts later today reads as "everything missing".
+2. `NTR_SERVER_TIME=<epoch>` in `scripts/run-server-global-3.0.cmd` is the lever; no system clock change needed.
+3. Only then look at tables or messages. This phase burned three layers (banner list, costume table, index
+   literal) on a symptom a single clock comparison explains.

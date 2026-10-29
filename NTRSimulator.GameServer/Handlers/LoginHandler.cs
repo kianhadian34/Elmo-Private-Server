@@ -843,6 +843,15 @@ namespace NTRSimulator.GameServer.Handlers
                 connection.Send(new SC_NewGun { Gun = gun.ToProtoGunCharacter() });
             }
 
+            // The refitting room filters its two tabs on this payload ("player's set"), and the 3.0.5400 client
+            // never requests it -- every 2.7 session asked once. Answering only on request therefore left the room
+            // with an empty set while SC_Guns said the doll was owned, which is why a freshly pulled doll appeared
+            // nowhere (P242). Pushed here on channel 1, the same way the handler replies.
+            SC_LobbyGetGunSetting roomSet = LobbyHandler.BuildGunSetting(inventoryService, connection.Account.Uid);
+            Log.Information("Login: pushing LobbyGetGunSetting with {Count} doll(s) [{Ids}]",
+                roomSet.Guns.Count, string.Join(",", roomSet.Guns.Select(gun => gun.GunId)));
+            connection.Send(1, roomSet);
+
             // ...and the weapons, which retail also enrols separately at login: `SC_NewGunWeapon` (11022) carries a
             // GunWeaponLite and `SC_GunWeaponBelong` (11032) is the `{weapon row id, doll id}` edge (retail6:
             // weapon 6 -> doll 1024). `Gun.weapon_id` (field 62) only references a row; without this pair the client

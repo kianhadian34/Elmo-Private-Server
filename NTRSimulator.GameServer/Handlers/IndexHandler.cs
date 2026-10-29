@@ -1,12 +1,14 @@
 using NTRSimulator.Common.Networking;
 using NTRSimulator.Common.Proto;
+using NTRSimulator.Common.Table;
 using NTRSimulator.Database.Entities;
 using NTRSimulator.GameServer.Services;
 
 namespace NTRSimulator.GameServer.Handlers
 {
     public sealed class IndexHandler(
-        IInventoryService inventoryService) : IndexHandlerBase
+        IInventoryService inventoryService,
+        ITableService tableService) : IndexHandlerBase
     {
         public override void HandleIndex(CS_Index request, Connection connection)
         {
@@ -672,6 +674,19 @@ namespace NTRSimulator.GameServer.Handlers
             }
 
             //connection.Send(2, scIndex);
+            // `Index` type 10 is the **doll-obtained** map the refitting room filters on: true = the player has
+            // her. The literal above hardcodes those flags for the account as it stood in 2.7, so a doll pulled
+            // afterwards stayed `false` and was invisible in *both* tabs -- the roster (`SC_Guns`) said she was
+            // owned while the index said she was not (P242). Derive the whole map from real ownership instead of
+            // patching the literal: every doll the table knows, flagged by the inventory.
+            HashSet<uint> ownedDolls =
+                [.. inventoryService.GetPlayerInventory<GunEntity>(connection.Account.Uid).Select(gun => gun.GunId)];
+
+            foreach (GunData doll in tableService.GetTable<GunData>())
+            {
+                scIndex.Indices[10u].Details[doll.Id] = ownedDolls.Contains(doll.Id);
+            }
+
             connection.SendAutoEncrypted(scIndex);
         }
 
