@@ -874,7 +874,16 @@ they were previously inferred from parse failures, which located this loss 11 kB
 Corrections it established, all recorded in `EXPECT` with notes: steam6 is **241 messages / 133 encrypted**
 (not 242/134); `steam9` and `retail6` are **not** partial; `steam8` is a full session, not keepalives.
 
-**Battle structure (P273–P274).** The 2.7 camp map holds on 3.0: `camps` = f9, unit = wrapper with `f1` = doll
+**Battle structure (P273–P275).** The per-unit growth is **equipment, not level**: `core.f30` is an equipment
+block of fixed slot arrays — six `f6` fixed-key slots (`f1` = key id, `f4` = doll), three `f8` universal-key
+entries (`f2` = 901xxx key id, `f3` = doll), four `f9` attachment slots (`f1` = slot id), plus `f11` per-slot
+contributions. Every slot exists on every doll and is **empty** at low level; 3.0 added the four `f9` slots
+(2.7 has none). Our `BuildRecordTail` emits six empty slots and no `f8`/`f9`, i.e. it reports "no keys, no
+attachments" even for dolls whose keys are in the database. Also: `f62` is a value equal to `f30.f11.f1` in
+all 12 sampled units, not a schema marker; `f22` is 27 entries in every 3.0 unit (the earlier 108 was a
+cross-unit total).
+
+**Battle structure (P273–P274) — earlier summary.** The 2.7 camp map holds on 3.0: `camps` = f9, unit = wrapper with `f1` = doll
 record, and the record's outer fields are unchanged. Genuine 3.0 changes at comparable level: talent block
 `f30` 7 → 13 entries (adds `f5`, `f9`, `f10`), stat map `f22` 14 → 26 entries, `f41` removed. **Not** version
 changes, despite P273: `f11 auto` and `f21 formation_id` are conditional (a manual 3.0 battle omits both), and
