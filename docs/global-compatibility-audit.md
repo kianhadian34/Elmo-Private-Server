@@ -11,7 +11,7 @@
 | [`audit/03-phases-100-149.md`](audit/03-phases-100-149.md) | 100–149 | 42 |
 | [`audit/04-phases-150-199.md`](audit/04-phases-150-199.md) | 150–176 | 23 |
 | [`audit/05-phases-200-240.md`](audit/05-phases-200-240.md) | 205–240 | 24 |
-| [`audit/06-phases-241-300.md`](audit/06-phases-241-300.md) | 241–264 | 17 |
+| [`audit/06-phases-241-300.md`](audit/06-phases-241-300.md) | 241–270 | 23 |
 
 The split was verified lossless: 15,855 non-blank lines, 0 missing, 0 extra, original order preserved.
 Only chapter headings were normalised to `## Phase N — title`; all body text is unchanged.

@@ -25,7 +25,13 @@ The rule this page enforces: **a claim cites a committed fixture, or it is label
 | If you need… | Capture | Phase | Note |
 |---|---|---|---|
 | the duplicate-conversion contract (`item_id` = doll, `ext_items { CoreItemId: 30 }`, no `item_num`) | `mica-pull.pcapng`, `retail-gacha.pcapng` | P139 | ten-pull bundle; second capture for cross-check |
-| **the 2.7 battle camp structure** (`SC_StageInto` 10307, unit = wrapper whose `f1` is the doll record) | `dw.pcap` | P176 | the only 2.7 game-protocol capture; real Ethernet, tcp/7001, 392 packets |
+| the **richest** 3.0 session (45 ids: dorm, sim café, dark zone) | `steam3.0-5388-cafe-dorm.pcap` | P270 | 73 messages; two unmapped ids |
+| an **unmapped** message (21917, 12.4 kB) | `steam3.0-5388-cafe-dorm.pcap` + `golden/msg_21917_3.0-5388.bin` | P270 | not in `MsgId.cs` nor the 2,946-name generated enum |
+| a **gzip-compressed** client message (`CS_StageResultNext`) | `steam3.0-5388-stage-result.pcap` + `golden/msg_10312_6752B_3.0-5388.bin` | P269 | field 2 is `1f 8b` — inflates 6,749 → 61,787 B |
+| a **3.0 battle cycle** — `StageStart` → `UsableGuns` → `Into` → `Result` → `Next` | `steam3.0-5388-battle.pcap` | P267 | the first 3.0-era capture in the project; 65 messages, 22 ids, 100 % coverage |
+| the **3.0** `SC_StageInto` camp shape (until P267 only known on 2.7 and 2.0) | `steam3.0-5388-battle.pcap` + `golden/msg_10307_3.0-5388.bin` | P267 | 4,326 B — diff it against `dw.pcap`'s 2.7 payload before trusting the old field map on `3.0.5388` |
+| a 3.0 counter push (`SC_PlayerCounterSync`), 31 of them in 74 s | `steam3.0-5388-battle.pcap` + `golden/msg_20038_3.0-5388.bin` | P267 | the density the counter work kept citing |
+| the 2.7 battle camp structure | `dw.pcap` | P176 | the only 2.7 game-protocol capture |
 | the length-mask rule in one clean example (901-byte body, `enc = 3`) | `dw.pcap` | P205 | header `f6 00 00 85 03` |
 | a **populated** `SC_DormInfo` (215 B, per-doll map + costume→scene) | `steam6.pcap` | P237 | disproves "the dorm is always empty" |
 | an **empty** `SC_DormInfo` (`0a 00`) | `retail6.pcap` | P231 | an account with no dorm dolls — not retail behaviour |

@@ -15,11 +15,11 @@ both copies are kept, because both were written.
 | [`03-phases-100-149.md`](03-phases-100-149.md) | 100–149 | 42 |
 | [`04-phases-150-199.md`](04-phases-150-199.md) | 150–176 | 23 |
 | [`05-phases-200-240.md`](05-phases-200-240.md) | 205–240 | 24 |
-| [`06-phases-241-300.md`](06-phases-241-300.md) | 241–264 | 17 |
+| [`06-phases-241-300.md`](06-phases-241-300.md) | 241–270 | 23 |
 
-Total: **187 chapter headings** across the six era files — 49 + 32 + 42 + 23 + 24 + 17, counted with
+Total: **193 chapter headings** across the six era files — 49 + 32 + 42 + 23 + 24 + 23, counted with
 `grep -cE '^## (Phase|Phases)'`. The earlier "193 / 194 chapters" figures were inflated by the `06` row, which
-claimed 23–24 chapters while the file holds 17.
+claimed 23–24 chapters while the file held 17.
 
 ## 01-phases-002-049.md
 
@@ -237,6 +237,12 @@ claimed 23–24 chapters while the file holds 17.
 | 262 | The three key rings: six defects fixed, and the Common Key unlock marked deferred / brute-forced | 905 |
 | 263 | A universal key lives in one ring — move it on install, repaint the doll that lost it | 940 |
 | 264 | Tooling: a tracked home for the capture pipeline, and two facts the fixtures settled | 981 |
+| 265 | `capture`: the arming tool, and the two defects its own checks found | 1075 |
+| 266 | Steam is a valid capture target; three blind checks fixed; why the live session cannot be captured | 1139 |
+| 267 | The first live capture: a 3.0.5388 battle, 1.47 M packets, 0 drops | 1230 |
+| 268 | Closing the two gaps before calling the capture tool finished | 1319 |
+| 269 | `CS_StageResultNext` is gzip-compressed on 3.0, and the capture tool proves it | 1389 |
+| 270 | Tightening that disproved its own first answer: what a live capture can actually prove | 1456 |
 
 *Line numbers verified 2026-10-29. The six anchors for 250–262 previously read 6–10, which pointed into Phase
 241; the Phase 263 row added by `44760bc` also carried `6` and is now `940`.*

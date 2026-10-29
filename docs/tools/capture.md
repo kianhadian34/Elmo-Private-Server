@@ -2,114 +2,191 @@
 
 ## 1. Status
 
-**spec** — documented 2026-10-29 (audit Phase 264). Not implemented. Nothing may cite its output as evidence
-until it is implemented and its own self-test passes.
+**verified, 29 assertions passing 2026-10-29 (P265–P268).** Proven end to end on a live retail
+session (P267) and hardened against long-session volume (P268). Steam retail is an accepted capture target
+(passive observation only); the adapter is chosen from the route the game traffic actually takes; and the
+refusal message names the process absorbing a loopback session.
 
-Folder: [`tools/capture/`](../../tools/capture/README.md)
+**Still unverified: a real capture of game traffic.** Every path up to and including a live pktmon capture is
+proven, but no session has yet been captured end to end — the only client running was sitting at a title screen
+whose game socket is relayed through ExitLag onto loopback (see §7).
+
+Folder: [`tools/capture/`](../../tools/capture/README.md) · code: `tools/capture/capture.py` (stdlib only)
 
 ## 2. Why it exists
 
 Captures in this project fail silently in at least eleven distinct ways, and each failure has already cost a
-session. This is not a theory: [`docs/how-to-capture.md` §6](../how-to-capture.md) is a table of them, and the
-audit logs the incidents behind it.
+session. [`docs/how-to-capture.md` §6](../how-to-capture.md) is a table of them; the audit logs the incidents.
 
 | Incident | Symptom | What it cost |
 |---|---|---|
-| `pktmon filter add -i <ip>` without `-d IPv4` (P237) | `Packets total: 0`, filter listed as if valid | a whole arm/run cycle, twice |
-| `-c 97` used instead of `--comp 97` (P237) | `-c` is `--capture`; the component filter silently did nothing | one run |
-| TUN component id remembered from a previous session (P237, §6) | `'97' is not a valid component Id` after every V2Ray restart | one run per restart |
-| game port assumed to be `7001` (§6) | retail moved it: `7010`, `7013`, `7014`, `7015`, `7016`, `7022` all observed | an empty capture read as "the client sends nothing" |
-| game had no game socket at that moment (§6) | 0 packets; the title screen was still up | one run |
-| screen was static (P162/P237, `steam8`) | 4,529 packets of keepalives, no game protocol | a decoder pass that found nothing, correctly |
-| `--pkt-size` left at the 128-byte default (§6) | every payload truncated, every message unparseable | two runs, plus a false "framing is different" hypothesis |
-| capture taken with the system proxy on (P116, corrected in P117) | TUN answered `200` with **0 bytes** for `https://127.0.0.1/…` while the server logged **0** requests | the empty body was read as a server fault |
-| full-machine capture instead of one component (P237) | 884 drops, 6.5 KB of a session | a decode that "proved" absence |
-| pktmon records each packet ~4× (P166) | every count is 4× the truth | message-count comparisons between tools disagreed |
-| single lost segment (P237) | the linear decoder abandoned 6.4 KB of a 6.5 KB session | the wrong conclusion that the stream could not be decoded |
+| `pktmon filter add -i <ip>` without `-d IPv4` (P237) | `Packets total: 0`, filter listed as valid | two arm/run cycles |
+| `-c 97` used instead of `--comp 97` (P237) | `-c` means `--capture`; the component filter did nothing | one run |
+| TUN component id remembered across sessions (P237) | `'97' is not a valid component Id` after a V2Ray restart | one run per restart |
+| game port assumed `7001` (§6) | retail moved it: 7010, 7013, 7014, 7015, 7016, 7022 all observed | an empty capture read as "the client sends nothing" |
+| no game socket at that moment (§6) | 0 packets; the title screen was still up | one run |
+| static screen (P162, `steam8`) | 4,529 packets of keepalives, no protocol | a decode pass that correctly found nothing |
+| `--pkt-size` left at 128 (§6) | every payload truncated, nothing parses | two runs and a false "framing differs" theory |
+| system proxy on (P116, corrected P117) | TUN answered `200` with **0 bytes** while the server logged **0** requests | an empty body read as a server fault |
+| full-machine capture (P237) | 884 drops, 6.5 KB of a session | a decode that "proved" absence |
+| pktmon records each packet ~4× (P166) | every count is 4× the truth | tools disagreed on message counts |
+| one lost segment (P237) | the linear decoder abandoned 6.4 KB of a 6.5 KB session | the wrong conclusion |
 
-The pattern is always the same: **the capture looked like a result**. The tool's job is to make an invalid
+The pattern is always the same: **the capture looked like a result.** This tool's job is to make an invalid
 capture impossible to mistake for a valid one.
 
 ## 3. Interface
 
 ```text
-python tools/capture/capture.py probe            # readiness report only; starts nothing
-python tools/capture/capture.py arm  [--name N]  # validate, start pktmon, prove traffic, write marker file
-python tools/capture/capture.py mark "text"      # append a timestamped screen marker
-python tools/capture/capture.py stop             # stop, etl2pcap, verdict, print the one-line summary
-python tools/capture/capture.py status           # current session: file size, counters, drops, duration
+python tools/capture/capture.py probe     [--comp ID]              # read-only readiness report
+python tools/capture/capture.py arm       [--comp ID] [--name LABEL] [--settle SECS]
+                                          [--file-size-mb MB] [--wait-peer SECS] [--force]
+python tools/capture/capture.py mark      "dorm screen" [--session DIR]
+python tools/capture/capture.py status    [--session DIR]
+python tools/capture/capture.py stop      [--session DIR] [--force]
+python tools/capture/capture.py self-test [--verbose] [--plumbing] [--comp ID]
+python tools/capture/capture.py arm --name L [--wait-peer N] [--no-filter] [--file-size-mb 4096]
 ```
 
 | Exit | Meaning |
 |---|---|
-| `0` | usable: capture stopped cleanly, 0 drops, both directions present, game protocol ids seen |
-| `1` | usable but degraded: drops > 0, or one direction missing — **label it partial in any write-up** |
-| `2` | refused / not usable: no game socket, no non-loopback peer, 0 packets, TLS-only, or a validation step failed |
+| `0` | usable: clean stop, 0 drops, game messages decoded on the right port |
+| `1` | usable but degraded: drops, holes, TLS share, or counters unreadable — **label it partial** |
+| `2` | refused / not usable: no client, loopback-only peers, 0 packets, TLS-only, no GF2 messages |
 
-`arm` refuses unless **all** of these hold, and names the failing one:
+Sessions live **outside the repository** under `~/gf2-captures/<timestamp>-<label>/`:
 
-1. a `GF2_Exilium` process exists **and** its image path is under the standalone install (never `steamapps`);
-2. that pid holds at least one **established non-loopback** TCP connection — i.e. there is game traffic to see;
-3. the TUN component id was resolved **in this run** from `pktmon component list`;
-4. `pktmon status` shows a running session and `pktmon counters` moves between two samples 30 s apart;
-5. a written marker file exists, so screen slices are possible afterwards.
+```
+session.etl     pktmon's own file (pre-allocated — its size is not readiness)
+session.pcap    after stop
+session.json    pid, image, client kind, reference_only, peer, port, component, counts, verdict
+markers.jsonl   timestamped screen markers, one JSON object per line
+```
 
-`stop` computes the verdict from: `etl2pcap`'s `Packets total` / `Packet drop count`, a **port histogram**, and
-a first-pass id histogram from `gf2cap`. A histogram dominated by `443` exits `2` with "went out over TLS —
-nothing decodable".
+`arm` refuses unless all of these hold, and names the failing one:
+
+1. the shell is **elevated** (`pktmon start` requires it) — `IsUserAnAdmin`, not a failed attempt;
+2. a `GF2_Exilium` process exists **and** is a capturable install — standalone Darkwinter, Steam retail, or CN
+   (the last flagged reference-only). An unrecognised image is refused;
+3. that pid holds an **established non-loopback** peer: 7000–7999 preferred, otherwise the lowest;
+4. an adapter was resolved **in this run** — from the peer's **route** where possible (§5), else the tunnel;
+5. no capture is already armed;
+6. after starting, `pktmon counters` **moves** between two samples.
+
+`--wait-peer N` waits up to N seconds for the game socket to appear before arming — arm first, log in second,
+and the capture starts at the login instead of after it. The wait is for the *precondition*; it does not skip it.
 
 ## 4. Invariants
 
-- **Must not** start a capture before step 2 passes. An armed capture with no traffic is the failure this tool
-  exists to prevent.
-- **Must not** filter by port by default. Ports move between sessions; filtering is what silently matched nothing.
-- **Must not** use the default `--pkt-size`. Full packets, always.
+- **Must not** start a capture before the peer check passes. An armed capture with no traffic is the failure
+  this tool exists to prevent.
+- **Must not** inject into, patch, or launch any client — capturing is passive, and that is the only reason the
+  Steam copy is allowed at all. A Steam capture is recorded `reference_only: true`; it is evidence about retail,
+  never about the build we emulate.
+- **Must not** let a CN install be read as Darkwinter: same directory shape, so it gets its own kind.
+- **Must not** filter by a port it has not resolved from the live socket **in this run**. A port filter is now
+  the default (`--no-filter` keeps everything) because a TUN capture is ~18 MB/s of almost entirely unrelated
+  traffic; the port comes from the socket check in the same run, never from a stored value, and the postflight
+  verdict (0 messages → unusable) is the safety net that catches a filter matching nothing. Precedent for the
+  filter itself: P176 used `pktmon filter add game -t tcp -p 7001` for `dw.pcap`.
+- **Must not** leave a filter installed after `stop`. A stale filter silently constrains the next, unrelated
+  capture — the same class of failure as the tool's whole reason to exist.
+- **Must not** read the `.etl` size as throughput, and **must not** read its not growing as failure. The log is
+  allocated in **16 MB chunks** and only advances at a boundary, so a filtered session that captures a few kB sits
+  at exactly 16,777,216 B for its whole life (16 packets captured, log never moved — P270). Growth *is* throughput
+  once the volume exceeds a chunk (25.2 MB/s observed unfiltered); below it, absence of growth is **unmeasurable,
+  not failed**. `arm` therefore reports `admission: UNPROVEN` and exits 0, and `stop`'s packet count decides.
+- **Must not** treat `pktmon counters` as proof the filter admitted anything: it is the component's Rx/Tx
+  (`9 Xray Tunnel Upper Rx 120,341 152,575,877 | Tx 59,972 2,404,452`), counted before filtering.
+- **Must filter every port in the game band the client has open**, not the single peer that `check_peers` picked.
+  A retail client can hold two at once (7011 **and** 7024 observed), and filtering one silently halves the capture.
+- **Must keep the stale-filter check outside `if pktmon_running`** — an armed-but-dead session is precisely the
+  state worth reporting, and nesting it inside that guard is how the first version never ran.
+- **Must not** treat `All counters are zero.` as unreadable. It is zero — pktmon just prints no digits, and a
+  regex that needs digits refuses a perfectly good idle capture.
+- **Must not** read `pktmon counters` as proof the *filtered* stream carries traffic: under a port filter the
+  counter tracks what the monitor sees, not what the filter admits (0 → 0 at an 8 s settle beside a `status`
+  reading of 923 and a `USABLE` capture, P269). The postflight packet count is the real check, and `--settle`
+  should outlast the moment the player starts sending.
+- **Must not** call an idle client a broken decode: packets/second below ~2 with tiny payloads means *nothing was
+  played*, which is a different report from *the payloads did not parse*.
+- **Must not** use the default `--pkt-size`. Full packets, or nothing.
 - **Must not** reuse a recorded component id across runs.
-- **Must not** report `usable` when either the drops counter is non-zero or only one direction is present.
-- **Must not** leave a session, filter or file handle behind — every refusal path stops what it started.
-- **Must not** touch the firewall, the system proxy, the hosts file, or anything inside the client install.
-  It reports those settings; it does not change them. (P92's egress rule and P161's proxy clearing stay
-  hand-managed.)
+- **Must not** assume the tunnel is the right adapter — see §5.
+- **Must not** compare connection states as strings: `Get-NetTCPConnection` serialises `State` as a **number**
+  (`5` = Established, `100` = Bound). The peer check was blind for exactly this reason until P266.
+- **Must not** read `pktmon status` loosely: `"Packet Monitor is not running"` contains the word *running*.
+- **Must not** treat an unparseable result as a good one: unreadable counters, unreadable packet counts and an
+  unresolved adapter are each their own reported state.
+- **Must not** report `usable` with drops, >90 % TLS frames, or no GF2 message on the game port.
+- **Must not** touch the firewall, the system proxy, the hosts file, the accelerator, or the client install. It
+  reports those settings and names what to close; it does not change them.
 
 ## 5. Design decisions
 
 | Decision | Rejected alternative | Why |
 |---|---|---|
-| Discover the port from the live socket table | Hardcode `7001` | Every observed port is in the audit; `7001` is only one of them, and the retail socket moved mid-project |
-| Resolve the TUN component id per run | Store it in config | It changes on every V2Ray restart |
-| Refuse when the game has only loopback peers | Warn and continue | With the system proxy absorbing loopback, pktmon sees nothing, and the resulting file is *indistinguishable* from "the client is idle" |
-| Marker file with screen labels | Ask the user to note the clock time | The P237 write-up depends on slicing a 250-packet stream by screen; manual timestamps drift by minutes |
-| Verdict from counters + histogram, not file size | Trust the `.etl` size | The file is pre-allocated at ~16 MB the instant the session starts |
-| One component, not the whole machine | Capture all components | 884 drops in one minute of browser noise (P237) |
+| Steam and CN are capturable, flagged `reference_only` | Refuse anything under `steamapps` | Pktmon is passive: reading packets neither injects nor modifies. P177's rule forbids injecting/launching the Steam copy, not observing it — and the retail Steam client is the reference source for captures |
+| CN gets its own kind | Treat every `…\GF2 Game\` path as the standalone build | The two installs have identical directory shapes; conflating the publishers is this project's most repeated premise error |
+| Pick the adapter from the peer's route (`Find-NetRoute`) | Tunnel-first | Measured on this host: the retail gate routes out the **physical** NIC (if2) while WireSock is idle — a tunnel-first default captures nothing and looks like a dead client |
+| Name the process behind each loopback peer | Say "loopback" | Loopback is three different failures with three different fixes: our emulator (read the server log), xray (clear the proxy), ExitLag (close the accelerator). The tool now prints `127.0.0.1:9896 (ExitLag, pid 14068)` |
+| `--wait-peer` | Ask the user to time their login | Arming before the login means the capture starts at the socket, not after it |
+| Sessions outside the repo | Write into `tools/captures/` | A multi-GB exploratory capture must not be one `git add` away |
+| `--plumbing` asserts an **unusable** verdict | A happy-path plumbing test | It exercises real pktmon and can never be mistaken for a real capture |
 
-## 6. Test plan
+## 6. Verification — what was actually run (2026-10-29)
 
-| Test | Expected |
-|---|---|
-| `probe` with no game running | exit `2`, reason "no GF2_Exilium process" |
-| `probe` with the client at the title screen | exit `2`, reason "no established non-loopback peer" |
-| `probe` with a live session | exit `0`, prints pid, port, component id, peer count |
-| `stop` on a hand-made 5-packet truncation | exit `1`, "drops/truncation" |
-| `stop` on a synthetic 443-only pcap | exit `2`, "went out over TLS" |
-| `arm` then `stop` with no client traffic | exit `2`, "0 game messages" |
+`self-test` → **29/29**: 5 `parse_ps` · 12 guards (path classification, state normalisation, loopback, adapter)
+· 3 log-capacity (circular wrap headroom)
+· 6 verdicts.
 
-The last three need no live client: synthetic `.pcap` files are generated by the test harness, so the verdict
-logic is provable without spending a user session.
+Three of those guards exist because the live runs found the checks were silently blind:
 
-## 7. Open questions
+| Defect | Shape | Fixed by |
+|---|---|---|
+| `ps_json` searched for `[`, but `@(...)` emits a bare `{…}` for one object | process list always empty → "no client running" while one was | `parse_ps()`, 5 assertions |
+| `pktmon status` matched `/running/` | "Packet Monitor **is not running**" read as running | positive-match with `not running` first |
+| connection `State` compared as a string, but it is numeric (`5`, `100`) | peer list always empty → "no established TCP connection" on a client holding nine | `norm_state()`, 4 assertions |
 
-- **Elevation.** `pktmon start` needs an administrator shell; the project's terminal runs unprivileged. Either
-  the tool detects and instructs, or it is invoked through an elevated wrapper — to be decided before
-  implementation, because a tool that silently fails on permission is the same class of bug it is fighting.
-- **Loopback.** Confirmed by measurement that pktmon does not capture loopback (P116/P237). Whether a
-  loopback-capable backend (raw socket on the host, or WinPcap/Npcap) is worth adding is open; the current
-  answer is "run the client with the proxy cleared, through the launcher", which P161 already does.
-- **pcapng vs pcap.** `pktmon etl2pcap` produces pcap; `mica-pull.pcapng` came from a different path. The
-  decoder must read both (headless pcapng is already implemented in the old `pcapng.py`).
+`self-test --plumbing` (real pktmon, ~6 s, discarded):
+
+```
+adapter 60 — Intel(R) Ethernet Controller (3) I225-V
+[PASS] parse_etl2pcap              {'packets': 5372, 'drops': 0, 'formatted': 5372}
+[PASS] idle adapter is not usable   verdict=unusable (5372 frames, 25 ports, 0 GF2 msgs)
+```
+
+Live `probe` against the running Steam client, ExitLag active:
+
+```
+[PASS] process      pid 10540 [steam] …\Steam\steamapps\common\EXILIUM\GF2_Exilium.exe
+                    — Steam copy: reference capture only (never injected, patched or launched)
+[FAIL] game socket  every established peer is loopback — 127.0.0.1:9896 (ExitLag, pid 14068),
+                    127.0.0.1:8216, 127.0.0.1:8217, 127.0.0.1:4000 (xray, pid 26232).
+                    … ExitLag is relaying this session: it listens on the loopback port the
+                    client dialled and opens its own connection to a relay host, so the game
+                    protocol never reaches an adapter. Close ExitLag for the capture run.
+verdict: REFUSED (1 blocking) — arm would produce nothing usable
+```
+
+## 7. Open questions / not yet verified
+
+- **No game traffic has been captured yet.** The blocker is environmental, not a defect: with ExitLag relaying,
+  the client's game socket terminates at `127.0.0.1:9896` and ExitLag opens its own connections to
+  `94.242.197.89:38255` / `103.253.37.2:50590`. The game protocol never touches an adapter.
+- **Whether ExitLag is *ever* capturable** is open. `steam3` was an ExitLag session — 1,040,358 packets with 884
+  drops — so some ExitLag mode does put readable traffic on an adapter; the mode in use here does not. Do not
+  generalise from one mode.
+- **The live `arm → mark → stop` round trip** is the remaining untested hop.
+- **Loopback-only sessions with our own emulator** will always be refused, correctly: that traffic is already in
+  the server log, and pktmon cannot see loopback.
+- **pktmon counter format** is undocumented; `counters_sum()` sums the integers it sees and reports "unreadable"
+  rather than zero.
 
 ## 8. Links
 
 - Recipe and failure table: [`docs/how-to-capture.md`](../how-to-capture.md)
 - Decoder it feeds: [`docs/tools/gf2cap.md`](gf2cap.md)
 - Fixtures: [`docs/tools/captures.md`](captures.md)
-- Audit: P116/P117 (TUN vs proxy), P161 (proxy env), P166 (TUN framing), P237 (the mechanical list)
+- Audit: P116/P117 (TUN vs proxy), P161 (proxy env), P166 (TUN framing), P237 (the mechanical list),
+  **P265/P266 (this tool)**

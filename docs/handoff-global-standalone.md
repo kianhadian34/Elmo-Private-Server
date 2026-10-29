@@ -5,15 +5,17 @@
 > 2026-10-29). Claims below written before P241 remain *2.7-era* where they describe message shapes or in-game
 > behaviour; re-verify ids against the running build rather than trusting the phrasing.
 
-Last updated: 2026-10-29 (after Phase 264 — the capture pipeline now has a tracked home: `tools/`, per-tool docs in
-`docs/tools/`, and the capture fixtures committed). Read this first, then `docs/audit/` (index: `audit/README.md`).
+Last updated: 2026-10-29 (after Phase 267 — **the first live capture succeeded**: Steam `3.0.5388` on V2Ray TUN
+mode, 1.47 M packets, 0 drops, a full battle cycle decoded at 100 % coverage; fixture committed). Read this
+first, then `docs/audit/` (index: `audit/README.md`).
 
 **Current workstream: tooling.** [`tools/README.md`](../tools/README.md) is the index and
-[`docs/tools/`](tools/README.md) is the documentation: capture preflight/postflight, a decoder that reports
-coverage, and a framing sweep for the one stream that still does not decode. All three are **specified, not
-implemented**. The Helix work stands where P262/P263 left it — the three key rings work, the Common Key node is
-deferred and brute-forced, and the level-gated text (dorm poses, Pattern Remoulder) is still open. The
-`2.7 -> 3.0.5400` migration is done and login-verified (P241); the ordered playbook for the next client patch is
+[`docs/tools/`](tools/README.md) is the documentation. The capture arming tool
+(`python tools/capture/capture.py probe|arm|mark|status|stop|self-test`) refuses invalid sessions before they are
+taken; the decoder (`gf2cap`, with a coverage verdict) and the framing sweep are **specified, not implemented**.
+The Helix work stands where P262/P263 left it — the three key rings work, the Common Key node is deferred and
+brute-forced, and the level-gated text (dorm poses, Pattern Remoulder) is still open. The `2.7 -> 3.0.5400`
+migration is done and login-verified (P241); the ordered playbook for the next client patch is
 [`docs/client-migration.md`](client-migration.md).
 ## Where things stand
 
@@ -97,6 +99,12 @@ cites a committed fixture or it is labelled inferred.
 store-managed copy. It is read-only for inspection and **must never be injected, patched or launched by
 us**, and no file inside it modified. The only client this project drives is the standalone install at
 `F:\Exilium Standalone Global\GF2Exilium\GF2 Game`.
+
+**Passive capture is not injection (P266).** Observing the Steam client's packets with `pktmon`
+([`tools/capture/`](../tools/capture/README.md)) reads frames already leaving the machine and touches nothing in
+the process or its files — so it is allowed, and it is the main source of retail reference captures. What stays
+forbidden is injecting into that client, patching it, launching it through our launcher, or modifying a file
+inside it.
 
 **Why injecting there cannot work — it fails silently.** The HaoPlay SDK authenticates through Steam: at
 `_Login()` the patched process **exits by design** and Steam starts its own registered installation. That
@@ -761,4 +769,97 @@ number — that is precisely the defect (`final_decode.py`, P249) the tool exist
 **Standing rules unchanged:** run fully offline; only the standalone Darkwinter client is ever driven; the agent
 launches the client itself but never drives or captures the in-game UI; one variable per live test; a restart is a
 user test.
+
+## Resume here — 2026-10-29 (Phase 265, the capture tool)
+
+**State:** `tools/capture/capture.py` is implemented. Self-test **18/18**, and `self-test --plumbing` drove real
+pktmon over the physical adapter (5,372 frames, 0 drops) and correctly returned *unusable*. Nothing was built,
+restarted or launched; no account state touched.
+
+| What it refuses | Why |
+|---|---|
+| any client whose image path contains `steamapps` | the Steam copy is reference-only; proven live against pid 10540 |
+| a client with only loopback peers | pktmon cannot see loopback — that is the emulator or the system proxy |
+| a client with no established game socket | title screen / not in game |
+| an adapter id not resolved in this run | it changes on every V2Ray restart |
+| a stale armed session | one capture at a time |
+| counters that do not move | nothing is arriving, so any verdict would be fiction |
+
+**First session to run** (needs a retail-reachable client, i.e. not the emulator loop):
+
+```bash
+python tools/capture/capture.py probe            # expect READY, or a named refusal
+python tools/capture/capture.py arm --name <what you are capturing>
+python tools/capture/capture.py mark "dorm screen"   # at each screen, as you reach it
+python tools/capture/capture.py stop             # verdict: usable / partial / unusable
+```
+
+**Not yet verified:** the live `arm → mark → stop` round trip with a standalone client. Every step is proven
+individually (including real pktmon), but the session-file path with real game traffic is untested — say so in any
+write-up until it is.
+
+**Next after that:** `gf2cap` — the tracked decoder with a coverage verdict, self-tested against the six goldens
+and the documented `steam6` figures (345,694 B / 242 messages / 134 encrypted) before it is pointed at anything
+new.
+
+## Resume here — 2026-10-29 (Phase 266, Steam capture + the ExitLag blocker)
+
+**State:** `tools/capture/capture.py` — **26/26** assertions. The Steam retail client is an accepted capture
+target (`reference_only: true`); the adapter comes from the peer's route; a loopback refusal names the process
+that absorbed the connection. **No game traffic has been captured yet.**
+
+| Question | Answer, with evidence |
+|---|---|
+| Can we capture the Steam client? | **Yes** — pktmon is passive; injecting/patching/launching it stays forbidden (handoff §Hard rule) |
+| Which adapter? | **The route's.** Retail gate `47.253.141.106` → if2 → Intel I225-V; `WireSock` was Disconnected. A tunnel-first guess would have captured nothing |
+| Why did the live attempt refuse? | ExitLag relays the game socket: client `→ 127.0.0.1:9896` (ExitLag pid 14068) `→ 94.242.197.89:38255` / `103.253.37.2:50590`. The GF2 plaintext never reaches an adapter |
+| Is ExitLag ever capturable? | **Open.** `steam3` was an ExitLag session (1,040,358 packets, 884 drops) — one of its modes does surface traffic. Do not generalise from the mode in use today |
+
+**To get the first real capture:** close ExitLag, log the Steam client in, then
+
+```bash
+python tools/capture/capture.py arm --wait-peer 300 --name steam-retail
+#   play the screens you want; mark them as you go:
+python tools/capture/capture.py mark "helix"
+python tools/capture/capture.py stop
+```
+
+`--wait-peer` arms the moment the game socket appears, so the capture starts at the login rather than after it.
+If the verdict says **unusable** with 0 GF2 messages while counters moved, the adapter was wrong — re-run with
+`--comp <the other id>` before concluding anything about the client.
+
+## Resume here — 2026-10-29 (Phase 268, the capture tool is finished)
+
+**State:** the pipeline works end to end. A Steam `3.0.5388` session on **V2Ray TUN mode** was captured on the
+Xray Tunnel adapter: **1,467,622 packets, 0 drops, 74 s of game traffic, 65 messages / 22 ids / 100 % coverage**,
+and it contains **a full battle cycle** (`StageStart → UsableGuns → Into → Result → Next`, twice).
+
+**The proven recipe — this is what to repeat:**
+
+```bash
+python tools/capture/capture.py probe        # must say READY: peer + "route → component 68 (xray_tun)"
+python tools/capture/capture.py arm --name <label> [--wait-peer 300]
+python tools/capture/capture.py mark "dorm"  # at each screen you care about
+python tools/capture/capture.py stop         # verdict: usable / partial / unusable
+```
+
+| Requirement for a usable capture | Why |
+|---|---|
+| V2Ray **TUN** mode (or no VPN) | the client's plaintext must cross a capturable adapter; a relay (ExitLag, system proxy) terminates it on loopback |
+| `probe` says **READY** | it has already checked elevation, install kind, game socket, adapter, and stale sessions |
+| capture the adapter the **route** names | on this host retail goes via `xray_tun` (component 68); the physical NIC only carries the encrypted tunnel |
+| expect ~18 MB/s on the TUN | 1.3 GB in 2.5 min; other traffic dominates — everything off the game port is discarded by the scan |
+
+**Evidence now in the repo:** `tools/captures/steam3.0-5388-battle.pcap` (32,868 B, the 81 game-port frames) and
+three 3.0 goldens — `msg_10307_3.0-5388.bin` (`SC_StageInto`), `msg_10305_3.0-5388.bin` (`SC_StageStart`),
+`msg_20038_3.0-5388.bin` (a counter push). Full capture: `~/gf2-captures/20261029-220153-steam-tun-live/`.
+
+**Hardened in P268:** `arm` installs a **port filter** by default (`pktmon filter add ntr-game -t tcp -p <port>`)
+— the TUN carries ~18 MB/s and the log is **circular**, so an unfiltered long session silently keeps only its
+tail. `arm`/`status` now print a measured rate and the minutes of headroom; `--no-filter` restores everything;
+`stop` removes the filter. Also settled: `All counters are zero.` is a zero (not unreadable), a pre-allocated
+`.etl` is not throughput, and an idle client is reported as idle rather than as a broken decode.
+
+**Next:** diff the 3.0 `SC_StageInto` against `dw.pcap`'s 2.7 payload — the camp field map we use was reverse
+engineered on 2.7/2.0 and has never been checked on 3.0. Then build `gf2cap`.
 

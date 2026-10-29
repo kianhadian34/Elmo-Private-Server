@@ -8,3 +8,9 @@
 # `text=auto` makes Git detect binary content itself, so images and other
 # non-text files (e.g. docs/fox.png) are stored and checked out untouched.
 * text=auto eol=lf
+
+# Captures and protocol payloads are binary evidence. `text=auto` usually detects them, but a
+# NUL-free protobuf or an empty golden would be "normalised" and silently corrupted. Be explicit.
+tools/captures/*.pcap binary
+tools/captures/**/*.bin binary
+*.etl binary
