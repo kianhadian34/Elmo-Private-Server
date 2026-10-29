@@ -1,0 +1,85 @@
+# Doll release order and the unreleased dolls shipped in 3.0.5400
+
+`GunData` carries a **gapless release ordinal** in field 70 (`1…67`), and the 3.0.5400 client ships full
+rows for dolls that have not been released yet. This is the reference for which is which, so a future
+session does not have to re-derive it.
+
+Measured 2026-10-29 against `F:\Exilium Standalone Global\...\LocalCache\Data\Table\GunData.bytes`
+(67 rows) and `.../us/GachaData.bytes` (219 banners).
+
+## What the field is
+
+| Field | Meaning | Evidence |
+|---|---|---|
+| `GunData.f70` | release ordinal | values `1…67`, **no duplicates, no gaps**, and `63` dolls ordered identically by id and by ordinal |
+| `GunData.f38` | default costume id | `11<dollid>00` pattern, e.g. Welrod `1106300` |
+| `GunData.f40` | signature weapon stc id | e.g. `11063` |
+| `GachaData.f30` | featured doll of a banner | decimal **string**, e.g. `"1063"` |
+
+A doll with a `GunData` row but **no banner in `GachaData` that features her** is content shipped ahead of
+its release.
+
+## The tail of the release order
+
+| Ordinal | Doll id | Name | Featured in a banner? |
+|---:|---:|---|---|
+| 56 | 1074 | OTs14 | yes (236001, ended) |
+| 57 | 1075 | NemesisGnosis | **no** |
+| 58 | 1076 | Soppo | yes (242001, ended) |
+| 59 | 1077 | Mityl | yes (248001, ended 2026-10-29) |
+| **60** | **1063** | **Welrod** | **yes — 257001, live** |
+| **61** | **1078** | **Faelynn** | **yes — 240001, live** |
+| **62** | **1079** | **Koleda** | **no — not released** |
+| **63** | **1080** | **Asteria** | **no — not released** |
+| **64** | **1081** | **Eagletta** | **no — not released** |
+| **65** | **1082** | **Cecilia** | **no — not released** |
+| **66** | **1083** | **Agent** | **no — not released** |
+| **67** | **1084** | **Colphne Doppelgaenger** | **no — not released** |
+
+Welrod sits at ordinal **60**, i.e. she is the second‑newest release, and Faelynn at **61** is the newest.
+Everything after them (**1079–1084**) is future content with complete data.
+
+### The two older odd ones
+
+| Doll | Ordinal | Why it looks odd |
+|---|---:|---|
+| `1061` Balthilde | 44 | low ordinal (an old release) but **no banner ever features her** — an event/alt doll, not a future one |
+| `1075` NemesisGnosis | 57 | same shape: alternate form released without a banner |
+
+They are **not** unreleased content — their ordinals place them in the past — but treating "no banner" as
+"future" would put them in the wrong bucket.
+
+## What data the unreleased dolls actually have
+
+For each of `1079`–`1084`, the row is complete enough to use:
+
+* name (`f5`, e.g. `KoledaSSR`), rarity, class, grade;
+* default costume id (`f38`, `1107900`…`1108400`) and signature weapon (`f40`, `11079`…`11084`);
+* no `CostumeData` row (that table stops at `1036` in the pristine 3.0 data — a separate, unrelated gap);
+* **no banner**: the id appears nowhere in `GachaData`, neither as a featured `f30` string nor in the
+  banner windows.
+
+So they can be granted server-side today (GunEntity + weapon + costume) even though no banner sells them.
+
+## What is *not* in the data
+
+Nothing above `1084` exists in any table: a scan of all root tables for doll-like ids `1085–1200` returns
+only unrelated id spaces (`AchieveCounterRuleData` and friends). **`1084` is the end of the shipped data.**
+
+## Practical consequences for the emulator
+
+* Do **not** advertise these on the Procurement rail: `SC_GachaList` does not control the rail anyway
+  (P145), and there is no banner row to back one.
+* If one is granted by hand, the refitting room will list it — the room's roster comes from `SC_Index`
+  type 10 × ownership, and that map is built from `GunData`, so unreleased dolls are already present in
+  the "not obtained" tab by design (P242).
+* When a future patch adds banners for `1079+`, only `GachaData` should change; the doll rows are already
+  here. If a patch instead re-numbers ids, re-derive this table from `f70` rather than trusting the ids.
+
+## Reproduce
+
+```python
+# GunData: id -> (name, release ordinal, costume, weapon)
+# GachaData (us/): banners, featured doll = f30 (decimal string), window = f7/f8
+# a doll with a GunData row and zero f30 mentions is unreleased
+```
