@@ -673,11 +673,11 @@ install and uninstall share one message so key state is a toggle; `SC_NewGun` do
 **Docs:** `docs/neural-helix.md` §12 (the key column and the blocker) and §13 (install/uninstall mechanics);
 audit Phases 258, 259, 260.
 
-## Resume here — 2026-10-29 (Phases 261–262: the three key rings)
+## Resume here — 2026-10-29 (Phases 261–263: the three key rings)
 
 **Where it stands:** all three rings work in game — activate nodes, install/uninstall a Fixed, Common or Peak key in
 any slot, install a *universal* key on a doll other than its owner, and every screen repaints live without a relog.
-Build 0 errors / 80 warnings (project baseline). Committed and pushed as `a9f8958`.
+Build 0 errors / 80 warnings (project baseline). Committed and pushed as `a9f8958` (Phases 261–262); Phase 263 follows in the same session.
 
 ### The protocol facts that cost the most to learn
 
@@ -689,6 +689,7 @@ Build 0 errors / 80 warnings (project baseline). Committed and pushed as `a9f895
 | Peak key lives **only** in `Gun` field 52 | never in `SC_PublicTalentSkillItems` — retail lists 0 of 119 ids in the 920xxx range. Listing it made it selectable for Common slots |
 | The account key list must be re-pushed after every key change | it is otherwise fetched on request only, so the store room kept showing "Already Equipped on Groza" |
 | Replies must describe **persisted** state | `db.Entry(gun).Reload()` before replying; the in-memory array and the database disagreed and the ring followed the database |
+| A universal key is **one instance in one ring** | installing it elsewhere must clear the old doll's slot **and** push `SC_Guns` — the ring renders from the doll record, so the doll that lost the key needs a repaint just as much as the one that gained it (Phase 263) |
 
 ### Deferred / brute-forced (unchanged, do not report as fixed)
 

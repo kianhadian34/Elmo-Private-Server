@@ -1429,6 +1429,36 @@ namespace NTRSimulator.GameServer.Handlers
                 }
                 else
                 {
+                    // A key instance sits in ONE ring at a time. Installing a Common (universal) key that another doll
+                    // is already using MOVES it — the client tracks the key by a single instance id, so leaving the old
+                    // copy in place made both dolls render it as equipped ("Groza and Vector are using the keys at the
+                    // same time"). Fixed and Peak keys are doll-bound and never reach this path.
+                    if (TalentKeyClaims.IsPublicKeyOf(tableService, gun.GunId, keyId))
+                    {
+                        foreach (GunEntity other in db.Guns
+                                     .Where(candidate => candidate.Account.Uid == connection.Account.Uid
+                                                         && candidate.GunId != gun.GunId)
+                                     .ToList())
+                        {
+                            int held = Array.IndexOf(other.PublicTalentSkillItems, keyId);
+
+                            if (held < 0) continue;
+
+                            uint[] otherItems = (uint[])other.PublicTalentSkillItems.Clone();
+                            ulong[] otherUids = (ulong[])other.PublicTalentSkillItemsUid.Clone();
+
+                            otherItems[held] = 0;
+                            otherUids[held] = 0;
+
+                            other.PublicTalentSkillItems = otherItems;
+                            other.PublicTalentSkillItemsUid = otherUids;
+
+                            Log.Information(
+                                "GunPublicTalentSkillItemBelong2: key {Key} moved from doll {From} slot {Slot} to doll {To}",
+                                keyId, other.GunId, held, gun.GunId);
+                        }
+                    }
+
                     int slot = Math.Clamp((int)request.Slot, 0, items.Length - 1);
                     items[slot] = keyId;
                     uids[slot] = request.PublicTalentSkillItemUid;
@@ -1446,6 +1476,10 @@ namespace NTRSimulator.GameServer.Handlers
                 Log.Information("GunPublicTalentSkillItemBelong2: doll {Gun} public slots now [{Slots}]",
                     gun.GunId, string.Join(",", gun.PublicTalentSkillItems));
 
+                // The ring renders from the DOLL RECORD, so the doll that lost the key needs a roster push too —
+                // without it the old copy stayed on screen and the same key looked equipped on two dolls at once
+                // while the database held only one (verified: the move logged correctly, the client did not change).
+                PushRoster(connection);
                 PushKeyList(connection);
             }
 

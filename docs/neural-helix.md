@@ -790,7 +790,16 @@ regardless of the reply. Category and ownership rules therefore live on the serv
 | Install | `{ gunId, slot, publicTalentSkillItemUid }` |
 | Uninstall | `{ gunId, slot }` — no uid |
 
-`slot` is zero-based and is the ring position (the ring's "1" is slot 0). The uninstall must be applied to the slot
+`slot` is zero-based and is the ring position (the ring's "1" is slot 0). A Common (universal) key exists as **one instance** and sits in **one ring at a
+time**: installing it on another doll MUST clear it from the doll that held it, or both renders show it equipped
+(reported as "Groza and Vector are using the keys at the same time"). Fixed and Peak keys are doll-bound and never
+move.
+
+Clearing the old slot is only half the fix — **the doll that lost the key must be repainted too**. The ring renders
+from the doll record, so an install that only pushed the account key list left the previous doll's ring untouched and
+the same key looked equipped on both while the database held exactly one copy (verified: the move logged correctly and
+the screen did not change). Every install/uninstall branch therefore pushes **both** `SC_Guns` and
+`SC_PublicTalentSkillItems`. The uninstall must be applied to the slot
 it names: clearing the first occupied slot instead removed a different key than the one the player emptied
 (installing into slot 2 uninstalled slot 1). A request with neither uid nor slot falls back to slot 0 and still gets
 a reply — a silent return leaves the client spinning forever.

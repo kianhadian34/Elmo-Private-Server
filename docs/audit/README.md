@@ -15,9 +15,9 @@ both copies are kept, because both were written.
 | [`03-phases-100-149.md`](03-phases-100-149.md) | 100–149 | 42 |
 | [`04-phases-150-199.md`](04-phases-150-199.md) | 150–176 | 23 |
 | [`05-phases-200-240.md`](05-phases-200-240.md) | 205–240 | 24 |
-| [`06-phases-241-300.md`](06-phases-241-300.md) | 241–262 | 23 |
+| [`06-phases-241-300.md`](06-phases-241-300.md) | 241–263 | 24 |
 
-Total: **193 chapters** across six era files, plus `00-preface.md` (the original preamble and reading conventions).
+Total: **194 chapters** across six era files, plus `00-preface.md` (the original preamble and reading conventions).
 
 ## 01-phases-002-049.md
 
@@ -234,3 +234,4 @@ Total: **193 chapters** across six era files, plus `00-preface.md` (the original
 | 260 | Key installation: persistence, uninstall intent, and the Peak key field (52) | 9 |
 | 261 | Common Keys are universal; Fixed and Peak Keys are doll-bound | 6 |
 | 262 | The three key rings: six defects fixed, and the Common Key unlock marked deferred / brute-forced | 10 |
+| 263 | A universal key lives in one ring: move it on install, repaint the doll that lost it | 6 |
