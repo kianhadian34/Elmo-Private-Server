@@ -1,0 +1,214 @@
+# Audit archive — index
+
+The single-file audit (`docs/global-compatibility-audit.md`, 20,708 lines) is now split by phase era.
+The split is **byte-faithful**: 15,855 non-blank lines, 0 missing, 0 extra, original order preserved —
+only chapter headings were normalised to `## Phase N — title`.
+
+Phase numbering **has gaps** (74 numbers were never used: 1, 53–68, 75, 95, 103, …). Those phases were
+never written; nothing was lost in the split. Four chapter numbers appear twice (19, 108, 110, 165) —
+both copies are kept, because both were written.
+
+| File | Phases | Chapters |
+|---|---|---:|
+| [`01-phases-002-049.md`](01-phases-002-049.md) | 2–49 | 49 |
+| [`02-phases-050-099.md`](02-phases-050-099.md) | 50–99 | 32 |
+| [`03-phases-100-149.md`](03-phases-100-149.md) | 100–149 | 42 |
+| [`04-phases-150-199.md`](04-phases-150-199.md) | 150–176 | 23 |
+| [`05-phases-200-240.md`](05-phases-200-240.md) | 205–240 | 24 |
+
+Total: **170 chapters** across 5 era files, plus `00-preface.md` (the original preamble and reading conventions).
+
+## 01-phases-002-049.md
+
+| Phase | Title | Line |
+|---:|---|---:|
+| 2 | Feasibility Investigation: the missing protocol artifacts | 7 |
+| 3 | Installed Global Client Inspection (static, read-only) | 225 |
+| 4 | Static Schema & Table Analysis (`intl` 2.0.3936) | 381 |
+| 5 | Schema Acquisition Feasibility & Go/No-Go | 583 |
+| 6 | Compiled-IL Schema Reconstruction Attempt (PoC + control) | 767 |
+| 7 | Feasibility Assessment: Schema Recoverability Re-tested | 970 |
+| 8 | Reproducible Offline Schema Harvester (built, validated, run) | 1237 |
+| 9 | Opcode/Schema Gap Report + Envelope Inspection | 1489 |
+| 10 | Offline Envelope Validation Against Repo CN Data | 1707 |
+| 11 | Global `*Reflection` Marker Investigation | 1896 |
+| 12 | Native IL2CPP Feasibility Investigation | 2045 |
+| 13 | Metadata Provenance & Recovery-Path Assessment | 2219 |
+| 14 | Opcode-to-Type Attribution Feasibility | 2429 |
+| 15 | Independent Development Audit (work not blocked by the missing Global schemas) | 2576 |
+| 16 | Attributing Obfuscated Message Types to Login Opcodes | 2713 |
+| 17 | REA Evaluation for Native IL2CPP Login-Schema Attribution | 2824 |
+| 18 | Verifiable Login Type-Mapping Path | 2961 |
+| 19 | Exhaustive Login-Schema Search Across All Client Resources | 3115 |
+| 19 | Correction Notice (superseded, retained for the record) | 3409 |
+| 20 | Reconciling Phase 18/19 and the Real Cause of the Discrepancy | 3428 |
+| 21 | Authorized Source Acquisition and Login-Schema Go/No-Go Probe | 3745 |
+| 22 | Authorized Protocol-Schema Request (Sourcing Record) | 3940 |
+| 23 | Independent Evidence Path: The IL Route and Its Definite Failure | 4141 |
+| 24 | IL Validation and the Recovery of the Global Opcode Enum | 4315 |
+| 25 | Auditing the Repository's Login Implementation Against Global Opcode Evidence | 4550 |
+| 26 | CN Client (4.0.5136) Protocol Schema Recovery Attempt | 4771 |
+| 27 | Provenance of the Missing Protocol Package | 4957 |
+| 28 | Pinned CN Protobuf Definitions RECOVERED | 5153 |
+| 29 | Global Login Schema Compatibility Assessment | 5424 |
+| 30 | Minimal Global Login Schema Request (Ready to Send) | 5616 |
+| 31 | Field-Type Fingerprinting: A Meaningful Test That Narrowed the Problem | 5771 |
+| 32 | Extract-or Validation Against Google.Protobuf: The Phase 31 Negative Is RETRACTED | 5927 |
+| 33 | Type-Multiset Retest: The Extractor Is Sound, the Login Classes Are Absent | 6125 |
+| 34 | REA Capability Assessment + One Native Test (Lead Found, Then Falsified) | 6314 |
+| 35 | REA Setup Assessment: The Documented Boundary Excludes Our Target | 6471 |
+| 36 | IL2CPP Metadata↔Native Bridge: Named Anchors Found, Discriminator Missing | 6641 |
+| 37 | daiyan-patcher: Source Audit for Global Compatibility | 6903 |
+| 38 | Global SDK Hostnames: The Allowlist Does Not Match | 7142 |
+| 39 | daiyan-patcher Hook Trace and Cross-Build Function Equivalence | 7297 |
+| 40 | IL2CPP `MethodInfo` Layout Validation | 7453 |
+| 41 | Resolving the TLS Method Identity | 7693 |
+| 42 | Global Patcher Port Plan | 7919 |
+| 43 | Global Routing Policy Implementation (`util.rs` only) | 8123 |
+| 44 | Restoring Exact CN Routing Compatibility | 8178 |
+| 45 | Wiring the Routing Policy into the Network Hooks | 8228 |
+| 46 | Fail-Closed Build and Hook Validation | 8285 |
+| 47 | Independent Audit of the Phase 46 Gate (No Runtime) | 8385 |
+| 48 | Minimal Safety Fixes and Pure Tests | 8470 |
+| 49 | Interceptor Rollback and Validation Gate Audit (No Runtime) | 8589 |
+
+## 02-phases-050-099.md
+
+| Phase | Title | Line |
+|---:|---|---:|
+| 50 | Sealing Validated Profiles | 7 |
+| 51 | Unifying Build Policy and Auditing the Memory-Protection Patch | 89 |
+| 52 | Removing the Process Patch and Unifying Build Policy | 196 |
+| 69 | TLS Bypass Scope Audit (Read-Only) | 309 |
+| 70 | Static Trace of Global Certificate Validation | 486 |
+| 71 | Isolated Harness Validation of the Local Certificate Trust Path | 647 |
+| 72 | Temporary Trusted-Certificate Verification | 847 |
+| 73 | Static Trace of Unity's Certificate-Validation Call Path | 1022 |
+| 74 | Removal of the Broad TLS Bypass | 1216 |
+| 76 | Documentation Cleanup | 1378 |
+| 77 | Final Readiness Review | 1469 |
+| 78 | Audit and Resolution of Server Build Prerequisites | 1640 |
+| 79 | .NET 8 SDK Setup and Server Build Verification | 1829 |
+| 80 | PostgreSQL Setup Assessment | 2043 |
+| 81 | PostgreSQL 16 Installation and Server Startup Verification | 2237 |
+| 82 | Preparation of a Trusted Local HTTPS Certificate | 2434 |
+| 83 | Install Local Certificate and Verify Kestrel HTTPS | 2646 |
+| 84 | Isolating the Windows Certificate Revocation Failure | 2866 |
+| 85 | Reproducible File-Based Kestrel HTTPS Startup | 3022 |
+| 86 | Pre-Injection Safety Review | 3205 |
+| 87 | Synthetic ilhook Validation and Documentation Consistency | 3337 |
+| 88 | Final Repository and Readiness Review | 3484 |
+| 89 | Correction of the README Build-Status Claims | 3663 |
+| 90 | Runtime Test Preflight | 3724 |
+| 91 | Network Isolation Plan and Launcher Target Safety | 3953 |
+| 92 | Launcher Target Guard and Egress Isolation | 4232 |
+| 93 | Global Client Configuration Compatibility | 4376 |
+| 94 | Verify Local Configuration Endpoints | 4520 |
+| 96 | First Controlled Runtime Attempt | 4976 |
+| 97 | Fix the Observed Config Route and Account for V2Ray | 5121 |
+| 98 | Validate Client Progress After the Config Route Fix | 5271 |
+| 99 | Diagnose the Config Response Rejection | 5414 |
+
+## 03-phases-100-149.md
+
+| Phase | Title | Line |
+|---:|---|---:|
+| 100 | Capture the Client's Config Request | 7 |
+| 101 | Reconstruct SDK Initialization from Existing Player Logs | 151 |
+| 102 | Capture the SDK Initialization Error (Control Run) | 300 |
+| 104 | Controlled Patched-Client Test Without V2Ray | 431 |
+| 105 | Final Config Contract Review | 593 |
+| 106 | Controlled Config-Shape Experiment | 753 |
+| 107 | Full Patcher Console Capture | 905 |
+| 108 | Root Envelope Experiment (`msg` → `message`) | 1025 |
+| 108 | Correction: invalid screenshot artifact | 1120 |
+| 110 | Why the Global client rejects `/configs/10001` (root cause and fix) | 1154 |
+| 110 | Correction: `D-5710` is dialog artwork, not an error code | 1217 |
+| 111 | Post-init investigation: what the SDK actually reads | 1261 |
+| 112 | Door closures (what cannot be read, and why) | 1344 |
+| 113 | Network excluded by measurement; memory dump analysed | 1408 |
+| 115 | Hot-update packs: the real blocker behind "Download Resources" | 1469 |
+| 116 | TUN mode captures 127.0.0.1 and answers it with an empty body | 1533 |
+| 117 | Correction: the CDN redirect caused the stall; record of the regression | 1571 |
+| 118 | Steam handoff injection, resource packs, passport login, and the first working protocol exchange | 1682 |
+| 119 | Incident: an empty asset-bundle manifest destroyed the client's local bundles | 1837 |
+| 127 | Standalone Global (Mica) client: RVA identification, the resource-bucket root cause, and the first logged-in s | 1908 |
+| 128 | Persistence and the first working gacha draw | 2082 |
+| 129 | Gacha rates: three wrong models, and the retail disclosure as the spec | 2181 |
+| 130 | Refitting room data path (Global `2.7.4330`) | 2282 |
+| 131 | The banner list was closed by the server clock, not by the banner payload | 2403 |
+| 132 | Character-banner distribution: retail base rates, a real 10th-access floor, per-banner pity | 2493 |
+| 133 | The guarantee worked; the pool was eight names wide | 2631 |
+| 134 | Duplicates keep the doll card and attach the conversion | 2692 |
+| 135 | The client was told it owned nothing, so every drop read as NEW | 2740 |
+| 136 | The archive id was a formula that pointed at nothing | 2812 |
+| 137 | The reveal and the grid are two different views over two different fields | 2890 |
+| 138 | Archive-as-drop disproved with a correct id; the duplicate payload is now final | 2959 |
+| 139 | Retail capture: the actual duplicate contract, decoded | 2999 |
+| 140 | Elite pool is curated per banner, not "every rarity-5 doll" | 3097 |
+| 141 | the pity countdown was a canned snapshot, not a counter | 3154 |
+| 142 | the lost-50/50 guarantee was never tracked | 3208 |
+| 143 | fortification spent the archives but never said so | 3268 |
+| 144 | weapon drops were counted as items, not granted as weapons | 3331 |
+| 145 | the Procurement rail belongs to the client, and cannot be added to server-side | 3403 |
+| 146 | the server clock selects the banner rotation | 3475 |
+| 147 | a banner's duration is one int64 in the client's region table | 3569 |
+| 148 | Phaetusa's rules applied to the October rotation | 3724 |
+| 149 | weapon banners ("Military Upgrade"), the Squirrel Nova event | 3832 |
+
+## 04-phases-150-199.md
+
+| Phase | Title | Line |
+|---:|---|---:|
+| 150 | every banner at once (the rail, widened) | 7 |
+| 151 | the drops now come from the client's own gacha table | 56 |
+| 152 | character banners had no rate-up: `f30` is a string | 116 |
+| 153 | one card per character: closing the re-runs | 174 |
+| 154 | every account owns every costume | 233 |
+| 155 | costume accessories (Headwear / Top / Legwear) | 288 |
+| 156 | the outfit choice survives a relaunch | 332 |
+| 157 | accessories after a relaunch: narrowed to the client, not fixed | 386 |
+| 158 | cosmetics, dug to the bottom: this client never applies accessory state | 455 |
+| 159 | why the client could not log in: TLS cert, then CN version defaults | 543 |
+| 160 | decision: accessory persistence accepted as a limitation | 613 |
+| 161 | launch scripts clear the proxy environment | 666 |
+| 162 | Target Practice: the first battle, and how far it gets | 708 |
+| 163 | Hunting the empty battle team: two hypotheses tested, both wrong | 793 |
+| 164 | Instrumenting the client: what the build actually is, and the end-of-battle gap | 885 |
+| 165 | 174 — The battle team: a real capture, the wrong schema, and a working side | 983 |
+| 165 | What the client build actually is | 990 |
+| 166 | A real capture settles the protocol | 1008 |
+| 167 | 172 — What was tried and what it cost | 1031 |
+| 173 | Two structural discoveries | 1041 |
+| 174 | Hand-built `SC_StageInto` | 1051 |
+| 175 | Where the search stands | 1072 |
+| 176 | P198 — a version-matched 2.7 capture, and the camp structure it revealed | 1091 |
+
+## 05-phases-200-240.md
+
+| Phase | Title | Line |
+|---:|---|---:|
+| 205 | root cause: large replies must be length-masked (battle now works) | 7 |
+| 206 | P211 — every doll deploys; skills are generated, stats are still borrowed | 58 |
+| 212 | P213 — per-doll stats from the client's own tables | 107 |
+| 214 | is the level curve in the client tables? (research note, no code change) | 149 |
+| 215 | P216 — level-up implemented, and the level curve found in the client | 189 |
+| 217 | P219 — weapon level-up, the weapon attack curve, and the weapon shown in battle | 227 |
+| 220 | P223 — neural expansion, starter materials, and the expansion animation | 273 |
+| 224 | Neural Helix and Remolding Pattern: both are placeholder data, not a level bug | 300 |
+| 225 | Neural Helix: the unlock switch is `IsAllTalentUnlock`, and Claim is `GetGunPublicSkillItem` | 342 |
+| 226 | weapon ownership: `Gun.WeaponId` is the weapon ROW id, not the stc id | 368 |
+| 227 | decoding a retail capture properly, and what retail's Gun record actually contains | 394 |
+| 228 | Neural Helix: Activate Node implemented, conductors found, level gate still open | 439 |
+| 229 | the starter account is a snapshot file, not a procedure | 464 |
+| 230 | Elite doll rate raised to 20 % on every banner (deliberate deviation from retail) | 495 |
+| 231 | the dormitory is entirely client-side, and the pose gate is not server data | 530 |
+| 232 | the level gates are client-side and the doll record is provably not the input | 585 |
+| 233 | IL2CPP reversing attempt: the metadata is protected, and what that costs us | 634 |
+| 234 | counters exonerated, and the requirement is not in any table | 689 |
+| 235 | the helix gates are per-doll condition counters, and we only ever emitted the dorm ones | 724 |
+| 236 | every retail login input replayed on the wire, and the gates still do not move | 755 |
+| 237 | a trustworthy live capture, and the two handler assumptions it broke | 831 |
+| 238 | the unlock map: `SC_CountSection` achievement rewards, not counters | 938 |
+| 239 | Pattern Remolder: data IS on the wire; my decoder could not read it | 994 |
+| 240 | Neural Helix: activation, phantom rewards, and the persistence dead end | 1048 |

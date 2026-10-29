@@ -1,6 +1,6 @@
 # Handoff — Global standalone client (`2.7.4330.14886.28279.3201`)
 
-Last updated: 2026-10-24 (after Phase 147). Read this first, then `docs/global-compatibility-audit.md`
+Last updated: 2026-10-24 (after Phase 147). Read this first, then `docs/audit/` (index: `audit/README.md`)
 (Phase 147 for banner windows, Phase 146 for the clock/rotation model).
 
 ## Where things stand
@@ -281,7 +281,7 @@ Rules that save time:
 ## Resume here — 2026-10-24 session (Phases 139-147)
 
 Everything below is verified in game unless marked otherwise. Full reasoning lives in
-`docs/global-compatibility-audit.md` under the matching phase.
+`docs/audit/` (index: `audit/README.md`) under the matching phase.
 
 ### The one thing not to get wrong
 

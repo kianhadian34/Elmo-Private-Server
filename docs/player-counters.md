@@ -4,7 +4,7 @@
 the evidence was, and whether it worked. Nothing here is written from memory — every claim has the capture, query or
 run that produced it.
 
-Related: `global-compatibility-audit.md` (P231 has the dorm/pose context), `handoff-global-standalone.md`.
+Related: `audit/README.md` (P231 has the dorm/pose context), `handoff-global-standalone.md`.
 
 ---
 
@@ -178,7 +178,7 @@ therefore **not** what the dorm pose list reads, and this line of work is closed
 (81 vs 2 per session) is still a real difference from retail and worth filling for other reasons, but it does not
 explain the poses.
 
-`docs/global-compatibility-audit.md` P231 keeps the pose gate open. Next planned step: capture retail **while the pose
+`docs/audit/` (index: `audit/README.md`) P231 keeps the pose gate open. Next planned step: capture retail **while the pose
 panel is being opened**, so the message sequence immediately before the list is drawn can be read, instead of diffing
 a whole session.
 
