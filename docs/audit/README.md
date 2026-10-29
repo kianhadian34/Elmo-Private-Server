@@ -15,7 +15,7 @@ both copies are kept, because both were written.
 | [`03-phases-100-149.md`](03-phases-100-149.md) | 100–149 | 42 |
 | [`04-phases-150-199.md`](04-phases-150-199.md) | 150–176 | 23 |
 | [`05-phases-200-240.md`](05-phases-200-240.md) | 205–240 | 24 |
-| [`06-phases-241-300.md`](06-phases-241-300.md) | 241–243 | 3 |
+| [`06-phases-241-300.md`](06-phases-241-300.md) | 241–244 | 4 |
 
 Total: **170 chapters** across 5 era files, plus `00-preface.md` (the original preamble and reading conventions).
 
