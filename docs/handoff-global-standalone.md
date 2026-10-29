@@ -874,6 +874,15 @@ they were previously inferred from parse failures, which located this loss 11 kB
 Corrections it established, all recorded in `EXPECT` with notes: steam6 is **241 messages / 133 encrypted**
 (not 242/134); `steam9` and `retail6` are **not** partial; `steam8` is a full session, not keepalives.
 
+**Battle structure (P273–P278) — the equipment question is settled.** `core.f30` is the equipment block:
+`f6` = six fixed-key slots, `f8` = three common/universal keys (`920xx` common, `901xxx` universal, with the doll
+id in `f3`), `f9` = four attachment slots (3.0 only; absent as fields in 2.7). All exist on every doll and are
+**empty** when nothing is equipped — proven on one level-3 doll in three states (nothing / 3 keys / 4
+attachments). `f44/f47/f53/f55/f57` are **level-gated**, and every alternative is eliminated: keys, attachments,
+and **fortification** (that doll is V6 and has none of them). `f53 = 11` and `f57.f1 = 257` are identical across
+four level-60 dolls, so they are capacities/flags, not per-doll progress; `f55.f1/f3` vary and are unattributed.
+Threshold is in (20, 60]. `f62` = `f30.f11.f1` in all samples and is doll-intrinsic, not equipment-derived.
+
 **Battle structure (P273–P275).** The per-unit growth is **equipment, not level**: `core.f30` is an equipment
 block of fixed slot arrays — six `f6` fixed-key slots (`f1` = key id, `f4` = doll), three `f8` universal-key
 entries (`f2` = 901xxx key id, `f3` = doll), four `f9` attachment slots (`f1` = slot id), plus `f11` per-slot
