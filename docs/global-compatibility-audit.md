@@ -20696,7 +20696,7 @@ Fixed this phase:
 2. **Phantom rewards.** The activation reply echoed the nine-digit point id in `FKOIBNPGCME`; that is
    what marks activation, so unrelated nodes were re-marked and paid out. Both reply paths now send
    `[level]` and omit the deprecated `level` field, matching retail's captured bytes
-   (`08 e9 07 | 10 a1 f1 e9 dc 03 | 2a 01 01`).
+   (`08 e9 07 | 10 a9 a0 a8 dd 03 | 2a 01 01`).
 3. **Activation was never saved.** `GunEntity.TalentTree` is a dictionary serialized to JSON by an EF
    value converter; mutating it in place marks nothing modified, so `SaveChanges()` wrote no UPDATE.
    The dictionary is now replaced instead of mutated. Verified by reading the nodes back off the wire
