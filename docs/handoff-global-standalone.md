@@ -1,12 +1,17 @@
 # Handoff — Global standalone client (`2.7.4330.14886.28279.3201`)
 
-Last updated: 2026-10-24 (after Phase 147). Read this first, then `docs/audit/` (index: `audit/README.md`)
-(Phase 147 for banner windows, Phase 146 for the clock/rotation model).
+Last updated: 2026-10-29 (after Phase 240). Read this first, then `docs/audit/` (index: `audit/README.md`).
+
+**Current workstream: the Neural Helix.** Read [`docs/neural-helix.md`](neural-helix.md) before touching talents,
+counters or the dorm/remolding gates — it records what is fixed, what is verified in game and what is still open,
+so a fresh session does not re-litigate settled questions.
 
 ## Where things stand
 
-- Repo `C:\Personal Programs\NTRSimulator-main`, branch `main`, **tree clean**, in sync with `origin/main`.
-  Latest work: P159 (login restored — TLS cert + Global env vars) and P160 (cosmetics decision).
+- Repo `C:\Personal Programs\NTRSimulator-main`, branch `main`, **tree clean** at `757fa6d`; push status **not re-verified**.
+  Latest work: **P240** (Neural Helix — activation deadlock, phantom rewards and `TalentTree` persistence
+  fixed; relog restore open), **P239** (Pattern Remolder gap), **P238** (Helix unlock via the `SC_CountSection`
+  achievement map, verified in game).
 - **Launch** (both scripts clear `HTTP(S)_PROXY` first, see P159/P161):
   `scripts/run-server-global.cmd` and `scripts/run-client.cmd`. The Global env vars are mandatory — without them
   the server advertises the CN build and the client fails the pack download.
@@ -218,6 +223,12 @@ Rules that save time:
 7. **Gacha sprawl** — `NTR_GACHA_MINIMAL=1` still suppresses the ~19-message side-effect batch, and
    `NTR_GACHA_COUNTERS` is still off.
 8. **Accessory selection does not survive a relaunch — ACCEPTED as-is (P160).** All costumes and accessories
+   are unlocked (P154/P155) and the doll's outfit persists across restarts (P156), but the three accessory
+   slots (Headwear / Top / Legwear) come back as the costume's default combination. The client never reads the
+   saved value back: `Gun.costume_parts` has **0 referencing methods** in `Assembly-CSharp`, and pushing
+   `SC_GunCostumeParts` at login, on Barrack load and on sync all changed nothing (P157/P158). Decision taken
+   in P160: accept, do not spend more on it. Revisit only if `Assembly-CSharp.dll.bytes_HUDll.u` (152 MB,
+   packaged/not a PE) is ever decoded, or a newer client build behaves differently.
 9. ~~**Battles have no player units**~~ **FIXED in P205 — the dolls deploy and combat is playable.** The cause was
    never the team payload: a GF2 main message with a **non-zero encryption byte** must XOR-mask the low byte of its
    length, and retail sets that byte to `body length >> 8`. The hand-built `SC_StageInto` path passed `0`, so every
@@ -236,12 +247,17 @@ Rules that save time:
    `BattleDirector`, a string logged every frame, appears in none of the 34 assemblies. The runtime code lives
    in the `*_HUDll.u` hot-update payloads. This also voids P158's "0 methods reference costume_parts" claim as
    evidence; the live experiments remain the support for the accessory limitation.
-   are unlocked (P154/P155) and the doll's outfit persists across restarts (P156), but the three accessory
-   slots (Headwear / Top / Legwear) come back as the costume's default combination. The client never reads the
-   saved value back: `Gun.costume_parts` has **0 referencing methods** in `Assembly-CSharp`, and pushing
-   `SC_GunCostumeParts` at login, on Barrack load and on sync all changed nothing (P157/P158). Decision taken
-   in P160: accept, do not spend more on it. Revisit only if `Assembly-CSharp.dll.bytes_HUDll.u` (152 MB,
-   packaged/not a PE) is ever decoded, or a newer client build behaves differently.
+11. **Neural Helix activation does not survive a relog — OPEN (P240).** The gate is fixed, activation works and
+   charges correctly, and the ids are written to `Guns.TalentTree` and re-sent in `SC_Guns` — but the client does
+   not rebuild node activation from `talent_tree`: every login the node is back to "Activate Node". Three replay
+   channels tried (login push with the point id, login push with the level, replay on `CS_PublicTalentSkillItems`)
+   and all failed. Record and ranked next steps: `docs/neural-helix.md` sections 7 and 11.
+12. **Dorm poses still level-gated — OPEN.** `SC_DormInfo` now carries the real per-doll map, yet Deep Sleep /
+   Observing / Pondering stay padlocked on a level-60 doll. "Decorating" unlocking was the *wear this skin*
+   condition, so it is **not** evidence that the level gate moved.
+13. **Pattern Remolder (Refitting Room) still locked — OPEN.** The weapon reads `Lv.60` while the slot still says
+   "Level 55"; `398052` is the display hint, not the unlock key. Retail appears to send no core state at login, and
+   the 2.0 decoder cannot read its large-payload frames (P239).
 
 ## Dead ends — do not retry
 
@@ -476,3 +492,34 @@ Remolding/Refit screen renders correctly. The blocker is the client-side **level
 | `scratch/p153/gf2cap.py` | pcapng/pcap -> bare-IP-aware TCP reassembly -> GF2 main messages (BE bodyLen + XOR length) |
 | `~/mica-pull.pcapng` | known-good retail capture used as the decoder's sanity check |
 | `scratch/p153/scan_obj.py` | finds live `Gun` objects in client memory (`id, timestamp, level, class, costume, parts, grade, energy`) |
+
+## Resume here — 2026-10-29 session (Phases 229–240)
+
+**Changed this session**
+
+| Commit | What |
+|---|---|
+| `7324a3e` | P238 — Helix unlock: each doll's condition ids go into the `SC_CountSection` achievement map (verified in game) |
+| `17b2a68` | P240 — activation deadlock, phantom rewards, `TalentTree` persistence; new `docs/neural-helix.md` |
+| `650cf71` | P240 — retail reply bytes corrected to the verified decode |
+| `27647aa` | docs — audit split into `docs/audit/`, `docs/README.md` added |
+| `5cc444e`, `757fa6d` | docs — pre-split capture notes marked provenance-unknown |
+
+**Verified working in game**
+
+- Gated Helix nodes are clickable — the achievement map is the gate, not a level comparison.
+- "Activate node" activates, charges the cost and applies the effect.
+- Phantom rewards gone: `FKOIBNPGCME = [level]`, not the nine-digit point id, on both reply paths.
+- Activation reaches the database — the ids come back in the next login's `SC_Guns`.
+
+**Open, in priority order**
+
+1. **Relog restore of Helix activation** — the blocker. Cheapest test: set `is_all_talnet_unlock` (field 47) on
+   **one** doll and relog. Second: dump our outbound `SC_Guns` bytes and hand-decode field 46 — the log prints the
+   proto object, not the wire form.
+2. Dorm pose gate and Pattern Remolder — see Open issues 12 and 13.
+3. Do **not** replay activations more than once per login until the restore mechanism is understood: field 5 is
+   what makes the client pay node rewards.
+
+**Standing rules** — run fully offline, launch via `scripts/run-server-global.cmd` and `scripts/run-client.cmd`,
+and never drive or capture the in-game UI: change, restart, then ask the user to test.
