@@ -874,6 +874,12 @@ they were previously inferred from parse failures, which located this loss 11 kB
 Corrections it established, all recorded in `EXPECT` with notes: steam6 is **241 messages / 133 encrypted**
 (not 242/134); `steam9` and `retail6` are **not** partial; `steam8` is a full session, not keepalives.
 
+**Battle structure (P273–P274).** The 2.7 camp map holds on 3.0: `camps` = f9, unit = wrapper with `f1` = doll
+record, and the record's outer fields are unchanged. Genuine 3.0 changes at comparable level: talent block
+`f30` 7 → 13 entries (adds `f5`, `f9`, `f10`), stat map `f22` 14 → 26 entries, `f41` removed. **Not** version
+changes, despite P273: `f11 auto` and `f21 formation_id` are conditional (a manual 3.0 battle omits both), and
+`f44/f47/f53/f55/f57` are level-gated. Record sizes: ≈280 B (2.7) → ≈400 B (3.0 base) → ≈1,065 B at level 60.
+
 **Next:** diff the 3.0 `SC_StageInto` against `dw.pcap`'s 2.7 payload — the camp field map we use was reverse
 engineered on 2.7/2.0 and has never been checked on 3.0. Then identify `21917` (12,447 B) and `21935`
 (1,537 B).

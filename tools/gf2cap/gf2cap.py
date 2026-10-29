@@ -790,6 +790,16 @@ EXPECT: dict[str, dict] = {
                 "The hole is read from TCP sequence continuity, so it lands exactly there; resync "
                 "recovers every message after it, losing only the 26 KB message the hole cut in half",
     },
+    "steam3.0-5388-lowlevel-battle.pcap": {
+        "both": {"coverage": 100.0, "messages": 135},
+        "ids": {10307: 1, 10305: 1, 10311: 1},
+        "goldens": {10307: "msg_10307_lowlevel_3.0-5388.bin"},
+        "note": "a full 3.0 battle cycle from a team of levels 6/15/20/1/1 — the low-level end of the "
+                "P273 confound. Its SC_StageInto is 2,098 B against 4,326 B for the level-60 sample",
+    },
+    "retail-gacha.pcapng": {"both": {"coverage": 100.0, "messages": 403}, "ids": {10439: 1, 10440: 1},
+                            "note": "gacha cumulative-info exchange; no SC_GachaAcquirement here — that is "
+                                    "mica-pull.pcapng"},
     "retail3.pcap": {"server": {"coverage": 100.0, "messages": 250, "encrypted": 137}},
     "dw.pcap": {"server": {"coverage": 100.0, "messages": 13}, "ids": {10307: 1},
                 "note": "the 2.7 battle capture: one SC_StageInto, as P176 derived"},
