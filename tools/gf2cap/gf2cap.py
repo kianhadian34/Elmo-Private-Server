@@ -470,6 +470,129 @@ def exit_for(coverage: float) -> int:
     return EXIT_REFUSED
 
 
+# --------------------------------------------------------------------------- proto schema
+
+def proto_schema() -> dict[str, dict[int, tuple[str, str, str]]]:
+    """message → {field number: (name, kind, type)} from the generated .proto.
+
+    One pass over the file, with a brace stack. The first version rescanned to the end of the text for
+    every `message` match and took minutes on an 858 KB schema — and nested blocks matter: `StageBattle`
+    declares `SLGAddtionalEvent` inside itself, so reading a whole block lets a nested field number
+    overwrite the parent's (f2 became `trigger_stage_side` instead of `stc_stage_id`, P273). A field is
+    kept only when its line sits directly inside the message that is currently open.
+    """
+    import glob
+    paths = [p for p in glob.glob(os.path.join(REPO, "NTRSimulator.Common.Proto", "protos", "*.proto"))
+             if os.path.isfile(p)]
+    if not paths:
+        return {}
+    text = open(sorted(paths)[0], encoding="utf-8", errors="replace").read()
+
+    schema: dict[str, dict[int, tuple[str, str, str]]] = {}
+    stack: list[list] = []          # [kind, name, depth, fields]
+    depth = 0
+    opening = re.compile(r"^(message|enum|oneof|extend|service)\s+(\w+)?\s*\{")
+    # `map<uint64, FMMHAOHCKFN> user_sides = 8;` — the map<…> IS the type. Treating it as a prefix
+    # made the whole line fail to match, so `user_sides` came out unnamed (P273).
+    field = re.compile(r"^(?:(repeated|required|optional)\s+)?"
+                       r"((?:map<[^>]+>)|[A-Za-z_][\w.]*)\s+(\w+)\s*=\s*(\d+)")
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or line.startswith("//"):
+            continue
+        if line.endswith("{"):
+            m = opening.match(line)
+            stack.append([m.group(1) if m else "block",
+                          m.group(2) if m else None, depth + 1, {}])
+            depth += 1
+            continue
+        if line.startswith("}"):
+            if stack:
+                kind, name, _d, fields = stack.pop()
+                if kind == "message" and name and fields:
+                    schema[name] = fields
+            depth -= 1
+            continue
+        fm = field.match(line)
+        if fm and stack and stack[-1][0] == "message" and stack[-1][2] == depth:
+            rep, typ, fname, num = fm.groups()
+            kind = "map" if typ.startswith("map<") else ("repeat" if rep else "single")
+            stack[-1][3][int(num)] = (fname, kind, typ)
+    return schema
+
+
+def wire_tree(buf: bytes, schema, mname: str | None = None, depth: int = 0, maxdepth: int = 6,
+              indent: int = 0):
+    """Schema-aware field tree. Unknown numbers print as `?N`, never invented as a name."""
+    rows, i = [], 0
+    fields = schema.get(mname or "", {})
+    while i < len(buf):
+        tag, i = _varint(buf, i)
+        fno, wire = tag >> 3, tag & 7
+        fname, kind, typ = fields.get(fno, (f"?{fno}", "?", "?"))
+        if wire == 0:
+            val, i = _varint(buf, i)
+            rows.append((" " * indent) + f"f{fno} {fname} = {val}")
+        elif wire == 2:
+            ln, i = _varint(buf, i)
+            blob = buf[i:i + ln]
+            i += ln
+            head = (blob[:16].hex(" ") + (" …" if ln > 16 else "")) if ln <= 40 else f"{blob[:8].hex(' ')} …"
+            note = ""
+            if typ[:1].isupper() and typ not in schema:
+                note = f"  ← {typ} declares no fields in the proto"
+            rows.append((" " * indent) + f"f{fno} {fname} <{typ}> len {ln:,}  [{head}]{note}")
+            if typ in schema and depth < maxdepth:
+                rows += wire_tree(blob, schema, typ, depth + 1, maxdepth, indent + 2)
+        elif wire == 5:
+            i += 4
+            rows.append((" " * indent) + f"f{fno} {fname} <fixed32>")
+        elif wire == 1:
+            i += 8
+            rows.append((" " * indent) + f"f{fno} {fname} <fixed64>")
+        else:
+            rows.append((" " * indent) + f"f{fno} <wire {wire}?> — stopped")
+            break
+    return rows
+
+
+def cmd_dump(args) -> int:
+    analysis = analyse(args.capture, args.port)
+    schema = proto_schema()
+    names = load_names()
+    payloads = []
+    for st in analysis["streams"]:
+        for msg in st["messages"]:
+            for mid, payload in msg["packets"]:
+                if args.id is None or mid == args.id:
+                    payloads.append((mid, st["direction"], payload))
+    if not payloads:
+        print(f"no packet with id {args.id} in {args.capture}", file=sys.stderr)
+        return EXIT_REFUSED
+    payloads.sort(key=lambda p: -len(p[2]))
+    for mid, direction, payload in payloads[:args.limit]:
+        label = names.get(mid, "unmapped")
+        tree = message_for(mid, args.message, names, schema)
+        print(f"\n=== id {mid} ({label}) → {tree or 'no schema'} {direction} {len(payload):,} B ===")
+        if tree is None:
+            print("  (no protobuf schema for this id — field numbers below are unnamed)")
+        print("".join(f"  {row}\n" for row in wire_tree(payload, schema, tree, maxdepth=args.depth)), end="")
+    return EXIT_OK
+
+
+def message_for(mid: int, given: str | None, names: dict[int, str], schema) -> str | None:
+    """Enum name → proto message name: `MsgScStageInto` → `SC_StageInto`, `MsgCs…` → `CS_…`."""
+    if given:
+        return given if given in schema else None
+    name = names.get(mid, "")
+    for prefix, replacement in (("MsgSc", "SC_"), ("MsgCs", "CS_"), ("Msg", "")):
+        if name.startswith(prefix):
+            candidate = replacement + name[len(prefix):]
+            if candidate in schema:
+                return candidate
+    return None
+
+
 # --------------------------------------------------------------------------- commands
 
 def fmt_sizes(sizes: list[int]) -> str:
@@ -810,6 +933,15 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("capture")
     s.add_argument("--port", type=int)
     s.set_defaults(func=cmd_streams)
+
+    du = sub.add_parser("dump", help="schema-aware field tree for one message id")
+    du.add_argument("capture")
+    du.add_argument("--id", type=int, help="message id to dump (default: every packet)")
+    du.add_argument("--message", help="proto message name to decode against")
+    du.add_argument("--depth", type=int, default=4, help="nesting depth (default 4)")
+    du.add_argument("--limit", type=int, default=3, help="how many payloads to print (default 3)")
+    du.add_argument("--port", type=int)
+    du.set_defaults(func=cmd_dump)
 
     v = sub.add_parser("verify", help="run the documented assertions for a fixture")
     v.add_argument("capture")

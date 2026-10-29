@@ -12,6 +12,7 @@ python tools/gf2cap/gf2cap.py decode  <capture> [--port N] [--out DIR] [--stream
 python tools/gf2cap/gf2cap.py verify  <capture>         # the documented assertions for that fixture
 python tools/gf2cap/gf2cap.py ids     <capture>         # per-id histogram, largest payload each
 python tools/gf2cap/gf2cap.py streams <capture>         # 4-tuples, epochs, byte counts, holes
+python tools/gf2cap/gf2cap.py dump    <capture> --id N    # schema-aware field tree (named by the .proto)
 
 Exit: 0 ≥ 99 % coverage · 1 50–99 % (usable with holes, reported) · 2 below 50 % or a failed assertion.
 

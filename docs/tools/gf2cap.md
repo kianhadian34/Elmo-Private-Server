@@ -36,6 +36,7 @@ python tools/gf2cap/gf2cap.py decode <capture> [--out DIR] [--stream both|client
 python tools/gf2cap/gf2cap.py verify <capture>        # run the fixture assertions for that capture
 python tools/gf2cap/gf2cap.py ids    <capture>        # per-id message counts, largest first
 python tools/gf2cap/gf2cap.py streams <capture>       # 4-tuples, epochs, byte counts, hole list
+python tools/gf2cap/gf2cap.py dump    <capture> --id N [--message M] [--depth D]  # schema-aware field tree
 ```
 
 Exit: `0` coverage ≥ 99 % · `1` 50–99 % (usable with holes, **report it**) · `2` < 50 % or a failed assertion.
@@ -52,6 +53,11 @@ largest id     msg 10321 ×1 (26,338 B), msg 10833 ×6 (24,908 B), msg 11101 ×1
 gaps            0
 goldens        6/6 byte-identical
 ```
+
+`dump` prints a payload as a **named** field tree using the generated `.proto`, so a structural comparison
+between builds is a table instead of an afternoon (P273). It never invents a name: unknown numbers print as
+`?N`, and a message that the proto declares with no fields is annotated as such — that annotation is how the
+empty `LECCHKLIOOK` was found.
 
 ## 4. Wire rules it must implement
 
