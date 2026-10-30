@@ -1,8 +1,7 @@
 # `tools/` — tracked tooling for NTRSimulator
 
-**Status:** structure established 2026-10-29 (Phase 264). Three of six tools are now built: `capture` and
-`gf2cap` verified (P267–P271), `ntrtables` verified (P279); `framing` is spec-deprioritised; `ntrlog` and
-`coverage` are still backlog.
+**Status:** structure established 2026-10-29 (Phase 264). Four of six tools are built: `capture`, `gf2cap`,
+`ntrtables` and `ntrlog` (all verified, P267–P280); `framing` is spec-deprioritised; `coverage` is still backlog.
 
 Everything in this folder is **tracked by git** — that is the point of it. Before this folder existed the
 project had 55 Python scripts in the Hermes scratch directory (which is pruned after 24h idle) and the
@@ -26,6 +25,7 @@ which documented failure it ends.
 | [`gf2cap/`](gf2cap/README.md) | **Tool 2** — lossless capture decoder with a coverage verdict |
 | [`framing/`](framing/README.md) | **Tool 3** — framing hypothesis sweep for streams that do not decode |
 | [`ntrtables/`](ntrtables/README.md) | **Tool 5** — `.bytes` reader/writer: inspect, diff, equal-width patch, never rebuild |
+| [`ntrlog/`](ntrlog/README.md) | **Tool 4** — client/server log triage: fingerprint the install, group failures by signature, list unanswered `CS_*` |
 | `ClientInspect/`, `X64Scan/`, `ClientIL/`, `IlProbe/`, `IlInjector/` | Pre-existing client-analysis/injection projects, now tracked for the first time (they were masked by the upstream `tools/` ignore rule) |
 
 Build output under this tree is **not** tracked: `.gitignore` excludes `tools/**/target/`, `tools/**/*.rlib`,
@@ -38,7 +38,7 @@ Build output under this tree is **not** tracked: `.gitignore` excludes `tools/**
 | 1 | capture preflight/postflight | `tools/capture/` | **verified** (29/29; live capture P267, hardened P268) | captures that were never valid: wrong port, wrong component, truncation, 443-only, loopback invisible, duplicate frames |
 | 2 | lossless decoder + coverage verdict | `tools/gf2cap/` | **verified** (11/11 fixtures, P271) | decoders that return plausible-but-wrong output, and lose everything after the first hole |
 | 3 | framing sweep | `tools/framing/` | **spec — deprioritised** | was aimed at `steam9`'s 344 KB stream; gf2cap now decodes it at 100 % (P271), so the hypothesis it tests is unsupported |
-| 4 | log triage (client + server) | `tools/ntrlog/` | backlog | "the client hangs": unanswered `CS_*` requests, retry storms, wrong-install `Player.log` |
+| 4 | log triage (client + server) | `tools/ntrlog/` | **verified** (15/15, live logs P280) | "the client hangs": unanswered `CS_*` requests, retry storms, wrong-install `Player.log` |
 | 5 | table inspector/patcher | `tools/ntrtables/` | **verified** (13/13, live table P279) | repeated-field collapse, packed varints, off-by-one length-delimited slices, unsafe table rebuilds |
 | 6 | message coverage report | `tools/coverage/` | backlog | diffing handlers against the wrong enum |
 

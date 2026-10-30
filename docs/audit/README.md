@@ -15,7 +15,7 @@ both copies are kept, because both were written.
 | [`03-phases-100-149.md`](03-phases-100-149.md) | 100–149 | 42 |
 | [`04-phases-150-199.md`](04-phases-150-199.md) | 150–176 | 23 |
 | [`05-phases-200-240.md`](05-phases-200-240.md) | 205–240 | 24 |
-| [`06-phases-241-300.md`](06-phases-241-300.md) | 241–279 | 32 |
+| [`06-phases-241-300.md`](06-phases-241-300.md) | 241–280 | 33 |
 
 Total: **201 chapter headings** across the six era files — 49 + 32 + 42 + 23 + 24 + 31, counted with
 `grep -cE '^## (Phase|Phases)'`. The earlier "193 / 194 chapters" figures were inflated by the `06` row, which
@@ -252,6 +252,7 @@ claimed 23–24 chapters while the file held 17.
 | 277 | Attachments land in `f9`, and the last five fields are level-correlated after all | 2032 |
 | 278 | Fortification eliminated: the group is level-gated, with computable capacities | 2104 |
 | 279 | `ntrtables`: the table reader/writer the last two phases kept hand-rolling | 2167 |
+| 280 | `ntrlog`: which install wrote this log, what is failing, and what was never answered | 2247 |
 
 *Line numbers verified 2026-10-29. The six anchors for 250–262 previously read 6–10, which pointed into Phase
 241; the Phase 263 row added by `44760bc` also carried `6` and is now `940`.*

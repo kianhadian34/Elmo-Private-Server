@@ -146,6 +146,26 @@ harness, anything:
 Watch-and-inject stays enabled by default (`--no-watch` disables it) *because* it now goes through the same
 guard; that guard is the condition of its existence, not an optional extra.
 
+## Reading logs: fingerprint first
+
+`%LOCALAPPDATA%Low/SunBorn/EXILIUM/Player.log` is written by **both** installs — our standalone `F:` client and
+Steam retail — because they share the company/product name. Unity keeps one file and the last run wins, so the
+log you open may belong to a retail session that never touched our server. Measured in P280: 176 Steam paths
+at 10:13, zero Steam and one `F:` path after our launcher ran at 10:22.
+
+Always ask the file who wrote it:
+
+```bash
+python tools/ntrlog/ntrlog.py fingerprint "$LOCALAPPDATA/../LocalLow/SunBorn/EXILIUM/Player.log"
+python tools/ntrlog/ntrlog.py exceptions  <same> --top 5     # grouped by stack signature
+python tools/ntrlog/ntrlog.py server      <server log> --top 8 # unanswered CS_*, retry storms
+```
+
+Expected fingerprint for the build we emulate: install `F:/Exilium Standalone Global/…`, gate
+`3.0.5400.0.0 channel 5` → *Darkwinter (standalone Global)*. `3.0.5388` + channel `10001` is Steam/Haoplay and
+nothing in it is evidence about our server. `Player-prev.log` is the previous session (the other install, if
+you alternated).
+
 ## Resetting the account to the starter account
 
 **The starter account is a snapshot, not a description.** `scripts/starter-account.sql` restores uid 1 to exactly the
