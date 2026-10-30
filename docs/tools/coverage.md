@@ -3,7 +3,7 @@
 ## 1. Status
 
 **verified** — 2026-10-29, audit Phase 281. Code: [`tools/coverage/coverage.py`](../../tools/coverage/coverage.py).
-Self-test: **23/23** (`coverage verify`, exit 0) — five of them live ids already proven against captured
+Self-test: **24/24** (`coverage verify`, exit 0) — five of them live ids already proven against captured
 traffic, and it passes identically with and without the generated `.proto` present.
 
 ## 2. Why it exists
@@ -32,7 +32,7 @@ coverage sources                 # the three lists, their files and sizes
 coverage report [--verbose]      # coverage headline + per-family (id // 1000) breakdown
 coverage missing [--family N] [--limit N]   # routed but not implemented, with id, method, file
 coverage gaps [--limit N]        # enum-without-proto, proto-without-enum, routed-without-proto
-coverage index                   # regenerate proto-messages.txt from the generated .proto
+coverage index                   # regenerate proto-messages.txt + routing.txt from the generated sources
 coverage verify
 ```
 
@@ -42,7 +42,7 @@ The four inputs, in dependency order:
 |---|---|---|
 | enum | `NTRSimulator.Common/Protocol/MsgId.cs` | 2,294 members; numbering computed, not assumed |
 | proto | `NTRSimulator.Common.Proto/protos/GF2_deobfuscated.proto`, else `tools/coverage/proto-messages.txt` | 3,677 messages; `CS_`/`SC_` prefixes are the addressable ones. **The `.proto` is gitignored** (generated from the client), so the committed index is what a fresh clone reads |
-| routing | `NTRSimulator.Common.Proto/tcp/GF2DeobfuscatedTcp.cs` | one `[PacketHandler(MsgId.X)]` per RPC, on a virtual `Handle*` method |
+| routing | `NTRSimulator.Common.Proto/tcp/GF2DeobfuscatedTcp.cs`, else `tools/coverage/routing.txt` | one `[PacketHandler(MsgId.X)]` per RPC on a virtual `Handle*` method; the `tcp/` folder is gitignored, so the committed index carries 960 `<MsgId> <HandleXxx>` pairs |
 | implementation | `NTRSimulator.GameServer/Handlers/*.cs` | which `Handle*` methods are actually `override`n |
 
 Exit `0` no gaps · `1` gaps found · `2` refused (missing file, or the enum is not where it should be).
@@ -97,7 +97,8 @@ removes them afterwards:
 | 20 | repo: explicit numbers | 182 |
 | 21 | repo: routing map | non-empty |
 | 22 | repo: implemented handlers | > 0 |
-| 23 | committed `proto-messages.txt` | 3,677 names |
+| 23 | committed `routing.txt` | 960 routed requests |
+| 24 | committed `proto-messages.txt` | 3,677 names |
 
 ## 7. Open questions
 
@@ -111,8 +112,8 @@ removes them afterwards:
   everywhere and the map cannot tell what a handler answers. Either the generator should fill it or the
   registry should not pretend.
 * **Per-family share is not per-difficulty.** 20 % overall hides 30 % in 11xxx (guns/helix) and 3 % in 20xxx.
-* **The proto index must be regenerated when the client moves.** `coverage index` derives it; nothing detects that
-  a newer client has new messages until someone runs it.
+* **Both indexes must be regenerated when the client moves.** `coverage index` derives them; nothing detects that a
+  newer client has new messages until someone runs it, and a stale index overstates coverage quietly.
 * **No drift check against a previous build.** A `--baseline` snapshot would have caught the `182 explicit`
   reality years earlier; not implemented.
 

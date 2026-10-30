@@ -32,6 +32,9 @@ PROTO = os.path.join(REPO, "NTRSimulator.Common.Proto", "protos", "GF2_deobfusca
 # The .proto is gitignored (generated from the client), so a committed name index is the fallback that
 # makes coverage reproducible on a fresh clone. Regenerate with `coverage index`.
 PROTO_INDEX = os.path.join(os.path.dirname(os.path.abspath(__file__)), "proto-messages.txt")
+# `NTRSimulator.Common.Proto/tcp/` is gitignored as well (generated), so the routing map needs the same
+# treatment: a committed index of "<MsgId member> <HandleXxx method>" lines.
+ROUTING_INDEX = os.path.join(os.path.dirname(os.path.abspath(__file__)), "routing.txt")
 TCP = os.path.join(REPO, "NTRSimulator.Common.Proto", "tcp", "GF2DeobfuscatedTcp.cs")
 HANDLERS = os.path.join(REPO, "NTRSimulator.GameServer", "Handlers")
 
@@ -111,8 +114,22 @@ class Mapped:
 
 
 def parse_tcp(path: str, overrides: dict[str, str]) -> list[Mapped]:
+    """Prefer the generated tcp layer; fall back to the committed routing index."""
     if not os.path.exists(path):
-        raise Refused(f"generated tcp layer not found: {path}")
+        if not os.path.exists(ROUTING_INDEX):
+            raise Refused(f"neither {path} nor {ROUTING_INDEX} exists")
+        entries: list[Mapped] = []
+        with open(ROUTING_INDEX, encoding="utf-8") as fh:
+            for line in fh:
+                line = line.strip()
+                if not line or line.startswith("#"):
+                    continue
+                parts = line.split()
+                req, method = parts[0], (parts[1] if len(parts) > 1 else "")
+                entries.append(Mapped(req=req, resp=None, method=method,
+                                      implemented=method in overrides,
+                                      file=overrides.get(method, "")))
+        return entries
     txt = open(path, encoding="utf-8", errors="replace").read()
     methods = METHOD_AFTER_RE.findall(txt)
     entries: list[Mapped] = []
@@ -184,7 +201,7 @@ def cmd_sources(args) -> int:
     cs = sum(1 for p in m.proto if p.startswith("CS_"))
     sc = sum(1 for p in m.proto if p.startswith("SC_"))
     print(f"          {len(m.proto)} messages: {cs} CS_, {sc} SC_, {len(m.proto) - cs - sc} obfuscated")
-    print(f"routing   {TCP}")
+    print(f"routing   {TCP if os.path.exists(TCP) else ROUTING_INDEX + ' (committed index)'}")
     print(f"          {len(m.mapped)} [PacketHandler] entries, {sum(1 for e in m.mapped if e.resp)} with a reply id")
     print(f"handlers  {HANDLERS}")
     print(f"          {len(m.overrides)} overridden methods")
@@ -256,6 +273,17 @@ def cmd_index(args) -> int:
     if not os.path.exists(PROTO):
         raise Refused(f"{PROTO} not found - run the proto generation first")
     names = re.findall(r"^message\s+([A-Za-z0-9_]+)", open(PROTO, encoding="utf-8", errors="replace").read(), re.M)
+    if os.path.exists(TCP):
+        overrides: dict[str, str] = {}
+        entries = parse_tcp(TCP, overrides)
+        with open(ROUTING_INDEX, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write("# [PacketHandler] routing from NTRSimulator.Common.Proto/tcp/GF2DeobfuscatedTcp.cs\n")
+            fh.write("# The tcp folder is gitignored (generated); this index keeps coverage reproducible.\n")
+            fh.write("# Regenerate with: python tools/coverage/coverage.py index\n")
+            for e in entries:
+                fh.write(f"{e.req} {e.method}\n")
+        print(f"{ROUTING_INDEX}: {len(entries)} routed requests")
+
     with open(PROTO_INDEX, "w", encoding="utf-8", newline="\n") as fh:
         fh.write("# Message names from NTRSimulator.Common.Proto/protos/GF2_deobfuscated.proto\n")
         fh.write("# The .proto is gitignored (generated from the client); this index keeps coverage reproducible.\n")
@@ -374,6 +402,10 @@ def verify(verbose: bool = True) -> int:
         if os.path.isdir(hdir) and not os.listdir(hdir):
             os.rmdir(hdir)
 
+    check("committed routing index exists",
+          os.path.exists(ROUTING_INDEX) and sum(1 for l in open(ROUTING_INDEX, encoding="utf-8")
+                                                if l.strip() and not l.startswith("#")) == 960,
+          f"{os.path.basename(ROUTING_INDEX)}")
     check("committed proto index exists",
           os.path.exists(PROTO_INDEX) and sum(1 for l in open(PROTO_INDEX, encoding="utf-8")
                                               if l.strip() and not l.startswith("#")) == 3677,
