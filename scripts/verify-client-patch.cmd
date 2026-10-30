@@ -24,6 +24,15 @@ if errorlevel 1 (
     echo   running
 )
 
+echo == watchdog ==
+powershell -NoProfile -Command "$w = Get-CimInstance Win32_Process -Filter \"Name='wscript.exe'\" | Where-Object { $_.CommandLine -like '*launcher-watchdog*' }; if ($w) { exit 0 } else { exit 1 }" 2>nul
+if errorlevel 1 (
+    echo   NOT RUNNING  - start it: schtasks /Run /TN "NTRSimulator Launcher"
+    set FAIL=1
+) else (
+    echo   running
+)
+
 echo == game process ==
 tasklist /FI "IMAGENAME eq GF2_Exilium.exe" 2>nul | "%FIND%" /I "GF2_Exilium.exe" >nul
 if errorlevel 1 (
