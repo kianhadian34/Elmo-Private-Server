@@ -15,7 +15,7 @@ both copies are kept, because both were written.
 | [`03-phases-100-149.md`](03-phases-100-149.md) | 100–149 | 42 |
 | [`04-phases-150-199.md`](04-phases-150-199.md) | 150–176 | 23 |
 | [`05-phases-200-240.md`](05-phases-200-240.md) | 205–240 | 24 |
-| [`06-phases-241-300.md`](06-phases-241-300.md) | 241–288 | 41 |
+| [`06-phases-241-300.md`](06-phases-241-300.md) | 241–294 | 46 |
 
 Total: **201 chapter headings** across the six era files — 49 + 32 + 42 + 23 + 24 + 31, counted with
 `grep -cE '^## (Phase|Phases)'`. The earlier "193 / 194 chapters" figures were inflated by the `06` row, which
@@ -225,33 +225,33 @@ claimed 23–24 chapters while the file held 17.
 | 243 | Future dolls: models ship, visibility is clock-gated, and the gate stops at Cecilia | 215 |
 | 244 | A granted doll with no weapon collapses the deploy list (`Deploy 0/0`) | 283 |
 | 245 | Why Koleda empties the deploy list: a client-side `ArgumentOutOfRangeException`, not a data gap | 330 |
-| 246 | All banners live at once, deduplicated to one card per featured item | 395 |
-| 247 | Weapon banners are a separate family and must be extended by `f4 == 4` | 437 |
-| 248 | Resetting the account to the starter account (snapshot, not an ad-hoc wipe) | 476 |
-| 249 | Neural Helix: the relog restore is field 51, and it was never being sent | 533 |
+| 246 | All banners live at once, deduplicated to one card per featured item | 414 |
+| 247 | Weapon banners are a separate family and must be extended by `f4 == 4` | 456 |
+| 248 | Resetting the account to the starter account (snapshot, not an ad-hoc wipe) | 495 |
+| 249 | Neural Helix: the relog restore is field 51, and it was never being sent | 552 |
 | 250–257 | The repaint hunt, the mask discovery, and the write that must never be repeated (one chapter) | 602 |
-| 258 | Why the client cannot be decompiled, and the tool that proves it (IL2CPP, encrypted metadata) | 636 |
-| 259 | The key column: field meanings, the equip mistake, and the agreed Common Key workaround | 741 |
-| 260 | Key installation: persistence, uninstall intent, and the Peak key field (52) | 794 |
-| 261 | Common Keys are universal; Fixed and Peak Keys are doll-bound | 882 |
-| 262 | The three key rings: six defects fixed, and the Common Key unlock marked deferred / brute-forced | 905 |
-| 263 | A universal key lives in one ring — move it on install, repaint the doll that lost it | 940 |
-| 264 | Tooling: a tracked home for the capture pipeline, and two facts the fixtures settled | 981 |
-| 265 | `capture`: the arming tool, and the two defects its own checks found | 1075 |
-| 266 | Steam is a valid capture target; three blind checks fixed; why the live session cannot be captured | 1139 |
-| 267 | The first live capture: a 3.0.5388 battle, 1.47 M packets, 0 drops | 1230 |
-| 268 | Closing the two gaps before calling the capture tool finished | 1319 |
-| 269 | `CS_StageResultNext` is gzip-compressed on 3.0, and the capture tool proves it | 1389 |
-| 270 | Tightening that disproved its own first answer: what a live capture can actually prove | 1456 |
-| 271 | `gf2cap` lands: the seventh decoder is the first tracked one, and it closes the P239 gap | 1546 |
-| 272 | Hole tolerance proved against a real loss, and the inference it replaced was wrong | 1644 |
-| 273 | The 3.0-vs-2.7 `SC_StageInto` diff: the outer map holds, the unit record does not | 1728 |
-| 274 | The level confound is broken: two of P273's claims were wrong | 1824 |
-| 275 | The growth is equipment, not level: keys and attachments are in `f30`, as slots | 1904 |
-| 276 | Keys are equipment, proven: a level-3 doll with three keys fills `f30.f8` | 1971 |
-| 277 | Attachments land in `f9`, and the last five fields are level-correlated after all | 2032 |
-| 278 | Fortification eliminated: the group is level-gated, with computable capacities | 2104 |
-| 279 | `ntrtables`: the table reader/writer the last two phases kept hand-rolling | 2167 |
+| 258 | Why the client cannot be decompiled, and the tool that proves it (IL2CPP, encrypted metadata) | 655 |
+| 259 | The key column: field meanings, the equip mistake, and the agreed Common Key workaround | 760 |
+| 260 | Key installation: persistence, uninstall intent, and the Peak key field (52) | 813 |
+| 261 | Common Keys are universal; Fixed and Peak Keys are doll-bound | 901 |
+| 262 | The three key rings: six defects fixed, and the Common Key unlock marked deferred / brute-forced | 924 |
+| 263 | A universal key lives in one ring — move it on install, repaint the doll that lost it | 959 |
+| 264 | Tooling: a tracked home for the capture pipeline, and two facts the fixtures settled | 1000 |
+| 265 | `capture`: the arming tool, and the two defects its own checks found | 1094 |
+| 266 | Steam is a valid capture target; three blind checks fixed; why the live session cannot be captured | 1158 |
+| 267 | The first live capture: a 3.0.5388 battle, 1.47 M packets, 0 drops | 1249 |
+| 268 | Closing the two gaps before calling the capture tool finished | 1338 |
+| 269 | `CS_StageResultNext` is gzip-compressed on 3.0, and the capture tool proves it | 1408 |
+| 270 | Tightening that disproved its own first answer: what a live capture can actually prove | 1475 |
+| 271 | `gf2cap` lands: the seventh decoder is the first tracked one, and it closes the P239 gap | 1565 |
+| 272 | Hole tolerance proved against a real loss, and the inference it replaced was wrong | 1663 |
+| 273 | The 3.0-vs-2.7 `SC_StageInto` diff: the outer map holds, the unit record does not | 1747 |
+| 274 | The level confound is broken: two of P273's claims were wrong | 1843 |
+| 275 | The growth is equipment, not level: keys and attachments are in `f30`, as slots | 1923 |
+| 276 | Keys are equipment, proven: a level-3 doll with three keys fills `f30.f8` | 1990 |
+| 277 | Attachments land in `f9`, and the last five fields are level-correlated after all | 2051 |
+| 278 | Fortification eliminated: the group is level-gated, with computable capacities | 2123 |
+| 279 | `ntrtables`: the table reader/writer the last two phases kept hand-rolling | 2186 |
 | 280 | `ntrlog`: which install wrote this log, what is failing, and what was never answered | 2247 |
 | 281 | `coverage`: 20 % of the client's protocol, and 2,112 ids that number themselves | 2343 |
 | 282 | `replay`: the emulator is drivable headlessly, and `SC_Index` differs only in its payloads | 2434 |
@@ -261,6 +261,12 @@ claimed 23–24 chapters while the file held 17.
 | 286 | `StageRecord` is a canned fixture, and sequence replay flatters itself | 2774 |
 | 287 | `StageRecord`, corrected: the key is right, the data is invented | 2827 |
 | 288 | `StageRecords` foundation: entity, DbSet, table — and no migration tool | 2879 |
+| 289 | `dotnet-ef` installed; a hand-written `Migration` is silently ignored | 2930 |
+| 290 | Scaffolding from the server project builds against an empty model | 2953 |
+| 291 | Duplicate-context error, and a snapshot a failed scaffold had rewritten | 2975 |
+| 292 | `AddStageRecords` applied; the re-emitted `GachaProgress` block removed by hand | 2997 |
+| 293 | Opening the `StageRecord` switch-over: where the seam actually is | 3034 |
+| 294 | `IStageRecordService` — the seam, and no `HandleStageResult` to hook | 3078 |
 
 *Line numbers verified 2026-10-29. The six anchors for 250–262 previously read 6–10, which pointed into Phase
 241; the Phase 263 row added by `44760bc` also carried `6` and is now `940`.*

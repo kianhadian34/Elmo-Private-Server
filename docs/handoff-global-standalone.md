@@ -5,9 +5,51 @@
 > 2026-10-29). Claims below written before P241 remain *2.7-era* where they describe message shapes or in-game
 > behaviour; re-verify ids against the running build rather than trusting the phrasing.
 
-Last updated: 2026-10-29 (after Phase 267 — **the first live capture succeeded**: Steam `3.0.5388` on V2Ray TUN
-mode, 1.47 M packets, 0 drops, a full battle cycle decoded at 100 % coverage; fixture committed). Read this
-first, then `docs/audit/` (index: `audit/README.md`).
+Last updated: 2026-10-30 (after Phase 294 — stage progress has a table and a service; the handler is still canned).
+Read this first, then `docs/audit/` (index: `audit/README.md`).
+
+## Resume here — stage progress, after Phase 294
+
+**Where the feature stands.** `StageRecords` exists in PostgreSQL (10 columns, unique `(AccountUid, StageId)`,
+migration `20261030093738_AddStageRecords` recorded in `__EFMigrationsHistory`) and
+`IStageRecordService` (`NTRSimulator.Database/Services/StageRecordService.cs`) is registered with
+`GetForAccount` / `GetForStage` / `RecordClear`. **The table is empty and nothing calls the service**, so
+`SC_StageRecord` still answers from the per-type constants in `StageHandler.HandleStageRecord` — behaviour is
+unchanged from P287.
+
+**The next three moves, in this order.** The write path must land first: a read path over an empty table returns
+nothing and is indistinguishable from the canned behaviour, so it cannot be verified.
+
+1. Find the clear handler — `StageHandler` has **no** `HandleStageResult` (only `StageStart`, `StageInto`,
+   `StageExit`, `StageRecord`):
+   `grep -rn "CS_StageResult" --include=*.cs NTRSimulator.GameServer/Handlers`
+2. Inject `IStageRecordService` there (constructor injection, same shape as `IInventoryService`) and call
+   `RecordClear(...)` from the result payload. `FirstPassTime` is write-once by design.
+3. Then switch `HandleStageRecord`: resolve `type` → stage ids via `ITableService`, answer `record` (singular)
+   for one stage and `records` (map) for a range. Verify per type with
+   `python tools/replay/replay.py live --id 10320 --index N` in its own session — targets from P286 are type 12
+   → 62 B, type 11 → 720 B, type 32 → 26,338 B, type 14 → a single 22 B `record` (not a 7 KB map).
+
+**Four traps that cost phases 289–292 and will bite again:**
+
+- **`dotnet ef` is installed** at `$HOME/.dotnet/tools` (10.0.14); `export PATH="$PATH:$HOME/.dotnet/tools"` first.
+- **Scaffold only with `-s NTRSimulator.Database`.** With `-s NTRSimulator` EF boots `Program.Main`, the
+  design-time host build fails, and it silently scaffolds against an **empty model** — a full-schema migration
+  that recreates every table and fails at startup with `42P07`.
+- **Exactly one `IDesignTimeDbContextFactory` may exist** (`NTRSimulator.Database/Core/NTRSimulatorDbContextFactory.cs`).
+  A second one gives `An item with the same key has already been added. Key: …NTRSimulatorDbContext`.
+- **Every scaffold re-emits `CreateTable("GachaProgress")`** + its index + the `Down` drops. Delete those
+  statements by hand before applying (see the `<remarks>` in the `AddStageRecords` migration), and check
+  `git status --short` afterwards: a failed scaffold rewrites
+  `NTRSimulator.Database/Migrations/NTRSimulatorDbContextModelSnapshot.cs`, which must be reverted or it corrupts
+  every later scaffold.
+
+**Safe state to resume from:** server up (2 listeners, 0 errors), clock `NTR_SERVER_TIME=1793349000`
+(2026-10-30 12:00), starter account intact (2 dolls, 52 weapons, 22 items), 45 character + 45 weapon banners live.
+Full backup with a **proven** restore: `scratch/p153/ntr-FULL-20261030-1253.dump` (`pg_restore --clean
+--if-exists`; verified by restoring into a scratch DB → guns=2, items=22, weapons=52). Full dump means a plain
+`pg_dump -f` cannot be replayed over a live schema — always `-Fc` + `pg_restore`.
+
 
 **Current workstream: tooling.** [`tools/README.md`](../tools/README.md) is the index and
 [`docs/tools/`](tools/README.md) is the documentation. The capture arming tool
