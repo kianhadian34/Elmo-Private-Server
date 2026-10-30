@@ -15,7 +15,7 @@ both copies are kept, because both were written.
 | [`03-phases-100-149.md`](03-phases-100-149.md) | 100–149 | 42 |
 | [`04-phases-150-199.md`](04-phases-150-199.md) | 150–176 | 23 |
 | [`05-phases-200-240.md`](05-phases-200-240.md) | 205–240 | 24 |
-| [`06-phases-241-300.md`](06-phases-241-300.md) | 241–299 | 51 |
+| [`06-phases-241-300.md`](06-phases-241-300.md) | 241–300 | 52 |
 
 Total: **201 chapter headings** across the six era files — 49 + 32 + 42 + 23 + 24 + 31, counted with
 `grep -cE '^## (Phase|Phases)'`. The earlier "193 / 194 chapters" figures were inflated by the `06` row, which
@@ -272,6 +272,7 @@ claimed 23–24 chapters while the file held 17.
 | 297 | `CS_StageInto` without a formation block: `NullReferenceException` at battle load | 3151 |
 | 298 | The account was reset to "new player": the constants WERE the history | 3184 |
 | 299 | Gap list re-derived from the running server: 93 % of real demand, 11 ids | 3219 |
+| 300 | Top of the gap list closed: 1 real reply, 2 labelled stubs, 651 routes mapped | 3261 |
 
 *Line numbers verified 2026-10-29. The six anchors for 250–262 previously read 6–10, which pointed into Phase
 241; the Phase 263 row added by `44760bc` also carried `6` and is now `940`.*
