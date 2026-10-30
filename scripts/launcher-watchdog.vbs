@@ -1,12 +1,11 @@
-' Keep exactly one daiyan launcher resident, forever, with no console window.
+' Repair launcher coverage: if the game is running and no daiyan launcher is alive, start one so it injects.
 '
-' Why this exists: the launcher is what injects daiyan.dll into GF2_Exilium.exe. If it is missing -- end-tasked, crashed,
-' killed during a test -- the next game start is unpatched and silently reaches the retail updater. A one-shot start at
-' logon cannot cover that; this watchdog re-checks every few seconds and re-launches it hidden.
+' Why repair-only, not always-on: starting launcher.exe while no game is running ALSO starts the game, so an always-on
+' watchdog would pop the game by itself (e.g. at logon). This version only acts when GF2_Exilium.exe is already up and
+' the launcher is missing -- the exact state that produced an unpatched launch.
 '
-' It never starts a second instance (it only acts when the count is zero), so it cannot recreate the duplicate-window
-' problem. The scheduled task that runs this file has MultipleInstances=IgnoreNew and no execution time limit, so the
-' loop stays single.
+' A resident launcher survives the game closing and re-injects on the next start, which is the normal case: keep it
+' running and every close/open is covered. This watchdog is the net for when it is not.
 '
 ' The WMI moniker needs doubled backslashes in VBS source; single ones raise 0x80041021 (invalid namespace).
 
@@ -19,16 +18,16 @@ logDir = sh.ExpandEnvironmentStrings("%LOCALAPPDATA%") & "\NTRSimulator"
 logPath = logDir & "\launcher-watchdog.log"
 
 If Not fso.FolderExists(logDir) Then fso.CreateFolder logDir
-
-' Only one watchdog may run: two of them could each see zero launchers at the same moment and start one each.
+' Two watchdogs starting in the same instant could each see the other as absent, so settle first and re-check.
+WScript.Sleep 3000
 If CountWatchdogs() > 1 Then WScript.Quit 0
 
 Do
-    If CountByName("launcher.exe") = 0 Then
+    If CountByName("GF2_Exilium.exe") > 0 And CountByName("launcher.exe") = 0 Then
         sh.Run """" & launcher & """", 0, False
-        Log "launcher missing -> started hidden"
+        Log "game running without launcher -> started launcher hidden"
     End If
-    WScript.Sleep 5000
+    WScript.Sleep 1000
 Loop
 
 Sub Log(message)
