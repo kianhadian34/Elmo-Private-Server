@@ -521,6 +521,35 @@ def proto_schema() -> dict[str, dict[int, tuple[str, str, str]]]:
     return schema
 
 
+def _map_entry(blob: bytes) -> tuple[object, bytes | None]:
+    """Split one map entry (`message { 1: key; 2: value }`) into its key and value blob.
+
+    Map fields carry no usable type on their own — `map<uint32, DLNCFFHEHIJ>` names the value message but the wire
+    only has key/value pairs — so the tree walker needs this to descend. Returns (key, value_bytes).
+    """
+    key: object = None
+    value: bytes | None = None
+    i = 0
+    while i < len(blob):
+        tag, i = _varint(blob, i)
+        fno, wire = tag >> 3, tag & 7
+        if wire == 0:
+            v, i = _varint(blob, i)
+            if fno == 1:
+                key = v
+        elif wire == 2:
+            ln, i = _varint(blob, i)
+            sub = blob[i:i + ln]
+            i += ln
+            if fno == 2:
+                value = sub
+            elif fno == 1:
+                key = sub.decode("utf-8", "replace")
+        else:
+            break
+    return key, value
+
+
 def wire_tree(buf: bytes, schema, mname: str | None = None, depth: int = 0, maxdepth: int = 6,
               indent: int = 0):
     """Schema-aware field tree. Unknown numbers print as `?N`, never invented as a name."""
@@ -542,7 +571,16 @@ def wire_tree(buf: bytes, schema, mname: str | None = None, depth: int = 0, maxd
             if typ[:1].isupper() and typ not in schema:
                 note = f"  ← {typ} declares no fields in the proto"
             rows.append((" " * indent) + f"f{fno} {fname} <{typ}> len {ln:,}  [{head}]{note}")
-            if typ in schema and depth < maxdepth:
+            if kind == "map" and depth < maxdepth:
+                # P323: a map's value message is named in the type, so the walker can descend into it. Without this
+                # every `map<uint32, X>` printed as truncated hex and its contents were unreadable.
+                valtyp = typ[typ.index(",") + 1:].rstrip(">").strip() if "," in typ else "?"
+                key, value = _map_entry(blob)
+                if key is not None:
+                    rows.append((" " * (indent + 1)) + f"key {key}")
+                if value is not None and valtyp in schema:
+                    rows += wire_tree(value, schema, valtyp, depth + 1, maxdepth, indent + 2)
+            elif typ in schema and depth < maxdepth:
                 rows += wire_tree(blob, schema, typ, depth + 1, maxdepth, indent + 2)
         elif wire == 5:
             i += 4

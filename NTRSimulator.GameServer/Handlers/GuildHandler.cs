@@ -122,8 +122,8 @@ namespace NTRSimulator.GameServer.Handlers
         /// <remarks>
         /// This handler used to return without sending anything, so the client waited on a reply that never came and
         /// the Supply screen rendered black. The entries below are the eight supply rows the client's own
-        /// `SupplyData` table carries (80001/80002, 80011/80012, 80021/80022, 80031/80032) paired with the four
-        /// `SupplytypeData` categories.
+        /// `GuildSupplyCData` table carries (5 categories × 5 tiers: 801001 … 900005). An earlier attempt used the
+        /// dorm/expedition `SupplyData` ids; retail's entries name guild-supply rows, so that was the wrong table.
         /// <para>
         /// **Provisional:** the captured retail session lists per-player supply *instances* (`stc_id` 804001,
         /// 801005 …) whose provenance is not decoded yet, so these ids are the table's, not retail's. The point of
@@ -136,7 +136,12 @@ namespace NTRSimulator.GameServer.Handlers
             if (connection.Account is null) return;
 
             SC_GetGuildSupplyList reply = new();
-            uint[] supplies = [80001, 80002, 80011, 80012, 80021, 80022, 80031, 80032];
+            // `GuildSupplyCData` rows (25 = 5 categories × 5 tiers), which is the table retail's entries name.
+            uint[] supplies = [801001, 801002, 801003, 801004, 801005,
+                               802001, 802002, 802003, 802004, 802005,
+                               803001, 803002, 803003, 803004, 803005,
+                               804001, 804002, 804003, 804004, 804005,
+                               900001, 900002, 900003, 900004, 900005];
             long expires = DateTimeOffset.UtcNow.AddDays(7).ToUnixTimeSeconds();
 
             ulong id = 1;
