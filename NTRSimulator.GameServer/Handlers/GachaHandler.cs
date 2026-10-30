@@ -1592,7 +1592,7 @@ namespace NTRSimulator.GameServer.Handlers
                     Id = 1082,
                     Timestamp = nowUnix,
                     Level = 1,
-                    Exp = 120,
+                    Exp = 0,   // fresh doll: no exp within the level (P312)
                     AuthLevel = 0,
                     Costume = 1108200,
                     CostumeParts = 0,

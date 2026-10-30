@@ -88,7 +88,12 @@ namespace NTRSimulator.GameServer.Services
             {
                 GunId = data.Id,
                 Level = level,
-                Exp = 120,
+                // Exp is progress *within* the current level, and a freshly obtained doll has none: retail's own
+                // level-1 dolls carry no `Gun.exp` field at all (proto3 omits zero), and neither do its level-60
+                // dolls. This was 120 — the same literal as Energy, almost certainly a copy — which is not cosmetic:
+                // `SC_GunLevelUp` charges `required - gun.Exp`, and GunLevelExpData prices level 2 at 2, so 120 exp
+                // made the first ~12 levels free (P312).
+                Exp = 0,
                 Energy = 120,
                 GunClass = level >= 60 ? 5u : 1u,
                 CostumeId = data.GLMMIEHDLEG,

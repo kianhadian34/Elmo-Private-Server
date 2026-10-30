@@ -19,8 +19,8 @@ DELETE FROM "StageRecords"  WHERE "AccountUid" = 1;
 
 -- ===== Guns =====
 INSERT INTO "Guns" ("Id", "GunId", "Level", "CostumeId", "TimeCreated", "AccountUid", "Exp", "Energy", "GunClass", "CostumeParts", "Grade", "AuthLevel", "WeaponId", "IsGetPublicTalentSkillItem", "IsAllTalentUnlock", "Preset", "PresetId", "TalentResetNum", "PrivateTalentSkillItems", "PublicTalentSkillItems", "PublicTalentSkillItemsUid", "TalentTree", "GunTalentConsume", "LoveLevel", "LoveExp") OVERRIDING SYSTEM VALUE VALUES
-  (1, 1008, 1, 1100803, '2026-10-22 13:23:03.900886+03:30', 1, 120, 120, 1, 0, 0, 0, 2069, false, false, 0, 0, 0, '{0,0,0}', '{0,0,0}', '{0,0,0}', '{}'::jsonb, '{}'::jsonb, 1, 0),
-  (2, 1017, 1, 1101705, '2026-10-22 13:23:03.9945+03:30', 1, 120, 120, 1, 0, 0, 0, 2070, false, false, 0, 0, 0, '{0,0,0}', '{0,0,0}', '{0,0,0}', '{}'::jsonb, '{}'::jsonb, 1, 0);
+  (1, 1008, 1, 1100803, '2026-10-22 13:23:03.900886+03:30', 1, 0, 120, 1, 0, 0, 0, 2069, false, false, 0, 0, 0, '{0,0,0}', '{0,0,0}', '{0,0,0}', '{}'::jsonb, '{}'::jsonb, 1, 0),
+  (2, 1017, 1, 1101705, '2026-10-22 13:23:03.9945+03:30', 1, 0, 120, 1, 0, 0, 0, 2070, false, false, 0, 0, 0, '{0,0,0}', '{0,0,0}', '{0,0,0}', '{}'::jsonb, '{}'::jsonb, 1, 0);
 
 -- ===== Weapons =====
 INSERT INTO "Weapons" ("Id", "WeaponId", "Level", "CurExp", "BreakTimes", "GunId", "TimeCreated", "AccountUid", "Flags", "EquippedSkinId", "EquippedModIds") OVERRIDING SYSTEM VALUE VALUES
