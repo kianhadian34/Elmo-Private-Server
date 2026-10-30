@@ -18,7 +18,7 @@ namespace NTRSimulator.GameServer.Handlers
     /// </remarks>
     internal static class StageRecordUniverses
     {
-        private static readonly int[] Types = [11, 12, 13, 14, 21, 36, 59];
+        private static readonly int[] Types = [11, 12, 13, 14, 21, 36, 41, 59];
 
         internal static uint[] For(int type) => type switch
         {
@@ -28,6 +28,10 @@ namespace NTRSimulator.GameServer.Handlers
             14 => Range(30101, 34186),
             21 => [26201],
             36 => Range(31691, 33295),
+            // P326: Target Study / SimCombat missions. `CS_StageRecord { type: 41 }` is how the client asks for this
+            // ladder, and without it the reply was empty — the next mission stayed locked after a clear even though
+            // the clear itself was stored (StageRecords 27101 → CompleteChallenges 7).
+            41 => Range(27101, 27108),
             59 => [31987],
             _ => [],
         };
