@@ -444,3 +444,8 @@ desktop.ini
 # Game client binaries — must never enter this repository.
 GameAssembly.dll
 UnityPlayer.dll
+
+# Log fixtures are committed evidence, not runtime logs (P280). The blanket *.log and logs/ rules above
+# would otherwise drop them silently - which is exactly what happened on the first attempt.
+!tools/captures/logs/
+!tools/captures/logs/*.log

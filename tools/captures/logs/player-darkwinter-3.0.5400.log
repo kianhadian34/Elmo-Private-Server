@@ -1,0 +1,42 @@
+Initialize engine version: 2019.4.40f1 (ffc62b691db5)
+[Subsystems] Discovering subsystems at path F:/Exilium Standalone Global/GF2Exilium/GF2 Game/GF2_Exilium_Data/UnitySubsystems
+设置Gate地址：https://127.0.0.1/zone/gatelist?version=3.0.5400.0.0&type_id=3&game_channel_id=5
+
+System.ArgumentOutOfRangeException: Specified argument was out of the range of valid values.
+Parameter name: index
+Sentry.Unity.Integrations.UnityLogHandlerIntegration:LogFormat(LogType, Object, String, Object[])
+UnityEngine.Logger:Log(LogType, Object)
+UnityEngine.Debug:LogError(Object)
+DHMLCLBBMPB:DGBJPKONJHD(UInt16, IMessage)
+JBCJIKJNKCF:NJCDBMBMKHC(UInt16, Int32, IMessage)
+JBCJIKJNKCF:KHICPIJFPNN(EOEALIADENO)
+BDPBMIOPGAH:GLGCGADDHCO(Object, PDFHEGPLEPA)
+OJCMNHGNMGB:KFLBNGMEAKJ(Object, PDFHEGPLEPA)
+OJCMNHGNMGB:Update(Single, Single)
+LHHJJKKNCAK:HGKEADNNBFC()
+LHHJJKKNCAK:Update(Single, Single)
+CPHBJIDFGJF:Update(Single, Single)
+CPHBJIDFGJF:PAMDINDKLBE()
+GameRoot:GNKJCAILOCA()
+GameRoot:Update()
+
+(Filename: C:\buildslave\unity\build\Runtime/Export/Debug/Debug.bindings.h Line: 39)
+
+System.ArgumentException: An item with the same key has already been added. Key: 2069
+Sentry.Unity.Integrations.UnityLogHandlerIntegration:LogFormat(LogType, Object, String, Object[])
+UnityEngine.Logger:Log(LogType, Object)
+UnityEngine.Debug:LogError(Object)
+DHMLCLBBMPB:DGBJPKONJHD(UInt16, IMessage)
+JBCJIKJNKCF:NJCDBMBMKHC(UInt16, Int32, IMessage)
+JBCJIKJNKCF:KHICPIJFPNN(EOEALIADENO)
+BDPBMIOPGAH:GLGCGADDHCO(Object, PDFHEGPLEPA)
+OJCMNHGNMGB:KFLBNGMEAKJ(Object, PDFHEGPLEPA)
+OJCMNHGNMGB:Update(Single, Single)
+LHHJJKKNCAK:HGKEADNNBFC()
+LHHJJKKNCAK:Update(Single, Single)
+CPHBJIDFGJF:Update(Single, Single)
+CPHBJIDFGJF:PAMDINDKLBE()
+GameRoot:GNKJCAILOCA()
+GameRoot:Update()
+
+(Filename: C:\buildslave\unity\build\Runtime/Export/Debug/Debug.bindings.h Line: 39)
