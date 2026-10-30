@@ -15,6 +15,7 @@ DELETE FROM "CostumeParts"  WHERE "AccountUid" = 1;
 DELETE FROM "GachaProgress" WHERE "AccountUid" = 1;
 DELETE FROM "Backgrounds"   WHERE "AccountUid" = 1;
 DELETE FROM "AvgDuos"       WHERE "AccountUid" = 1;
+DELETE FROM "StageRecords"  WHERE "AccountUid" = 1;
 
 -- ===== Guns =====
 INSERT INTO "Guns" ("Id", "GunId", "Level", "CostumeId", "TimeCreated", "AccountUid", "Exp", "Energy", "GunClass", "CostumeParts", "Grade", "AuthLevel", "WeaponId", "IsGetPublicTalentSkillItem", "IsAllTalentUnlock", "Preset", "PresetId", "TalentResetNum", "PrivateTalentSkillItems", "PublicTalentSkillItems", "PublicTalentSkillItemsUid", "TalentTree", "GunTalentConsume", "LoveLevel", "LoveExp") OVERRIDING SYSTEM VALUE VALUES
@@ -612,26 +613,26 @@ INSERT INTO "CostumeParts" ("Id", "CostumePartId", "AccountUid") OVERRIDING SYST
   (327, 69010303, 1);
 
 -- ===== GachaProgress =====
-INSERT INTO "GachaProgress" ("Id", "GachaId", "Step", "AccountUid", "Pulls", "SsrUp") OVERRIDING SYSTEM VALUE VALUES
-  (19, 113001, 0, 1, 60, false),
-  (20, 249001, 0, 1, 190, false),
-  (21, 1600011, 0, 1, 130, false),
-  (22, 242001, 0, 1, 190, false),
-  (23, 210001, 0, 1, 110, false),
-  (24, 197001, 0, 1, 90, false),
-  (25, 162001, 0, 1, 140, false),
-  (26, 31001, 0, 1, 130, false),
-  (27, 248001, 0, 1, 283, false),
-  (28, 195001, 0, 1, 250, false),
-  (29, 152001, 0, 1, 70, false),
-  (30, 4101, 0, 1, 100, false),
-  (31, 169001, 0, 1, 180, false),
-  (32, 168001, 0, 1, 777, true),
-  (33, 4001, 0, 1, 50, false),
-  (34, 243001, 0, 1, 50, false),
-  (35, 196001, 0, 1, 100, false),
-  (36, 1800011, 0, 1, 230, false),
-  (37, 1900011, 12, 1, 50, false);
+INSERT INTO "GachaProgress" ("Id", "GachaId", "Step", "AccountUid", "Pulls", "SsrUp", "UpDollId") OVERRIDING SYSTEM VALUE VALUES
+  (19, 113001, 0, 1, 60, false, 0),
+  (20, 249001, 0, 1, 190, false, 0),
+  (21, 1600011, 0, 1, 130, false, 0),
+  (22, 242001, 0, 1, 190, false, 0),
+  (23, 210001, 0, 1, 110, false, 0),
+  (24, 197001, 0, 1, 90, false, 0),
+  (25, 162001, 0, 1, 140, false, 0),
+  (26, 31001, 0, 1, 130, false, 0),
+  (27, 248001, 0, 1, 283, false, 0),
+  (28, 195001, 0, 1, 250, false, 0),
+  (29, 152001, 0, 1, 70, false, 0),
+  (30, 4101, 0, 1, 100, false, 0),
+  (31, 169001, 0, 1, 180, false, 0),
+  (32, 168001, 0, 1, 777, true, 0),
+  (33, 4001, 0, 1, 50, false, 0),
+  (34, 243001, 0, 1, 50, false, 0),
+  (35, 196001, 0, 1, 100, false, 0),
+  (36, 1800011, 0, 1, 230, false, 0),
+  (37, 1900011, 12, 1, 50, false, 0);
 
 -- Re-seed identity sequences so future inserts do not collide with the explicit ids above.
 SELECT setval(pg_get_serial_sequence('"Guns"','Id'), COALESCE((SELECT MAX("Id") FROM "Guns"), 1));
@@ -651,3 +652,8 @@ SELECT (SELECT count(*) FROM "Guns") guns,
        (SELECT count(*) FROM "GachaProgress") gacha;
 SELECT g."GunId", g."Level", g."Grade", g."CostumeId", g."WeaponId", w."WeaponId" AS weapon_def, w."GunId" AS weapon_owner
 FROM "Guns" g LEFT JOIN "Weapons" w ON w."Id" = g."WeaponId" ORDER BY g."GunId";
+
+-- The snapshot above carries no stage history (StageRecords did not exist when it was taken), and an account with
+-- no cleared stages is treated by the client as brand new — it replays the tutorial (P298). Restore the retail
+-- baseline right after the wipe, from the script next to this one.
+\ir seed-stage-records.sql
