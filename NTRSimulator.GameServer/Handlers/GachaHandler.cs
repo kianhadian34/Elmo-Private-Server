@@ -359,6 +359,47 @@ namespace NTRSimulator.GameServer.Handlers
                 db.Entry(progress).Property("AccountUid").CurrentValue = uid;
             }
 
+            // The player's own up-selection is the rate-up on banners whose table row names none — the standard
+            // banner 1001 shows "50% chance upon elite-rarity drop" for the doll the player picked, and until P305
+            // the roll ignored that choice entirely and drew uniformly from the Elite pool (P304 persisted it, this
+            // is what consumes it).
+            //
+            // The first version of this only fired when `pools.Featured == 0`, and it never fired: `GachaBannerTable`
+            // infers a featured doll for any character row that omits f30 (`featured = dollElite[0]`), so banner 1001
+            // came back featuring 1015 even though the table names no rate-up at all. That inference is why every
+            // elite drop was the same doll regardless of the player's pick. A selection is per banner (`UpDollId`
+            // lives on that banner's row), so honouring it cannot leak into a different banner's rate-up.
+            uint selectedUp = progress.UpDollId;
+            if (!isWeaponBanner && selectedUp != 0 && (pools.Featured == selectedUp || pools.Elite.Contains(selectedUp)))
+            {
+                if (pools.Featured != selectedUp)
+                {
+                    pools = pools with
+                    {
+                        Elite = [.. pools.Elite.Where(id => id != selectedUp)],
+                        Featured = selectedUp,
+                    };
+                }
+
+                Log.Information("Gacha: banner {Banner} uses the player's up-selection {Doll} as the rate-up (table featured was {TableFeatured})",
+                    gachaId, selectedUp, liveBanner?.Featured ?? 0);
+            }
+
+            // Disclosure rule 3: "If no rate-up item is selected, the above rules will not apply." The standard banner
+            // names no rate-up of its own, so with no selection there is no 50/50 and no guarantee — and the doll the
+            // decoder inferred from the head of the elite list belongs back in the uniform pool (P305).
+            if (!isWeaponBanner && selectedUp == 0 && liveBanner is { FeaturedIsExplicit: false, Featured: > 0 })
+            {
+                pools = pools with
+                {
+                    Elite = [.. pools.Elite.Append(liveBanner.Featured)],
+                    Featured = 0,
+                };
+
+                Log.Information("Gacha: banner {Banner} has no rate-up (nothing selected, table names none) — elites uniform",
+                    gachaId);
+            }
+
             // Per banner, not global: this is the value the client shows on the banner and the value
             // the reply's counter fields must agree with.
             int pity = GachaRules.PityFor(gachaId);

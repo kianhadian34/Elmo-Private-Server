@@ -28,6 +28,18 @@ namespace NTRSimulator.GameServer.Services
         /// <summary>Doll id for a character banner, weapon id for a weapon banner, 0 when there is no rate-up.</summary>
         public uint Featured { get; init; }
 
+        /// <summary>
+        /// True when <see cref="Featured"/> came from the row itself (f30, or f29 on a weapon banner) rather than
+        /// being inferred from the head of the elite list (P305).
+        /// </summary>
+        /// <remarks>
+        /// The inference below is right for rate-up banner types, where the disclosure lists the rate-up first. It is
+        /// **wrong for the standard banner**, which has no rate-up at all: the player selects one
+        /// (`CS_GachaSelectUp`), and rule 3 of the disclosure says the 50/50 and its guarantee do not apply when
+        /// nothing is selected. Without this flag the roll treated `dollElite[0]` as a rate-up the player never chose.
+        /// </remarks>
+        public bool FeaturedIsExplicit { get; init; }
+
         /// <summary>Disclosed share of Elite hits that land on <see cref="Featured"/> (0.5 or 0.75).</summary>
         public double FeaturedShare { get; init; }
 
@@ -234,6 +246,8 @@ namespace NTRSimulator.GameServer.Services
             if (id == 0) return null;
 
             // A weapon banner's rate-up id lives in f29, not f30; f30 is a doll field.
+            bool featuredIsExplicit = featured != 0 || featuredWeapon != 0;
+
             if (type == 4 && featured == 0) featured = featuredWeapon;
 
             // Belt and braces: every character row seen stores the featured doll as the first entry of
@@ -254,6 +268,7 @@ namespace NTRSimulator.GameServer.Services
                 End = end,
                 SsrTimes = ssrTimes,
                 Featured = featured,
+                FeaturedIsExplicit = featuredIsExplicit,
                 FeaturedShare = share,
                 DollElite = type == 4 ? [] : elite,
                 DollStandard = dollStandard,
