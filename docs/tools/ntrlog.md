@@ -123,5 +123,5 @@ rather than parsing output.
 
 * [`docs/handoff-global-standalone.md`](../handoff-global-standalone.md) — the log paths and the launch loop.
 * [`docs/tools/ntrtables.md`](ntrtables.md) — the other verified inspection tool.
-* [`docs/audit/06-phases-241-300.md`](../audit/06-phases-241-300.md) — P245 (the misread), P280 (this tool and
+* [`docs/audit/06-phases-241-332.md`](../audit/06-phases-241-332.md) — P245 (the misread), P280 (this tool and
   the correction), P205 (retry storm), P262 (silent returns).

@@ -50,7 +50,7 @@ tool's absence would.
 2. `docs/tools/<name>.md` in the skeleton above.
 3. A row in the index above **and** in [`tools/README.md`](../../tools/README.md#tool-index).
 4. An entry in the map: [`docs/README.md`](../README.md#tools) — that table is how later sessions find this.
-5. An audit phase entry (`docs/audit/06-phases-241-300.md`) and a line in
+5. An audit phase entry (`docs/audit/06-phases-241-332.md`) and a line in
    [`docs/handoff-global-standalone.md`](../handoff-global-standalone.md), per the project's three-place rule.
 
 ## Backlog, scoped

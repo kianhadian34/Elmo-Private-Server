@@ -127,6 +127,6 @@ Live checks are skipped when `NTRTABLES_CLIENT_TABLE` is unset, so the suite run
 
 * [`tools/README.md`](../../tools/README.md) — tool index and conventions.
 * [`docs/tools/README.md`](../tools/README.md) — status vocabulary and document skeleton.
-* [`docs/audit/06-phases-241-300.md`](../audit/06-phases-241-300.md) — P246/P247 (the failures), P279 (this tool).
+* [`docs/audit/06-phases-241-332.md`](../audit/06-phases-241-332.md) — P246/P247 (the failures), P279 (this tool).
 * [`docs/doll-release-order.md`](../doll-release-order.md), [`docs/handoff-global-standalone.md`](../handoff-global-standalone.md) —
   the banner work whose editing loop this tool replaces.

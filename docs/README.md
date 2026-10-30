@@ -35,9 +35,11 @@ Consequences:
 | know which dolls are released vs shipped-but-future | [`doll-release-order.md`](doll-release-order.md) |
 | know the current state of the Neural Helix, including what is broken | [`neural-helix.md`](neural-helix.md) |
 | understand the counter/condition plumbing the whole client hangs off | [`player-counters.md`](player-counters.md) |
+| work on **Targeted Study / SimCombat attachments and their drops** | [`target-study-rewards.md`](target-study-rewards.md) — the four-hop reward chain, what the client needs to draw the screen, and what is still unproven |
 | work on doll levels, expansion, class and talent costs | [`doll-levelling.md`](doll-levelling.md) |
 | capture retail traffic (`pktmon`) and decode it | [`how-to-capture.md`](how-to-capture.md) |
 | understand the transport encryption | [`gf2_encryption_logic.md`](gf2_encryption_logic.md) |
+| start the stack and know the launch rules | **Operational scripts** below |
 | find out what was tried in an earlier phase, and why it failed | [`audit/README.md`](audit/README.md) — the phase index |
 | **take a capture, decode one, or work on the tooling** | [`tools/README.md`](tools/README.md) — one page per tool, plus the fixture set |
 
@@ -73,12 +75,12 @@ split by era and indexed per chapter:
 | [`audit/03-phases-100-149.md`](audit/03-phases-100-149.md) | 100–149 | 42 |
 | [`audit/04-phases-150-199.md`](audit/04-phases-150-199.md) | 150–176 | 23 |
 | [`audit/05-phases-200-240.md`](audit/05-phases-200-240.md) | 205–240 | 24 |
-| [`audit/06-phases-241-300.md`](audit/06-phases-241-300.md) | 241–321 | 73 |
+| [`audit/06-phases-241-332.md`](audit/06-phases-241-332.md) | 241–321 | 73 |
 
 The split was verified lossless — 15,855 non-blank lines, 0 missing, 0 extra, original order preserved.
 Phase numbers have gaps (74 numbers were never used); those phases were never written.
 
-**When appending a new phase:** write it in `audit/06-phases-241-300.md` (the current era file) and add the chapter
+**When appending a new phase:** write it in `audit/06-phases-241-332.md` (the current era file) and add the chapter
 to `audit/README.md`. Do not append to the stub, and do not append to `05` — that file closed at Phase 240.
 
 ## Capture notes
@@ -114,3 +116,18 @@ was actually run. "Implemented but not executed" is a valid and expected stateme
 
 **Numbers over adjectives.** No claim about game behaviour is accepted without either a capture, a
 table row, or an in-game observation with the screen it came from.
+
+## Operational scripts — the ones that matter
+
+| Script | What it does | Notes |
+|---|---|---|
+| `scripts\run-server-global-3.0.cmd` | starts the 3.0 server (clears `HTTPS_PROXY`/`HTTP_PROXY`/`ALL_PROXY`, sets `NTR_STC_VERSION=1199858`) | the **only** correct launcher for this client; the 2.7 script advertises wrong versions |
+| `scripts\launch-client.cmd` | ensures exactly one hidden daiyan launcher is running | wraps `launch-client-hidden.vbs` |
+| `scripts\launch-client-hidden.vbs` | starts `launcher.exe` with `WshShell.Run(..., 0, False)` so no console window appears; quits if one already runs | starting the launcher **also starts the game** |
+| `scripts\launcher-watchdog.vbs` | every 1 s: if `GF2_Exilium.exe` is running and no `launcher.exe` exists, start the launcher so it injects | repair-only; does nothing when no game runs. Logs to `%LOCALAPPDATA%\NTRSimulator\launcher-watchdog.log` |
+| scheduled task `NTRSimulator Launcher` | runs the watchdog at logon (`wscript.exe //nologo`, auto-restart on failure) | the reason a killed launcher heals within ~1 s |
+| `scripts\verify-client-patch.cmd` | **run before playing**: launcher present, watchdog present, game carries `daiyan.dll`, binaries match `artifacts/client-baseline.txt` | `RESULT: OK` or the exact line that failed |
+| `scripts\reset-starter.cmd` | backup → starter account → 666-row stage baseline → verify counts | any new account-scoped table must be added to `starter-account.sql` |
+
+Launch rule in one line: **start the game through the patcher** (desktop shortcut `GF2 Exilium (Patched)`), never
+`GF2_Exilium.exe` directly — an unpatched start reaches the retail updater.

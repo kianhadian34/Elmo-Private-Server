@@ -122,7 +122,7 @@ removes them afterwards:
 * [`docs/handoff-global-standalone.md`](../handoff-global-standalone.md) — current feature state.
 * [`docs/tools/ntrlog.md`](ntrlog.md) — which requests the *server* leaves unanswered at runtime; this tool
   answers the static version of the same question.
-* [`docs/audit/06-phases-241-300.md`](../audit/06-phases-241-300.md) — P281.
+* [`docs/audit/06-phases-241-332.md`](../audit/06-phases-241-332.md) — P281.
 
 ## Two numbers, and only one of them matters for planning
 

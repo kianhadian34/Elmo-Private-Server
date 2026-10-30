@@ -5,8 +5,60 @@
 > 2026-10-29). Claims below written before P241 remain *2.7-era* where they describe message shapes or in-game
 > behaviour; re-verify ids against the running build rather than trusting the phrasing.
 
-Last updated: 2026-10-30 (after Phase 306 — starter reset is one command and verified live).
-Read this first, then `docs/audit/` (index: `audit/README.md`).
+Last updated: 2026-10-30 (after Phase 332 — Target Study rewards work end to end; launcher made self-healing).
+Read this first, then `docs/audit/` (index: `audit/README.md`). The reward chain has its own document:
+**`docs/target-study-rewards.md`** — read it before touching anything in the Supply/Target Study path.
+
+## Resume here — 2026-10-30 (Phases 317–332: Target Study attachments + launcher hardening)
+
+**What this session landed**
+
+| Phase | Change | State |
+|---|---|---|
+| 317–318 | Target Study decoded as **SimCombat** (not TargetBoss); the clear sends `CS_SimCombatWeaponModAssignedDrop` (20066) | capture `tools/captures/steam3.0-target-study.pcap` |
+| 319–320 | Reward chain solved: `StageData.f18` → packages `900N`/`10022`/`10023` → `DropPackageData` `id:count:weight` → membership in `WeaponModData`; handler grants 2 weighted attachments per clear | verified by replay (`MATCH 0 B`, `SHAPE MATCH`) and by DB rows |
+| 321–323 | Screen-building messages: supply list (`GuildSupplyCData`, not `SupplyData`), weekly ladder served from `Data/simcombat-week.bin`, `gf2cap` taught to read map values | tool suite still green |
+| 324 | **The spinner was `CS_Plan`** — `default:` logged and sent nothing; unknown plan types now answer an empty `SC_Plan` | screen renders |
+| 325 | Ordinary item drops (`300003` ~45 %, `300064` ~9 %) and duplicate→crystal payout (item 200 ×30) | handler implemented |
+| 326 | **`CS_StageRecord` type 41 was unmapped** — clears were stored but never reported, so mission II stayed locked | `41 => Range(27101, 27108)` |
+| 327–332 | Launcher hygiene: single hidden instance, logon watchdog, binary baseline + `verify-client-patch.cmd`, table version aligned to `1199858` | see below |
+
+**The three things a new session must not re-derive**
+
+1. Attachment ids are **nine digits** (`110113353`); a six-digit filter finds nothing and produced a false "packages
+   contain no attachments" conclusion (P319 → P320).
+2. `SC_SimCombatInfo` (11801) is **empty** in retail. The screen is built from the weekly ladder, the supply list, the
+   plan reply and stage-record type 41 — not from `SimCombatInfo`.
+3. An unanswered `CS_Plan` is a **spinner**, not a slow screen. If any screen hangs, check the log for the last
+   `Received` with no `Sending` after it before investigating data.
+
+**Launch discipline (this cost the operator real time)**
+
+* Start the game **through the patcher** — desktop shortcut **`GF2 Exilium (Patched)`**, or
+  `scripts\launch-client.cmd`. Never start `GF2_Exilium.exe` directly.
+* `launcher.exe` does two jobs: it **starts** the game and injects, then **watches** and re-injects on every relaunch.
+  A resident launcher therefore covers close/reopen by itself (`relaunch detected: pid … Injected daiyan.dll into pid …`).
+* If it is killed, `scripts/launcher-watchdog.vbs` (logon task `NTRSimulator Launcher`) repairs it **only while the game
+  is running**, within ~1 s, and logs to `%LOCALAPPDATA%\NTRSimulator\launcher-watchdog.log`. It deliberately does not
+  start a launcher when no game is running, because starting the launcher *also starts the game*.
+* Before playing: `scripts\verify-client-patch.cmd` → expects `RESULT: OK`. It fails when no launcher/watchdog is
+  running, when the game runs without `daiyan.dll`, or when `GameAssembly.dll` / `GF2_Exilium.exe` no longer match
+  `artifacts/client-baseline.txt`.
+* An unpatched launch **reaches the retail updater**. On 2026-10-30 that replaced 5,281 resource files and moved the
+  table version to `1199858`. The binaries survived and the drop table was identical after re-derivation, but the server
+  had been advertising `1199366`, which pulled the client backwards — `NTR_STC_VERSION` is now `1199858`.
+
+**Open, in priority order**
+
+1. **Attachments were not visible in the mod screen** after a clear, although two rows exist
+   (`120113121`, `90113132`) and `HandleGunWeaponMods` reads straight from the database. Check after a relog; if still
+   empty, decode retail's `SC_GunWeaponMods` and diff. Details in `docs/target-study-rewards.md` §8.
+2. **Mission II unlock after a clear** — the `type 41` fix was verified only by build/inspection, never in game.
+3. `OMCNCBCGMEB: 41/109` and `HDABMJHKFIE: 104` in `20066` remain unidentified (logged and ignored);
+   `suit_power_id`/`exp` are 0 for that reason.
+4. The weekly ladder is one cycle's snapshot (`cycle_id 16`, `plan_id 10016`) — regenerate per cycle from the
+   `SimCombat*Data` tables.
+5. `DropsPerClear = 2` and `CrystalsPerDuplicate = 30` are each a single observation.
 
 ## Resetting to a starter account — one command
 
@@ -438,7 +490,7 @@ _Full detail: `docs/neural-helix.md` §12 (status banner) and §13; audit Phase 
    Agent `1083` and Colphne Doppelgaenger `1084` never appear at any date up to +210 days**, and the order
    is not the release ordinal. The eight current banners had their `end_time` extended +2 years
    (→ 2028-11-18) so the rail survives a forward clock; `GachaData.bytes.orig-backup` predates all edits.
-   Full record: `docs/audit/06-phases-241-300.md` P243 and `docs/doll-release-order.md`.
+   Full record: `docs/audit/06-phases-241-332.md` P243 and `docs/doll-release-order.md`.
 
 0a. **Content gates on 3.0.5400 are date-driven (P242).** New dolls/banners appear only when the server
    clock is inside the table window; `scripts/run-server-global-3.0.cmd` pins `NTR_SERVER_TIME=1793349000`
@@ -458,7 +510,7 @@ _Full detail: `docs/neural-helix.md` §12 (status banner) and §13; audit Phase 
    emulator saw zero packets. A fourth profile (`global-3.0.5400-mica-us`, make `0x3E7AB40`, set `0x3E72AF0`)
    fixes the redirect, and `scripts/run-server-global-3.0.cmd` clears the force-update gate. Blocked now on
    `LuaPack DownLoadFailed!` — the client never reaches the game socket, so no 3.0 protocol has been tested.
-   Full record: `docs/audit/06-phases-241-300.md`.
+   Full record: `docs/audit/06-phases-241-332.md`.
 11. ~~**Neural Helix activation does not survive a relog**~~ **CLOSED in P249 — fixed and verified in game.**
    The client does not rebuild activation from `talent_tree` (f46); it reads `Gun.DKKBDFJPOOA` (**field 51**), a
    packed `repeated uint32` bitmask of the doll's activated nodes (a 14-node doll reads `16383` when full,
