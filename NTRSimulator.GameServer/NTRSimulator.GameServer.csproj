@@ -20,4 +20,10 @@
     <ProjectReference Include="..\NTRSimulator.Command\NTRSimulator.Command.csproj" />
     <ProjectReference Include="..\NTRSimulator.Common.Table\NTRSimulator.Common.Table.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <Content Include="Data\target-study-pools.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+
 </Project>
