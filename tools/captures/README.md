@@ -1,6 +1,7 @@
 # `tools/captures/` — capture fixtures
 
-**Status:** populated 2026-10-29 (audit Phase 264). Seven captures, six golden payloads, 16.1 MB total.
+**Status:** populated 2026-10-29 (audit Phase 264), log fixtures added P280. Seven captures, six golden
+payloads, two log excerpts, 16.1 MB total.
 
 These are the **evidence** every tool in `tools/` self-tests against. They are committed deliberately: until
 now they lived in `~/AppData/Local/hermes/cache/scratch/`, which is pruned after 24 hours idle, and three
@@ -13,6 +14,20 @@ audit arcs had to be re-derived because a capture had been deleted.
 > **Counting caveat that matters for every expectation below.** `pktmon` records each packet roughly four
 > times, so "packets" here are *recorded frames*, not unique TCP segments. Any decoder must dedupe by TCP
 > sequence before counting; a tool that reports 4× the messages of another is probably not deduping.
+
+## The log fixtures (`logs/`)
+
+Text logs are fixtures too, and these two exist so `ntrlog verify` has committed known answers instead of
+depending on whichever session last wrote `Player.log`:
+
+| File | Proves |
+|---|---|
+| `logs/player-darkwinter-3.0.5400.log` | install root `F:/Exilium Standalone Global/…`, gate `3.0.5400.0.0` channel `5` → Darkwinter; two exception signatures that must stay separate (`ArgumentOutOfRangeException` + `Parameter name: index`, and `ArgumentException`) |
+| `logs/server-stageinto-silent.log` | `CS_StageInto` ×2 with **no** `SC_StageInto`; `CS_ClientDataUpload` ×6 unanswered; `CS_StageRecord` 9 vs `SC_StageRecord` 4 (partial); `CS_Login`/`SC_Login` balanced |
+
+Both are derived from real sessions and contain no credentials — the player excerpt is header + two exception
+blocks, the server excerpt is 23 message lines. Per the privacy note above, treat them the same way: private
+repository only.
 
 ## The captures
 

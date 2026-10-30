@@ -3,7 +3,8 @@
 ## 1. Status
 
 **verified** — 2026-10-29, audit Phase 280. Code: [`tools/ntrlog/ntrlog.py`](../../tools/ntrlog/ntrlog.py).
-Self-test: 15/15 (`ntrlog verify`, exit 0), three of them live checks against this host's `Player.log`.
+Self-test: **21/21 on a fresh clone** (committed log fixtures), **24/24** with `NTRLOG_PLAYER` set for the live
+checks; exit 0 in both cases.
 Verified in the folder's sense: it ran on real logs whose results were then confirmed by hand (see §6).
 
 ## 2. Why it exists
@@ -95,7 +96,16 @@ rather than parsing output.
 | 10 | `CS_Login` + `SC_Login` | paired, balanced |
 | 11 | `CS_GunWeaponLvUp` ×3, no `SC_` | storm of 3 with zero responses |
 | 12 | `CS_Foo` ×2, `SC_Foo` ×1 | partial answer, 1 unanswered |
-| 13–15 | live `Player.log` (`NTRLOG_PLAYER`) | is a GF2 log, is classified, yields ≥ 1 signature |
+| 13 | `logs/player-darkwinter-3.0.5400.log` install root | `F:/Exilium Standalone Global/GF2Exilium/GF2 Game` |
+| 14 | same, gate | `("3.0.5400.0.0", "5")` |
+| 15 | same | classified **Darkwinter** |
+| 16 | same, signatures | `ArgumentOutOfRangeException` + `Parameter name: index` is one group |
+| 17 | same | `System.ArgumentException` is a *separate* group |
+| 18 | `logs/server-stageinto-silent.log` | `CS_StageInto` 2, `SC_StageInto` 0 |
+| 19 | same | `ClientDataUpload` 6 requests, 0 responses |
+| 20 | same | `StageRecord` 9 CS vs 4 SC — partial answer |
+| 21 | same | `Login` 1 CS / 1 SC — balanced |
+| 22–24 | live `Player.log` (`NTRLOG_PLAYER`, optional) | is a GF2 log, is classified, yields ≥ 1 signature |
 
 ## 7. Open questions
 

@@ -1,7 +1,7 @@
 # `tools/ntrlog/` — client and server log triage
 
-**Status: verified (P280).** 15/15 self-test checks, including live checks against this host's
-`Player.log`. It immediately produced two findings on logs we had already read by hand: the "Koleda"
+**Status: verified (P280).** 21/21 self-test checks from committed fixtures (`tools/captures/logs/`), 24/24
+with `NTRLOG_PLAYER` set for the live checks. It immediately produced two findings on logs we had already read by hand: the "Koleda"
 exception signature also fires on a starter account without her, and `CS_StageInto` is sent twice with no
 `SC_StageInto` in reply.
 Document: [`docs/tools/ntrlog.md`](../../docs/tools/ntrlog.md).

@@ -22,6 +22,16 @@ The rule this page enforces: **a claim cites a committed fixture, or it is label
 
 ## 3. Lookup — question → capture
 
+Log fixtures (added P280, in `tools/captures/logs/`):
+
+| Question | Fixture | Known answer |
+|---|---|---|
+| Which install wrote a `Player.log`? | `logs/player-darkwinter-3.0.5400.log` | `F:/Exilium Standalone Global/…`, `3.0.5400.0.0`, channel `5` → Darkwinter |
+| Do two different exceptions stay two signatures? | same | `…Parameter name: index` and `System.ArgumentException` are separate groups |
+| What does a silently-refused combat entry look like? | `logs/server-stageinto-silent.log` | `CS_StageInto` 2, `SC_StageInto` 0 |
+| What does a retry storm look like in Serilog? | same | `ClientDataUpload` 6 requests, 0 responses |
+| What does a partial answer look like? | same | `StageRecord` 9 CS vs 4 SC
+
 | If you need… | Capture | Phase | Note |
 |---|---|---|---|
 | the duplicate-conversion contract (`item_id` = doll, `ext_items { CoreItemId: 30 }`, no `item_num`) | `mica-pull.pcapng`, `retail-gacha.pcapng` | P139 | ten-pull bundle; second capture for cross-check |

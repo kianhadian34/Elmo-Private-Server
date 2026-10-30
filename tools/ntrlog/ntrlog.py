@@ -446,6 +446,47 @@ GameRoot:Update()
     check("partial answer counted", view["Foo"]["cs"] == 2 and view["Foo"]["sc"] == 1 and
           view["Foo"]["cs"] - view["Foo"]["sc"] == 1, str(view.get("Foo")))
 
+    # --- fixtures: committed logs, so the known answers run on a fresh clone ---
+    fx = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "captures", "logs")
+    player_fx = os.path.abspath(os.path.join(fx, "player-darkwinter-3.0.5400.log"))
+    server_fx = os.path.abspath(os.path.join(fx, "server-stageinto-silent.log"))
+
+    if os.path.exists(player_fx):
+        raw = read(player_fx)
+        fblocks = parse_player_log(raw)
+        ffp = fingerprint_text(fblocks, raw)
+        check("fixture: install root", ffp["install_roots"] == ["F:/Exilium Standalone Global/GF2Exilium/GF2 Game"],
+              str(ffp["install_roots"]))
+        check("fixture: gate version + channel", ffp["gate"] == [("3.0.5400.0.0", "5")], str(ffp["gate"]))
+        check("fixture: classified Darkwinter",
+              bool(ffp["classification"]) and "Darkwinter" in ffp["classification"][0]["publisher"])
+        sigs = dict(group(fblocks, ("exception",)))
+        check("fixture: 'Parameter name: index' is its own signature",
+              any("ArgumentOutOfRangeException" in s and "Parameter name: index" in s for s in sigs),
+              f"{len(sigs)} signature(s)")
+        check("fixture: ArgumentException is a separate signature",
+              any(s.startswith("System.ArgumentException") for s in sigs)
+              and not any(s.startswith("System.ArgumentException") and "Parameter name: index" in s for s in sigs),
+              f"{len(sigs)} signature(s)")
+    else:
+        check("fixture: player log present", False, player_fx)
+
+    if os.path.exists(server_fx):
+        stats = parse_server_log(read(server_fx))
+        view = paired_view(stats)
+        check("fixture: CS_StageInto never answered",
+              view.get("StageInto", {}).get("cs") == 2 and view.get("StageInto", {}).get("sc") == 0,
+              str(view.get("StageInto", {}).get("cs")))
+        check("fixture: ClientDataUpload is a 6-request storm",
+              view.get("ClientDataUpload", {}).get("cs") == 6 and view.get("ClientDataUpload", {}).get("sc") == 0)
+        check("fixture: StageRecord is a partial answer",
+              view.get("StageRecord", {}).get("cs", 0) > view.get("StageRecord", {}).get("sc", 0),
+              f"{view.get('StageRecord', {}).get('cs')} CS vs {view.get('StageRecord', {}).get('sc')} SC")
+        check("fixture: Login is balanced",
+              view.get("Login", {}).get("cs") == 1 and view.get("Login", {}).get("sc") == 1)
+    else:
+        check("fixture: server log present", False, server_fx)
+
     live = os.environ.get("NTRLOG_PLAYER")
     if live and os.path.exists(live):
         raw = read(live)
