@@ -131,9 +131,12 @@ namespace NTRSimulator.GameServer.Handlers
             // just sent) are embedded verbatim where a nested-gun field is plausible, mirroring the retail
             // capture where the unit carried a nested gun payload.
             Dictionary<uint, byte[]> formationGuns = [];
-            foreach (BattleAiGun gun in request.EAKPANJHEGG.Guns)
+            if (request.EAKPANJHEGG is { } formation)
             {
-                formationGuns[gun.GunId] = gun.ToByteArray();
+                foreach (BattleAiGun gun in formation.Guns)
+                {
+                    formationGuns[gun.GunId] = gun.ToByteArray();
+                }
             }
 
             List<byte[]> camps = [];
