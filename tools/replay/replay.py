@@ -73,6 +73,39 @@ class Refused(Exception):
     pass
 
 
+PROTO_FIELDS = os.path.join(REPO, "tools", "coverage", "proto-fields.txt")
+
+
+def field_kinds() -> dict[str, dict[int, tuple[str, str]]]:
+    """message -> {field number: (kind, type)} from the committed proto field index."""
+    out: dict[str, dict[int, tuple[str, str]]] = {}
+    if not os.path.exists(PROTO_FIELDS):
+        return out
+    with open(PROTO_FIELDS, encoding="utf-8") as fh:
+        for line in fh:
+            if not line.strip() or line.startswith("#"):
+                continue
+            parts = line.split()
+            if len(parts) < 4:
+                continue
+            message, number, kind, typ = parts[0], parts[1], parts[2], parts[3]
+            out.setdefault(message, {})[int(number)] = (kind, typ)
+    return out
+
+
+def reply_name(reply_id: int) -> str | None:
+    """Enum member (`MsgScGuns`) -> proto message name (`SC_Guns`), which is what the field index uses."""
+    _by_name, by_id = msgid_map()
+    member = by_id.get(reply_id)
+    if not member:
+        return None
+    if member.startswith("MsgSc"):
+        return "SC_" + member[len("MsgSc"):]
+    if member.startswith("MsgCs"):
+        return "CS_" + member[len("MsgCs"):]
+    return member
+
+
 def gf2cap():
     return _load("gf2cap", "tools/gf2cap/gf2cap.py")
 
@@ -496,7 +529,19 @@ class ShapeDiff:
     detail: str
 
 
-def signatures(payload: bytes, depth: int = 3) -> set[str]:
+def signatures(payload: bytes, depth: int = 3, message: str | None = None) -> set[str]:
+    """Structural signature set, proto-aware when `message` is given.
+
+    With a message name the comparison only sees what the client can parse: fields absent from the schema
+    are ignored (retail sends legacy `Gun.f9`/`Gun.f12` that the client's own `Gun` does not declare), and a
+    field declared `bytes` is opaque, never recursed into (SC_ClientDataGet's `data` is arbitrary content).
+    """
+    kinds = field_kinds().get(message, {}) if message else {}
+    return _signatures(payload, depth, message, kinds)
+
+
+def _signatures(payload: bytes, depth: int, message: str | None,
+                kinds: dict[int, tuple[str, str]]) -> set[str]:
     """Order-independent structural signature set for a protobuf payload.
 
     Each field contributes one token: `f7:i` (varint), `f7:s` (string), `f7:p` (packed varint),
@@ -514,28 +559,50 @@ def signatures(payload: bytes, depth: int = 3) -> set[str]:
         return {"<unparsed>"}
     out: set[str] = set()
     for f in fields:
+        declared = kinds.get(f.number) if kinds else None
+        if kinds and declared is None:
+            continue                                   # not in the client's schema: invisible, ignore
         if f.wire == table.WIRE_VARINT:
             out.add(f"f{f.number}:i")
-        elif f.wire in (1, 5):
+            continue
+        if f.wire in (1, 5):
             out.add(f"f{f.number}:x")
-        else:
-            kind, _decoded = table.classify(f.value)
-            if kind == "nested" and depth > 0:
-                inner = signatures(f.value, depth - 1)
-                out.add(f"f{f.number}:m{{{','.join(sorted(inner))}}}")
-            elif kind == "packed_varint":
-                out.add(f"f{f.number}:p")
-            elif kind == "string":
+            continue
+        if declared is not None:
+            kind, typ = declared
+            if kind == "b":
+                out.add(f"f{f.number}:b")              # opaque by declaration
+                continue
+            if kind == "s":
                 out.add(f"f{f.number}:s")
-            else:
-                out.add(f"f{f.number}:b")
+                continue
+            if kind == "map":
+                out.add(f"f{f.number}:map")
+                continue
+            if kind == "m" and depth > 0:
+                inner = _signatures(f.value, depth - 1, typ, field_kinds().get(typ, {}))
+                out.add(f"f{f.number}:m{{{','.join(sorted(inner))}}}")
+                continue
+            if kind == "i":
+                out.add(f"f{f.number}:i")
+                continue
+        guess, _decoded = table.classify(f.value)
+        if guess == "nested" and depth > 0:
+            out.add(f"f{f.number}:m{{{','.join(sorted(_signatures(f.value, depth - 1, None, {})))}}}")
+        elif guess == "packed_varint":
+            out.add(f"f{f.number}:p")
+        elif guess == "string":
+            out.add(f"f{f.number}:s")
+        else:
+            out.add(f"f{f.number}:b")
     return out
 
 
-def compare_shape(retail: bytes, ours: bytes, depth: int = 3) -> tuple[bool, list[ShapeDiff], str, str]:
+def compare_shape(retail: bytes, ours: bytes, depth: int = 3,
+                  message: str | None = None) -> tuple[bool, list[ShapeDiff], str, str]:
     retail, _ = unwrap(retail)
     ours, _ = unwrap(ours)
-    a, b = signatures(retail, depth), signatures(ours, depth)
+    a, b = signatures(retail, depth, message), signatures(ours, depth, message)
     diffs: list[ShapeDiff] = []
     for sig in sorted(a - b):
         diffs.append(ShapeDiff(_split_sig(sig)[0], f"only in retail: {_trim(sig)}"))
@@ -844,11 +911,12 @@ def cmd_script(args) -> int:
         for i, e in enumerate(send, 1):
             result = sess.request(e.request_id, e.request)
             ours = result["payload"]
+            returned_id = result["reply_id"]
             if ours is None:
                 rows.append((i, e, "no-reply", "-", "-"))
                 print(f"{i:>3} {e.request_id:>6} {e.request_name:<30} {'-':>6} {'-':>7} {'-':>7}")
                 continue
-            shape_ok = compare_shape(e.reply, ours)[0]
+            shape_ok = compare_shape(e.reply, ours, message=reply_name(returned_id))[0]
             bytes_ok = compare(e.reply, ours).match
             rows.append((i, e, "ok", "match" if shape_ok else "diff",
                          "match" if bytes_ok else "diff"))
@@ -891,7 +959,7 @@ def cmd_live(args) -> int:
         print(f"NO REPLY   our server sent no {result['reply_id']} within {args.timeout}s")
         print(f"  frames seen: {result['frames']}")
         return 1
-    same_shape, shape_diffs, sa, sb = compare_shape(pick.reply, ours)
+    same_shape, shape_diffs, sa, sb = compare_shape(pick.reply, ours, message=reply_name(result["reply_id"]))
     if args.shape:
         print(render_shape(same_shape, shape_diffs, sa, sb))
         return 0 if same_shape else 1

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """coverage - how much of the client's protocol do we actually answer?
 
+import re
 Three lists, one question:
 
   1. `MsgId.cs`      the enum the server dispatches on - 2,294 members, only 182 of which
@@ -283,6 +284,45 @@ def cmd_index(args) -> int:
             for e in entries:
                 fh.write(f"{e.req} {e.method}\n")
         print(f"{ROUTING_INDEX}: {len(entries)} routed requests")
+
+    fields_index = os.path.join(os.path.dirname(os.path.abspath(__file__)), "proto-fields.txt")
+    if os.path.exists(PROTO):
+        txt = open(PROTO, encoding="utf-8", errors="replace").read()
+        rows = 0
+        with open(fields_index, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write("# message field kind type - from GF2_deobfuscated.proto (generated, so the .proto itself\n")
+            fh.write("# is gitignored). kind: i=varint s=string b=bytes m=message p=packed map. Rebuild: coverage index\n")
+            stack: list[tuple[str, int]] = []      # (message path, brace depth it lives at)
+            depth = 0
+            for line in txt.splitlines():
+                opens, closes = line.count("{"), line.count("}")
+                m = re.match(r"^\s*message\s+(\w+)\s*\{", line)
+                if m:
+                    parent = stack[-1][0] + "." if stack else ""
+                    stack.append((parent + m.group(1), depth + opens))
+                elif stack:
+                    fm = re.match(r"^\s*(repeated\s+|optional\s+)?([\w.<>, ]+?)\s+(\w+)\s*=\s*(\d+)\s*;",
+                                  line)
+                    if fm:
+                        typ = fm.group(2).strip()
+                        num = int(fm.group(4))
+                        if typ.startswith("map<"):
+                            kind = "map"
+                        elif typ == "bytes":
+                            kind = "b"
+                        elif typ == "string":
+                            kind = "s"
+                        elif typ in ("double", "float", "int32", "int64", "uint32", "uint64", "sint32",
+                                     "sint64", "fixed32", "fixed64", "sfixed32", "sfixed64", "bool"):
+                            kind = "i"
+                        else:
+                            kind = "m"
+                        fh.write(f"{stack[-1][0]} {num} {kind} {typ}\n")
+                        rows += 1
+                depth += opens - closes
+                while stack and depth < stack[-1][1]:
+                    stack.pop()
+        print(f"{fields_index}: {rows} field declaration(s)")
 
     with open(PROTO_INDEX, "w", encoding="utf-8", newline="\n") as fh:
         fh.write("# Message names from NTRSimulator.Common.Proto/protos/GF2_deobfuscated.proto\n")
