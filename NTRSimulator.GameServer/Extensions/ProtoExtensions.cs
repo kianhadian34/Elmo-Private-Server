@@ -94,6 +94,9 @@ public static class ProtoExtensions
         return proto;
     }
 
+    /// <summary>Value retail sends for an owned, unequipped weapon in <c>GunWeaponLite.LPEEABKNKKE</c>.</summary>
+    private const uint OwnedWeaponBaseline = 2;
+
     public static GunWeaponLite ToProtoWeapon(this WeaponEntity weapon)
     {
         ArgumentNullException.ThrowIfNull(weapon);
@@ -106,7 +109,13 @@ public static class ProtoExtensions
             Exp = weapon.CurExp,
             GunId = weapon.GunId,
             BreakTimes = (uint)weapon.BreakTimes,
-            LPEEABKNKKE = weapon.Flags,
+            // Retail's own payload sets this on every owned weapon: a decoded `SC_GunWeapons` capture (50 weapons)
+            // carries 2 on all 47 unequipped ones and 5 on the two equipped ones, and one modded-but-unequipped row
+            // omits the field. Our column defaults to 0, which proto3 omits entirely, so the client was never told
+            // the state at all -- that is the structural difference P308 measured. The 2 is a *baseline*, not an
+            // interpretation: what the equipped weapons' 5 means is still unknown (two samples), so a stored value
+            // always wins over it.
+            LPEEABKNKKE = weapon.Flags == 0 ? OwnedWeaponBaseline : weapon.Flags,
         };
 
         if (weapon.EquippedModIds is { Length: > 0 })
