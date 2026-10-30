@@ -2,8 +2,10 @@
 
 ## 1. Status
 
-**spec** — documented 2026-10-29 (audit Phase 264). Not implemented. Its verdict is not evidence until its
-control test passes (§7).
+**spec — deprioritised** (re-checked 2026-10-29, P279). Documented in Phase 264, never implemented, and the
+question it was designed to answer closed in P271: `gf2cap` decodes the gap stream at **100 % coverage** —
+`steam9` server→client, 344,710 B, 253 messages, 0 lost spans. The tool stays specified for the next time a
+stream stops short; it is not built, and nothing cites it as evidence.
 
 Folder: [`tools/framing/`](../../tools/framing/README.md)
 
@@ -13,6 +15,13 @@ There is exactly **one** open decoder gap left in this project, and it has been 
 
 > `steam9`'s server→client stream is 344 KB and contiguous — zero pktmon drops — but the walk stops after 2–4
 > messages and everything after the first hole is lost.
+
+**Closed in P271/P272: the second reading below was right.** The bytes were fine; the decoder's reassembly was
+not. `gf2cap streams steam9.pcap` now reports `344,710 B · 253 msgs · coverage 100.0% · 0 lost span(s) · 0
+unparsed span(s)`, and hole tolerance was proved against a fixture with a known 1,424 B loss. So this tool's
+premise — an underived 2.0-era framing variant — is unsupported, which is why it was deprioritised rather than
+written. It remains the right instrument if a future build stops short: one sweep still distinguishes
+"framing" from "reassembly" instead of costing another decoder generation.
 
 Two documents disagree about what that means:
 
