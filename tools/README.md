@@ -1,6 +1,8 @@
 # `tools/` — tracked tooling for NTRSimulator
 
-**Status:** structure established 2026-10-29 (audit Phase 264). Three tools specified, none implemented yet.
+**Status:** structure established 2026-10-29 (Phase 264). Three of six tools are now built: `capture` and
+`gf2cap` verified (P267–P271), `ntrtables` verified (P279); `framing` is spec-deprioritised; `ntrlog` and
+`coverage` are still backlog.
 
 Everything in this folder is **tracked by git** — that is the point of it. Before this folder existed the
 project had 55 Python scripts in the Hermes scratch directory (which is pruned after 24h idle) and the
@@ -23,6 +25,7 @@ which documented failure it ends.
 | [`capture/`](capture/README.md) | **Tool 1** — capture preflight/postflight: arm a session, refuse a worthless one |
 | [`gf2cap/`](gf2cap/README.md) | **Tool 2** — lossless capture decoder with a coverage verdict |
 | [`framing/`](framing/README.md) | **Tool 3** — framing hypothesis sweep for streams that do not decode |
+| [`ntrtables/`](ntrtables/README.md) | **Tool 5** — `.bytes` reader/writer: inspect, diff, equal-width patch, never rebuild |
 | `ClientInspect/`, `X64Scan/`, `ClientIL/`, `IlProbe/`, `IlInjector/` | Pre-existing client-analysis/injection projects, now tracked for the first time (they were masked by the upstream `tools/` ignore rule) |
 
 Build output under this tree is **not** tracked: `.gitignore` excludes `tools/**/target/`, `tools/**/*.rlib`,
@@ -36,7 +39,7 @@ Build output under this tree is **not** tracked: `.gitignore` excludes `tools/**
 | 2 | lossless decoder + coverage verdict | `tools/gf2cap/` | **verified** (11/11 fixtures, P271) | decoders that return plausible-but-wrong output, and lose everything after the first hole |
 | 3 | framing sweep | `tools/framing/` | **spec — deprioritised** | was aimed at `steam9`'s 344 KB stream; gf2cap now decodes it at 100 % (P271), so the hypothesis it tests is unsupported |
 | 4 | log triage (client + server) | `tools/ntrlog/` | backlog | "the client hangs": unanswered `CS_*` requests, retry storms, wrong-install `Player.log` |
-| 5 | table inspector/patcher | `tools/ntrtables/` | backlog | repeated-field collapse, packed varints, unsafe table rebuilds |
+| 5 | table inspector/patcher | `tools/ntrtables/` | **verified** (13/13, live table P279) | repeated-field collapse, packed varints, off-by-one length-delimited slices, unsafe table rebuilds |
 | 6 | message coverage report | `tools/coverage/` | backlog | diffing handlers against the wrong enum |
 
 Backlog rows get their folder when work starts, not before. Their specs live in

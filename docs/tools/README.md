@@ -16,7 +16,7 @@ document. The code folder points here; this folder never points at scratch paths
 | Framing sweep | [`framing.md`](framing.md) | **spec — deprioritised** | [`tools/framing/`](../../tools/framing/README.md) | was for `steam9`'s gap; that gap closed in P271, leaving no stream this tool is needed for |
 | Capture fixtures | [`captures.md`](captures.md) | **established** | [`tools/captures/`](../../tools/captures/README.md) | captures lost to scratch pruning; "which capture proves X" |
 | Log triage | *not written* | backlog | — | unanswered `CS_*` hangs, retry storms, wrong-install `Player.log` |
-| Table inspector/patcher | *not written* | backlog | — | repeated-field collapse, packed varints, unsafe table rebuilds |
+| Table inspector/patcher | [`ntrtables.md`](ntrtables.md) | **verified** (13/13, live table P279) | [`tools/ntrtables/`](../../tools/ntrtables/README.md) | repeated-field collapse, packed varints, truncated length-delimited slices, unsafe table rebuilds |
 | Message coverage | *not written* | backlog | — | handler coverage measured against the wrong enum |
 
 ## Status vocabulary
@@ -59,5 +59,4 @@ These are named so a later session does not re-invent them. Each becomes a real 
 | Tool | Would do | Evidence it answers |
 |---|---|---|
 | `ntrlog` | `Player.log`: fingerprint which install wrote it (two `GF2_Exilium` processes are normal), group exceptions by stack signature, diff two logs. `server.log`: pair `CS_*` → `SC_*` and list unanswered requests | P164 (the client's own traces are the only symbol map), P205 (`CS_StageInto` retried 235×), P262 (silent-return hangs on 11189/11191/11187) |
-| `ntrtables` | `.bytes` reader/writer that keeps repeated fields, unpacks packed varints, distinguishes string vs varint; schema-drift diff between builds; in-place patch with width/row-count/size assertions; refuses to rebuild a table | the two confirmed wrong conclusions from `dict(fields(row))` collapse; `f30` is a string; `DormFormationData` rebuild black-screened the dorm |
 | `coverage` | diff the generated 2,291-entry proto enum against `MsgId.cs` (182) and against which ids our handlers answer | "diff against the generated enum, never `MsgId.cs`" |
