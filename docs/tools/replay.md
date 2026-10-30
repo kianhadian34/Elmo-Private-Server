@@ -113,6 +113,9 @@ arrives → compare.
   thing — that still needs the field semantics.
 * **Sequence handling is minimal** — login uses seq 1, the request seq 2. The server echoes the client seq;
   nothing depends on monotonicity today, but a replay of a session fragment would.
+* **`script` is a smoke test, not a per-request verdict.** A stateful handler answers differently as the session
+  evolves and one timeout desynchronises the rest; `StageRecord` showed 12/17 "differences" in sequence and 1/4
+  when replayed per-id from a fresh session. Use `live --id N --index K` for a verdict on one request.
 * **`script` sends only `CS_Sync` by default.** With `--allow-state-change` it replays the capture's whole
   request order on one connection; the state it leaves behind is the state the capture's requests produce, which
   is not necessarily coherent (the capture's account differs).
