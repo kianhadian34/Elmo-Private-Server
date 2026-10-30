@@ -199,6 +199,41 @@ namespace NTRSimulator.GameServer.Handlers
         /// </summary>
         private const uint RedundantPiecesItemId = 47;
 
+        /// <summary>
+        /// `CS_GachaSelectUp` — the player picks the banner's "up" target (P303).
+        /// </summary>
+        /// <remarks>
+        /// The reply echoes the selection, which is what the client uses to confirm the choice; the value is also
+        /// persisted on the banner's <see cref="GachaProgressEntity"/> row so it survives a relog. The pick is not
+        /// validated against the banner's featured list — see the remarks on `UpDollId`.
+        /// </remarks>
+        public override void HandleGachaSelectUp(CS_GachaSelectUp request, Connection connection)
+        {
+            if (connection.Account is null) return;
+
+            uint uid = connection.Account.Uid;
+            GachaProgressEntity? progress = db.GachaProgress
+                .FirstOrDefault(p => EF.Property<uint>(p, "AccountUid") == uid && p.GachaId == request.GachaId);
+            if (progress is null)
+            {
+                progress = new GachaProgressEntity { GachaId = request.GachaId };
+                db.GachaProgress.Add(progress);
+                db.Entry(progress).Property("AccountUid").CurrentValue = uid;
+            }
+
+            progress.UpDollId = request.OAIDHJMAEMM;
+            db.SaveChanges();
+
+            Log.Information("GachaSelectUp: uid {Uid} banner {Banner} up -> {Doll}",
+                uid, request.GachaId, request.OAIDHJMAEMM);
+
+            connection.Send(new SC_GachaSelectUp
+            {
+                GachaId = request.GachaId,
+                OAIDHJMAEMM = request.OAIDHJMAEMM,
+            });
+        }
+
         // Distribution and pity live in GachaRules so the draw, the counter fields and SC_Record
         // cannot drift apart. Those are the retail *base* per-pull rates; the "overall" figures on
         // the same disclosure screen are what the 10th-access guarantee and the pity ramp produce.

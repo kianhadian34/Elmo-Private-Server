@@ -44,6 +44,17 @@ namespace NTRSimulator.Database.Entities
         /// </remarks>
         public bool SsrUp { get; set; }
 
+        /// <summary>
+        /// The doll the player picked as this banner's "up" target, from `CS_GachaSelectUp` (P303). `0` = none.
+        /// </summary>
+        /// <remarks>
+        /// Persisted per (account, banner) on the same row that holds the pull counters, so a selection survives a
+        /// relog. Deliberately not validated against the banner's featured list yet: `GachaData.f30` carries the
+        /// featured doll, but the client offers choices we have not decoded, and rejecting a legitimate pick is
+        /// worse than storing one we cannot verify.
+        /// </remarks>
+        public uint UpDollId { get; set; }
+
         public virtual AccountEntity Account { get; set; } = null!;
     }
 }

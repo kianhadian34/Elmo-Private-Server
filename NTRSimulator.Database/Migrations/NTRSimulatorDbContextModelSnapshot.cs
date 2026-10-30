@@ -185,6 +185,9 @@ namespace NTRSimulator.Database.Migrations
                     b.Property<int>("Step")
                         .HasColumnType("integer");
 
+                    b.Property<long>("UpDollId")
+                        .HasColumnType("bigint");
+
                     b.HasKey("Id");
 
                     b.HasIndex("AccountUid", "GachaId")
