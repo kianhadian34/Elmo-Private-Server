@@ -18,7 +18,7 @@ set "ALL_PROXY="
 
 set NTR_CLIENT_VERSION=3.0.5400.0.0
 set NTR_GAME_CLIENT_VERSION=3.0.5400
-set NTR_STC_VERSION=1199366
+set NTR_STC_VERSION=1199858
 set NTR_CODE_RES_VERSION=3.0.5400
 set NTR_RES_VERSION=3.0.5400.15024.28917
 set NTR_BINARY_VERSION=3.0.5400.3300

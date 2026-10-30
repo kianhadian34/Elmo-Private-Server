@@ -10,11 +10,18 @@ set L=%LOCALAPPDATA%\hermes\cache\scratch
 if not exist "%L%" mkdir "%L%"
 
 taskkill /F /IM launcher.exe >nul 2>&1
-if errorlevel 1 (echo no stale launcher running) else (echo stale launcher(s) killed)
+if errorlevel 1 (
+    echo no stale launcher running
+) else (
+    echo stale launchers killed
+)
 
-timeout /t 1 /nobreak >nul
+REM ping, not `timeout`: under git-bash the PATH picks MSYS timeout, which rejects /t
+ping -n 2 127.0.0.1 >nul
 
-start "" /min "C:\Personal Programs\NTRSimulator-main\daiyan-patcher-0.2.0\target\release\launcher.exe"
+REM Start-Process detaches: the launcher is a resident watcher, and `start /min` made the caller wait on it, which
+REM hung any script that called this one.
+powershell -NoProfile -WindowStyle Hidden -Command "Start-Process -FilePath 'C:\Personal Programs\NTRSimulator-main\daiyan-patcher-0.2.0\target\release\launcher.exe' -WindowStyle Minimized"
 echo launcher started (single instance)
 
 endlocal
