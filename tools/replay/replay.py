@@ -29,6 +29,7 @@ Exit codes: 0 success / match · 1 difference found · 2 refused or failed.
 from __future__ import annotations
 
 import argparse
+import gzip
 import importlib.util
 import json
 import os
@@ -263,6 +264,20 @@ def exchanges(capture: str) -> list[Exchange]:
 # --------------------------------------------------------------------------- comparison
 
 
+def unwrap(payload: bytes) -> tuple[bytes, str]:
+    """Decompress a gzip payload if it is one; return (bytes_for_comparison, note).
+
+    CS_StageResultNext / SC_StageResultNext are gzip-compressed on 3.0 (P269). Comparing the compressed
+    bytes would report a difference for every single gzip stream, and a field diff of one is meaningless.
+    """
+    if len(payload) > 2 and payload[0] == 0x1F and payload[1] == 0x8B:
+        try:
+            return gzip.decompress(payload), f"gzip {len(payload)} B -> {len(gzip.decompress(payload))} B"
+        except OSError:
+            return payload, "gzip magic but not a valid stream"
+    return payload, ""
+
+
 def hexdump(data: bytes, limit: int = 48) -> str:
     return " ".join(f"{b:02x}" for b in data[:limit]) + (" …" if len(data) > limit else "")
 
@@ -431,6 +446,14 @@ def _entry_sub_diff(a: list[Any], b: list[Any]) -> list[int]:
 
 
 def compare(retail: bytes, ours: bytes) -> Comparison:
+    note_parts: list[str] = []
+    retail_raw, ours_raw = retail, ours
+    retail, note_a = unwrap(retail)
+    ours, note_b = unwrap(ours)
+    if note_a:
+        note_parts.append(f"retail {note_a}")
+    if note_b:
+        note_parts.append(f"ours {note_b}")
     div = first_divergence(retail, ours)
     fa, fb = field_table(retail), field_table(ours)
     scalars: list[tuple[int, Any, Any]] = []
@@ -457,9 +480,9 @@ def compare(retail: bytes, ours: bytes) -> Comparison:
         if g.only_retail or g.only_ours or g.changed:
             groups.append(g)
 
-    note = ""
+    note = "; ".join(note_parts)
     if not fa and retail:
-        note = "retail payload did not parse as protobuf - byte comparison only"
+        note = (note + "; " if note else "") + "retail payload did not parse as protobuf - byte comparison only"
     return Comparison(match=(div is None and not scalars and not groups), retail_len=len(retail),
                       ours_len=len(ours), divergence=div, field_diffs=scalars, groups=groups, note=note)
 
@@ -510,6 +533,8 @@ def signatures(payload: bytes, depth: int = 3) -> set[str]:
 
 
 def compare_shape(retail: bytes, ours: bytes, depth: int = 3) -> tuple[bool, list[ShapeDiff], str, str]:
+    retail, _ = unwrap(retail)
+    ours, _ = unwrap(ours)
     a, b = signatures(retail, depth), signatures(ours, depth)
     diffs: list[ShapeDiff] = []
     for sig in sorted(a - b):
@@ -576,6 +601,72 @@ def frame_packets(frames: list[Frame]) -> list[tuple[int, bytes]]:
     for f in frames:
         out.extend(f.packets)
     return out
+
+
+class Session:
+    """One login, many requests. Framing and reads are shared with `live`."""
+
+    def __init__(self, host: str, port: int, token: str, open_id: str = "",
+                 timeout: float = REPLY_TIMEOUT, verbose: bool = False):
+        self.host, self.port, self.token = host, port, token
+        self.open_id, self.timeout, self.verbose = open_id, timeout, verbose
+        self.seq = 0
+        self.sock: socket.socket | None = None
+
+    def __enter__(self) -> "Session":
+        try:
+            self.sock = socket.create_connection((self.host, self.port), timeout=self.timeout)
+        except OSError as exc:
+            raise Refused(f"cannot connect to the game server {self.host}:{self.port}: {exc}")
+        self.login()
+        return self
+
+    def __exit__(self, *exc_info) -> None:
+        if self.sock is not None:
+            try:
+                self.sock.close()
+            except OSError:
+                pass
+            self.sock = None
+
+    def _next_seq(self) -> int:
+        self.seq = (self.seq % 0xFFFE) + 1
+        return self.seq
+
+    def _send(self, packets: list[tuple[int, bytes]]) -> None:
+        if self.sock is None:
+            raise Refused("session is not connected")
+        self.sock.sendall(build_frame(self._next_seq(), packets))
+
+    def login(self) -> bytes:
+        payload = b""
+        if self.open_id:
+            payload += b"\x0a" + _varint_bytes(len(self.open_id)) + self.open_id.encode()
+        if self.token:
+            payload += b"\x12" + _varint_bytes(len(self.token)) + self.token.encode()
+        self._send([(10001, payload)])
+        frames = read_frames(self.sock, time.monotonic() + self.timeout)
+        if self.verbose:
+            print(f"  login: {len(frames)} frame(s), ids {[f.ids for f in frames][:6]}")
+        for f in frames:
+            got = f.payload(10002)
+            if got is not None:
+                return got
+        raise Refused("no SC_Login (10002) after CS_Login - is the token valid and the account present?")
+
+    def request(self, mid: int, payload: bytes) -> dict:
+        reply_id = reply_id_for(mid)
+        if reply_id is None:
+            raise Refused(f"{mid}: not a known CS_ id (no paired SC_ in the enum)")
+        self._send([(mid, payload)])
+        frames = read_frames(self.sock, time.monotonic() + self.timeout)
+        if self.verbose:
+            print(f"  {mid} -> {len(frames)} frame(s), ids {[f.ids for f in frames][:6]}")
+        for f in frames:
+            got = f.payload(reply_id)
+            if got is not None:
+                return {"reply_id": reply_id, "payload": got, "frames": [f.ids for f in frames]}
+        return {"reply_id": reply_id, "payload": None, "frames": [f.ids for f in frames]}
 
 
 def live_send(host: str, port: int, token: str, open_id: str, mid: int, payload: bytes,
@@ -724,6 +815,56 @@ def _read_bin(path: str) -> bytes:
         return fh.read()
 
 
+def cmd_script(args) -> int:
+    """Replay a capture's request sequence on one connection, comparing each reply's shape."""
+    ex = [e for e in exchanges(args.capture) if e.reply is not None]
+    if args.ids:
+        wanted = {int(x) for x in args.ids.split(",") if x.strip()}
+        ex = [e for e in ex if e.request_id in wanted]
+    if not ex:
+        raise Refused("no answered exchanges matched")
+    if args.max:
+        ex = ex[: args.max]
+
+    safe = [e for e in ex if e.request_id in SAFE_REQUESTS]
+    unsafe = [e for e in ex if e.request_id not in SAFE_REQUESTS]
+    send = ex if args.allow_state_change else safe
+    if not send:
+        print(f"nothing to send: {len(unsafe)} request(s) would change state "
+              f"(re-run with --allow-state-change); only {sorted(SAFE_REQUESTS)} are sent by default")
+        return 2
+
+    token = args.token or sdk_login(args.sdk)
+    print(f"replaying {len(send)} request(s)"
+          + (f", skipping {len(unsafe)} state-changing" if not args.allow_state_change else "")
+          + f" against {args.host}:{args.port}\n")
+    print(f"{'#':>3} {'req':>6} {'name':<30} {'got':>6} {'shape':>7} {'bytes':>7}")
+    rows = []
+    with Session(args.host, args.port, token, args.open_id, args.timeout, args.verbose) as sess:
+        for i, e in enumerate(send, 1):
+            result = sess.request(e.request_id, e.request)
+            ours = result["payload"]
+            if ours is None:
+                rows.append((i, e, "no-reply", "-", "-"))
+                print(f"{i:>3} {e.request_id:>6} {e.request_name:<30} {'-':>6} {'-':>7} {'-':>7}")
+                continue
+            shape_ok = compare_shape(e.reply, ours)[0]
+            bytes_ok = compare(e.reply, ours).match
+            rows.append((i, e, "ok", "match" if shape_ok else "diff",
+                         "match" if bytes_ok else "diff"))
+            print(f"{i:>3} {e.request_id:>6} {e.request_name:<30} {len(ours):>6} "
+                  f"{('match' if shape_ok else 'diff'):>7} {('match' if bytes_ok else 'diff'):>7}")
+
+    no_reply = [r for r in rows if r[2] == "no-reply"]
+    shape_diff = [r for r in rows if r[3] == "diff"]
+    print(f"\n{len(rows) - len(no_reply)}/{len(rows)} answered | "
+          f"{len(rows) - len(no_reply) - len(shape_diff)} with retail's shape | "
+          f"{len(shape_diff)} shape difference(s) | {len(no_reply)} unanswered")
+    if no_reply:
+        print("unanswered: " + ", ".join(f"{r[1].request_name or r[1].request_id}" for r in no_reply[:12]))
+    return 0 if not no_reply and not shape_diff else 1
+
+
 def cmd_live(args) -> int:
     if args.id not in SAFE_REQUESTS and not args.allow_state_change:
         raise Refused(f"{args.id} can change account state; re-run with --allow-state-change if that is intended "
@@ -868,6 +1009,18 @@ def verify(live: bool = False, verbose: bool = True) -> int:
           signatures(nest_a) == signatures(nest_a) and len(signatures(nest_a)) == 1,
           str(signatures(nest_a)))
 
+    # gzip: same content compresses differently and still matches
+    import gzip as _gz
+    plain = b"\x08\x01\x12\x03abc"
+    gz_a = _gz.compress(plain, 1)
+    gz_b = _gz.compress(plain, 9)
+    check("gzip payloads are unwrapped before comparison", compare(gz_a, gz_b).match,
+          "compressed at level 1 vs 9")
+    check("gzip note is reported", "gzip" in compare(gz_a, plain).note)
+    check("gzip shape is the payload's shape", compare_shape(gz_a, plain)[0])
+    bad = b"\x1f\x8b" + b"not-a-stream"
+    check("invalid gzip is passed through, not crashed", unwrap(bad)[1].startswith("gzip magic"))
+
     # 14-17: extraction from a committed capture
     battle = os.path.join(CAPTURES, "steam3.0-5388-battle.pcap")
     if os.path.exists(battle):
@@ -945,6 +1098,20 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--json", action="store_true")
     p.add_argument("--shape", action="store_true", help="compare structure only, ignoring values")
     p.set_defaults(func=cmd_compare)
+
+    p = sub.add_parser("script", help="replay a capture's request sequence on one connection")
+    p.add_argument("capture")
+    p.add_argument("--ids", help="comma-separated request ids to include")
+    p.add_argument("--max", type=int, default=0)
+    p.add_argument("--host", default="127.0.0.1")
+    p.add_argument("--port", type=int, default=7001)
+    p.add_argument("--sdk", default="https://127.0.0.1")
+    p.add_argument("--token")
+    p.add_argument("--open-id", default="")
+    p.add_argument("--timeout", type=float, default=REPLY_TIMEOUT)
+    p.add_argument("--allow-state-change", action="store_true")
+    p.add_argument("--verbose", action="store_true")
+    p.set_defaults(func=cmd_script)
 
     p = sub.add_parser("live", help="send a captured request to the running server and compare")
     p.add_argument("capture")

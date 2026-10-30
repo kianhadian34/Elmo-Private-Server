@@ -25,6 +25,15 @@ namespace NTRSimulator.Common.Networking
 
         /// <summary>The sequence id of the last message received, which replies must echo.</summary>
         public ushort SendSequenceId => sendSequence;
+
+        /// <summary>When this connection was accepted; `SC_Sync.active_time` is measured from here.</summary>
+        private readonly DateTime _openedAt = DateTime.UtcNow;
+
+        /// <summary>
+        /// Whole seconds this connection has been open, which is what retail puts in
+        /// `SC_Sync.active_time` (observed: 30, then 60, one 30 s heartbeat apart).
+        /// </summary>
+        public uint ActiveSeconds => (uint)Math.Max(0, (DateTime.UtcNow - _openedAt).TotalSeconds);
         private static readonly HashSet<MsgId> DeferredMsgIds =
         [
             MsgId.MsgCsSync,

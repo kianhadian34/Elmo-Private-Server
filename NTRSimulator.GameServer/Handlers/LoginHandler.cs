@@ -651,7 +651,7 @@ namespace NTRSimulator.GameServer.Handlers
             SC_Sync scSync = new SC_Sync()
             {
                 Timestamp = StaticConfig.ServerTimeUnix,
-                ActiveTime = 0,
+                ActiveTime = connection.ActiveSeconds,
             };
             SC_PlayerStatusCounterSync playerStatusCounterSync = new SC_PlayerStatusCounterSync()
             {

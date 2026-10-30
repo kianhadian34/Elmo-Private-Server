@@ -15,7 +15,7 @@ both copies are kept, because both were written.
 | [`03-phases-100-149.md`](03-phases-100-149.md) | 100–149 | 42 |
 | [`04-phases-150-199.md`](04-phases-150-199.md) | 150–176 | 23 |
 | [`05-phases-200-240.md`](05-phases-200-240.md) | 205–240 | 24 |
-| [`06-phases-241-300.md`](06-phases-241-300.md) | 241–282 | 35 |
+| [`06-phases-241-300.md`](06-phases-241-300.md) | 241–283 | 36 |
 
 Total: **201 chapter headings** across the six era files — 49 + 32 + 42 + 23 + 24 + 31, counted with
 `grep -cE '^## (Phase|Phases)'`. The earlier "193 / 194 chapters" figures were inflated by the `06` row, which
@@ -255,6 +255,7 @@ claimed 23–24 chapters while the file held 17.
 | 280 | `ntrlog`: which install wrote this log, what is failing, and what was never answered | 2247 |
 | 281 | `coverage`: 20 % of the client's protocol, and 2,112 ids that number themselves | 2343 |
 | 282 | `replay`: the emulator is drivable headlessly, and `SC_Index` differs only in its payloads | 2434 |
+| 283 | `replay script` found a real protocol gap: `SC_Sync.active_time` was never sent | 2542 |
 
 *Line numbers verified 2026-10-29. The six anchors for 250–262 previously read 6–10, which pointed into Phase
 241; the Phase 263 row added by `44760bc` also carried `6` and is now `940`.*

@@ -160,9 +160,12 @@ Use it before every "does our reply look right?" question — it replaces relaun
 | `replay live <capture> --id N [--allow-state-change]` | full round-trip; **only `CS_Sync` is sent without the flag** |
 | `replay verify [--live]` | 27 checks offline, 30 with a running server |
 
-Measured on the starter account (P282): `SC_Index` is 7,918 B against retail's 14,442 B, but the **structure is
-identical** — 18 `f1` entries, the same 18 ids — and all 15 differing entries differ only inside `f2`. The
-shortfall is per-entry payload, not a missing block.
+Measured on the starter account (P282): `SC_Index` is 7,918 B against retail's 14,442 B, but with `--shape` it
+is **an exact structural match** (3 identical signature sets) — the gap is account data, not protocol.
+
+`replay script <capture>` replays a whole request sequence on one connection. Its first run found a real gap:
+retail's `SC_Sync` carries `active_time` (`f2`, counting 30, 60, …), ours omitted it entirely (6 B vs 8 B). Fixed
+in P283 — `Connection.ActiveSeconds` feeds both `SyncHandler` and `LoginHandler`.
 
 ## Protocol coverage: 20 % of 960 routed requests
 

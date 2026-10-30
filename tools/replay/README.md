@@ -1,6 +1,6 @@
 # `tools/replay/` — replay a captured request and diff the reply against retail
 
-**Status: verified (P282).** 35/35 self-test checks, including a live round-trip against the running
+**Status: verified (P282).** 39/39 self-test checks, including a live round-trip against the running
 emulator (SDK login → framed `CS_Sync` → `SC_Sync` carrying the pinned clock `1793349000`).
 Document: [`docs/tools/replay.md`](../../docs/tools/replay.md).
 
@@ -12,10 +12,11 @@ python tools/replay/replay.py list    tools/captures/steam9.pcap
 python tools/replay/replay.py extract tools/captures/steam9.pcap --id 10130 --out fixtures/index/
 python tools/replay/replay.py compare retail.bin ours.bin [--shape]
 python tools/replay/replay.py live    tools/captures/steam9.pcap --id 10130 --allow-state-change --shape
+python tools/replay/replay.py script  tools/captures/steam9.pcap --ids 10105,10130   # one connection, many requests
 python tools/replay/replay.py verify  [--live]
 ```
 
-`--shape` judges structure only (field numbers, wire kinds, nesting as an order-independent signature
+gzip bodies are inflated before any comparison. `--shape` judges structure only (field numbers, wire kinds, nesting as an order-independent signature
 set), which is what you want when the two accounts simply hold different data. `SC_Index` matches retail's
 shape while being 6.5 KB smaller.
 

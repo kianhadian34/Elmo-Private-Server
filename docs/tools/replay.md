@@ -3,7 +3,7 @@
 ## 1. Status
 
 **verified** — 2026-10-29, audit Phase 282. Code: [`tools/replay/replay.py`](../../tools/replay/replay.py).
-Self-test: **35/35** (`replay verify`), **38/38** with `--live` against the running emulator.
+Self-test: **39/39** (`replay verify`), **42/42** with `--live` against the running emulator.
 
 ## 2. Why it exists
 
@@ -23,6 +23,8 @@ replay list    <capture>                            # exchanges: request id, rep
 replay extract <capture> [--id N] --out DIR         # request/response payload pairs + pairs.json
 replay compare <retail.bin> <ours.bin> [--json] [--shape]
                                                     # bytes + keyed field diff, or structure only
+replay script  <capture> [--ids 1,2] [--max N]      # a whole sequence on one connection
+                [--allow-state-change] [--shape]
 replay live    <capture> --id N [--index K]         # full round-trip against a running server
                 [--host 127.0.0.1] [--port 7001] [--sdk https://127.0.0.1]
                 [--token T] [--open-id ID] [--timeout S]
@@ -55,6 +57,8 @@ arrives → compare.
 * **Shape mode must be order-independent.** It compares the *set* of structural signatures per message, so a
   reordered list is the same shape and a differently-shaped item is not. Two earlier implementations compared
   entry #1 with entry #1 and produced differences that were pure ordering artefacts.
+* **Must decompress before comparing.** `CS/SC_StageResultNext` are gzip on 3.0 (P269); comparing compressed
+  bytes reports a difference for every stream. `unwrap()` inflates a `1f 8b` payload and the note says so.
 * **Must not treat data as structure.** Repeat counts, entry membership, string contents and blob contents are
   excluded from the shape verdict: two accounts legitimately differ in what they hold.
 * **Must not collapse repeated entries.** A nested repeated field is compared entry-by-entry, keyed by the
@@ -91,6 +95,7 @@ arrives → compare.
 | 11–13 | `CS_Login`→`SC_Login`, `CS_StageInto`→`SC_StageInto`; an `SC_` id has no reply |
 | 14–17 | comparison: identical, changed varint, extra field, missing field |
 | 18–20 | nested repeats keyed by id; only the changed entry reported; sub-field named |
+| 29–32 | gzip: same content at levels 1 and 9 matches; the note says gzip; shape uses the inflated payload; invalid gzip is passed through rather than crashing |
 | 21–28 | shape: ignores values; sees varint→string; sees a missing field; ignores repeat count; ignores item order; sees a differently-shaped item; compares nesting recursively; identical payloads share one signature |
 | 21–23 | battle capture: ≥15 exchanges, `CS_Sync` answered (8 B), `CS_StageInto` answered (4,326 B) |
 | 24–26 | `steam9`: `CS_Index` present, empty request, retail `SC_Index` = 14,442 B |
@@ -108,10 +113,11 @@ arrives → compare.
   thing — that still needs the field semantics.
 * **Sequence handling is minimal** — login uses seq 1, the request seq 2. The server echoes the client seq;
   nothing depends on monotonicity today, but a replay of a session fragment would.
-* **One request per connection.** The socket is closed after the reply; a multi-request script would re-login
-  each time (cheap, but not yet a `script` command).
-* **Compressed payloads** (`CS_StageResultNext` is gzip on 3.0, P269) are compared byte-wise only; the field
-  diff of a gzip body is meaningless and should be decoded first.
+* **`script` sends only `CS_Sync` by default.** With `--allow-state-change` it replays the capture's whole
+  request order on one connection; the state it leaves behind is the state the capture's requests produce, which
+  is not necessarily coherent (the capture's account differs).
+* **Gzip is detected by magic only.** A payload compressed with something else (or a truncated stream) is compared
+  raw with a note; the client's compressor options are not modelled.
 
 ## 8. Links
 
