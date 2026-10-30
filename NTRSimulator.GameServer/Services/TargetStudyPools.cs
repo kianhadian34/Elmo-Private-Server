@@ -24,40 +24,61 @@ namespace NTRSimulator.GameServer.Services
     {
         internal sealed record Entry(uint Stc, int Weight);
 
-        private static readonly Lazy<Dictionary<uint, Entry[]>> Pools = new(Load);
+        internal sealed record ItemEntry(uint Id, int Count, int Weight);
 
-        internal static bool TryGet(uint stageId, out Entry[] pool)
-        {
-            bool found = Pools.Value.TryGetValue(stageId, out Entry[]? entries);
-            pool = entries ?? [];
-            return found;
-        }
+        internal sealed record StagePool(Entry[] Mods, ItemEntry[] Items);
+
+        private static readonly Lazy<Dictionary<uint, StagePool>> Pools = new(Load);
 
         /// <summary>
-        /// One weighted draw. Returns 0 when the pool is empty, so callers can skip the grant instead of inventing a
-        /// default attachment.
+        /// One weighted draw from the stage's attachment pool. Returns 0 when the stage has no pool, so the caller can
+        /// skip the grant instead of inventing a default attachment.
         /// </summary>
         public static uint Roll(uint stageId)
         {
-            if (!TryGet(stageId, out Entry[] pool) || pool.Length == 0) return 0;
-
-            int total = 0;
-            foreach (Entry e in pool) total += e.Weight;
-            if (total <= 0) return 0;
-
-            int pick = Random.Shared.Next(total);
-            foreach (Entry e in pool)
-            {
-                pick -= e.Weight;
-                if (pick < 0) return e.Stc;
-            }
-
-            return pool[^1].Stc;
+            if (!Pools.Value.TryGetValue(stageId, out StagePool? pool) || pool.Mods.Length == 0) return 0;
+            return WeightedPick(pool.Mods, e => e.Weight, e => e.Stc);
         }
 
-        private static Dictionary<uint, Entry[]> Load()
+        /// <summary>
+        /// One weighted draw per distinct item in the stage's drop packages, skipping outcomes that roll a count of
+        /// zero — the tables encode "nothing" as its own weighted entry, so a zero is a miss, not an error.
+        /// </summary>
+        public static List<(uint Id, int Count)> RollItems(uint stageId)
         {
-            Dictionary<uint, Entry[]> pools = [];
+            List<(uint, int)> granted = [];
+            if (!Pools.Value.TryGetValue(stageId, out StagePool? pool)) return granted;
+
+            foreach (IGrouping<uint, ItemEntry> group in pool.Items.GroupBy(i => i.Id))
+            {
+                ItemEntry[] options = [.. group];
+                ItemEntry picked = WeightedPick(options, e => e.Weight, e => e);
+                if (picked.Count > 0) granted.Add((picked.Id, picked.Count));
+            }
+
+            return granted;
+        }
+
+        private static TResult WeightedPick<TItem, TResult>(TItem[] pool, Func<TItem, int> weight,
+            Func<TItem, TResult> result)
+        {
+            int total = 0;
+            foreach (TItem e in pool) total += weight(e);
+            if (total <= 0) return result(pool[^1]);
+
+            int pick = Random.Shared.Next(total);
+            foreach (TItem e in pool)
+            {
+                pick -= weight(e);
+                if (pick < 0) return result(e);
+            }
+
+            return result(pool[^1]);
+        }
+
+        private static Dictionary<uint, StagePool> Load()
+        {
+            Dictionary<uint, StagePool> pools = [];
 
             try
             {
@@ -73,15 +94,28 @@ namespace NTRSimulator.GameServer.Services
                 {
                     if (!uint.TryParse(stage.Name, out uint stageId)) continue;
 
-                    List<Entry> entries = [];
-                    foreach (JsonElement e in stage.Value.EnumerateArray())
+                    List<Entry> mods = [];
+                    foreach (JsonElement e in stage.Value.GetProperty("mods").EnumerateArray())
                     {
                         uint stc = e.GetProperty("stc").GetUInt32();
                         int weight = e.GetProperty("weight").GetInt32();
-                        if (stc != 0 && weight > 0) entries.Add(new Entry(stc, weight));
+                        if (stc != 0 && weight > 0) mods.Add(new Entry(stc, weight));
                     }
 
-                    pools[stageId] = [.. entries];
+                    List<ItemEntry> items = [];
+                    if (stage.Value.TryGetProperty("items", out JsonElement itemsElement)
+                        && itemsElement.ValueKind == JsonValueKind.Array)
+                    {
+                        foreach (JsonElement e in itemsElement.EnumerateArray())
+                        {
+                            uint id = e.GetProperty("id").GetUInt32();
+                            int count = e.GetProperty("count").GetInt32();
+                            int weight = e.GetProperty("weight").GetInt32();
+                            if (id != 0 && weight > 0) items.Add(new ItemEntry(id, count, weight));
+                        }
+                    }
+
+                    pools[stageId] = new StagePool([.. mods], [.. items]);
                 }
 
                 Log.Information("TargetStudyPools: {Stages} stage pool(s) loaded", pools.Count);

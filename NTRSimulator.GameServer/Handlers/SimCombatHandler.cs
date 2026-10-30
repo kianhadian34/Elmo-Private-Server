@@ -9,7 +9,8 @@ namespace NTRSimulator.GameServer.Handlers
 {
     public sealed class SimCombatHandler(
         IWeaponModService weaponModService,
-        IInventoryService inventoryService) : SimCombatHandlerBase
+        IInventoryService inventoryService,
+        IItemService itemService) : SimCombatHandlerBase
     {
         public override void HandleSimCombatInfo(CS_SimCombatInfo request, Connection connection)
         {
@@ -92,10 +93,22 @@ namespace NTRSimulator.GameServer.Handlers
             uint stageId = request.StageId;
 
             List<GunWeaponMod> granted = [];
+            HashSet<uint> owned = [.. weaponModService.GetPlayerWeaponMods(uid).Select(m => m.WeaponModId)];
+            List<(uint Id, int Count)> drops = [.. TargetStudyPools.RollItems(stageId)];
+            int crystals = 0;
+
             for (int i = 0; i < DropsPerClear; i++)
             {
                 uint stc = TargetStudyPools.Roll(stageId);
                 if (stc == 0) break;
+
+                if (!owned.Add(stc))
+                {
+                    // A duplicate is auto-dismantled rather than stacked: the capture shows SC_DropCollect paying
+                    // item 200 (Focusing Crystal Cluster) x30 for exactly this case.
+                    crystals += CrystalsPerDuplicate;
+                    continue;
+                }
 
                 WeaponModEntity entity = new()
                 {
@@ -126,6 +139,21 @@ namespace NTRSimulator.GameServer.Handlers
             foreach (GunWeaponMod mod in granted)
                 connection.Send(new SC_NewGunWeaponMod { Mod = mod });
 
+            if (crystals > 0) drops.Add((FocusingCrystalItemId, crystals));
+
+            if (drops.Count > 0)
+            {
+                SC_DropCollect collect = new();
+                foreach ((uint id, int count) in drops)
+                {
+                    GrantItem(uid, id, count);
+                    collect.Drops.Add(new UserDropCache { ItemId = id, ItemNum = (uint)count });
+                    Log.Information("SimCombatWeaponModAssignedDrop: +{Count} of item {Item}", count, id);
+                }
+
+                connection.SendAutoEncrypted(collect);
+            }
+
             // The capture shows a full item list after the grant rather than a delta, so mirror that.
             ItemEntity[] items = inventoryService.GetPlayerInventory<ItemEntity>(uid);
             if (items.Length > 0)
@@ -139,7 +167,31 @@ namespace NTRSimulator.GameServer.Handlers
                 uid, stageId, granted.Count, string.Join(",", granted.Select(m => m.StcId)));
         }
 
+        /// <summary>
+        /// Adds to an item stack. `IItemService.AddItem` only inserts, so an existing stack is removed and re-added
+        /// with the combined count — otherwise a second clear would create a duplicate row the client cannot show.
+        /// </summary>
+        private void GrantItem(uint uid, uint itemId, int count)
+        {
+            ItemEntity? existing = inventoryService.GetPlayerInventory<ItemEntity>(uid)
+                .FirstOrDefault(item => item.ItemId == itemId);
+
+            int total = count;
+            if (existing is not null)
+            {
+                total += existing.Count;
+                itemService.RemoveItem(uid, existing);
+            }
+
+            itemService.AddItem(uid, new ItemEntity { ItemId = itemId, Count = total, Type = existing?.Type ?? 0 });
+        }
+
         /// <summary>Attachments granted per cleared Target Study mission — from the captured session (P318/P320).</summary>
         private const int DropsPerClear = 2;
+
+        /// <summary>Focusing Crystal Cluster, paid out per auto-dismantled duplicate (capture: 200 x30).</summary>
+        private const uint FocusingCrystalItemId = 200;
+
+        private const int CrystalsPerDuplicate = 30;
     }
 }
