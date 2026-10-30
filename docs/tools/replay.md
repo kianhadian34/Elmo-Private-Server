@@ -3,7 +3,7 @@
 ## 1. Status
 
 **verified** — 2026-10-29, audit Phase 282. Code: [`tools/replay/replay.py`](../../tools/replay/replay.py).
-Self-test: **27/27** (`replay verify`), **30/30** with `--live` against the running emulator.
+Self-test: **35/35** (`replay verify`), **38/38** with `--live` against the running emulator.
 
 ## 2. Why it exists
 
@@ -21,11 +21,12 @@ command instead of a conversation.
 ```text
 replay list    <capture>                            # exchanges: request id, reply id, sizes, answered count
 replay extract <capture> [--id N] --out DIR         # request/response payload pairs + pairs.json
-replay compare <retail.bin> <ours.bin> [--json]     # exact bytes, first divergence, keyed field diff
+replay compare <retail.bin> <ours.bin> [--json] [--shape]
+                                                    # bytes + keyed field diff, or structure only
 replay live    <capture> --id N [--index K]         # full round-trip against a running server
                 [--host 127.0.0.1] [--port 7001] [--sdk https://127.0.0.1]
                 [--token T] [--open-id ID] [--timeout S]
-                [--allow-state-change] [--verbose]
+                [--allow-state-change] [--shape] [--verbose]
 replay verify  [--live]                             # known-answer self-test
 ```
 
@@ -51,6 +52,11 @@ arrives → compare.
 * **Must never write to a capture** or to the client install.
 * **Must pair by the enum, never by `id + 1`.** `CS_Login` 10001 → `SC_Login` 10002, but the offset is not a
   rule; `reply_id_for()` resolves `MsgCsX` → `MsgScX` through `MsgId.cs`.
+* **Shape mode must be order-independent.** It compares the *set* of structural signatures per message, so a
+  reordered list is the same shape and a differently-shaped item is not. Two earlier implementations compared
+  entry #1 with entry #1 and produced differences that were pure ordering artefacts.
+* **Must not treat data as structure.** Repeat counts, entry membership, string contents and blob contents are
+  excluded from the shape verdict: two accounts legitimately differ in what they hold.
 * **Must not collapse repeated entries.** A nested repeated field is compared entry-by-entry, keyed by the
   entry id; an unkeyed comparison is reported as unkeyed rather than silently comparing only the last entry.
 * **Must fail loudly on truncation.** A frame that does not tile exactly is refused, never partially parsed.
@@ -68,6 +74,8 @@ arrives → compare.
 | Majority vote for the key field | Require the id on **every** entry | One malformed entry made the field "unkeyed" and collapsed 18 entries into one comparison — caught during the first live run |
 | Uniqueness checked per side | Check across both payloads | Retail and our reply legitimately share ids; a combined check made every keyed field look non-unique (also caught live) |
 | `--allow-state-change` gate | Replay anything | These are real requests against the real account |
+| Shape = signature **set** per message | Shape = first item of each field | First-item comparison made `SC_Index` look broken (retail starts at index 181, we start at 10) when it is structurally identical |
+| Counts excluded from the shape verdict | Counts as structural | `SC_Index` holds different numbers of dolls/stages per account; counting them as shape made every comparison fail |
 
 ## 6. Test plan
 
@@ -83,6 +91,7 @@ arrives → compare.
 | 11–13 | `CS_Login`→`SC_Login`, `CS_StageInto`→`SC_StageInto`; an `SC_` id has no reply |
 | 14–17 | comparison: identical, changed varint, extra field, missing field |
 | 18–20 | nested repeats keyed by id; only the changed entry reported; sub-field named |
+| 21–28 | shape: ignores values; sees varint→string; sees a missing field; ignores repeat count; ignores item order; sees a differently-shaped item; compares nesting recursively; identical payloads share one signature |
 | 21–23 | battle capture: ≥15 exchanges, `CS_Sync` answered (8 B), `CS_StageInto` answered (4,326 B) |
 | 24–26 | `steam9`: `CS_Index` present, empty request, retail `SC_Index` = 14,442 B |
 | 27 | committed captures present |
@@ -93,9 +102,10 @@ arrives → compare.
 * **Which requests are safe to replay?** Only `CS_Sync` is on the allow-list. Reads (`CS_Index`, `CS_Guns`,
   `CS_Items`) are almost certainly idempotent but are not classified as such — the split is by name heuristics
   or a hand-maintained list, and neither exists yet.
-* **Account-dependent replies will never match byte-for-byte.** `SC_Index` differs because the accounts differ;
-  the tool reports *where* it differs, and the operator decides which differences are data and which are shape.
-  A "shape-only" mode (compare the field skeleton, ignore values) is the obvious next refinement.
+* **Account-dependent replies will never match byte-for-byte** — use `--shape` for those. On `SC_Index` it
+  reports **MATCH** (3 identical signature sets), which is the honest reading: the 14,442 B / 7,918 B gap is
+  account data, not a protocol difference. What `--shape` cannot say is whether a *value* means the right
+  thing — that still needs the field semantics.
 * **Sequence handling is minimal** — login uses seq 1, the request seq 2. The server echoes the client seq;
   nothing depends on monotonicity today, but a replay of a session fragment would.
 * **One request per connection.** The socket is closed after the reply; a multi-request script would re-login

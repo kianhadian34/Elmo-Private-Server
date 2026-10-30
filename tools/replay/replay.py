@@ -464,6 +464,83 @@ def compare(retail: bytes, ours: bytes) -> Comparison:
                       ours_len=len(ours), divergence=div, field_diffs=scalars, groups=groups, note=note)
 
 
+# --------------------------------------------------------------------------- shape mode
+
+
+@dataclass
+class ShapeDiff:
+    path: str
+    detail: str
+
+
+def signatures(payload: bytes, depth: int = 3) -> set[str]:
+    """Order-independent structural signature set for a protobuf payload.
+
+    Each field contributes one token: `f7:i` (varint), `f7:s` (string), `f7:p` (packed varint),
+    `f7:b` (opaque bytes) or `f7:m{...}` (nested message, recursively). Repeated fields contribute the
+    **set** of their items' signatures, so eleven items in a different order are the same shape, and an
+    item that has an extra sub-field is not.
+
+    Values, string contents, blob contents and repeat counts are deliberately excluded: two accounts hold
+    different data, which is not a protocol difference.
+    """
+    table = ntrtables()
+    try:
+        fields = table.parse_fields(payload)
+    except Exception:
+        return {"<unparsed>"}
+    out: set[str] = set()
+    for f in fields:
+        if f.wire == table.WIRE_VARINT:
+            out.add(f"f{f.number}:i")
+        elif f.wire in (1, 5):
+            out.add(f"f{f.number}:x")
+        else:
+            kind, _decoded = table.classify(f.value)
+            if kind == "nested" and depth > 0:
+                inner = signatures(f.value, depth - 1)
+                out.add(f"f{f.number}:m{{{','.join(sorted(inner))}}}")
+            elif kind == "packed_varint":
+                out.add(f"f{f.number}:p")
+            elif kind == "string":
+                out.add(f"f{f.number}:s")
+            else:
+                out.add(f"f{f.number}:b")
+    return out
+
+
+def compare_shape(retail: bytes, ours: bytes, depth: int = 3) -> tuple[bool, list[ShapeDiff], str, str]:
+    a, b = signatures(retail, depth), signatures(ours, depth)
+    diffs: list[ShapeDiff] = []
+    for sig in sorted(a - b):
+        diffs.append(ShapeDiff(_split_sig(sig)[0], f"only in retail: {_trim(sig)}"))
+    for sig in sorted(b - a):
+        diffs.append(ShapeDiff(_split_sig(sig)[0], f"only in ours:   {_trim(sig)}"))
+    summary_a = f"{len(a)} signature(s): {_trim(', '.join(sorted(a)))}"
+    summary_b = f"{len(b)} signature(s): {_trim(', '.join(sorted(b)))}"
+    return (not diffs), diffs, summary_a, summary_b
+
+
+def _split_sig(sig: str) -> tuple[str, str]:
+    head, _, rest = sig.partition(":")
+    return head, rest
+
+
+def _trim(text: str, limit: int = 150) -> str:
+    return text if len(text) <= limit else text[:limit] + " …"
+
+
+def render_shape(same: bool, diffs: list[ShapeDiff], retail_summary: str, ours_summary: str) -> str:
+    lines = [("SHAPE MATCH   " if same else "SHAPE DIFF    ") + f"{len(diffs)} structural difference(s)"]
+    lines.append(f"  retail  {retail_summary}")
+    lines.append(f"  ours    {ours_summary}")
+    for d in diffs[:12]:
+        lines.append(f"  {d.path}: {d.detail}")
+    if len(diffs) > 12:
+        lines.append(f"  … {len(diffs) - 12} more structural difference(s)")
+    return "\n".join(lines)
+
+
 def _is_nested_placeholder(values: list[Any] | None) -> bool:
     """True when every value is an opaque `<NNB>` blob, i.e. the field is nested and handled by groups."""
     return bool(values) and all(isinstance(v, str) and v.startswith("<") and v.endswith("B>") for v in values)
@@ -607,11 +684,32 @@ def cmd_extract(args) -> int:
     return 0
 
 
+def render_shape(same: bool, diffs: list[ShapeDiff], retail_summary: str, ours_summary: str) -> str:
+    lines = [("SHAPE MATCH   " if same else "SHAPE DIFF    ") + f"{len(diffs)} structural difference(s)"]
+    lines.append(f"  retail  {retail_summary[:150]}")
+    lines.append(f"  ours    {ours_summary[:150]}")
+    for d in diffs[:12]:
+        lines.append(f"  {d.path}: {d.detail}")
+    if len(diffs) > 12:
+        lines.append(f"  … {len(diffs) - 12} more structural difference(s)")
+    return "\n".join(lines)
+
+
 def cmd_compare(args) -> int:
     a = _read_bin(args.retail)
     b = _read_bin(args.ours)
+    label = f"{os.path.basename(args.retail)} vs {os.path.basename(args.ours)}"
+    same, diffs, sa, sb = compare_shape(a, b)
+    if args.shape:
+        print(render_shape(same, diffs, sa, sb))
+        if args.json:
+            print(json.dumps({"shape_match": same, "diffs": [(d.path, d.detail) for d in diffs],
+                              "retail_shape": sa, "ours_shape": sb}, indent=2))
+        return 0 if same else 1
     cmp = compare(a, b)
-    print(cmp.render(a, b, label=f"{os.path.basename(args.retail)} vs {os.path.basename(args.ours)}"))
+    print(cmp.render(a, b, label=label))
+    print()
+    print(render_shape(same, diffs, sa, sb))
     if args.json:
         print(json.dumps({"match": cmp.match, "retail_len": cmp.retail_len, "ours_len": cmp.ours_len,
                           "divergence": cmp.divergence,
@@ -652,8 +750,14 @@ def cmd_live(args) -> int:
         print(f"NO REPLY   our server sent no {result['reply_id']} within {args.timeout}s")
         print(f"  frames seen: {result['frames']}")
         return 1
+    same_shape, shape_diffs, sa, sb = compare_shape(pick.reply, ours)
+    if args.shape:
+        print(render_shape(same_shape, shape_diffs, sa, sb))
+        return 0 if same_shape else 1
     cmp = compare(pick.reply, ours)
     print(cmp.render(pick.reply, ours, label=f"{pick.reply_name or result['reply_id']}"))
+    print()
+    print(render_shape(same_shape, shape_diffs, sa, sb))
     return 0 if cmp.match else 1
 
 
@@ -739,6 +843,31 @@ def verify(live: bool = False, verbose: bool = True) -> int:
           bool(keyed.groups) and keyed.groups[0].changed[0].sub_fields == [2],
           str(keyed.groups[0].changed[0].sub_fields) if keyed.groups else "none")
 
+    # shape mode: signature sets, order-independent, values ignored
+    s_same, s_diffs, _, _ = compare_shape(b"\x08\x01", b"\x08\x02")
+    check("shape ignores a value change", s_same and not s_diffs, str([d.detail for d in s_diffs]))
+    s_kind, k_diffs, _, _ = compare_shape(b"\x08\x01", b"\x0a\x01A")
+    check("shape sees a varint -> string change",
+          not s_kind and bool(k_diffs), k_diffs[0].detail if k_diffs else "")
+    s_missing, m_diffs, _, _ = compare_shape(b"\x08\x01\x10\x05", b"\x08\x01")
+    check("shape sees a missing field", not s_missing and m_diffs[0].path == "f2",
+          m_diffs[0].path if m_diffs else "")
+    rep_a = b"\x0a\x02\x08\x01\x0a\x02\x08\x02"
+    check("repeat count is not a shape difference", compare_shape(rep_a, b"\x0a\x02\x08\x01")[0])
+    reordered = b"\x0a\x02\x08\x02\x0a\x02\x08\x01"
+    check("item order is not a shape difference", compare_shape(rep_a, reordered)[0])
+    var_item = b"\x0a\x02\x08\x01\x0a\x02\x08\x02\x0a\x04\x08\x03\x10\x01"
+    s_var, v_diffs, _, _ = compare_shape(rep_a, var_item)
+    check("a differently-shaped repeated item is a difference",
+          (not s_var) and any("f1:m{f1:i,f2:i}" in d.detail for d in v_diffs),
+          str([d.detail for d in v_diffs]))
+    nest_a = b"\x12\x04\x08\x01\x10\x02"
+    nest_b = b"\x12\x02\x08\x01"
+    check("nesting is compared recursively", not compare_shape(nest_a, nest_b)[0])
+    check("identical payloads share a signature",
+          signatures(nest_a) == signatures(nest_a) and len(signatures(nest_a)) == 1,
+          str(signatures(nest_a)))
+
     # 14-17: extraction from a committed capture
     battle = os.path.join(CAPTURES, "steam3.0-5388-battle.pcap")
     if os.path.exists(battle):
@@ -814,6 +943,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("retail")
     p.add_argument("ours")
     p.add_argument("--json", action="store_true")
+    p.add_argument("--shape", action="store_true", help="compare structure only, ignoring values")
     p.set_defaults(func=cmd_compare)
 
     p = sub.add_parser("live", help="send a captured request to the running server and compare")
@@ -827,6 +957,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--open-id", default="")
     p.add_argument("--timeout", type=float, default=REPLY_TIMEOUT)
     p.add_argument("--allow-state-change", action="store_true")
+    p.add_argument("--shape", action="store_true", help="judge by structure only, ignoring values")
     p.add_argument("--verbose", action="store_true")
     p.set_defaults(func=cmd_live)
 
