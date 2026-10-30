@@ -1,6 +1,6 @@
 # `tools/coverage/` — how much of the client's protocol do we answer?
 
-**Status: verified (P281).** 22/22 self-test checks, including five enum ids proven against captured traffic
+**Status: verified (P281).** 23/23 self-test checks, including five enum ids proven against captured traffic
 (`MsgCsLogin` 10001, `MsgScLogin` 10002, `MsgCsSync` 10105, `MsgScSync` 10106, `MsgCsStageInto` 10306).
 Document: [`docs/tools/coverage.md`](../../docs/tools/coverage.md).
 
@@ -9,10 +9,14 @@ python tools/coverage/coverage.py sources                  # which file feeds wh
 python tools/coverage/coverage.py report [--verbose]       # coverage % + per-family breakdown
 python tools/coverage/coverage.py missing [--family 11] [--limit N]   # routed but not implemented
 python tools/coverage/coverage.py gaps [--limit N]         # names present in one list but not another
+python tools/coverage/coverage.py index                     # regenerate proto-messages.txt
 python tools/coverage/coverage.py verify
 ```
 
 Exit: `0` no gaps · `1` gaps found · `2` refused / fixture missing.
+
+The generated `.proto` is **gitignored** (it is built from the client), so coverage reads `proto-messages.txt`
+— a committed index of 3,677 message names (961 `CS_`, 1,198 `SC_`) — whenever the `.proto` is absent. `coverage index` regenerates it.
 
 It computes the `MsgId` numbering the way C# does — explicit `= N` sets the counter, bare members
 auto-increment — because **only 182 of 2,294 members carry an explicit number**. That is why ids in this

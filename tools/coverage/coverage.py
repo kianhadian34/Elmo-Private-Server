@@ -29,6 +29,9 @@ from typing import Any
 REPO = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 MSGID = os.path.join(REPO, "NTRSimulator.Common", "Protocol", "MsgId.cs")
 PROTO = os.path.join(REPO, "NTRSimulator.Common.Proto", "protos", "GF2_deobfuscated.proto")
+# The .proto is gitignored (generated from the client), so a committed name index is the fallback that
+# makes coverage reproducible on a fresh clone. Regenerate with `coverage index`.
+PROTO_INDEX = os.path.join(os.path.dirname(os.path.abspath(__file__)), "proto-messages.txt")
 TCP = os.path.join(REPO, "NTRSimulator.Common.Proto", "tcp", "GF2DeobfuscatedTcp.cs")
 HANDLERS = os.path.join(REPO, "NTRSimulator.GameServer", "Handlers")
 
@@ -80,10 +83,14 @@ def parse_msgid(path: str) -> tuple[list[tuple[int, str]], int]:
 
 
 def parse_proto(path: str) -> list[str]:
-    if not os.path.exists(path):
-        raise Refused(f"proto not found: {path}")
-    txt = open(path, encoding="utf-8", errors="replace").read()
-    return re.findall(r"^message\s+([A-Za-z0-9_]+)", txt, re.M)
+    """Prefer the generated .proto; fall back to the committed name index."""
+    if os.path.exists(path):
+        txt = open(path, encoding="utf-8", errors="replace").read()
+        return re.findall(r"^message\s+([A-Za-z0-9_]+)", txt, re.M)
+    if os.path.exists(PROTO_INDEX):
+        with open(PROTO_INDEX, encoding="utf-8") as fh:
+            return [l.strip() for l in fh if l.strip() and not l.startswith("#")]
+    raise Refused(f"neither {path} nor {PROTO_INDEX} exists")
 
 
 ATTR_RE = re.compile(
@@ -173,7 +180,7 @@ def cmd_sources(args) -> int:
         return 2
     print(f"enum      {MSGID}")
     print(f"          {len(m.members)} members, {m.explicit} explicit, {len(m.members) - m.explicit} auto-numbered")
-    print(f"proto     {PROTO}")
+    print(f"proto     {PROTO if os.path.exists(PROTO) else PROTO_INDEX + ' (committed index)'}")
     cs = sum(1 for p in m.proto if p.startswith("CS_"))
     sc = sum(1 for p in m.proto if p.startswith("SC_"))
     print(f"          {len(m.proto)} messages: {cs} CS_, {sc} SC_, {len(m.proto) - cs - sc} obfuscated")
@@ -242,6 +249,22 @@ def cmd_missing(args) -> int:
     if len(rows) > args.limit:
         print(f"... {len(rows) - args.limit} more (raise --limit)")
     return 0 if not rows else 1
+
+
+def cmd_index(args) -> int:
+    """Regenerate proto-messages.txt from the generated .proto."""
+    if not os.path.exists(PROTO):
+        raise Refused(f"{PROTO} not found - run the proto generation first")
+    names = re.findall(r"^message\s+([A-Za-z0-9_]+)", open(PROTO, encoding="utf-8", errors="replace").read(), re.M)
+    with open(PROTO_INDEX, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write("# Message names from NTRSimulator.Common.Proto/protos/GF2_deobfuscated.proto\n")
+        fh.write("# The .proto is gitignored (generated from the client); this index keeps coverage reproducible.\n")
+        fh.write("# Regenerate with: python tools/coverage/coverage.py index\n")
+        for n in names:
+            fh.write(n + "\n")
+    print(f"{PROTO_INDEX}: {len(names)} names ({sum(1 for n in names if n.startswith('CS_'))} CS_, "
+          f"{sum(1 for n in names if n.startswith('SC_'))} SC_)")
+    return 0
 
 
 def cmd_gaps(args) -> int:
@@ -351,6 +374,11 @@ def verify(verbose: bool = True) -> int:
         if os.path.isdir(hdir) and not os.listdir(hdir):
             os.rmdir(hdir)
 
+    check("committed proto index exists",
+          os.path.exists(PROTO_INDEX) and sum(1 for l in open(PROTO_INDEX, encoding="utf-8")
+                                              if l.strip() and not l.startswith("#")) == 3677,
+          f"{os.path.basename(PROTO_INDEX)}")
+
     # --- live repo known answers (ids proven against captured traffic) ---
     try:
         model = build()
@@ -394,6 +422,9 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("gaps", help="names present in one list but not another")
     p.add_argument("--limit", type=int, default=10)
     p.set_defaults(func=cmd_gaps)
+
+    p = sub.add_parser("index", help="regenerate proto-messages.txt from the generated .proto")
+    p.set_defaults(func=cmd_index)
 
     p = sub.add_parser("verify", help="known-answer self-test")
     p.set_defaults(func=lambda a: verify())
