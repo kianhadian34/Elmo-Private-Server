@@ -549,35 +549,12 @@ namespace NTRSimulator.GameServer.Handlers
             connection.Send(new SC_StageStart { Stage = startStage, Other = new StageOther() });
         }
 
-        /// <summary>
-        /// The stage ids a given <c>type</c> reports on, taken from the constants this handler used to send.
-        /// Membership is unchanged from those constants; only the values now come from the database (P296).
-        /// </summary>
-        private static uint[] StageUniverse(int type) => type switch
-        {
-            11 => Range(10104, 10184),
-            12 => Range(10101, 10103),
-            13 => new uint[] { 10001 },
-            14 => Range(30101, 34186),
-            21 => new uint[] { 26201 },
-            36 => Range(31691, 33295),
-            59 => new uint[] { 31987 },
-            _ => Array.Empty<uint>(),
-        };
-
-        private static uint[] Range(uint first, uint last)
-        {
-            uint[] ids = new uint[last - first + 1];
-            for (uint i = 0; i < ids.Length; i++) ids[i] = first + i;
-            return ids;
-        }
-
         public override void HandleStageRecord(CS_StageRecord request, Connection connection)
         {
             if (connection.Account is null) return;
 
             SC_StageRecord reply = new();
-            uint[] universe = StageUniverse(request.Type);
+            uint[] universe = StageRecordUniverses.For(request.Type);
 
             if (universe.Length > 0)
             {
