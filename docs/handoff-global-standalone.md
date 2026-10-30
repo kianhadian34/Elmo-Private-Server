@@ -5,8 +5,34 @@
 > 2026-10-29). Claims below written before P241 remain *2.7-era* where they describe message shapes or in-game
 > behaviour; re-verify ids against the running build rather than trusting the phrasing.
 
-Last updated: 2026-10-30 (after Phase 294 — stage progress has a table and a service; the handler is still canned).
+Last updated: 2026-10-30 (after Phase 306 — starter reset is one command and verified live).
 Read this first, then `docs/audit/` (index: `audit/README.md`).
+
+## Resetting to a starter account — one command
+
+```bash
+scripts\reset-starter.cmd            # backup, reset, verify (recommended)
+scripts\reset-starter.cmd -SkipBackup
+```
+
+It is a wrapper around `scripts/starter-account.sql` that cannot be forgotten half-way:
+
+1. writes `artifacts/backups/pre-reset-<timestamp>.dump` (**custom format** — restore with
+   `pg_restore --clean --if-exists -d ntrsimulator <file>`; a plain `pg_dump -f` cannot be replayed over a live schema),
+2. applies `scripts/starter-account.sql`, which wipes every account-scoped table and re-inserts the 2026-10-28 snapshot,
+3. that script ends with `\ir seed-stage-records.sql`, restoring the **666-row retail stage baseline** — without it the
+   client treats the account as brand new and replays the tutorial (P298),
+4. verifies the counts and fails loudly instead of leaving a half-reset account:
+
+```
+guns 2 / levelled 0 / weapons 52 / items 22 / stages 666 / tutorial 3 / cleared_today 0 / up_selected 0
+```
+
+Restart the server **and** the client afterwards. Last verified live: P306 (2026-10-30), and again through the wrapper.
+
+**Maintenance trap, stated once:** the snapshot enumerates account tables by hand, so **any new account-scoped table
+must be added to `scripts/starter-account.sql`**. That is exactly how stage progress silently stopped being reset when
+`StageRecords` was introduced (P306).
 
 ## Resume here — stage progress, after Phase 294
 
