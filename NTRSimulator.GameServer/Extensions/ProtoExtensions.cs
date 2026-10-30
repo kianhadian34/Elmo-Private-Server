@@ -137,10 +137,17 @@ public static class ProtoExtensions
     {
         ArgumentNullException.ThrowIfNull(weaponMod);
 
+        // Field mapping checked against a decoded retail `SC_GunWeaponMods` (P315): every entry carries
+        // f1 id, f2 stc_id, f3 `locked` and f4 `mod_suit_power_id`, with f6 exp and f7 suit optional. The first
+        // version of this method emitted only id/stc/level/exp/suit, so `locked` and the suit-power id were
+        // dropped and the client had nothing to group mods by — a mod list that renders empty even when the
+        // account owns mods. `Uid` is the entity's 64-bit per-mod value (numeric column) and `Field5` the power id.
         return new GunWeaponMod
         {
             Id = weaponMod.Id,
             StcId = weaponMod.WeaponModId,
+            Locked = (ulong)weaponMod.Uid,
+            ModSuitPowerId = (uint)weaponMod.Field5,
             Level = weaponMod.Level,
             Exp = weaponMod.Field6,
             Suit = weaponMod.Field7
