@@ -28,6 +28,7 @@ namespace NTRSimulator.Database
 
             RegisterRepositories(services, typeof(GunRepository).Assembly);
             services.AddScoped<IAccountService, AccountService>();
+            services.AddScoped<IStageRecordService, StageRecordService>();
 
             var optionsBuilder = new DbContextOptionsBuilder<NTRSimulatorDbContext>();
             optionsBuilder.UseNpgsql(
