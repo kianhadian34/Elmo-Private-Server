@@ -36,6 +36,8 @@ namespace NTRSimulator.Database.Core
 
         public DbSet<GachaProgressEntity> GachaProgress => Set<GachaProgressEntity>();
 
+        public DbSet<StageRecordEntity> StageRecords => Set<StageRecordEntity>();
+
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             // One progress row per account per banner; the shadow FK from the Account navigation is
