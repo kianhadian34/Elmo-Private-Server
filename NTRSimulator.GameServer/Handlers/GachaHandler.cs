@@ -109,13 +109,16 @@ namespace NTRSimulator.GameServer.Handlers
         /// </remarks>
         internal static uint[] ServedBanners => Served.Value;
 
-        private static readonly Lazy<uint[]> Served = new(() =>
+        internal static readonly Lazy<uint[]> Served = new(() =>
         {
             long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
             uint[] live =
             [
                 .. GachaBannerTable.Banners.Values
-                    .Where(banner => banner.IsModelled && banner.IsLive(now))
+                    // Permanent banners (End = 0) have no window at all, so IsLive is false for them by
+                    // definition — the standard banner 1001 was silently absent from every list we sent. The
+                    // 2.7 capture shows the up-selection firing on exactly that banner (P304).
+                    .Where(banner => banner.IsModelled && (banner.IsLive(now) || !banner.HasWindow))
                     .Select(banner => banner.Id)
                     .OrderBy(id => id)
             ];

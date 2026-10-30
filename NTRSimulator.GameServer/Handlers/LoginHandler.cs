@@ -769,7 +769,13 @@ namespace NTRSimulator.GameServer.Handlers
             // marked 不显示, so nine cards appear regardless of what the server sends. SC_GachaList is the
             // only server-side message that names banners at all, and the client never requests it, so it
             // is pushed once here to state which banner this server actually offers.
-            connection.Send(new SC_GachaList { GachaIds = { 168001 } });
+            // Every banner this server actually offers, from GachaBannerTable (P304). The single hardcoded id that
+            // used to be here contradicted the nine cards the client draws from its own GachaTypeListData, and a
+            // banner the server never names is a banner the up-selection cannot reach — `CS_GachaSelectUp` was
+            // never sent while this list held one id.
+            SC_GachaList gachaList = new();
+            gachaList.GachaIds.AddRange(GachaHandler.Served.Value);
+            connection.Send(gachaList);
 
             SC_GetGamePlayStatus sCGetGamePlayStatus3 = new SC_GetGamePlayStatus()
             {
