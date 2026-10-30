@@ -146,6 +146,22 @@ harness, anything:
 Watch-and-inject stays enabled by default (`--no-watch` disables it) *because* it now goes through the same
 guard; that guard is the condition of its existence, not an optional extra.
 
+## Protocol coverage: 20 % of 960 routed requests
+
+`python tools/coverage/coverage.py report` — measured P281:
+
+| | |
+|---|---|
+| `MsgId.cs` | 2,294 members, **only 182 explicitly numbered** (2,112 auto-increment) |
+| client `CS_` messages | 961 · routed **960** (99.9 %) |
+| implemented handlers | **192 / 960 = 20.0 %** |
+| enum members naming no proto message | 133 |
+| proto `CS_` with no route | 1 (`CS_BattlepassGetUniqueQuestReward`) |
+
+Highest-coverage families are 11xxx (guns/weapons/helix, 30.3 %) and 10xxx (session/stage, 28.9 %); lowest is
+20xxx (3.4 %). Because ids are auto-numbered, **never quote an id without recomputing it** — inserting one enum
+member renumbers everything after it.
+
 ## Reading logs: fingerprint first
 
 `%LOCALAPPDATA%Low/SunBorn/EXILIUM/Player.log` is written by **both** installs — our standalone `F:` client and

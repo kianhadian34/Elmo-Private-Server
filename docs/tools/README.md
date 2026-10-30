@@ -17,7 +17,7 @@ document. The code folder points here; this folder never points at scratch paths
 | Capture fixtures | [`captures.md`](captures.md) | **established** | [`tools/captures/`](../../tools/captures/README.md) | captures lost to scratch pruning; "which capture proves X" |
 | Log triage | [`ntrlog.md`](ntrlog.md) | **verified** (15/15, live logs P280) | [`tools/ntrlog/`](../../tools/ntrlog/README.md) | unanswered `CS_*` hangs, retry storms, wrong-install `Player.log`, one bug split across twenty lines |
 | Table inspector/patcher | [`ntrtables.md`](ntrtables.md) | **verified** (13/13, live table P279) | [`tools/ntrtables/`](../../tools/ntrtables/README.md) | repeated-field collapse, packed varints, truncated length-delimited slices, unsafe table rebuilds |
-| Message coverage | *not written* | backlog | — | handler coverage measured against the wrong enum |
+| Message coverage | [`coverage.md`](coverage.md) | **verified** (22/22, P281) | [`tools/coverage/`](../../tools/coverage/README.md) | handler coverage measured against the wrong enum; 2,112 of 2,294 ids implicit |
 
 ## Status vocabulary
 
@@ -58,4 +58,3 @@ These are named so a later session does not re-invent them. Each becomes a real 
 
 | Tool | Would do | Evidence it answers |
 |---|---|---|
-| `coverage` | diff the generated 2,291-entry proto enum against `MsgId.cs` (182) and against which ids our handlers answer | "diff against the generated enum, never `MsgId.cs`" |
