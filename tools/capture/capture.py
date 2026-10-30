@@ -1020,7 +1020,11 @@ def cmd_stop(args) -> int:
         print(f"note: {size_mb:.0f} MB is beyond the first-pass scan — decode it with "
               f"tools/gf2cap before judging it", file=sys.stderr)
     else:
-        scan = quick_scan(pcap, data.get("game_port"))
+        # Do NOT pass the armed port. It is the peer port at *arm* time — for a client sitting on the login
+        # screen that is Steam's 443, and the verdict then reports 0.4% coverage on a capture whose real game
+        # stream (port 7009 here) decoded at 100% (P314). gf2cap resolves the busiest 7000-7999 stream itself,
+        # which is the same rule the arm path already documents.
+        scan = quick_scan(pcap, None)
     verdict, reasons = verdict_for(counts, scan, data)
     data["verdict"] = verdict
     save_session(sdir, data)
