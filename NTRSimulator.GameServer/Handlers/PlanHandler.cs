@@ -86,7 +86,16 @@ namespace NTRSimulator.GameServer.Handlers
                     });
                     break;
                 default:
-                    Log.Warning("Unhandled MsgCsPlan Field1={Field1}", req.Type);
+                    // P324: silence here is what leaves the client spinning. Retail answers a plan with no content as
+                    // just the type (2 B, e.g. `080c`), which is exactly what cases 12 and 93 above send, so any type
+                    // we do not model gets that same empty reply instead of no reply at all.
+                    Log.Information("MsgCsPlan type {Field1}: no plan data, replying empty", req.Type);
+                    connection.Send(new SC_Plan
+                    {
+                        Type = req.Type,
+                        Id = 0,
+                        Plans = { },
+                    });
                     break;
             }
         }
