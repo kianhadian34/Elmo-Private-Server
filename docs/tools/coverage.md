@@ -123,3 +123,22 @@ removes them afterwards:
 * [`docs/tools/ntrlog.md`](ntrlog.md) — which requests the *server* leaves unanswered at runtime; this tool
   answers the static version of the same question.
 * [`docs/audit/06-phases-241-300.md`](../audit/06-phases-241-300.md) — P281.
+
+## Two numbers, and only one of them matters for planning
+
+`report` prints coverage against **960 routed ids**, but 802 of those have never been requested by the client.
+Quote that number for "how much protocol exists", never for "how much of the game works".
+
+For planning, weight by traffic (P299):
+
+```bash
+python tools/coverage/coverage.py missing --limit 2000        # candidates
+grep -ho "MsgCs[A-Za-z0-9_]*" scratch/*/server-p*.log | sort -u # names the client really sends
+```
+
+Then keep only the ids whose `Handle<Name>` is absent from `NTRSimulator.GameServer/Handlers/*.cs`. Two traps:
+
+- **Join on `Handle<Name>`.** The override map is keyed by method name; `"StageRecord" in overrides` is false for
+  a message that is in fact implemented.
+- **Exclude the `Mapped MsgCs…` startup dump.** It mentions every registered route once per session and will make
+  unrequested ids look like demand.
