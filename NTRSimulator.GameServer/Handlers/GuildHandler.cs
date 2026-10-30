@@ -1,6 +1,7 @@
 using Google.Protobuf;
 using NTRSimulator.Common.Networking;
 using NTRSimulator.Common.Proto;
+using Serilog;
 
 namespace NTRSimulator.GameServer.Handlers
 {
@@ -115,9 +116,43 @@ namespace NTRSimulator.GameServer.Handlers
                 PEFCJOKNJCN = 123,
             });
         }
+        /// <summary>
+        /// The Supply tab list — and therefore the screen that hosts Target Study (P321).
+        /// </summary>
+        /// <remarks>
+        /// This handler used to return without sending anything, so the client waited on a reply that never came and
+        /// the Supply screen rendered black. The entries below are the eight supply rows the client's own
+        /// `SupplyData` table carries (80001/80002, 80011/80012, 80021/80022, 80031/80032) paired with the four
+        /// `SupplytypeData` categories.
+        /// <para>
+        /// **Provisional:** the captured retail session lists per-player supply *instances* (`stc_id` 804001,
+        /// 801005 …) whose provenance is not decoded yet, so these ids are the table's, not retail's. The point of
+        /// this reply is that the message is answered at all; if the screen still fails to draw, the instance ids are
+        /// the next thing to decode.
+        /// </para>
+        /// </remarks>
         public override void HandleGetGuildSupplyList(CS_GetGuildSupplyList request, Connection connection)
         {
-         
+            if (connection.Account is null) return;
+
+            SC_GetGuildSupplyList reply = new();
+            uint[] supplies = [80001, 80002, 80011, 80012, 80021, 80022, 80031, 80032];
+            long expires = DateTimeOffset.UtcNow.AddDays(7).ToUnixTimeSeconds();
+
+            ulong id = 1;
+            foreach (uint stc in supplies)
+            {
+                reply.GIFBPKDGGIP.Add(new INILBFILAEL
+                {
+                    Id = id++,
+                    StcId = stc,
+                    MLHIMAFLHAP = expires,
+                    MNGOJACDAEN = true,
+                });
+            }
+
+            Log.Information("GetGuildSupplyList: uid {Uid} -> {Count} supply entr(ies)", connection.Account.Uid, supplies.Length);
+            connection.Send(reply);
         }
 
         public override void HandleGuildApplyList(CS_GuildApplyList request, Connection connection)
