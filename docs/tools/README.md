@@ -17,7 +17,8 @@ document. The code folder points here; this folder never points at scratch paths
 | Capture fixtures | [`captures.md`](captures.md) | **established** | [`tools/captures/`](../../tools/captures/README.md) | captures lost to scratch pruning; "which capture proves X" |
 | Log triage | [`ntrlog.md`](ntrlog.md) | **verified** (15/15, live logs P280) | [`tools/ntrlog/`](../../tools/ntrlog/README.md) | unanswered `CS_*` hangs, retry storms, wrong-install `Player.log`, one bug split across twenty lines |
 | Table inspector/patcher | [`ntrtables.md`](ntrtables.md) | **verified** (13/13, live table P279) | [`tools/ntrtables/`](../../tools/ntrtables/README.md) | repeated-field collapse, packed varints, truncated length-delimited slices, unsafe table rebuilds |
-| Message coverage | [`coverage.md`](coverage.md) | **verified** (22/22, P281) | [`tools/coverage/`](../../tools/coverage/README.md) | handler coverage measured against the wrong enum; 2,112 of 2,294 ids implicit |
+| Message coverage | [`coverage.md`](coverage.md) | **verified** (24/24, P281) | [`tools/coverage/`](../../tools/coverage/README.md) | handler coverage measured against the wrong enum; 2,112 of 2,294 ids implicit |
+| Request replay | [`replay.md`](replay.md) | **verified** (27/27, 30/30 live; P282) | [`tools/replay/`](../../tools/replay/README.md) | reply shapes inferred by hand and confirmed by a human clicking |
 
 ## Status vocabulary
 

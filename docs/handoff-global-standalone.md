@@ -146,6 +146,24 @@ harness, anything:
 Watch-and-inject stays enabled by default (`--no-watch` disables it) *because* it now goes through the same
 guard; that guard is the condition of its existence, not an optional extra.
 
+## Replaying a request instead of asking someone to test it
+
+`python tools/replay/replay.py live <capture> --id <N>` logs in through the SDK (`POST /passport/mail_login`),
+frames the captured `CS_*`, sends it to `127.0.0.1:7001`, reads our `SC_*`, and diffs it against retail's bytes.
+Use it before every "does our reply look right?" question — it replaces relaunch-and-screenshot.
+
+| Command | Use |
+|---|---|
+| `replay list <capture>` | which exchanges a capture holds (request id, reply id, sizes) |
+| `replay extract <capture> --id N --out DIR` | payload pairs on disk, for repeated comparisons |
+| `replay compare a.bin b.bin` | byte + keyed field diff between two payloads |
+| `replay live <capture> --id N [--allow-state-change]` | full round-trip; **only `CS_Sync` is sent without the flag** |
+| `replay verify [--live]` | 27 checks offline, 30 with a running server |
+
+Measured on the starter account (P282): `SC_Index` is 7,918 B against retail's 14,442 B, but the **structure is
+identical** — 18 `f1` entries, the same 18 ids — and all 15 differing entries differ only inside `f2`. The
+shortfall is per-entry payload, not a missing block.
+
 ## Protocol coverage: 20 % of 960 routed requests
 
 `python tools/coverage/coverage.py report` — measured P281:
