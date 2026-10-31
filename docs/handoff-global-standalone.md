@@ -9,6 +9,35 @@ Last updated: 2026-10-31 (after Phase 354 — placeholder plan rows crash the cl
 to the retail-shaped 16 rows with rules only where the operator set them).
 **`docs/target-study-rewards.md`** — read it before touching anything in the Supply/Target Study path.
 
+## CONTINUE HERE — 2026-10-31 (P358: Lock Plan attachment catalogue — **UNSOLVED**)
+
+**This is the active open issue.** Full record: audit `06-phases-241-332.md` line **6159**, index row 358.
+
+**Operator's ground truth** (in-game, reproduced across two relogs): on retail, selecting a set drops **only that set**, and
+the Lock Plan catalogue still lists a set the account holds **zero** of (Emergency Repair, count 0), and a plan can be made
+for it. Our dialog lists only what the bag holds, so a Burn-only bag shows one card.
+
+**Measured on our build (five observations):** a card appears iff `SC_GunWeaponMods` carries at least one attachment with that
+power. Empty bag → all 17 rows; one power → one card; +power-5 → +1; +power-11 → +1; deleting the power-0 rows → −1; a plan
+row with a legal rule → **no** change. Ruled out in full: plan rows/rules, the switch flags, power-0 entries, the tier theory,
+seeded inventory (tried, produced broken tiles, reverted), missing login messages, client-side cache, and static analysis of
+`GameAssembly.dll` (strings are encrypted — 0 hits for any table name).
+
+**First action next session — read the dialog, no code first.** The bag is deliberately left at **122 attachments / 10 powers**
+(`0:4, 1:1, 5:2, 6:1, 8:106, 10:2, 11:1, 13:1, 14:3, 15:1`). About 10 cards ⇒ the client filters on power and the remaining
+candidates are §6.1/§6.3 (build difference, or a narrower count metric); still one card ⇒ the bag theory is dead and the list
+source has not been located.
+
+**Second action if still one card:** instrument `SC_GunWeaponMods` — serve a single stripped record, then add back `f5`, `f7`
+and a populated `OKPBGHGHPCH` map one at a time, reading the dialog after each restart. Ours currently sends only
+`f1,f2,f3,f4,f6` and an empty map; retail sends 1,097 entries carrying `f5`/`f7` and 107 map entries.
+
+**Do not** propose filling the bag to populate the catalogue: rejected three times, and the seeded attempt rendered broken
+tiles (P356, reverted).
+
+**Drop behaviour (separate, settled):** the P357 per-drop random power is **reverted** — the selected suit plan's set effect
+stamps every drop again, secondary slots carry none. Burn drops Burn only. Build 0 errors, server up on the reverted build.
+
 ## Resume here — 2026-10-31 (P357: the card list is keyed on the powers the bag covers — SOLVED)
 
 **Mechanism.** The dialog's rows are the client's `ModAutoLockData` table: **17 rows, 0..16**, one per power plus "No Set
