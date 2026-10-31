@@ -330,6 +330,7 @@ chapters while the file held 17.
 | 354 | Placeholder plan rows rejected — an empty attribute list crashes the client's handler | 6009 |
 | 355 | Row 0 is the "No Set Effects" plan row — 17 rows, and its absence crashed the dialog | 6043 |
 | 356 | The Lock Plan set list is the account's collection — seeding one piece per set restores it | 6076 |
+| 357 | Why the card list collapses: keyed on the powers the bag covers; retail covers 1–16 + none | 6117 |
 
 *Line numbers verified 2026-10-29. The six anchors for 250–262 previously read 6–10, which pointed into Phase
 241; the Phase 263 row added by `44760bc` also carried `6` and is now `940`.*

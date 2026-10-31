@@ -9,6 +9,23 @@ Last updated: 2026-10-31 (after Phase 354 — placeholder plan rows crash the cl
 to the retail-shaped 16 rows with rules only where the operator set them).
 **`docs/target-study-rewards.md`** — read it before touching anything in the Supply/Target Study path.
 
+## Resume here — 2026-10-31 (P357: the card list is keyed on the powers the bag covers — SOLVED)
+
+**Mechanism.** The dialog's rows are the client's `ModAutoLockData` table: **17 rows, 0..16**, one per power plus "No Set
+Effects". With an empty bag the client paints all 17; once attachments exist it keeps **only the rows whose power appears in the
+bag**. Rows and rules do not create cards (P359 ruled that out); powers do (P356: a power-5 attachment produced a card).
+
+**Retail passes the filter by coverage.** Its captured `SC_GunWeaponMods` is 1,097 entries covering **powers 1–16**
+(23/15/85/9/10/12/20/64/60/28/34/56/13/6/10/353) plus **299 with no power** — all 17 rows. A card reading 0 simply means the
+account owns none of that particular set.
+
+**Our deviation was the drop rule.** Retail's clear grants powers 8, 9, absent, absent, 3, 3 in one mission: the suit plan picks
+the weapon family, not the set effect. P353 pinned every drop to the plan's power, so the bag held one power and the dialog one
+card. Now restored to per-drop uniform 1..16 (0 for secondary slots).
+
+**Do not re-open this as a plan-reply, row, or seeding problem.** All three were excluded with in-game reads. The list fills as
+the bag covers powers — that is retail's own behaviour, and it means a Burn-only bag is not a retail state.
+
 ## Resume here — 2026-10-31 (P356: the set list is the account's collection — the SEED WAS REVERTED)
 
 **Closed.** A card exists per set effect **present in the inventory**, with the owned count beside it — proven by inserting

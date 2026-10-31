@@ -78,7 +78,15 @@ namespace NTRSimulator.GameServer.Services
                 if (stc == 0) break;
 
                 // The plan's set effect for every family that carries one; none for a secondary slot (P350).
-                uint dropPowerId = TargetStudyPools.CarriesSetEffect(stc) ? planPower : 0;
+                // **Per-drop power, drawn uniformly 1..16** -- retail's own captured clear grants powers 8, 9, absent,
+                // absent, 3, 3 in ONE mission (steam3.0-target-study.pcap), so the plan picks the suit family, not the
+                // set effect. Pinning every drop to the plan's power (P353) left the account holding a single power, and
+                // the Lock Plan dialog keeps only the rows whose power the bag contains (ModAutoLockData rows 0..16, one
+                // per power plus "No Set Effects") -- so one power in = one card. Retail's bag covers 1..16 + 299 with
+                // none, which is why all 17 rows render there.
+                uint dropPowerId = TargetStudyPools.CarriesSetEffect(stc)
+                    ? (uint)Random.Shared.Next(1, 17)
+                    : 0;
 
                 AttachmentRolls.Roll roll = AttachmentRolls.Next(stc, dropPowerId);
 
