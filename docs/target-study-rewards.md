@@ -398,22 +398,31 @@ dialog's settings froze the client. Note `11152`'s base is **`LockGunWeaponHandl
 `Handlers/LockGunWeaponHandler.cs`. The plan itself is held per account **in memory** (`Services/ModLockPlans.cs`), so a
 server restart serves an empty plan again; persisting it needs an account column.
 
-## 12. Lock Plan attachment catalogue — **UNSOLVED** (P358)
+## 12. Lock Plan attachment catalogue — **FIXED (P362)**: the list came from the **enrolment stream**, not the mod list
 
 The Lock Plan dialog lists the 17 rows of the client table `ModAutoLockData` (0..16; names resolve through the language
 table — No Set Effects `64028`, Ultimate Pursuit `64029`, Phase Resonance `64032`, Emergency Repair `29045`, Phase Strike
-`6929`, Double Strategy `6928`). Retail shows a card for a set the account owns **none** of, at count 0, and a plan can be
-created for it. Our build only lists powers the attachment bag actually holds, so a Burn-only bag shows a single card.
+`6929`, Double Strategy `6928`).
 
-Measured: a card appears iff `SC_GunWeaponMods` carries at least one attachment with that power (empty bag → all 17; one
-power → one card; +power-5 → +1; −power-0 → −1; a legal plan row changes nothing). Ruled out: plan rows/rules, switch flags
-(`11144`/`11145`), power-0 entries, the tier theory, seeded inventory (reverted, P356), missing login messages, client-side
-cache files, and client binary strings (encrypted).
+**The cause, and it was ours.** `LoginHandler.PushAttachmentStash` announced every owned attachment with
+`SC_NewGunWeaponMod` (**11062**) before sending the list, inherited from P333's "an attachment is a collection member only once
+it is announced". That is true for a **grant** and wrong for **login**: the client builds the card list from what it was
+*enrolled* with. So an empty bag (nothing to enrol) painted all 17 cards, and any non-empty bag collapsed the list to those
+powers — 2 cards for a Burn bag. Retail's login sends **22 × `SC_GunWeaponMods` (11061) and zero 11062** (`steam9`, `steam6`).
 
-Open candidates: a difference between the Darkwinter build we emulate and the Haoplay/Steam build observed in retail; a
-per-mod field we never send (`f5`, `f7`, or the non-empty `OKPBGHGHPCH` map retail sends 107 entries of); or a count metric
-narrower than "mods of this power".
+**The fix.** The list only — pushed twice, at the top and the end of the login bundle, as retail does. A real acquisition still
+enrols itself in `TargetStudyDropBuilder` (one 11062 per kept attachment at the stage result), which is the only place it
+belongs. Verified in game by the operator.
 
-**Bag left at hand-off on purpose: 122 attachments across 10 powers** so the next session can read the dialog before touching
-code. Drops are plan-locked again — Burn drops Burn only.
+**What the earlier record got wrong, so it is not rediscovered:** the 2-card state was described (P356/P357/P359) as retail
+behaviour — "retail looks complete because its bag covers powers 1–16". It is not: on retail the list shows every card
+**including a set the account owns none of, at count 0**, and a plan can be created for it. P359's "no per-mod field can be
+responsible" was also unsound, because it argued from the empty-bag state, which has no records to filter. Both probes were
+then run and both were negative (`f5`, `f7`), which is what pointed at the enrolment.
 
+**Do not** re-add login enrolment to make an empty-looking store render; push the list twice (P333/P362). And do not seed the
+inventory (P356, rejected three times).
+
+**Confirmed on the same build:** the store renders **`Own 144/1800`** with the full grid (the P333 list path is sufficient on
+its own), eight clears left the catalog correct, and a relog stayed correct. In-session grants still send `11062` but do not
+rebuild the member set, so the catalog holds for the whole session.

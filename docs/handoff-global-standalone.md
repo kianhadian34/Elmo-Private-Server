@@ -9,34 +9,44 @@ Last updated: 2026-10-31 (after Phase 354 — placeholder plan rows crash the cl
 to the retail-shaped 16 rows with rules only where the operator set them).
 **`docs/target-study-rewards.md`** — read it before touching anything in the Supply/Target Study path.
 
-## CONTINUE HERE — 2026-10-31 (P358: Lock Plan attachment catalogue — **UNSOLVED**)
+## CONTINUE HERE — 2026-10-31 (P362: Lock Plan catalogue **FIXED** — login must not send `11062`)
 
-**This is the active open issue.** Full record: audit `06-phases-241-332.md` line **6159**, index row 358.
+**Full record: audit `06-phases-241-332.md` P362 (index row 362). Verified in game by the operator.**
 
-**Operator's ground truth** (in-game, reproduced across two relogs): on retail, selecting a set drops **only that set**, and
-the Lock Plan catalogue still lists a set the account holds **zero** of (Emergency Repair, count 0), and a plan can be made
-for it. Our dialog lists only what the bag holds, so a Burn-only bag shows one card.
+**Cause.** `LoginHandler.PushAttachmentStash` sent one `SC_NewGunWeaponMod` (11062) per owned attachment before the list
+(inherited from P333). The Lock Plan catalog is built from what the client was **enrolled** with, so with attachments the
+catalog collapsed to those powers; with an empty bag nothing was enrolled and it painted all 17 cards. Retail's login sends
+**22 × 11061 and 0 × 11062** (`steam9`, `steam6`).
 
-**Measured on our build (five observations):** a card appears iff `SC_GunWeaponMods` carries at least one attachment with that
-power. Empty bag → all 17 rows; one power → one card; +power-5 → +1; +power-11 → +1; deleting the power-0 rows → −1; a plan
-row with a legal rule → **no** change. Ruled out in full: plan rows/rules, the switch flags, power-0 entries, the tier theory,
-seeded inventory (tried, produced broken tiles, reverted), missing login messages, client-side cache, and static analysis of
-`GameAssembly.dll` (strings are encrypted — 0 hits for any table name).
+**Fix.** The list only, twice, at both call sites; real acquisitions still enrol in `TargetStudyDropBuilder` at the stage
+result. Login now logs `Login: pushing GunWeaponMods, 16 attachment(s)` with **0** × 11062 on the wire.
 
-**First action next session — read the dialog, no code first.** The bag is deliberately left at **122 attachments / 10 powers**
-(`0:4, 1:1, 5:2, 6:1, 8:106, 10:2, 11:1, 13:1, 14:3, 15:1`). About 10 cards ⇒ the client filters on power and the remaining
-candidates are §6.1/§6.3 (build difference, or a narrower count metric); still one card ⇒ the bag theory is dead and the list
-source has not been located.
+**Closed in the same session, on the same build:** the store renders (**`Own 144/1800`**, full grid — so the P333 list path is
+sufficient without any enrolment), 8 clears produced 144 attachments with the catalog still correct, and a **relog** stayed
+correct. In-session grants (still `11062`) do not rebuild the member set, which is why the catalog holds for the whole session.
 
-**Second action if still one card:** instrument `SC_GunWeaponMods` — serve a single stripped record, then add back `f5`, `f7`
-and a populated `OKPBGHGHPCH` map one at a time, reading the dialog after each restart. Ours currently sends only
-`f1,f2,f3,f4,f6` and an empty map; retail sends 1,097 entries carrying `f5`/`f7` and 107 map entries.
+**Probes that preceded it** (both negative, so they do not need repeating): `level` (f5) = 1 on all rows, and `suit` (f7) =
+retail's `24464467694568`. The per-mod record is not the input — the enrolment stream is.
 
-**Do not** propose filling the bag to populate the catalogue: rejected three times, and the seeded attempt rendered broken
-tiles (P356, reverted).
+**Drop rule (separate, settled):** plan-pinned. Burn drops Burn only — operator's ground truth, and the capture agrees once
+P360 corrected six messages → four instances.
 
-**Drop behaviour (separate, settled):** the P357 per-drop random power is **reverted** — the selected suit plan's set effect
-stamps every drop again, secondary slots carry none. Burn drops Burn only. Build 0 errors, server up on the reverted build.
+**Do not** seed the inventory (P356, rejected three times), and do not re-add login enrolment to "fix" a store that looks empty
+— push the list twice instead (P333/P362).
+
+**Stack state (2026-10-31, 20:35):** build 0 errors / 81 warnings, server up on the 3.0 profile (gate `200`, 0
+`[ERR]`/`[FTL]`), standalone client patched (`daiyan.dll` loaded — verified by process **path**; a Steam/Haoplay session
+running alongside is normal and is never an injection target). `WeaponMods` currently holds **16 rows** — one clear, 13 at
+power 8 + 3 at power 0 — after the deliberate inventory clear (backup
+`artifacts/backups/weaponmods-p358-20261031-203134.dump`). The operator's plan is intact: uid 1, `autoLock true`, row 8
+entry 1 = `[1,29,9] ×3`.
+
+**Also fixed this session (P358a):** the drop log's `attribute mixes` line was nested under `powers.Count > 0` in
+`TargetStudyDropBuilder` — now guarded on its own collection (`Services/TargetStudyDropBuilder.cs:142-151`).
+
+**Drop behaviour (settled, and confirmed against retail by P360):** plan-pinned. The selected suit plan's set effect stamps
+every drop; secondary slots carry none. Burn drops Burn only. The P357 per-drop random power is reverted and should not
+return — it was never retail behaviour, only a misread capture (P360).
 
 ## Resume here — 2026-10-31 (P357: the card list is keyed on the powers the bag covers — SOLVED)
 
@@ -44,16 +54,18 @@ stamps every drop again, secondary slots carry none. Burn drops Burn only. Build
 Effects". With an empty bag the client paints all 17; once attachments exist it keeps **only the rows whose power appears in the
 bag**. Rows and rules do not create cards (P359 ruled that out); powers do (P356: a power-5 attachment produced a card).
 
-**Retail passes the filter by coverage.** Its captured `SC_GunWeaponMods` is 1,097 entries covering **powers 1–16**
-(23/15/85/9/10/12/20/64/60/28/34/56/13/6/10/353) plus **299 with no power** — all 17 rows. A card reading 0 simply means the
-account owns none of that particular set.
+**Retail passes the filter by coverage — WITHDRAWN (P361).** This argued that retail's 1,097-entry `SC_GunWeaponMods` covering
+powers 1–16 is why its list looks complete, and that "a card reading 0 simply means the account owns none of that particular
+set". The first half is false: retail lists a set the account owns **none** of, at count `0`, and a plan can be created for it
+(operator, in game). The bag filter is **our** build's behaviour; the catalogue divergence is an open defect (P361).
 
-**Our deviation was the drop rule.** Retail's clear grants powers 8, 9, absent, absent, 3, 3 in one mission: the suit plan picks
-the weapon family, not the set effect. P353 pinned every drop to the plan's power, so the bag held one power and the dialog one
-card. Now restored to per-drop uniform 1..16 (0 for secondary slots).
+**Our deviation was the drop rule — WITHDRAWN (P360).** This argued that retail's clear grants powers 8, 9, absent, absent,
+3, 3 in one mission. Those six messages are **four instances**, two re-announced with contradictory powers, and the copies
+matching the session's own selector (`HDABMJHKFIE = 104` → power 3) are the plan-pinned ones. Retail does **not** spread: a
+Burn stage drops Burn only. P353's plan-pinned rule therefore stands and was never a deviation.
 
 **Do not re-open this as a plan-reply, row, or seeding problem.** All three were excluded with in-game reads. The list fills as
-the bag covers powers — that is retail's own behaviour, and it means a Burn-only bag is not a retail state.
+the bag covers powers — and a one-plan account reads two cards on retail too (P360).
 
 ## Resume here — 2026-10-31 (P356: the set list is the account's collection — the SEED WAS REVERTED)
 
@@ -147,13 +159,14 @@ regardless of ownership (Emergency Repair with count **0**, "No lock-on plan yet
 reply is 16 rule-rows plus the switch, `ModAutoLockData` is a client table — so the list cannot be produced from the server
 on this build. **Do not "fix" the plan reply to restore it**; the reply was never the carrier.
 
-**The root cause was P351, already fixed:** every drop used to carry the same power, so the inventory collapsed onto one set
-effect. Now the power is drawn **per drop** (1–16 for a primary slot, 0 for a secondary one), so a populated inventory spans
-every effect and the list stays complete.
+**The root cause was P351, already fixed — WITHDRAWN (P360).** This credited the per-drop draw with widening the list. The
+capture behind it is a duplicate announcement (see P360), retail pins the drop to the selected plan, and the code has been
+plan-pinned since P353. The list widens only as the account plays different plans — or by an explicit design change (P359's
+options B/C).
 
-**Open question with only one data point:** retail's single captured clear grants powers 8, 9, absent, absent, 3, 3 — four
-distinct powers in one mission, i.e. a spread, but n=6. If retail is observed to *concentrate* on the selected suit plan
-instead, weight the draw toward `SuitPlanPowers` rather than drawing uniformly.
+**Open question with only one data point — CLOSED by P360.** "Retail's single captured clear grants powers 8, 9, absent,
+absent, 3, 3" was a misread of six messages as six grants; those messages carry four instances. There is no observed spread
+to weight toward.
 
 ## Resume here — 2026-10-31 (P350: a family's secondary slot carries no set effect — muzzles were never Burn)
 
@@ -168,9 +181,10 @@ when the slot is unknown) and `TargetStudyDropBuilder` stamps `Field5 = CarriesS
 same value to `ModLockPlans.ShouldLock` — so a power-less drop cannot match a power-keyed row. Log now also reports
 `{NoPower} without set effect`.
 
-**Open, with evidence already collected:** retail's single clear grants powers **8, 9, absent, absent, 3, 3** — the same
-definition twice with different powers — so in retail the power is a **per-drop draw**, while this server still calls
-`SuitPlanPowers.EffectivePower` once per clear. Changing that is a separate decision.
+**Open, with evidence already collected — WITHDRAWN (P360):** the claim that retail's clear grants powers **8, 9, absent,
+absent, 3, 3** (and therefore draws the power per drop) is a misread — six messages, four instances, two re-announced with
+contradictory powers. Retail pins the power to the selected plan; P353's `SuitPlanPowers.EffectivePower` once per clear is the
+retail-faithful behaviour and stays.
 
 **Existing rows not rewritten:** the 183 slot-54 attachments keep power 8. Normalising them with
 `UPDATE "WeaponMods" SET "Field5"=0` over slot-54 definitions, or clearing the inventory, are both the operator's call.
@@ -1605,4 +1619,3 @@ changes, despite P273: `f11 auto` and `f21 formation_id` are conditional (a manu
 **Next:** diff the 3.0 `SC_StageInto` against `dw.pcap`'s 2.7 payload — the camp field map we use was reverse
 engineered on 2.7/2.0 and has never been checked on 3.0. Then identify `21917` (12,447 B) and `21935`
 (1,537 B).
-

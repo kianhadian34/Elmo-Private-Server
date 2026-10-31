@@ -82,8 +82,10 @@ namespace NTRSimulator.GameServer.Services
                 // experiment). Selecting Burn Boost drops Burn Boost only; a secondary slot carries no set effect (P350).
                 //
                 // P357 had made this uniform-random 1..16 to widen what the Lock Plan dialog lists, because that list
-                // tracks the power values present in `SC_GunWeaponMods`. The catalogue question is still UNSOLVED and is
-                // tracked separately -- it must not be paid for with drop behaviour the operator does not want.
+                // is a snapshot of the power values present in `SC_GunWeaponMods` (P359: solved -- membership is fixed
+                // once per session, the counts are live). The spread was withdrawn in P360 as well: the capture that
+                // appeared to show retail drawing per drop is a duplicate announcement (six messages, four instances),
+                // so plan-pinned is retail behaviour. Do not reintroduce a random power to widen the dialog.
                 uint dropPowerId = TargetStudyPools.CarriesSetEffect(stc) ? planPower : 0;
 
                 AttachmentRolls.Roll roll = AttachmentRolls.Next(stc, dropPowerId);
@@ -139,12 +141,14 @@ namespace NTRSimulator.GameServer.Services
                 stageId, clears, kept, lockedCount, withoutPower, attachments.Count, planPower,
                 SuitPlanPowers.EffectFor(planPower) ?? "unnamed");
 
-            // The attribute mix, so the RNG change is measurable from the log instead of by eye (P348).
-            if (mixes.Count > 0)
+            // The set-effect spread and the attribute mix, so a clear is measurable from the log instead of by eye
+            // (P348/P351). Each block is guarded on its own collection: a clear whose every roll is a secondary slot
+            // records no `powers` entry at all, and a clear with no rolls records neither.
             if (powers.Count > 0)
                 Log.Information("TargetStudyDrops: set effects {Powers}",
                     string.Join(", ", powers.OrderBy(p => p.Key).Select(p => $"power {p.Key}x{p.Value}")));
 
+            if (mixes.Count > 0)
                 Log.Information("TargetStudyDrops: attribute mixes {Mixes}",
                     string.Join(", ", mixes.OrderByDescending(p => p.Value).Take(6).Select(p => $"{{{p.Key}}}x{p.Value}")));
 

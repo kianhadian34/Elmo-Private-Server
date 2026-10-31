@@ -15,9 +15,9 @@ both copies are kept, because both were written.
 | [`03-phases-100-149.md`](03-phases-100-149.md) | 100–149 | 42 |
 | [`04-phases-150-199.md`](04-phases-150-199.md) | 150–176 | 23 |
 | [`05-phases-200-240.md`](05-phases-200-240.md) | 205–240 | 24 |
-| [`06-phases-241-332.md`](06-phases-241-332.md) | 241–358 | 111 |
+| [`06-phases-241-332.md`](06-phases-241-332.md) | 241–362 | 115 |
 
-Total: **281 chapter headings** across the six era files — 49 + 32 + 42 + 23 + 24 + 111, counted with
+Total: **285 chapter headings** across the six era files — 49 + 32 + 42 + 23 + 24 + 115, counted with
 `grep -cE '^## (Phase|Phases)'`. The `06` file is named `241-332` because it kept growing past its original
 300 ceiling; the earlier "193 / 194 / 201 chapters" figures were inflated by a `06` row that claimed 23–24
 chapters while the file held 17.
@@ -324,14 +324,18 @@ chapters while the file held 17.
 | 348 | Attachment stats are generated uniformly instead of replayed from retail's surviving samples | 5770 |
 | 349 | The attribute count is fixed per definition, not drawn — muzzles always roll four | 5820 |
 | 350 | Muzzles locked by a Burn plan: a family's secondary slot carries no set effect at all | 5868 |
-| 351 | Drops draw their set effect per drop, spanning powers 1–16 | 5911 |
+| 351 | Drops draw their set effect per drop, spanning powers 1–16 — **WITHDRAWN by 360** | 5911 |
 | 352 | The Lock Plan set list is inventory-derived on this client build, not a server bug | 5948 |
 | 353 | Reverted: the suit plan decides the set effect again (P351's per-drop draw removed) | 5985 |
 | 354 | Placeholder plan rows rejected — an empty attribute list crashes the client's handler | 6009 |
 | 355 | Row 0 is the "No Set Effects" plan row — 17 rows, and its absence crashed the dialog | 6043 |
-| 356 | The Lock Plan set list is the account's collection — seeding one piece per set restores it | 6076 |
-| 357 | Why the card list collapses: keyed on the powers the bag covers; retail covers 1–16 + none | 6117 |
-| **358** | **Attachment catalogue in the Lock Plan dialog — UNSOLVED, CONTINUE HERE** | **6159** |
+| 356 | The Lock Plan set list — mechanism measured; the seed was tried and reverted (broken tiles) | 6076 |
+| 357 | Card list keyed on the powers the bag covers — **our build; "retail covers 1–16" withdrawn by 361** | 6117 |
+| 358 | Attachment catalogue in the Lock Plan dialog — UNSOLVED at the time; see 361 for the defect | 6159 |
+| 359 | The Lock Plan list is a login-time snapshot of the bag's powers — **our build only, NOT retail** (see 361) | 6331 |
+| **360** | **Correction: the "per-drop set effect" was a duplicate announcement — 351 WITHDRAWN** | **6404** |
+| **361** | **The catalogue defect restated: retail shows every card at count 0 — RESOLVED in 362** | **6472** |
+| **362** | **FOUND AND FIXED: the Lock Plan catalogue is built from the enrolment stream (11062); login must send the list only** | **6531** |
 
 *Line numbers verified 2026-10-29. The six anchors for 250–262 previously read 6–10, which pointed into Phase
 241; the Phase 263 row added by `44760bc` also carried `6` and is now `940`.*
