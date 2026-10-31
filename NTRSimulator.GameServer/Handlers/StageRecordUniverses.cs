@@ -31,7 +31,16 @@ namespace NTRSimulator.GameServer.Handlers
             // P326: Target Study / SimCombat missions. `CS_StageRecord { type: 41 }` is how the client asks for this
             // ladder, and without it the reply was empty — the next mission stayed locked after a clear even though
             // the clear itself was stored (StageRecords 27101 → CompleteChallenges 7).
-            41 => Range(27101, 27108),
+            // P340: the ladder is **four categories × eight missions**, not one list. `us/StageData.bytes` holds exactly
+            // 32 rows in 27xxx and nothing more — 271xx (AR & SG), 272xx, 273xx, 274xx, each gap-free 01–08. Retail's
+            // own `type 41` reply for the same request carries 32 records, which is what exposed the narrow range: we
+            // answered 8 and the client showed one category's progress.
+            41 => [
+                .. Range(27101, 27108),
+                .. Range(27201, 27208),
+                .. Range(27301, 27308),
+                .. Range(27401, 27408),
+            ],
             59 => [31987],
             _ => [],
         };

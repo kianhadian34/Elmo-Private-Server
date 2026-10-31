@@ -878,6 +878,17 @@ namespace NTRSimulator.GameServer.Handlers
                 connection.Send(new SC_GunWeaponBelong { Id = gun.WeaponId, GunId = gun.GunId });
             }
 
+            // The attachment store renders a CACHED list and the 3.0.5400 client does not ask for it on every
+            // login — a session on 2026-10-30 20:37 sent no `CS_GunWeaponMods` at all, so the screen drew
+            // "Own 0/1800 / No Weapon Attachments" with rows sitting in `WeaponMods`. Retail pushes this state
+            // repeatedly instead (`steam3.0-target-study.pcap`: 22 emissions of the 1,281-byte list against a
+            // single request), so it is pushed here and again at the end of the bundle (P333).
+            // Enrol only on a first login: `CS_Login.reconnect` is the client telling us it still holds its
+            // attachment dictionary, and `SC_NewGunWeaponMod` ADDS a member rather than replacing one, so enrolling
+            // again on every reconnect multiplies the store (measured: 3 rows rendered as "Own 27" after nine
+            // reconnects).
+            PushAttachmentStash(connection, enrol: !req.Reconnect);
+
             // The client never requests player counters — retail's server pushes them (81 `SC_PlayerCounterSync`
             // messages in one retail session where our server sent 2). Push the per-doll condition counters so the
             // dorm pose list and the Neural Helix have state to evaluate instead of defaulting to locked.
@@ -900,6 +911,50 @@ namespace NTRSimulator.GameServer.Handlers
                 Log.Information("NTR_REPLAY_RETAIL: replaying {Bytes} bytes from {Path}", rawMainMessages.Length, replayPath);
                 connection.SendRawMainMessageHexStream(rawMainMessages, logSummary: false);
             }
+
+            // Retail emits this list ~22 times a session rather than once, and a list that arrives before the
+            // client's mod subsystem is ready is discarded. Pushing the LIST again at the very end of the bundle is
+            // the cheap insurance — but **not** the enrolment: `SC_NewGunWeaponMod` adds a collection member, so
+            // sending it twice per login makes the client count every attachment twice (measured: 28 rows rendered
+            // as "Own 61").
+            PushAttachmentStash(connection, enrol: false);
+        }
+
+        /// <summary>
+        /// Pushes the account's attachment stash — enrolment then list — so the Weapon Attachments screen has
+        /// state without being asked for it.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// Two messages, in this order, and **the order is the fix**: `SC_NewGunWeaponMod` (11062) is what makes an
+        /// attachment a collection member, exactly as `SC_NewGun` does for a doll and `SC_NewGunWeapon` for a
+        /// weapon; `SC_GunWeaponMods` (11061) is only the list. Sending the list alone left the store at
+        /// "Own 0/1800" while `WeaponMods` held valid rows.
+        /// </para>
+        /// <para>
+        /// Measured (P333). Retail's 22 captured `11061` emissions contain 1,097 entries; replaying those verbatim
+        /// produced `Own 1097/1800`. Replaying **our own payload** through the same channel produced nothing, which
+        /// eliminated the payload, the id range, the `locked` value and the row family. Adding one `11062` per mod
+        /// before the list took the same session from 1097 to **1101** — the four enrolled rows appeared.
+        /// </para>
+        /// </remarks>
+        private void PushAttachmentStash(Connection connection, bool enrol = true)
+        {
+            if (connection.Account is null) return;
+
+            uint uid = connection.Account.Uid;
+            WeaponModEntity[] mods = inventoryService.GetPlayerInventory<WeaponModEntity>(uid);
+
+            if (enrol)
+            {
+                foreach (WeaponModEntity mod in mods)
+                    connection.Send(new SC_NewGunWeaponMod { Mod = mod.ToProtoWeaponMod() });
+            }
+
+            SC_GunWeaponMods list = GunWeaponHandler.BuildWeaponMods(inventoryService, uid);
+            Log.Information("Login: pushing GunWeaponMods with {Count} attachment(s) enrolled first [{Ids}]",
+                list.Mods.Count, string.Join(",", list.Mods.Select(mod => mod.StcId)));
+            connection.SendAutoEncrypted(list);
         }
     }
 }

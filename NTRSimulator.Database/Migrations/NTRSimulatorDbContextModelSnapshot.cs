@@ -486,13 +486,11 @@ namespace NTRSimulator.Database.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("Uid")
-                        .IsUnique();
+                    b.HasIndex("Uid");
 
                     b.HasIndex("WeaponModId");
 
-                    b.HasIndex("AccountUid", "WeaponModId")
-                        .IsUnique();
+                    b.HasIndex("AccountUid", "WeaponModId");
 
                     b.ToTable("WeaponMods");
                 });

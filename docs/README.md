@@ -51,8 +51,8 @@ and the test plan.
 
 | Tool | Doc | Status | Answers |
 |---|---|---|---|
-| capture preflight/postflight | [`tools/capture.md`](tools/capture.md) | **implemented** | "why is this capture empty?" — before it is taken |
-| capture decoder | [`tools/gf2cap.md`](tools/gf2cap.md) | spec | "did this decode actually work?" — coverage, not message count |
+| capture preflight/postflight | [`tools/capture.md`](tools/capture.md) | **verified** (P267–P268) | "why is this capture empty?" — before it is taken |
+| capture decoder | [`tools/gf2cap.md`](tools/gf2cap.md) | **verified** (P271–P272) | "did this decode actually work?" — coverage, not message count |
 | framing sweep | [`tools/framing.md`](tools/framing.md) | spec (deprioritised) | "why does this stream stop after 4 messages?" |
 | table inspector/patcher | [`tools/ntrtables.md`](tools/ntrtables.md) | **verified** (P279) | "what does this `.bytes` row actually contain, and can I change one value safely?" |
 | log triage | [`tools/ntrlog.md`](tools/ntrlog.md) | **verified** (P280) | "which install wrote this log, what is failing, and which request was never answered?" |
@@ -75,7 +75,7 @@ split by era and indexed per chapter:
 | [`audit/03-phases-100-149.md`](audit/03-phases-100-149.md) | 100–149 | 42 |
 | [`audit/04-phases-150-199.md`](audit/04-phases-150-199.md) | 150–176 | 23 |
 | [`audit/05-phases-200-240.md`](audit/05-phases-200-240.md) | 205–240 | 24 |
-| [`audit/06-phases-241-332.md`](audit/06-phases-241-332.md) | 241–321 | 73 |
+| [`audit/06-phases-241-332.md`](audit/06-phases-241-332.md) | 241–341 | 94 |
 
 The split was verified lossless — 15,855 non-blank lines, 0 missing, 0 extra, original order preserved.
 Phase numbers have gaps (74 numbers were never used); those phases were never written.

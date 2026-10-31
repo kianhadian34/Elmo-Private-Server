@@ -108,8 +108,14 @@ namespace NTRSimulator.Database.Core
             modelBuilder.Entity<WeaponModEntity>(e =>
             {
                 e.HasIndex(m => m.WeaponModId);
-                e.HasIndex(m => m.Uid).IsUnique();
-                e.HasIndex("AccountUid", "WeaponModId").IsUnique();
+
+                // Neither of these is unique in retail's own data (P335). The same attachment DEFINITION is owned
+                // several times over — 140 of retail's 165 stc_ids carry more than one instance, rolled differently —
+                // and `Uid` (the wire's `locked`) repeats across instances (one value appears five times in the
+                // captured `SC_GunWeaponMods`). A unique index on either one makes a second roll of the same
+                // attachment impossible and turns every duplicate drop into a dismantle.
+                e.HasIndex(m => m.Uid);
+                e.HasIndex("AccountUid", "WeaponModId");
                 e.Property(m => m.Id).ValueGeneratedOnAdd();
                 e.Property(m => m.Level).HasDefaultValue(0u);
                 e.Property(m => m.Field5).HasDefaultValue(0u);

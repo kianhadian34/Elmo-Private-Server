@@ -7,10 +7,11 @@ using Serilog;
 
 namespace NTRSimulator.GameServer.Handlers
 {
-    public sealed class SimCombatHandler(
-        IWeaponModService weaponModService,
-        IInventoryService inventoryService,
-        IItemService itemService) : SimCombatHandlerBase
+    /// <summary>
+    /// The SimCombat (Target Study) family. The attachment grants themselves live in <c>StageResultHandler</c> — they
+    /// belong to the clear, not to the claim ack (P334).
+    /// </summary>
+    public sealed class SimCombatHandler : SimCombatHandlerBase
     {
         public override void HandleSimCombatInfo(CS_SimCombatInfo request, Connection connection)
         {
@@ -69,19 +70,21 @@ namespace NTRSimulator.GameServer.Handlers
         }
 
         /// <summary>
-        /// `CS_SimCombatWeaponModAssignedDrop` (20066) — a Target Study mission finished and the client asks for its
-        /// attachments (P320).
+        /// `CS_SimCombatWeaponModAssignedDrop` (20066) — the client's **acknowledgement** that it received the drop list
+        /// for a Target Study clear (P334).
         /// </summary>
         /// <remarks>
-        /// Decoded from `tools/captures/steam3.0-target-study.pcap`: the client names the mission
-        /// (`stage_id 27108`), the server is expected to answer with one `SC_NewGunWeaponMod` per attachment, then
-        /// re-send the item list. Two attachments were granted in that session, so <see cref="DropsPerClear"/> is 2 —
-        /// an observation, not a rule; the request's other two fields (`OMCNCBCGMEB`, `HDABMJHKFIE`) are still
-        /// unidentified and are therefore ignored rather than guessed at.
+        /// This used to be the grant path: the server rolled the attachments here and pushed `SC_NewGunWeaponMod` for
+        /// each. Retail does it the other way round — the mods are announced **at the clear**, inside
+        /// `SC_StageResult`'s drop list (`relate` = the granted mod id), and this message is the receipt:
+        /// `tools/captures/steam3.0-target-study-clear.pcap` shows 20066 arriving after the result, answered with an
+        /// empty 20067, granting nothing. Keeping the grant here is what left the result screen with no attachment
+        /// tiles and made the mods appear only on a later login.
         /// <para>
-        /// `suit_power_id` and `exp` are left 0: retail's captured mod carried 9 and 2, but which of the two unknown
-        /// request fields feeds them is exactly what is not known yet. A zero simply omits the field, which is what
-        /// our builder already handles correctly (P315).
+        /// What it *does* carry is the preparation dialog's selection: `HDABMJHKFIE` (field 3) is a **suit plan id**,
+        /// recorded here and applied to the next package this account opens (P339). It is not a set id — a set belongs
+        /// to the definitions in a stage's package, so nothing filters the pool. `OMCNCBCGMEB` (field 2, `41`)
+        /// remains unidentified and is still ignored.
         /// </para>
         /// </remarks>
         public override void HandleSimCombatWeaponModAssignedDrop(
@@ -90,108 +93,28 @@ namespace NTRSimulator.GameServer.Handlers
             if (connection.Account is null) return;
 
             uint uid = connection.Account.Uid;
-            uint stageId = request.StageId;
 
-            List<GunWeaponMod> granted = [];
-            HashSet<uint> owned = [.. weaponModService.GetPlayerWeaponMods(uid).Select(m => m.WeaponModId)];
-            List<(uint Id, int Count)> drops = [.. TargetStudyPools.RollItems(stageId)];
-            int crystals = 0;
-
-            for (int i = 0; i < DropsPerClear; i++)
+            // The selector arrives a moment before CS_Raid (measured, p339-server.log), so recording it here is what
+            // makes the raid's package honour the dialog choice.
+            if (request.HDABMJHKFIE != 0)
             {
-                uint stc = TargetStudyPools.Roll(stageId);
-                if (stc == 0) break;
+                SuitPlanPowers.Select(uid, request.HDABMJHKFIE);
 
-                if (!owned.Add(stc))
-                {
-                    // A duplicate is auto-dismantled rather than stacked: the capture shows SC_DropCollect paying
-                    // item 200 (Focusing Crystal Cluster) x30 for exactly this case.
-                    crystals += CrystalsPerDuplicate;
-                    continue;
-                }
-
-                WeaponModEntity entity = new()
-                {
-                    WeaponModId = stc,
-                    // Retail's own `locked` values are ~1.2e12 and appear in no table, so they are generated per
-                    // grant. Milliseconds since the epoch lands in the same magnitude and is monotonic per drop.
-                    Uid = (ulong)DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + (ulong)i,
-                    Level = 0,
-                    Field5 = 0,
-                    Field6 = 0,
-                    Field7 = 0,
-                };
-
-                weaponModService.AddWeaponMod(uid, entity);
-                granted.Add(entity.ToProtoWeaponMod());
+                uint[] powers = SuitPlanPowers.PowersFor(request.HDABMJHKFIE);
+                Log.Information(
+                    "SimCombatWeaponModAssignedDrop: uid {Uid} stage {Stage} selected suit plan {Plan} -> power [{Powers}] {Known} (OMCNCBCGMEB {Other})",
+                    uid, request.StageId, request.HDABMJHKFIE, string.Join(",", powers),
+                    powers.Length == 0 ? "UNMAPPED (fallback applies)" : "", request.OMCNCBCGMEB);
+            }
+            else
+            {
+                Log.Information("SimCombatWeaponModAssignedDrop: uid {Uid} stage {Stage} acknowledged the drop list (no suit plan selected)",
+                    uid, request.StageId);
             }
 
-            // Retail answers the request itself with an EMPTY 20067 (0 B in the capture) and then pushes the
-            // attachments as separate 11062s. Omitting the empty reply leaves the client's request unpaired.
+            // Retail answers 0 B, and omitting the reply leaves the request unpaired.
             connection.Send(new SC_SimCombatWeaponModAssignedDrop());
-
-            if (granted.Count == 0)
-            {
-                Log.Warning("SimCombatWeaponModAssignedDrop: stage {Stage} has no pool; nothing granted", stageId);
-                return;
-            }
-
-            foreach (GunWeaponMod mod in granted)
-                connection.Send(new SC_NewGunWeaponMod { Mod = mod });
-
-            if (crystals > 0) drops.Add((FocusingCrystalItemId, crystals));
-
-            if (drops.Count > 0)
-            {
-                SC_DropCollect collect = new();
-                foreach ((uint id, int count) in drops)
-                {
-                    GrantItem(uid, id, count);
-                    collect.Drops.Add(new UserDropCache { ItemId = id, ItemNum = (uint)count });
-                    Log.Information("SimCombatWeaponModAssignedDrop: +{Count} of item {Item}", count, id);
-                }
-
-                connection.SendAutoEncrypted(collect);
-            }
-
-            // The capture shows a full item list after the grant rather than a delta, so mirror that.
-            ItemEntity[] items = inventoryService.GetPlayerInventory<ItemEntity>(uid);
-            if (items.Length > 0)
-            {
-                SC_Items refresh = new();
-                foreach (ItemEntity item in items) refresh.Items[item.ItemId] = item.Count;
-                connection.SendAutoEncrypted(refresh);
-            }
-
-            Log.Information("SimCombatWeaponModAssignedDrop: uid {Uid} stage {Stage} granted {Count} attachment(s): {Ids}",
-                uid, stageId, granted.Count, string.Join(",", granted.Select(m => m.StcId)));
         }
 
-        /// <summary>
-        /// Adds to an item stack. `IItemService.AddItem` only inserts, so an existing stack is removed and re-added
-        /// with the combined count — otherwise a second clear would create a duplicate row the client cannot show.
-        /// </summary>
-        private void GrantItem(uint uid, uint itemId, int count)
-        {
-            ItemEntity? existing = inventoryService.GetPlayerInventory<ItemEntity>(uid)
-                .FirstOrDefault(item => item.ItemId == itemId);
-
-            int total = count;
-            if (existing is not null)
-            {
-                total += existing.Count;
-                itemService.RemoveItem(uid, existing);
-            }
-
-            itemService.AddItem(uid, new ItemEntity { ItemId = itemId, Count = total, Type = existing?.Type ?? 0 });
-        }
-
-        /// <summary>Attachments granted per cleared Target Study mission — from the captured session (P318/P320).</summary>
-        private const int DropsPerClear = 2;
-
-        /// <summary>Focusing Crystal Cluster, paid out per auto-dismantled duplicate (capture: 200 x30).</summary>
-        private const uint FocusingCrystalItemId = 200;
-
-        private const int CrystalsPerDuplicate = 30;
     }
 }

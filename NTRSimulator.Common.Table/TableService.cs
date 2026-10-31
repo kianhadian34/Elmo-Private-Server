@@ -133,7 +133,22 @@ namespace NTRSimulator.Common.Table
 
         private static string GetBytesFilePath(string tableName)
         {
-            return Path.Combine(ResourceDir, "Tables", $"{tableName}.bytes");
+            var root = Path.Combine(ResourceDir, "Tables", $"{tableName}.bytes");
+            if (File.Exists(root)) return root;
+
+            // Several tables exist ONLY in the per-locale directories (`StageData`, `ItemData`, `DropPackageData`, …)
+            // while `GetTable<T>` looked at the root alone, so any handler reading one threw FileNotFoundException —
+            // which in a handler means no reply and a client stuck on a spinner (P333: the result screen never
+            // appeared because `StageData.bytes` lived in `intl/`). Same directory rule as the client: root first,
+            // then the build's own region. Numeric columns (rewards, ids) are identical across the region copies;
+            // only strings differ, and no caller of this fallback renders text.
+            foreach (var locale in new[] { "us", "intl" })
+            {
+                var localised = Path.Combine(ResourceDir, "Tables", locale, $"{tableName}.bytes");
+                if (File.Exists(localised)) return localised;
+            }
+
+            return root;
         }
 
         private static byte[] FetchTables(string url)

@@ -6,8 +6,9 @@
 #
 # Order of operations:
 #   1. write a timestamped custom-format dump to artifacts\backups\ (restore with pg_restore --clean --if-exists)
-#   2. run scripts\starter-account.sql, which wipes every account-scoped table and re-inserts the 2026-10-28 snapshot
-#   3. that script ends with \ir seed-stage-records.sql, so the 666-row retail stage baseline comes back with it
+#   2. run scripts\starter-account.sql, which wipes every account-scoped table and re-inserts the snapshot
+#      (regenerate that snapshot with scripts\make-starter-snapshot.py)
+#   3. the snapshot carries the stage history inline, so no side-car seed script is needed
 #   4. verify the counts and fail loudly when they are not the starter numbers
 #
 # Restart the server and the client afterwards so the game reads the reset state.
@@ -66,7 +67,7 @@ $row = (& $psql -w -h $hostName -U $user -d $database -Atf $checkFile).Trim()
 Remove-Item $checkFile -ErrorAction SilentlyContinue
 if (-not $row) { throw 'verification query returned nothing' }
 $fields = $row -split '\|'
-$expected = [ordered]@{ guns = 2; levelled = 0; weapons = 52; items = 22; stages = 666; tutorial = 3; cleared_today = 0; up_selected = 0 }
+$expected = [ordered]@{ guns = 2; levelled = 0; weapons = 52; items = 24; stages = 698; tutorial = 3; cleared_today = 0; up_selected = 0 }
 $keys = @('guns', 'levelled', 'weapons', 'items', 'stages', 'tutorial', 'cleared_today', 'up_selected')
 
 $ok = $true

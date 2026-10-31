@@ -1,4 +1,4 @@
-using NTRSimulator.Common.Networking;
+﻿using NTRSimulator.Common.Networking;
 using NTRSimulator.Common.Proto;
 using NTRSimulator.Common.Protocol;
 using NTRSimulator.Common.Table;
@@ -6,6 +6,7 @@ using NTRSimulator.Database.Entities;
 using NTRSimulator.Database.Repositories;
 using NTRSimulator.GameServer.Extensions;
 using NTRSimulator.GameServer.Services;
+using Serilog;
 using static NTRSimulator.Common.Proto.DarkZoneBuff.Types;
 
 namespace NTRSimulator.GameServer.Handlers
@@ -104,62 +105,197 @@ namespace NTRSimulator.GameServer.Handlers
             connection.SendAutoEncrypted(scGunWeapons);
         }
 
+        /// <summary>
+        /// `CS_GetGunWeaponModLockPlan` (11146) — the account's attachment **auto-lock plan**, answered as an empty
+        /// plan, because this account has none (P343).
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// This handler used to answer with a fabricated **17-row** table: slot lists `{1,2,9}` / `{1,2,4}` /
+        /// `{1,2,10}`, kinds 2 and 3, entry indices 0-16, header flag `KJDFHNBFOMB = false`. It was invented when the
+        /// route was first mapped, and the tell is the type: a `SimCombatMythicInfo` was reused as the plan-entry
+        /// message, which is a copy-paste from the SimCombat work, not a decode. The effect on this client was that
+        /// **every dropped attachment rendered as Locked** while the lock-plan screen itself reported no plan in
+        /// action (operator, 2026-10-31) — the header said "no plan" while seventeen rows still described one.
+        /// </para>
+        /// <para>
+        /// Retail's real reply is in **every** committed capture (`SC_GetGunWeaponModLockPlan`, 11147, **306 B**:
+        /// `steam6`, `steam8`, `steam9`, `retail3`, `mica-pull`, `steam3.0-target-study`): `f1.KJDFHNBFOMB = true`,
+        /// then five `f2` rows whose type lists run to 21/29/30/33 and whose kinds are 2/3/4, one row present with no
+        /// list at all. So retail's account *has* a plan configured; ours has none, and the honest answer for an
+        /// account with no plan is an empty plan — not an invented one.
+        /// </para>
+        /// <para>
+        /// Per-attachment locking is a separate toggle (`CS_GunWeaponModLockUnlock`, 11064/11065, request
+        /// `{ id }` and reply `{ id, locked }` — a toggle with no intent field), and it is still unimplemented. It
+        /// writes no field we know of either: across all **1,097** retail `GunWeaponMod` records in
+        /// `steam3.0-target-study.pcap`, `locked` (f3) is present and **non-zero on every one** (min 18,023,436, max
+        /// 2.39e18), so f3 is the base stat roll and cannot be the per-item lock flag.
+        /// </para>
+        /// <para>
+        /// **P344b — three plan shapes have now been eliminated, and this one is honest: no plan.**
+        /// (1) empty `FJKJEJJPNLI` — every drop still locked; (2) retail's captured 306 B plan verbatim
+        /// (`Data/`-served, `KJDFHNBFOMB = true` with type lists {1,2,9,10,21,29,30,33}, none of which our pool's
+        /// types 3/4 or slots 53/54 match) — every drop still locked; (3) flag `true` with zero rules — same. So the
+        /// lock is **not** the plan.
+        /// </para>
+        /// <para>
+        /// What is also eliminated by measurement: the mod record (our grant is field-for-field the shape retail's six
+        /// captured grants carry — id, stc, `locked`, power, exp; the only deltas are `exp` 1 vs 2 and retail omitting
+        /// the power on 2 of 6, neither of which is a flag); `locked` (f3) as the flag (1,097 retail records, all
+        /// non-zero, and it is the stat roll); and the `SC_GunWeaponMods` map `OKPBGHGHPCH`, which is now identified —
+        /// **107 entries, 27 distinct values, never more than 4 per value** = `modId → weapon row id` for *installed*
+        /// attachments, not a lock list.
+        /// </para>
+        /// <para>
+        /// A grant-time push of 11065 was tried and reverted the same session: it does unlock the tile but the client
+        /// raises a player-facing **“Unlocked”** banner before the rewards appear (operator's screenshot). Unlocking is
+        /// the player's action; the server must not perform it on their behalf. The remaining question is what retail
+        /// actually shows for a freshly acquired attachment — answered by looking at retail, not by another guess.
+        /// </para>
+        /// </remarks>
+        public override void HandleGunWeaponModLockPlan(CS_GunWeaponModLockPlan request, Connection connection)
+        {
+            // The player flipping the auto-lock switch. Stored per account, because the rows only say which attachments
+            // would be locked; this says whether the client locks any of them at all. Answered with the state actually
+            // held, so the switch cannot drift from the server.
+            if (connection.Account == null) return;
+
+            ModLockPlans.SetAutoLock(connection.Account.Uid, request.KJDFHNBFOMB);
+            connection.Send(new SC_GunWeaponModLockPlan { HKBKJOJOBOB = ModLockPlans.IsAutoLockOn(connection.Account.Uid) });
+
+            // The client decides at grant time from the plan **it holds**, and it only ever fetches that on 11146 (once, at
+            // login). Flipping the switch without re-serving the plan left the client's copy still saying "off", which is
+            // exactly what the operator hit on 2026-10-31: switch on, a matching Burn attachment, no lock. Push the whole
+            // plan after every change so the two cannot disagree.
+            PushLockPlan(connection, connection.Account.Uid);
+        }
+
+        /// <summary>
+        /// Serves the whole lock plan and the auto-lock switch — the two messages the client needs to evaluate a grant.
+        /// </summary>
+        /// <remarks>
+        /// Sent on `11146` and again after anything that changes the plan or the switch (11144/11148/11150), because the
+        /// client evaluates auto-lock with the copy it was last handed, not by re-asking.
+        /// </remarks>
+        private static void PushLockPlan(Connection connection, uint uid)
+        {
+            connection.Send(new SC_GetGunWeaponModLockPlan { DEOAAPJBIGP = ModLockPlans.Build(uid) });
+            connection.Send(new SC_GunWeaponModLockPlan { HKBKJOJOBOB = ModLockPlans.IsAutoLockOn(uid) });
+        }
+
         public override void HandleGetGunWeaponModLockPlan(CS_GetGunWeaponModLockPlan request, Connection connection)
         {
-                (uint Index, uint[] Slots, uint PlanField2)[] plans =
-                {
-                    (0, new uint[] { 1, 2, 9 }, 2),
-                    (1, new uint[] { 1, 2, 4 }, 2),
-                    (2, new uint[] { 1, 2, 9 }, 2),
-                    (3, new uint[] { 1, 2, 10 }, 3),
-                    (4, new uint[] { 1, 2, 4 }, 2),
-                    (5, new uint[] { 1, 2, 4 }, 2),
-                    (6, new uint[] { 1, 2, 4 }, 2),
-                    (7, new uint[] { 1, 2, 10 }, 3),
-                    (8, new uint[] { 1, 2, 10 }, 3),
-                    (9, new uint[] { 1, 2, 10 }, 3),
-                    (10, new uint[] { 1, 2, 10 }, 3),
-                    (11, new uint[] { 1, 2, 10 }, 3),
-                    (12, new uint[] { 1, 2, 10 }, 3),
-                    (13, new uint[] { 1, 2, 9 }, 3),
-                    (14, new uint[] { 1, 2, 9 }, 3),
-                    (15, new uint[] { 1, 2, 9 }, 3),
-                    (16, new uint[] { 1, 2, 9 }, 3),
-                };
-                SC_GetGunWeaponModLockPlan response = new SC_GetGunWeaponModLockPlan
-                {
-                    DEOAAPJBIGP = new FJKJEJJPNLI
-                    {
-                        KJDFHNBFOMB = false,
-                    },
-                };
-                foreach ((uint Index, uint[] Slots, uint PlanField2) plan in plans)
-                {
-                    SimCombatMythicInfo entry = new SimCombatMythicInfo
-                    {
-                        BEFHELAINLN = plan.Index,
-                    };
-                    SimCombatMythicInfo.Types.DCDLLEBGAHH planValue = new SimCombatMythicInfo.Types.DCDLLEBGAHH
-                    {
-                        IFKCJEAGCFH = plan.PlanField2,
-                    };
-                    planValue.CEAEBKMHDCJ.AddRange(plan.Slots);
-                    entry.LCPMEOFCFPB[1] = planValue;
-                    response.DEOAAPJBIGP.PMDFJCLFFPB.Add(entry);
-                }
-                connection.Send(1, response);
+            if (connection.Account == null) return;
+
+            uint uid = connection.Account.Uid;
+            PushLockPlan(connection, uid);
+
+            Log.Information("GetGunWeaponModLockPlan: uid {Uid} -> 16 rows, {Rules} rule(s), auto-lock {State}",
+                uid, ModLockPlans.RuleCount(uid), ModLockPlans.IsAutoLockOn(uid) ? "on" : "off");
+        }
+
+        /// <summary>
+        /// Plan editing — **add or replace one rule** (P347).
+        /// </summary>
+        /// <remarks>
+        /// Unimplemented until P347, which is why entering the dialog's settings froze the client: the generated base threw
+        /// <c>NotImplementedException</c>, the dispatcher swallowed it and sent nothing, and the dialog waited forever.
+        /// The reply echoes the **row** that changed, which is what the client redraws from.
+        /// </remarks>
+        public override void HandleSetGunWeaponModLockPlan(CS_SetGunWeaponModLockPlan request, Connection connection)
+        {
+            if (connection.Account == null) return;
+
+            connection.Send(new SC_SetGunWeaponModLockPlan
+            {
+                CLMMDIGBOJC = ModLockPlans.SetRule(
+                    connection.Account.Uid, request.BEFHELAINLN, request.ODMAMCEEMBD, request.CEAEBKMHDCJ, request.IFKCJEAGCFH),
+            });
+
+            PushLockPlan(connection, connection.Account.Uid);
+        }
+
+        /// <summary>Plan editing — **remove one rule**; the reply echoes the row that changed (P347).</summary>
+        public override void HandleDelGunWeaponModLockPlan(CS_DelGunWeaponModLockPlan request, Connection connection)
+        {
+            if (connection.Account == null) return;
+
+            connection.Send(new SC_DelGunWeaponModLockPlan
+            {
+                CLMMDIGBOJC = ModLockPlans.DeleteRule(
+                    connection.Account.Uid, request.BEFHELAINLN, request.ODMAMCEEMBD),
+            });
+
+            PushLockPlan(connection, connection.Account.Uid);
+        }
+
+        /// <summary>Bulk unlock of owned attachments (P347); the reply states the ids and <c>locked = false</c>.</summary>
+        public override void HandleUnlockGunWeaponModLockPlan(CS_UnlockGunWeaponModLockPlan request, Connection connection)
+        {
+            if (connection.Account == null) return;
+
+            Log.Information("UnlockGunWeaponModLockPlan: uid {Uid} unlocks {Count} attachment(s)",
+                connection.Account.Uid, request.JNADCNCACDA.Count);
+
+            connection.Send(new SC_UnlockGunWeaponModLockPlan { Ids = { request.JNADCNCACDA }, Locked = false });
         }
 
         public override void HandleGunWeaponMods(CS_GunWeaponMods request, Connection connection)
         {
             if (connection.Account == null) return;
 
-            WeaponModEntity[] mods = inventoryService.GetPlayerInventory<WeaponModEntity>(connection.Account.Uid);
-            SC_GunWeaponMods response = new SC_GunWeaponMods();
-            foreach (WeaponModEntity mod in mods)
+            connection.SendAutoEncrypted(BuildWeaponMods(inventoryService, connection.Account.Uid));
+        }
+
+        /// <summary>
+        /// The account's whole attachment list, built in one place so the request path and the login push cannot
+        /// disagree about it.
+        /// </summary>
+        /// <remarks>
+        /// Retail **pushes** `SC_GunWeaponMods` (11061): `steam3.0-target-study.pcap` holds 22 emissions of the
+        /// 1,281-byte list against a single `CS_GunWeaponMods` request, the same shape as the roster and the
+        /// player counters. Our server only ever answered the request, and the 3.0 client does not reliably send
+        /// it — a login on 2026-10-30 20:37 asked nothing, so the attachment store (which reads the cached list)
+        /// rendered "Own 0/1800" and "No Weapon Attachments" while `WeaponMods` held eight valid rows (P333).
+        /// `SC_NewGunWeaponMod` (11062) is not a substitute: it feeds the grant, not the store's list.
+        /// </remarks>
+        internal static SC_GunWeaponMods BuildWeaponMods(IInventoryService inventoryService, uint uid)
+        {
+            SC_GunWeaponMods response = new();
+            foreach (WeaponModEntity mod in inventoryService.GetPlayerInventory<WeaponModEntity>(uid))
                 response.Mods.Add(mod.ToProtoWeaponMod());
 
-            connection.SendAutoEncrypted(response);
+            return response;
+        }
+
+        /// <summary>
+        /// `CS_GunWeaponModLockUnlock` (11064) — the per-attachment lock toggle (P344).
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// Captured live from the operator's client on 2026-10-31: request payload `08 E5 02` =
+        /// `{ id: 357 }` — **the mod row id and nothing else**, no intent field. The reply carries the resulting
+        /// state: `SC_GunWeaponModLockUnlock { id, locked }`. Before this handler existed the base class threw
+        /// `NotImplementedException`, the dispatcher swallowed it and sent nothing, and the store sat on its loading
+        /// spinner (reported as "tried unlocking one, got a loading symbol").
+        /// </para>
+        /// <para>
+        /// **Step 1 of two:** the reply always reports `locked = false`, because nothing on the wire carries a
+        /// per-attachment lock flag to toggle — all 1,097 retail `GunWeaponMod` records carry `locked` (f3) non-zero
+        /// and f3 is the base stat roll (a random value there destroys the stat block). What matters now is whether the
+        /// client *keeps* the unlocked state across a relog: if it does, the state is client-local and the server has
+        /// nothing to store; if it reverts, the client derives it from something we send and that is the next target.
+        /// Do not add a `WeaponMods` column before that test answers it.
+        /// </para>
+        /// </remarks>
+        public override void HandleGunWeaponModLockUnlock(CS_GunWeaponModLockUnlock request, Connection connection)
+        {
+            if (connection.Account is null) return;
+
+            Log.Information("GunWeaponModLockUnlock: uid {Uid} mod {Mod} -> replying unlocked", connection.Account.Uid, request.Id);
+
+            connection.Send(new SC_GunWeaponModLockUnlock { Id = request.Id, Locked = false });
         }
 
         public override void HandleGunWeaponSkinItems(CS_GunWeaponSkinItems request, Connection connection)

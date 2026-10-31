@@ -1,7 +1,7 @@
 # `tools/captures/` — capture fixtures
 
-**Status:** populated 2026-10-29 (audit Phase 264), log fixtures added P280. Seven captures, six golden
-payloads, two log excerpts, 16.1 MB total.
+**Status:** populated 2026-10-29 (audit Phase 264), log fixtures added P280, 3.0-era captures added
+P267–P341. **19 captures, 17 golden payloads**, two log excerpts, 21 MB total.
 
 These are the **evidence** every tool in `tools/` self-tests against. They are committed deliberately: until
 now they lived in `~/AppData/Local/hermes/cache/scratch/`, which is pruned after 24 hours idle, and three
@@ -37,7 +37,7 @@ repository only.
 | `steam6.pcap` | 2,021,364 | 9,193 / 0 | Haoplay `2.0.3936` | Retail **login**: ~70 distinct ids; populated `SC_DormInfo` (215 B — the one that disproves the "dorm is always empty" reading); `SC_GunWeapons`; counter pushes. Krolik before her root was activated | **full** — 345,694 B / 242 messages on the server→client stream, 134 encrypted (P227, P249) |
 | `steam7.pcap` | 2,916,520 | 19,252 / 0 | Haoplay `2.0.3936` | Retail **gameplay**: the Helix activation itself (`CS_GunTalentLvUp` 11116 → `SC_GunTalentLvUp` 11117), `CS_GunLevelUp` 11111, `CS_EnterDorm` 11630, counter pushes | full |
 | `steam8.pcap` | 1,332,124 | 4,529 / 0 | Haoplay `2.0.3936` | **Negative control**: idle Remoulding Core screen, keepalives only. A decoder that finds structure here is inventing it | full (by construction: almost nothing) |
-| `steam9.pcap` | 6,108,480 | 34,467 / 0 | Haoplay `2.0.3936` | Same account, later session, level-60 cores. Contains the **344 KB server→client stream that stops decoding after 2–4 messages** — the one open decoder gap (`docs/how-to-capture.md:107-117`, P239) | **partial** — tool 3's target |
+| `steam9.pcap` | 6,108,480 | 34,467 / 0 | Haoplay `2.0.3936` | Same account, later session, level-60 cores. Contains the **344 KB server→client stream that stops decoding after 2–4 messages** — the one open decoder gap (`docs/how-to-capture.md:107-117`, P239) | **full** — 253 messages, 100 % coverage, 0 holes (P271); the old "stops after 2–4 messages" reading was that decoder, not this capture |
 | `retail6.pcap` | 838,640 | — / lossy | Darkwinter `2.7.4330` | Older capture on an account with **no dorm dolls**: `SC_DormInfo` is exactly `0a 00`. The counter shape decode (P237 finding 2) and the "empty dorm" fact come from here | partial (lossy) |
 | `retail3.pcap` | 1,539,576 | 1,952 / 0 | retail `7016` | The **richest id coverage** (a naive walk already yields 81 distinct ids): `SC_UpdateItem` 11212, weapon lists, counters, sync. Its 1,952-packet count matches the capture P227 describes as decoding "with zero misaligned bytes" | full (P227 reference) |
 | `dw.pcap` | 74,748 | 392 / 0 | **Darkwinter `2.7.4330`**, real Ethernet, tcp/7001 | The **only 2.7 game-protocol capture**: the camp structure `SC_StageInto` 10307 was derived from (P176). Also the clearest single example of the length rule — see below | full — 14 stage messages |
@@ -48,6 +48,9 @@ repository only.
 | `steam3.0-5388-stage-result.pcap` | 18,400 | 46 / 0 | **Steam (Haoplay) `3.0.5388`**, Xray TUN **with a port filter**, retail | Second live session: 49 messages, 11 ids, 100 % coverage — and the discovery that `CS_StageResultNext` carries a **gzip** blob (6,749 B → 61,787 B) | full (P269) |
 | `steam3.0-5388-battle.pcap` | 32,868 | 81 / 0 | **Steam (Haoplay) `3.0.5388`**, Xray TUN, retail | **The first 3.0-era capture in this project**, and a complete battle cycle: `StageStart` → `UsableGuns` → `Into` → `Result` → `Next`, plus 31 `PlayerCounterSync` pushes. Trimmed to the game port out of a 1.29 GB session — the full capture stays in `~/gf2-captures/` | full — 65 messages, 22 ids, 100 % coverage (P267) |
 | `mica-pull.pcapng` | 1,513,864 | — | retail, V2Ray TUN | Retail ten-pull; game host `172.65.178.147:7015`. Source of the **P139 duplicate contract** (`item_id` = doll, `ext_items { CoreItemId: 30 }`, no `item_num`) | full for the gacha bundle |
+| `steam3.0-target-study.pcap` | 1,285,500 | — | **Steam (Haoplay) `3.0.5388`**, Xray TUN | Supply screen + the 22 × `SC_GunWeaponMods` emissions (1,097 entries — the number the store counts) + `20066` for `27108` at a later login | full |
+| `steam3.0-calibration-polarization.pcap` | 6,388 | 22 / 0 | Steam `3.0.5388`, Xray TUN, filter `TCP 7010/7023` | **The calibration capture** (2026-10-31): one `[MG] Foldable Bipod` (`stc_id 130113353`) calibrated twice. `CS/SC_GunWeaponModPolarization` (11073/11074) carry the whole `GunWeaponMod` back with a new `suit` — `0x0000_02BC_0384_02BC` = `[700,900,700]` and `0x0000_0320_06A4_00C8` = `[200,1700,800]`, i.e. crit/attack/boost in tenths of a percent. This is what decoded `suit` (P336). | full — 22 messages, 13 ids, 100 % coverage |
+| `steam3.0-target-study-clear.pcap` | 60,600 | 201 / 0 | **Steam (Haoplay) `3.0.5388`**, Xray TUN, filter `TCP 7010/7022` | **The only capture of a Target Study clear** (mission VIII, `27108`, 2026-10-30): `SC_StageResult` 339 B with `drops.drop.drop_cache_` groups — 16 attachment entries (4 kept via `relate`, 11 auto-dismantled via `tran_items {8307: n}`), gold ×945 / Combat Report ×1140, crystals ×30 — then 4 × `SC_NewGunWeaponMod` (3737–3740) and the `20066` ack | full — 128 messages, 59 ids, 100 % coverage |
 | `retail-gacha.pcapng` | 1,496,824 | — | retail, V2Ray TUN | Second gacha capture, for cross-checking the contract | full for the gacha bundle |
 
 ## Deliberately **not** committed

@@ -1,14 +1,471 @@
-# Handoff — Global standalone client (`3.0.5400.15024.28917.3300`)
+﻿# Handoff — Global standalone client (`3.0.5400.15024.28917.3300`)
 
 > **Migration status.** The installed Darkwinter client is `3.0.5400`; login is verified on it (P241) and the
 > server's root table set is now **byte-identical to that client's** (all 1,572 files match, md5, re-checked
 > 2026-10-29). Claims below written before P241 remain *2.7-era* where they describe message shapes or in-game
 > behaviour; re-verify ids against the running build rather than trusting the phrasing.
 
-Last updated: 2026-10-30 (after Phase 332 — Target Study rewards work end to end; launcher made self-healing).
-Read this first, then `docs/audit/` (index: `audit/README.md`). The reward chain has its own document:
+Last updated: 2026-10-31 (after Phase 354 — placeholder plan rows crash the client and are reverted; the plan reply is back
+to the retail-shaped 16 rows with rules only where the operator set them).
 **`docs/target-study-rewards.md`** — read it before touching anything in the Supply/Target Study path.
 
+## Resume here — 2026-10-31 (P355: the plan has SEVENTEEN rows — row 0 is "No Set Effects")
+
+**Cause of the Lock Plan crash, found and fixed.** Retail's reply carries rows **0..16**, seventeen of them: the first has
+**no index field at all** (protobuf default 0) and holds rules, then 1..16. **Row 0 is the "No Set Effects" card** — the one
+covering families with no set effect (muzzles, P350). We served 1..16 only, so the client had no row for that card: the tab
+would not switch and Settings crashed it, without a single request reaching the server (P354's zero-traffic freeze).
+
+`ModLockPlans.FirstRow = 0`; `Build` loops `0..RowCount`. Verified in game — the crash is gone. Consequence: rules on row 0
+are evaluated against **power-0** attachments, so muzzles can finally be plannable.
+
+**Record correction:** P343's "fabricated 17 rows (indices 0-16)" was right about the row count and wrong about everything
+else; calling the indices fabricated hid this missing row 0 for several phases. Do not trust a shape claim that came from a
+rejected payload — decode the capture (above) instead.
+
+**Still open: the set catalogue in that dialog.** On this build the card list is the sets present in the **inventory**
+(verified: the two counts, 38 and 106, equal the owned-per-power rows exactly), with a show-everything fallback when nothing
+is owned. The Haoplay retail build lists the whole catalogue regardless. Owner's expectation is retail behaviour, so this
+is unresolved — next step is to find what the client reads to build that list (nothing we have altered affects it: 17-row
+plan reply, switch, `PushLockPlan` ordering all ruled out).
+
+## Resume here — 2026-10-31 (P354: never send an empty attribute list — it crashes the client)
+
+**Experiment:** seed all sixteen plan rows with a never-matching placeholder rule (empty attribute list), to test whether a
+card is drawn for a row that holds a rule. **Result:** the catalogue did not return, and **Settings on "No Set Effects"
+crashes the client**. The client's `Player.log` shows, inside the packet dispatcher:
+
+```
+System.ArgumentOutOfRangeException  Parameter name: index
+  at DHMLCLBBMPB[T].DGBJPKONJHD (UInt16, IMessage)        <- our message being handled
+System.NullReferenceException  at LAHAOLEEDHJ.JLADANNFLAC (HOGAGMIEOGC)
+  at DHMLCLBBMPB[T].DGBJPKONJHD (UInt16, IMessage)
+```
+
+A handler indexing `CEAEBKMHDCJ[0]` on an empty list produces exactly that. **Reverted**: rows without rules go out with no
+map entry, exactly as retail's reply does; `ModLockPlans` now carries a remark forbidding empty attribute lists on the wire.
+
+**State:** reply back to 81 B, store `1 row(s), auto-lock on` (Burn rule intact), build 0 errors, server up, gate `200`,
+0 `[ERR]`/`[FTL]`.
+
+**Open:** whether the "No Set Effects" tab/Settings crash predates the placeholders. If it reproduces on this reverted
+build, it is a separate fault around a **power-0 set**: our reply has rows 1..16 only (retail's captured reply is the same),
+so the difference is client-build behaviour and the next step is to find what the client expects for row 0.
+
+## Resume here — 2026-10-31 (P353: the suit plan decides the set effect again)
+
+**P351 is reverted at the operator's instruction** ("doing Burn gives all kind of sets"): a Target Study mission is run to
+raise **one** set, so a clear must not scatter across sixteen. `TargetStudyDropBuilder` again stamps
+`CarriesSetEffect(stc) ? planPower : 0` with `planPower = SuitPlanPowers.EffectivePower(uid)` (Burn = plan 109 → power 8).
+
+**P350's family rule is kept:** a secondary slot (slot 54 / set 541, muzzles) carries no set effect at all → power 0, which
+is what retail shows (292 of 292 absent).
+
+**Expected, not a bug:** with one set effect in the inventory the Lock Plan list collapses to that set plus "No Set Effects"
+— this build derives the list from the inventory (P352). It is complete while the inventory is empty, or once it holds
+several sets.
+
+**Inventory reset** for the test: `WeaponMods` cleared, sequence restarted at 1, no weapon had equipped mods.
+
+**Verified:** build 0 errors, server up, gate `200`, 0 `[ERR]`/`[FTL]`, client relaunched. **Not verified in game:** one
+clear should log `set effects power 8xN` and nothing else.
+
+## Resume here — 2026-10-31 (P352: the Lock Plan set list is inventory-derived on THIS client build)
+
+**Answer to "only two sets appear".** On this build (3.0.5400.15024.28917.3300) the dialog's left list is the distinct
+`mod_suit_power_id` values **present in the inventory**, with a "show everything" fallback when the account owns no
+attachments. Measured one minute apart on the same build: **960 attachments → 2 entries** (No Set Effects 39, Burn Boost
+722); **0 attachments → every set, all counts 0**.
+
+**Retail differs, and it is a client-build difference, not a protocol one.** Haoplay's build lists the whole catalogue
+regardless of ownership (Emergency Repair with count **0**, "No lock-on plan yet"). No message carries this list — the plan
+reply is 16 rule-rows plus the switch, `ModAutoLockData` is a client table — so the list cannot be produced from the server
+on this build. **Do not "fix" the plan reply to restore it**; the reply was never the carrier.
+
+**The root cause was P351, already fixed:** every drop used to carry the same power, so the inventory collapsed onto one set
+effect. Now the power is drawn **per drop** (1–16 for a primary slot, 0 for a secondary one), so a populated inventory spans
+every effect and the list stays complete.
+
+**Open question with only one data point:** retail's single captured clear grants powers 8, 9, absent, absent, 3, 3 — four
+distinct powers in one mission, i.e. a spread, but n=6. If retail is observed to *concentrate* on the selected suit plan
+instead, weight the draw toward `SuitPlanPowers` rather than drawing uniformly.
+
+## Resume here — 2026-10-31 (P350: a family's secondary slot carries no set effect — muzzles were never Burn)
+
+**Report:** one Burn lock plan, yet muzzles arrived locked (16 of 183 slot-54 vs 93 of 521 slot-53). **Cause:** the plan row
+is keyed by `mod_suit_power_id`, and this server stamped the chosen power on **every** drop — all 704 attachments carry
+power 8 — so a muzzle claimed the Burn effect and matched row 8. Retail cross-tabbed (1,097 mods): **slot 53 / set 531 spans
+powers 1–16** (758 mods) and **slot 54 / set 541 has the field absent on 292 of 292**; same for slot 43 vs 44. A family's
+**secondary (even) slot carries no set effect at all**.
+
+**Fix:** `TargetStudyPools.CarriesSetEffect(stc)` (slot kept on each pool `Entry`; false for even slots, true for odd, true
+when the slot is unknown) and `TargetStudyDropBuilder` stamps `Field5 = CarriesSetEffect(stc) ? roll.Power : 0`, passing the
+same value to `ModLockPlans.ShouldLock` — so a power-less drop cannot match a power-keyed row. Log now also reports
+`{NoPower} without set effect`.
+
+**Open, with evidence already collected:** retail's single clear grants powers **8, 9, absent, absent, 3, 3** — the same
+definition twice with different powers — so in retail the power is a **per-drop draw**, while this server still calls
+`SuitPlanPowers.EffectivePower` once per clear. Changing that is a separate decision.
+
+**Existing rows not rewritten:** the 183 slot-54 attachments keep power 8. Normalising them with
+`UPDATE "WeaponMods" SET "Field5"=0` over slot-54 definitions, or clearing the inventory, are both the operator's call.
+
+**Verified:** build 0 errors, server up, gate `200`, 0 `[ERR]`/`[FTL]`. **Not verified in game** — one clear.
+
+## Resume here — 2026-10-31 (P349: attribute count is fixed per definition — muzzles always four)
+
+**Report:** some muzzles carried 3 stats. **Data:** every definition rolls a **fixed** number — 114 definitions always 3,
+43 always 4, 8 always 2, **zero mixed** — and in the pool that is exact by slot: **53 / set 531 → 3**, **54 / set 541 →
+**4** (the muzzles). **Bug:** `GenerateRoll` drew the count from one global 75/27 split copied from retail's *pool-wide*
+ratio, so 69 of 103 slot-54 drops came out 3-stat and 71 slot-53 drops came out 4-stat.
+
+**Fix:** `CountByDefinition` is loaded from the census and `GenerateRoll` uses `count = min(CountByDefinition[stc], legal
+attributes)`; the 75/27 split remains only as the fallback for a definition with no census entry. Which attributes and
+which values are still uniform (P348) — only the **number** is deterministic now.
+
+**Check:** the loader logs `counts 8x2/114x3/43x4` on the first roll after a restart; then a clear should give four stats
+on every slot-54 (muzzle) drop and three on every slot-53 drop.
+
+**Verified:** build 0 errors, server up, gate `200`, 0 `[ERR]`/`[FTL]`. **Not verified in game** — one clear.
+**Left alone:** the 69 + 71 mis-counted attachments already granted keep their stats (valid payloads, wrong family count);
+clearing the inventory is the clean remedy if wanted.
+
+## Resume here — 2026-10-31 (P348: attachment stats are real RNG now)
+
+**The roll is generated, not sampled.** `Data/base-rolls.json` is a census of retail's *surviving* attachments — the combo
+Attack + Attack Boost + Crit Rate (ids 1, 9, 29) is **270 / 1,097 = 24.6 %** of it and **84 of the operator's 160 (52 %)** —
+and `BaseRollFor` sampled it uniformly, so it replayed a survivor bias as if it were the game's RNG.
+
+`AttachmentRolls.GenerateRoll(stc)` now keeps only **legality** from the census (which attributes a definition has ever
+shown: 3–8 of the 8 ids; and each attribute's observed value range — Attack 15–24, Health 30–54, Defense 8–16, Attack
+Boost 18–50, Health Boost 19–50, Crit Rate/30/33 all 26–38) and draws everything inside that space uniformly: **3
+attributes 75 % / 4 27 %** (retail's 793 / 295 split), drawn without replacement, slot order shuffled, values uniform in
+range. Simulated over the 42 pool definitions: (1, 9, 29) drops **24.6 % → 12.7 %**, nothing above ~13 %.
+
+**Check it from the log, not the screen:**
+
+```
+TargetStudyDrops: attribute mixes {1,9,29}x3, {1,29,33}x2, {1,9,10,29}x2, ...
+```
+
+(six most common, per clear; a raid at `x8` = 128 drops is the useful sample). The first roll also logs
+`AttachmentRolls: 165 definition(s) censused, 8 attribute id(s) with ranges — rolls are generated, not sampled (P348)`.
+
+**Verified in game 2026-10-31.** Three raids of 128 drops: `29 / 35 / 18 locked by plan`, and splitting the inventory at the
+change (`Id <= 160` before, `161+` after) the dominant combo **Attack + Attack Boost + Crit Rate fell 52.5 % → 16.3 %**, with
+nothing else above ~4 %. The operator confirmed the drops read as random. The `attribute mixes` line stays in the drop log
+as the standing check.
+
+## Resume here — 2026-10-31 (P347c: the lock plan WORKS — `exp` is the lock state)
+
+**The lock plan is finished and verified in game.** The piece nobody had: `GunWeaponMod.exp` (f6) is the attachment's
+**lock state**, not experience — **1 = locked, 2 = unlocked** — and the **server** decides it per grant by evaluating the
+account's plan. The client only renders the field; it never re-derives the lock from the plan, which is why five plan shapes
+and both auto-lock switch values changed nothing while every drop carried `exp = 2`, and why the whole inventory was locked
+back when every drop carried `exp = 1`.
+
+```
+[18:02:54] TargetStudyDrops: stage 27108 x1 -> 16 kept ...; 9 locked by plan; 17 entr(ies); suit power 8 (Burn Boost)
+WeaponMods by Field6: 1 -> 9 (locked) | 2 -> 167 (unlocked)
+```
+
+**Where the decision lives.** `Services/ModLockPlans.ShouldLock(uid, power, roll)`: row = the attachment's **mod power**
+(Burn Boost = 8, `WeaponPart_ModPower_Fire`); each rule lists **attribute ids**; `count` is the dialog's "**Any N items**",
+so a rule fires when at least that many of its attributes are on the roll. Attributes unpack as `word >> 8` from the four
+16-bit roll words — the `attr*100+value` reading in older notes is **wrong** (it yields ids 74/77/84 that no table uses).
+
+**The full chain, as it now stands:** the dialog edits the plan (`11148` add / `11150` delete) into
+`Data/mod-lock-plans.json`; the switch is `11144`→`11145`; every change re-pushes the whole plan (`11147` + `11145`) so the
+client's copy never drifts; each drop asks `ShouldLock` and stamps `Field6` with `AttachmentRolls.LockedExp`/`UnlockedExp`.
+
+**Next phase, already documented and NOT started: the roll distribution is not uniform.** `Data/base-rolls.json` is a census
+of retail's *surviving* attachments — the combo Attack + Attack Boost + Crit Rate (ids 1, 9, 29) is **84 of the operator's
+160 attachments (52 %)** and 270 of retail's 1,097 (24.6 %). `AttachmentRolls.BaseRollFor` samples that census, so it
+reproduces the bias; fix by generating rolls from the client's rules (uniform over `{1,2,4,9,10,29,30,33}` and each
+attribute's range) and keep the census only as a render check. Numbers and direction: audit `06-phases-241-332.md`
+"Next issue" + `docs/target-study-rewards.md` §10b.
+
+## Resume here — 2026-10-31 (P347b: the plan now reaches the client, and survives a restart)
+
+**Why the first real rule did not lock.** The operator saved Burn Boost → row 8, entry 1, `[1, 29, 9]` ×3, flipped auto-lock
+on, cleared — and the drop arrived unlocked even though the server held both the rule and the switch (`ModLockPlan: uid 1 row
+8 entry 1 = attributes [1, 29, 9] x3`, `auto-lock = on`) and the dropped item was power 8 with attributes {9, 29, 1}, i.e.
+3 of 3. The client evaluates auto-lock **against the plan copy it was last handed**, and it only asks for that on `11146`
+(once, at login). That copy said "no rules, switch off", because saving a rule and flipping the switch never re-sent the plan.
+
+**Fix:** `PushLockPlan(connection, uid)` in `Handlers/GunWeaponHandler.cs` sends `SC_GetGunWeaponModLockPlan` (the whole
+16-row plan) **and** `SC_GunWeaponModLockPlan` (the switch), and is called on `11146` and after **every** change — `11144`
+(switch), `11148` (add rule), `11150` (delete rule). Answering `11144` with the bool alone is not enough; that updates the
+dialog, not the plan the client evaluates.
+
+**Fix 2, forced by the test cycle:** the plan was in memory, so every restart wiped it. `Services/ModLockPlans.cs` now
+persists to `Data/mod-lock-plans.json` — `{ accounts: { <uid>: { autoLock, rows: { <row>: { <entry>: { stats, count } } } } } }`
+— loaded once per process, written on every mutation. The operator's plan was restored into that file from the logged values.
+The durable home is still an account column (schema change, own phase).
+
+**Verified:** build 0 errors; server restarted, gate `200`, 0 `[ERR]`/`[FTL]`. **Not verified:** that a matching drop now
+locks — one break with the switch on.
+
+**Next issue, already documented and NOT started:** the drop roll distribution is not uniform — `Data/base-rolls.json` is a
+census of retail's *surviving* attachments, and the combo Attack + Attack Boost + Crit Rate (ids 1, 9, 29) is **270 of 1,097
+rolls = 24.6 %** of it. `AttachmentRolls.BaseRollFor` samples that census, so it reproduces the bias. The fix is to generate
+rolls from the client's own rules (uniform over attribute ids `{1,2,4,9,10,29,30,33}` and their value ranges) instead of
+sampling the census. Details and numbers: `audit/06-phases-241-332.md`, "Next issue".
+
+## Resume here — 2026-10-31 (P347: the lock-plan dialog no longer freezes)
+
+**Symptom → cause.** Entering the attachment dialog's **Lock Plan** settings froze the client. Every action there is a
+request whose handler was never written: the generated base threw `NotImplementedException`, the dispatcher swallowed it and
+sent **nothing**, and the client waited forever — the same failure mode as the padlock click before P344.
+
+**Now handled (4 pairs).**
+
+| id | message | reply |
+|---|---|---|
+| 11148 | `CS_SetGunWeaponModLockPlan` row + entry + stat ids + count | `SC_Set…{ CLMMDIGBOJC = the changed row }` |
+| 11150 | `CS_DelGunWeaponModLockPlan` row + entry | `SC_Del…{ CLMMDIGBOJC = the changed row }` |
+| 11152 | `CS_LockGunWeaponModLockPlan` ids + row | `SC_Lock…{ Ids, Locked = true }` |
+| 11154 | `CS_UnlockGunWeaponModLockPlan` ids | `SC_Unlock…{ Ids, Locked = false }` |
+
+**Files.** `Services/ModLockPlans.cs` (new) holds the plan per account in memory: `row → entry → {stat ids, count}` for rows
+1..16 plus the auto-lock switch, and `Build(uid)` produces the whole `FJKJEJJPNLI` (16 rows always — rows with no rules are
+still present, as retail's reply has them). `Handlers/GunWeaponHandler.cs` gained 11144 (stores the switch), 11148, 11150 and
+11154, and 11146 now serves `ModLockPlans.Build`. `Handlers/LockGunWeaponHandler.cs` (new) holds 11152 — **its generated base
+is `LockGunWeaponHandlerBase`, not `GunWeaponHandlerBase`**, so putting that method on `GunWeaponHandler` fails to compile
+(`CS0115`). Handlers are found by reflection over `IPacketHandler`, so no registration was needed.
+
+**Verified:** build 0 errors / 81 warnings; server restarted on the 3.0 profile, gate `200`, 0 `[ERR]`/`[FTL]`; the client
+fetched the plan and the server logged `GetGunWeaponModLockPlan: uid 1 -> 16 rows, 0 rule(s), auto-lock off`.
+**Not verified:** that adding a rule in the dialog now completes — needs the operator. Watch for
+`ModLockPlan: uid 1 row R entry E = stats [...] xN`.
+
+**Deliberately in memory.** A restart serves an empty plan again, like `SuitPlanPowers`. Persisting needs an account column.
+**Open if bulk lock looks inert:** 11152/11154 echo the ids without per-item `11065` pushes; if the tiles do not change, the
+client wants those too — one banner per attachment, so only on the operator's word.
+
+## Resume here — 2026-10-31 (P346: SOLVED — every attachment arrived Locked because the auto-lock **switch** was never sent)
+
+**The one-line cause.** The lock plan carries the *rules*; the auto-lock *switch* is a separate one-bool message pair —
+`CS_GunWeaponModLockPlan` (11144, `KJDFHNBFOMB`) and `SC_GunWeaponModLockPlan` (11145, `HKBKJOJOBOB`) — and this server
+had **no handler for 11144 and never sent 11145**. A client that is never told the switch state runs with auto-lock **on**,
+which locks every attachment it hands out, whatever the plan says and whatever the in-game toggle displays (that toggle
+renders the *plan's* `FJKJEJJPNLI.KJDFHNBFOMB`, a different field). **Hence five different plan shapes changed nothing.**
+
+**The fix, in `Handlers/GunWeaponHandler.cs`.**
+
+```csharp
+// HandleGetGunWeaponModLockPlan (11146 → 11147)
+connection.Send(new SC_GetGunWeaponModLockPlan { DEOAAPJBIGP = plan });   // 16 rows present, flag false
+connection.Send(new SC_GunWeaponModLockPlan { HKBKJOJOBOB = false });     // the switch itself
+
+// HandleGunWeaponModLockPlan (11144 → 11145) — new, echoes the player's flip so the dialog no longer hangs
+connection.Send(new SC_GunWeaponModLockPlan { HKBKJOJOBOB = request.KJDFHNBFOMB });
+```
+
+Also `Services/AttachmentRolls.cs`: grants now stamp **`exp = 2`**, matching all six of retail's captured
+`SC_NewGunWeaponMod` grants (we stamped 1 — the last field-level difference from retail).
+
+**Verified in game by the operator, 2026-10-31:** new drops arrive **unlocked**. **Scope:** the switch governs *new* grants
+only — already-owned attachments were locked at acquisition and only the per-item toggle (11064 → 11065, P344) changes
+them. The operator's inventory was therefore cleared on request: **281 rows deleted** from `WeaponMods` (account 1),
+`WeaponMods_Id_seq` restarted at 1, no weapon had an `EquippedModIds` entry so nothing dangled.
+
+**Do not re-derive these eliminations** (P343–P346, all measured, table in `docs/target-study-rewards.md` §11):
+`GunWeaponMod.locked` (f3) is the **stat roll** (zeroing one row wiped its stats/badge/set panel and the padlock stayed);
+retail **never** sends 11064/11065 or 11150/11151 in any of the 19 fixtures; the reward `UserDropCache` entry is
+field-for-field retail's (`f1 item_id`, `f2 1`, `f6 relate = mod id`); `OKPBGHGHPCH` is `modId → weaponId` for installed
+attachments (27 weapons × ≤4 slots); `ClientDataGet` is lobby state. `ModAutoLockData` when a plan *is* wanted is
+**row = mod power, `f4` = stat ids, `f5` = how many must match** — e.g. `ModPower_Attack01` {1,2,4}×2.
+
+**Still open:** plan editing (`CS_Set/Del/Lock/UnlockGunWeaponModLockPlan`, 11148/11150/11152/11154) is unimplemented, so
+saving a plan from the UI will hang the same way the padlock click did before P344. Also open: `SuitPlanPowers` holds the
+chosen suit plan in memory only, so a restart resets the drop power to 8 (`ModPower_Fire`, i.e. Burn Boost).
+
+## Resume here — 2026-10-31 (P345: the auto-lock rule is set + stats, and the plan we sent was matching our own drops)
+
+**The operator's rule, and it is the whole mechanism.** The lock plan is a list of rules, each naming a **set** and the
+**stats** an attachment must have. When an attachment is acquired the client checks the plan: match → it arrives
+**Locked**; no match → it arrives unlocked. There is no per-item lock field on the wire and no server unlock step.
+
+**Consequence, and it makes the original bug arithmetic rather than mysterious.** The plan we fabricated before P343 had 17
+rows with stat lists `{1,2,9,10}`, `{1,2,4}`, `{1,2,10}`. Our rolls draw stats from
+`{2, 5, 10, 23, 25, 26, 74, 77, 84}`, so **2 and 10 sit in every one of those rules** — our own invented plan was matching
+our own drops. Retail's captured plan, which replaced it in P343b, also lists 2 and 10, so it locked them too.
+
+**Plan shapes and outcomes.**
+
+| Reply | Outcome |
+|---|---|
+| 17 fabricated rows (`{1,2,9,10}` …) | all locked — rules match stats 2/10 |
+| bare `FJKJEJJPNLI()` (flag false) | all locked — reads as "no plan", client falls back to locking new T4s |
+| retail's 306 B plan verbatim (lists contain 2 and 10) | all locked — matches again |
+| grant-time 11065 push `locked=false` | unlocks, but shows a player-facing **“Unlocked”** banner before rewards — **reverted** |
+| `KJDFHNBFOMB = true`, **zero rules** | **live now — the test in progress** |
+
+The current reply is `SC_GetGunWeaponModLockPlan { DEOAAPJBIGP { KJDFHNBFOMB = true } }`: plan enabled, no rules, nothing
+can match. If new drops arrive unlocked, the mechanic is confirmed and this is the answer; if they still lock, the client
+is not honouring a rule-less plan and the next probe is a real plan containing one rule that cannot match our pool (a
+different set id), to prove rules are being evaluated at all.
+
+**Also settled here** (so the next session does not re-derive it): `OKPBGHGHPCH` in `SC_GunWeaponMods` is
+`modId → weapon row id` for installed attachments (107 entries, 27 values, ≤4 per value = 4 slots × 27 weapons), **not**
+a lock list; grant order is retail's (grants at ordinals 18–23, `SC_StageResult` at 53); our grant record is field-for-field
+retail's shape, the only deltas being `exp` 1 vs 2 and retail omitting power on 2 of 6; and `ClientDataGet`'s 842 B literal
+is lobby/room state, not a plan.
+
+**Verified:** build 0 errors / 81 warnings; server restarted on the 3.0 profile, gate `200`, 0 `[ERR]`/`[FTL]`; client
+relaunched. **Not verified:** the outcome of the zero-rule plan — that needs one clear.
+
+**Next action:** launch/confirm login and clear one Target Study mission; if the 16 new tiles carry no padlocks, the phase
+closes and the handoff above becomes the answer. The 185 attachments already on the account stay locked — they were locked
+at acquisition and only a player toggle changes that (which now works, without any toast).
+
+## Resume here — 2026-10-31 (P344: the lock toggle, and drops that announce themselves unlocked)
+
+**What the wire said.** Clicking the padlock on a locked attachment sends
+`CS_GunWeaponModLockUnlock` (11064) with **only the mod row id** — captured live as `08 E5 02` = `{ id: 357 }`, no intent
+field, i.e. a toggle. The base class threw `NotImplementedException`, the dispatcher swallowed it and sent nothing: that
+is the spinner. The reply is `SC_GunWeaponModLockUnlock { id, locked }` (11065).
+
+**Why this is settled rather than hypothesised.** The operator clicked three of six tiles that all carried the same Burn
+Boost set: those three unlocked, the other three stayed locked. The only difference was the click — so the client applies
+11065 per attachment, and "locked" is a per-item state the server can set. It is **not** the tier, the set, the power id,
+or the lock plan (an empty plan and retail's captured plan both left every drop locked).
+
+**Changes (2 files).**
+
+- `Handlers/GunWeaponHandler.cs` — `HandleGunWeaponModLockUnlock` answers `{ id, locked = false }`. No stored state yet:
+  no wire field carries a per-item lock flag (all 1,097 retail `GunWeaponMod` records have `locked` (f3) non-zero, and f3
+  is the stat roll, so it cannot be the flag).
+- `Services/TargetStudyDropBuilder.cs` — after each `SC_NewGunWeaponMod`, the grant sends
+  `SC_GunWeaponModLockUnlock { id, locked = false }`, so new drops arrive unlocked instead of inheriting the locked default.
+
+**Verified:** build 0 errors / 81 warnings; server restarted (7001 + 443/80, gate 200, **0** `[ERR]`/`[FTL]`); client
+relaunched and logged in.
+
+**Not verified:** (1) a fresh clear now drops unlocked — needs a store look; (2) whether an unlocked attachment stays
+unlocked across a **relog**. That second test decides the remaining design: if it reverts, the client re-derives the state
+and the server must carry it (a `WeaponMods.IsLocked` column + a login push); if it holds, the state is client-local and
+the server's only duty is the toggle reply. Until then, deliberately no migration.
+
+**Note for the next session:** the account's 185 attachments are 138 set-bearing (slot 53, type 3) and 47 set-less
+(slot 54, type 4) — 74.6 % / 25.4 %, the same share as the padlocked tiles in the screenshot. That is a visual
+correlation only; the sim above proves the state is per item.
+
+## Resume here — 2026-10-31 (P343: dropped attachments showed as Locked)
+
+**Symptom → cause in one line.** Every granted attachment rendered Locked with no plan configured, because
+`GunWeaponHandler.HandleGetGunWeaponModLockPlan` answered `SC_GetGunWeaponModLockPlan` (11147) with a hardcoded
+**17-row** plan table (indices 0-16, type lists `{1,2,9}`/`{1,2,4}`/`{1,2,10}`, kinds 2/3, header `KJDFHNBFOMB=false`)
+and reused `SimCombatMythicInfo` as the entry type — invented data, its header saying "no plan" while the rows
+described seventeen.
+
+**Eliminated first, with numbers:** `GunWeaponMod.locked` (f3) is **not** the lock flag — all **1,097** retail mod
+records carry it and none is zero (P337 stands: f3 is the base stat roll). The base-roll pool is clean; the suit-plan →
+power mapping matches `ModPowerBySuitPlanIdData`; and retail does **not** re-push `SC_GunWeaponMods` after a grant
+(`steam3.0-target-study-clear.pcap`: 6 × 11062, no 11061), so a stale list is not the cause either.
+
+**Change:** that handler now answers an **empty plan** (`DEOAAPJBIGP = new FJKJEJJPNLI()`), `0A 00` on the wire (2 B,
+was 290 B). Retail's own reply is 306 B in every committed capture (`KJDFHNBFOMB = true`, five rows, type lists to 33);
+ours is deliberately empty because this account has no plan. If a plan is ever wanted, serve a captured payload verbatim.
+
+**Verified:** build 0 errors / 81 warnings; server restarted (7001 + 443/80, gate 200, 0 `[ERR]`/`[FTL]`); client
+logged in; reply `0A 00` on the wire. **Not verified:** that the padlocks are gone — needs the operator's screen. If
+they persist, the next experiment is retail's 306 B plan verbatim, then `CS_GunWeaponModLockUnlock` (11064/11065),
+which is still unimplemented and has no known wire field.
+
+**P343b — the empty plan did not clear them.** With the plan empty and the screen reading "No Lock Plan", every drop
+still arrived locked. What that eliminated, measured: f3 is not the flag (1,097 retail records, none zero); set-less
+definitions are only 12 of the pool's 42; every power id 1-16 appears in retail's own list, so our values are in range;
+`exp` is 1/2/3, not a boolean; retail does not re-push the mod list after a grant. The client's localisation names the
+feature: `19614` *"Auto-lock T4 Attachments that meet conditions"* — and every drop is T4.
+**Now:** retail's captured `SC_GetGunWeaponModLockPlan` (**306 B**, `Data/gunweaponmod-lockplan.bin`, md5
+`7b0bf89e…54df1`) is served verbatim, `KJDFHNBFOMB = true` with type lists {1,2,9,10,21,29,30,33}; our pool's types are
+3/4 and slots 53/54, so nothing we drop matches a rule.
+**If padlocks persist:** one controlled write — set a single granted mod's f3 to `0` and relog — proves whether f3
+carries a flag bit; failing that, the state is client-local and a retail capture of one `CS_GunWeaponModLockUnlock`
+(11064) toggle is the only way to model it.
+
+## Resume here — 2026-10-31 (P342: every rolled attachment is kept)
+
+**One change, two files, and the symptom was not what it looked like.** The result screen was mostly "auto-dismantled
+into Focusing Crystal Cluster" tiles on an account whose `8307` stack is already `2,147,483,647` — so most of each
+reward was being thrown away. The operator's hypothesis was that Tier 2/3 attachments were dropping; the table says
+otherwise and a tier filter would have been a no-op.
+
+| Question | Answer, with evidence |
+|---|---|
+| Was a lower tier dropping? | **No.** `WeaponModData` pairs `f3`/`f9` one-to-one over 782 rows: `2→200` (147), `3→400` (147), `4→600` (161), `5→1000` (327). All **42** ids in `target-study-pools.json` (same set for all 8 stages) and all **41** account rows are `f3 = 5`, the top tier |
+| Then why the dismantle tiles? | The identity key was `(definition, suit)` and `suit` is **always 0** on a drop, so it collapsed to the definition id. 42 definitions, nearly all owned ⇒ most rolls "collided": `6 kept + 10`, `5 + 11`, `2 + 14`, and one `x8` raid `9 kept + 119 dumped` |
+| Did the crystals arrive? | **No — nothing ever granted `8307`.** The constant existed only to fill `tran_items`; the stack is still the starter snapshot's value. A real payout would also have wrapped it negative (`ItemGrant.Add` added into an `int`) |
+
+**What changed.** `Services/TargetStudyDropBuilder.cs` — the duplicate branch is deleted, not disabled: every roll is
+created, announced with `SC_NewGunWeaponMod`, and enters the package with `relate`. `Handlers/ItemGrant.cs` accumulates
+in `long` and clamps to `int.MaxValue`/`0`. `Handlers/StageResultHandler.cs` lost six dead constants from the pre-P334
+grant path (including a `DefaultSuitPowerId` note describing a freeze that no longer exists).
+
+**Operator's rule, now in-source:** an attachment is an *instance*. There is no such thing as a duplicate attachment
+drop — two rolls with identical stats are two attachments.
+
+**Verified:** build 0 errors / 81 warnings; server restarted on the 3.0 profile (`7001`, Kestrel `443`/`80`), gate `200`,
+**0** `[ERR]`/`[FTL]`; client relaunched through `scripts/launch-client.cmd` and reached the SDK handshake.
+**Not verified:** a clear since the change — expect `TargetStudyDrops: stage <id> x1 -> 16 kept (every roll, no
+duplicates); 17 entr(ies)` and 16 attachment tiles with no crystal line.
+
+**Still open in this subsystem** (priority order): `drop_type 9` (gold ×945, Combat Report ×1140) and `drop_type 1`
+(item `200` ×30) are never emitted and neither is `SC_DropCollect`/`SC_ResourceUpdate`; `DropsPerClear = 16` is one
+observation on `27108`; the 30 expenditure is never charged; `OMCNCBCGMEB` (20066 f2) unidentified; the suit-plan
+selection is still in memory per account; `statId → attribute` derivation of the base roll is unsolved.
+
+## Resume here — 2026-10-31 (P334–P341: attachments, Auto Mode, suit plan, four ladders, new starter snapshot)
+
+**Attachment instance contract — decoded, not guessed** (`Services/AttachmentRolls.cs`, skill ref `attachment-instances`):
+`locked` (f3) = base stat roll, 4x uint16 **`attr << 8 | value`** (high byte = attribute id, low byte = the roll;
+corrected in P347 — the older `statId*100 + roll%` reading produced attribute ids like 74/77/84 that no client table
+uses); `suit` (f7) = calibration vector
+`crit | attack<<16 | boost<<32` tenths of %; `exp` always 1 with a vector; power only {1,2,3,7,8,9,10,11,12,16}.
+**A drop is always stock: `suit = 0`.** Random `locked` => tile with no stats AND no set.
+
+**Drops** ride `SC_StageResult` (`drop_type 2` package, kept `relate` + duplicate `tran_items{8307:n}`, `drop_type 7`
+empty), each kept mod announced with 11062 first; 20066 is a receipt. `Services/TargetStudyDropBuilder.cs` is the single
+builder (clear and raid). `Handlers/RaidHandler.cs` implements **Auto Mode** = `CS_Raid {stage, times}` -> `SC_Raid
+{drops, stage, times}`, no combat, `times x 16` rolls in one package (spinner came from the generated base throwing
+`NotImplementedException`).
+
+**Selector — SOLVED in P339, and the previous note was wrong.** `HDABMJHKFIE` is a **suit plan id**, not a set:
+`ModPowerBySuitPlanIdData` maps plan → power (`104 → 3` = `WeaponPart_ModPower_Critical01`, `109 → 8` =
+`WeaponPart_ModPower_Fire` = "Burn Boost"), and that power is what `GunWeaponMod.mod_suit_power_id` carries. `531` is
+`WeaponModData.f11` — a property of the definition, not of the choice. The server now records the plan from `20066`
+(a measured millisecond before `CS_Raid`) and every drop is stamped with its power via
+`Services/SuitPlanPowers.cs` + `Data/suit-plans.json`. **Nothing filters the pool**; there is no selector → set mapping
+to build.
+
+**Verified in game (2026-10-31):** Auto Mode with the Fire plan gave `plan 109 -> power 8 (WeaponPart_ModPower_Fire)`;
+the run built `14 kept + 2 dismantled` and the screen's own line read "auto-dismantled into Focusing Crystal Cluster 6"
+(= the two `tran_items {8307: 3}`). Only Burn attachments dropped. Set-less muzzles show a padlock by design.
+
+**Ladder state (P340):** the Target Study ladder is **four categories × eight missions** (271xx, 272xx, 273xx, 274xx —
+exactly the 32 rows `us/StageData.bytes` holds), and `type 41` now maps all four; it previously answered 8 of 32 while
+retail answers 32. All 32 are part of the starter snapshot (P341), and `scripts/unlock-target-study.sql` remains for
+re-unlocking without regenerating it. Verified by replay: `retail 32 vs ours 32`, `SHAPE MATCH 0`.
+
+**Starter snapshot (P341) — the reset is now the account you left.** `scripts/make-starter-snapshot.py` (tracked) dumps
+every table carrying an `AccountUid` column — 12 of them — with explicit ids and re-seeded sequences, and
+`scripts/starter-account.sql` is that dump with the stage history **inline** (698 rows). `scripts/reset-starter.cmd`
+verifies `guns 2 / levelled 0 / weapons 52 / items 24 / stages 698 / tutorial 3 / cleared_today 0 / up_selected 0` and
+was proved by resetting over the same state it captured. Consequence for the next session: the Target Study ladder
+comes back already unlocked, and `scripts/unlock-target-study.sql` is only needed for an in-place re-unlock.
+
+**Open:** the selection is in memory per account (persisting it needs an account column); `drop_type 9` gold/Combat
+Report + `drop_type 1` exp books (no decoded source); 16-per-clear is observed on 27108 only; raid does not deduct the
+"Expenditure 30" cost; statId -> attribute derivation of the base roll. *(The duplicate/dismantle path and its crystal
+payout were removed in P342 — every rolled attachment is kept.)*
+
+**Captures:** `tools/captures/steam3.0-target-study-clear.pcap` (drop package), `steam3.0-calibration-polarization.pcap`
+(polarization = calibration, 11073/11074, decodes `suit`).
+
+**Open:** `drop_type 9` gold/Combat Report + `drop_type 1` crystals (no decoded source); 16-per-clear is observed on
+27108 only; raid does not deduct the "Expenditure 30" cost; statId -> attribute derivation of the base roll.
 ## Resume here — 2026-10-30 (Phases 317–332: Target Study attachments + launcher hardening)
 
 **What this session landed**
@@ -71,20 +528,23 @@ It is a wrapper around `scripts/starter-account.sql` that cannot be forgotten ha
 
 1. writes `artifacts/backups/pre-reset-<timestamp>.dump` (**custom format** — restore with
    `pg_restore --clean --if-exists -d ntrsimulator <file>`; a plain `pg_dump -f` cannot be replayed over a live schema),
-2. applies `scripts/starter-account.sql`, which wipes every account-scoped table and re-inserts the 2026-10-28 snapshot,
-3. that script ends with `\ir seed-stage-records.sql`, restoring the **666-row retail stage baseline** — without it the
-   client treats the account as brand new and replays the tutorial (P298),
+2. applies `scripts/starter-account.sql`, which wipes every account-scoped table and re-inserts the snapshot **taken
+   2026-10-31** (see *What the starter account contains* below),
+3. the snapshot carries the stage history **inline** — 698 rows, the 666-row retail baseline plus the 32 Target Study
+   missions — so there is no side-car seed script; without stage history the client treats the account as brand new and
+   replays the tutorial (P298),
 4. verifies the counts and fails loudly instead of leaving a half-reset account:
 
 ```
-guns 2 / levelled 0 / weapons 52 / items 22 / stages 666 / tutorial 3 / cleared_today 0 / up_selected 0
+guns 2 / levelled 0 / weapons 52 / items 24 / stages 698 / tutorial 3 / cleared_today 0 / up_selected 0
 ```
 
 Restart the server **and** the client afterwards. Last verified live: P306 (2026-10-30), and again through the wrapper.
 
-**Maintenance trap, stated once:** the snapshot enumerates account tables by hand, so **any new account-scoped table
-must be added to `scripts/starter-account.sql`**. That is exactly how stage progress silently stopped being reset when
-`StageRecords` was introduced (P306).
+**The maintenance trap is closed by construction (P341).** `scripts/make-starter-snapshot.py` discovers every table
+that carries an `AccountUid` column and wipes + snapshots it, so a new account-scoped table is picked up automatically.
+Do not replace that with a hardcoded list, and do not derive it from foreign keys: `StageRecords` has the column but no
+FK constraint, and it is the table that silently stopped being reset (P306).
 
 ## Resume here — stage progress, after Phase 294
 
@@ -344,15 +804,17 @@ The script deletes every account-scoped row for uid 1 and re-inserts the snapsho
 |---|---|---|
 | `Guns` | 2 | Nemesis `1008`, Groza `1017` — level 1, grade 0, class 1, exp/energy 120, costumes `1100803` / `1101705`, all talent state empty |
 | `Weapons` | 52 | `11009` (`.50 Nemesis`, OM50) on 1008 and `11023` (**OTs-14**) on 1017, each level 1 with `Weapons.GunId` = the **doll id**; the remaining 50 are unassigned gacha weapons (`GunId = 0`) as captured |
-| `Items` | 22 | every stackable set to **999,999,999** (Sardis Gold, Combat Report, Analysis Blueprint, Credit Token, Access Key, Basic Info Core, Collapse Piece, Targeted Access Permission, Redundant Pieces, Stock Boost Bar T1-T7, Transcription Conductor I-VI) |
+| `Items` | 24 | 22 stackables at **999,999,999** (Sardis Gold, Combat Report, Analysis Blueprint, Credit Token, Access Key, Basic Info Core, Collapse Piece, Targeted Access Permission, Redundant Pieces, Stock Boost Bar T1-T7, Transcription Conductor I-VI) plus two grants at the column maximum **2,147,483,647**: item `8307` (Focusing Crystal Cluster) and `131004` (Targeting Calibration Chip) |
 | `Costumes` | 177 | every costume |
-| `CostumeParts` | 327 in the script | every accessory. The file restores **327** rows; a login then tops the account up to `PartsListData`'s **338** rows (P155 grant), so a live account reads **338** — both numbers are correct for their moment |
+| `CostumeParts` | 338 | every accessory, captured from a live account (an older snapshot restored 327 and the login grant topped it up to `PartsListData`'s 338 — P155) |
 | `GachaProgress` | 19 | `Step 0`, pity counters as captured (P248 measured 19; the earlier "18" here was stale) |
+| `StageRecords` | 698 | the 666-row retail campaign baseline **plus the 32 Target Study missions** (271xx–274xx), so the ladder comes back already unlocked |
+| `WeaponMods` | 11 | attachment instances exactly as they stood when the snapshot was taken |
 
 Regenerate the snapshot after deliberately changing the starter definition:
 
 ```bash
-python ~/AppData/Local/hermes/cache/scratch/p153/make_starter_snapshot.py   # rewrites scripts/starter-account.sql
+python scripts/make-starter-snapshot.py          # regenerates scripts/starter-account.sql from live state
 ```
 
 `Weapons.GunId` holds the **doll id** (`Guns.GunId`, e.g. 1008), NOT `Guns.Id`: `GunService.CreateDefaultWeapon` is

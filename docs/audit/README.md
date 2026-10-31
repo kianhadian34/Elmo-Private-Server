@@ -1,4 +1,4 @@
-# Audit archive — index
+﻿# Audit archive — index
 
 The single-file audit (`docs/global-compatibility-audit.md`, 20,708 lines) is now split by phase era.
 The split is **byte-faithful**: 15,855 non-blank lines, 0 missing, 0 extra, original order preserved —
@@ -15,9 +15,9 @@ both copies are kept, because both were written.
 | [`03-phases-100-149.md`](03-phases-100-149.md) | 100–149 | 42 |
 | [`04-phases-150-199.md`](04-phases-150-199.md) | 150–176 | 23 |
 | [`05-phases-200-240.md`](05-phases-200-240.md) | 205–240 | 24 |
-| [`06-phases-241-332.md`](06-phases-241-332.md) | 241–332 | 84 |
+| [`06-phases-241-332.md`](06-phases-241-332.md) | 241–355 | 108 |
 
-Total: **254 chapter headings** across the six era files — 49 + 32 + 42 + 23 + 24 + 84, counted with
+Total: **278 chapter headings** across the six era files — 49 + 32 + 42 + 23 + 24 + 108, counted with
 `grep -cE '^## (Phase|Phases)'`. The `06` file is named `241-332` because it kept growing past its original
 300 ceiling; the earlier "193 / 194 / 201 chapters" figures were inflated by a `06` row that claimed 23–24
 chapters while the file held 17.
@@ -306,6 +306,29 @@ chapters while the file held 17.
 | 330 | Launcher runs hidden; starts only when none is running | 4665 |
 | 331 | Logon task is now a watchdog — a dead launcher is replaced within 5 s | 4707 |
 | 332 | Unpatched launch root-caused (missing launcher); repair-only watchdog proved | 4748 |
+| 333 | Weapon Attachments: enrolment, and half the drop table was unrenderable | 4792 |
+| 334 | Target Study drops belong to the clear, not to the claim (retail capture decoded) | 4904 |
+| 335 | Attachment instances: `suit` carries the stats; generator replaces the fixture | 4956 |
+| 336 | `suit` decoded: calibration is polarization; three percentages in tenths | 5012 |
+| 337 | `locked` is the base stat roll; a drop is never calibrated | 5059 |
+| 338 | Auto Mode is `CS_Raid`; implemented, set filter still open | 5108 |
+| 339 | The selector is a suit plan, not a set: the drops now carry the chosen power | 5122 |
+| 340 | Every Target Study mission cleared at once; `type 41` covers four ladders, not one | 5194 |
+| 341 | Starter snapshot regenerated from live state; the reset can no longer forget a table | 5244 |
+| 342 | Every rolled attachment is kept: no duplicate drop, and `8307` was never granted | 5291 |
+| 343 | Every drop showed as Locked: the lock plan we answered was 17 invented rows | 5354 |
+| 344 | The lock toggle answered; a grant now announces itself unlocked | 5435 |
+| 345 | The operator's auto-lock rule (set + stats), and the plan shape that satisfies it | 5485 |
+| 346 | The switch the server never sent (11145) — the actual cause of every attachment arriving Locked | 5530 |
+| 347 | The lock-plan dialog stops freezing: plan editing (11148/11150/11152/11154) implemented | 5575 |
+| 348 | Attachment stats are generated uniformly instead of replayed from retail's surviving samples | 5770 |
+| 349 | The attribute count is fixed per definition, not drawn — muzzles always roll four | 5820 |
+| 350 | Muzzles locked by a Burn plan: a family's secondary slot carries no set effect at all | 5868 |
+| 351 | Drops draw their set effect per drop, spanning powers 1–16 | 5911 |
+| 352 | The Lock Plan set list is inventory-derived on this client build, not a server bug | 5948 |
+| 353 | Reverted: the suit plan decides the set effect again (P351's per-drop draw removed) | 5985 |
+| 354 | Placeholder plan rows rejected — an empty attribute list crashes the client's handler | 6009 |
+| 355 | Row 0 is the "No Set Effects" plan row — 17 rows, and its absence crashed the dialog | 6043 |
 
 *Line numbers verified 2026-10-29. The six anchors for 250–262 previously read 6–10, which pointed into Phase
 241; the Phase 263 row added by `44760bc` also carried `6` and is now `940`.*

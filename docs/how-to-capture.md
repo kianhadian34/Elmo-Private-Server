@@ -104,19 +104,17 @@ Decode output you can trust: retail's login session (9,193 packets) yields ~70 m
 
 ---
 
-## 5. Known decoder limitation
+## 5. Large payloads — solved; use `tools/gf2cap`, not the scratch scripts
 
-Large server→client payloads (e.g. the 344 KB stream on the game socket) do **not** decode with the framing above.
-The stream is contiguous — no lost segments — yet the walk stops after ~4 messages. Those messages use a 2.0-era
-framing variant that has not been derived yet.
+This section used to say large server→client payloads "do not decode with the framing above" and that the 344 KB
+stream stopped after ~4 messages on an underived 2.0-era variant. **That was the decoder, not the capture** (P271):
+`python tools/gf2cap/gf2cap.py decode steam9.pcap` reports `344,710 B · 253 messages · coverage 100.0% · 0 lost
+span(s)` and exit 0. Hole tolerance was then proved against a fixture with a known 1,424 B loss (P272).
 
-Data inside them is still searchable by value (`find_core_value.py`), which is how the per-doll Remoulding Core
-records were located even though the enclosing message id is unknown.
-
-This is the one outstanding decoder gap. Fixing it is the prerequisite for reading the cores and any other large
-retail payload.
-
----
+The recipe below still explains the wire format, but the decoder to use is `tools/gf2cap/gf2cap.py`, and the scripts
+this document named (`scratch/p153/*.py`) are historical — they lived in a directory that is pruned, which is why six
+generations were written. `python tools/gf2cap/gf2cap.py verify <capture>` is the accepted check before any capture is
+cited as evidence.
 
 ## 6. Failure table — every way a capture has silently failed here
 

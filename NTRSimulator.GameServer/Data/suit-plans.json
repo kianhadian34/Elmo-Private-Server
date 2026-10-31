@@ -1,0 +1,180 @@
+{
+  "source": "client 3.0.5400 LocalCache/Data/Table/ModPowerBySuitPlanIdData.bytes — 18 rows; f1 = suit plan id, f2 = power id(s). Effect names from ModPowerEffectData.f5.",
+  "note": "The Target Study preparation dialog's choice arrives in CS_SimCombatWeaponModAssignedDrop.HDABMJHKFIE (field 3) as a SUIT PLAN id — not a set id. GunWeaponMod.mod_suit_power_id carries the mapped power. Measured in game: plan 109 -> power 8 -> WeaponPart_ModPower_Fire (\"Burn Boost\"), plan 104 -> power 3 -> WeaponPart_ModPower_Critical01. Regenerate with tools/ntrtables rows/show.",
+  "plans": {
+    "102": {
+      "powers": [
+        1
+      ],
+      "effects": [
+        "WeaponPart_ModPower_Attack01"
+      ]
+    },
+    "103": {
+      "powers": [
+        2
+      ],
+      "effects": [
+        "WeaponPart_ModPower_Attack02"
+      ]
+    },
+    "104": {
+      "powers": [
+        3
+      ],
+      "effects": [
+        "WeaponPart_ModPower_Critical01"
+      ]
+    },
+    "105": {
+      "powers": [
+        4
+      ],
+      "effects": [
+        "WeaponPart_ModPower_Current01"
+      ]
+    },
+    "106": {
+      "powers": [
+        5
+      ],
+      "effects": [
+        "WeaponPart_ModPower_Support01"
+      ]
+    },
+    "107": {
+      "powers": [
+        6
+      ],
+      "effects": [
+        "WeaponPart_ModPower_Defend01"
+      ]
+    },
+    "108": {
+      "powers": [
+        7
+      ],
+      "effects": [
+        "WeaponPart_ModPower_Physical"
+      ]
+    },
+    "109": {
+      "powers": [
+        8
+      ],
+      "effects": [
+        "WeaponPart_ModPower_Fire"
+      ]
+    },
+    "110": {
+      "powers": [
+        9
+      ],
+      "effects": [
+        "WeaponPart_ModPower_Ice"
+      ]
+    },
+    "111": {
+      "powers": [
+        10
+      ],
+      "effects": [
+        "WeaponPart_ModPower_Poison"
+      ]
+    },
+    "112": {
+      "powers": [
+        11
+      ],
+      "effects": [
+        "WeaponPart_ModPower_Electric"
+      ]
+    },
+    "113": {
+      "powers": [
+        12
+      ],
+      "effects": [
+        "WeaponPart_ModPower_Water"
+      ]
+    },
+    "114": {
+      "powers": [
+        13
+      ],
+      "effects": [
+        "WeaponPart_ModPower_Ambush01"
+      ]
+    },
+    "115": {
+      "powers": [
+        14
+      ],
+      "effects": [
+        "WeaponPart_ModPower_Shield01"
+      ]
+    },
+    "116": {
+      "powers": [
+        15
+      ],
+      "effects": [
+        "WeaponPart_ModPower_Dash01"
+      ]
+    },
+    "117": {
+      "powers": [
+        16
+      ],
+      "effects": [
+        "WeaponPart_ModPower_Summon"
+      ]
+    },
+    "201": {
+      "powers": [
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31,
+        32
+      ],
+      "effects": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ]
+    },
+    "301": {
+      "powers": [
+        33
+      ],
+      "effects": [
+        null
+      ]
+    }
+  }
+}

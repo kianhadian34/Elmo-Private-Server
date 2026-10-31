@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using Serilog;
 
 namespace NTRSimulator.GameServer.Services
@@ -22,7 +22,7 @@ namespace NTRSimulator.GameServer.Services
     /// </remarks>
     public static class TargetStudyPools
     {
-        internal sealed record Entry(uint Stc, int Weight);
+        internal sealed record Entry(uint Stc, int Weight, uint Slot);
 
         internal sealed record ItemEntry(uint Id, int Count, int Weight);
 
@@ -57,6 +57,40 @@ namespace NTRSimulator.GameServer.Services
             }
 
             return granted;
+        }
+
+        /// <summary>
+        /// Whether a dropped definition of this id carries a **set effect** in `mod_suit_power_id` (P350).
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// **Measured from retail's own account** (1,097 mods cross-tabbed by slot/set): every mod in **slot 53 (set
+        /// 531)** carries a power — the full spread 1–16 — while **every mod in slot 54 (set 541) has the field absent**,
+        /// 292 of 292. Same for slot 43 (powers 1–16) against slot 44 (absent, 4 of 4). So a family's *secondary* slot
+        /// (the even number of the pair) does not carry a set effect at all.
+        /// </para>
+        /// <para>
+        /// This server used to stamp the chosen suit power onto **every** drop, which gave muzzles a Burn Boost effect
+        /// they can never have in retail — and since the lock plan's row key is the power, those muzzles then matched a
+        /// Burn rule and arrived locked (operator's report, P350).
+        /// </para>
+        /// </remarks>
+        public static bool CarriesSetEffect(uint stc)
+        {
+            uint slot = SlotFor(stc);
+
+            // 0 = unknown definition: keep the effect, the pre-P350 behaviour, rather than silently dropping it.
+            return slot == 0 || slot % 2 == 1;
+        }
+
+        /// <summary>The definition's slot (`WeaponModData.f15`), or 0 when the id is not in any loaded pool.</summary>
+        private static uint SlotFor(uint stc)
+        {
+            foreach (StagePool pool in Pools.Value.Values)
+                foreach (Entry entry in pool.Mods)
+                    if (entry.Stc == stc) return entry.Slot;
+
+            return 0;
         }
 
         private static TResult WeightedPick<TItem, TResult>(TItem[] pool, Func<TItem, int> weight,
@@ -99,7 +133,8 @@ namespace NTRSimulator.GameServer.Services
                     {
                         uint stc = e.GetProperty("stc").GetUInt32();
                         int weight = e.GetProperty("weight").GetInt32();
-                        if (stc != 0 && weight > 0) mods.Add(new Entry(stc, weight));
+                        uint slot = e.TryGetProperty("slot", out JsonElement slotElement) ? slotElement.GetUInt32() : 0;
+                        if (stc != 0 && weight > 0) mods.Add(new Entry(stc, weight, slot));
                     }
 
                     List<ItemEntry> items = [];

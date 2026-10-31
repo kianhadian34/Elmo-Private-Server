@@ -1,7 +1,10 @@
 using NTRSimulator.Common.Networking;
 using NTRSimulator.Common.Proto;
+using NTRSimulator.Common.Table;
 using NTRSimulator.Database.Entities;
 using NTRSimulator.Database.Services;
+using NTRSimulator.GameServer.Extensions;
+using NTRSimulator.GameServer.Services;
 using Serilog;
 
 namespace NTRSimulator.GameServer.Handlers
@@ -34,7 +37,12 @@ namespace NTRSimulator.GameServer.Handlers
     /// surviving units) — until then a player who lost a unit still gets the "all survive" tick.
     /// </para>
     /// </remarks>
-    public sealed class StageResultHandler(IStageRecordService stageRecords) : StageResultHandlerBase
+    public sealed class StageResultHandler(
+        IStageRecordService stageRecords,
+        ITableService tableService,
+        IItemService itemService,
+        IInventoryService inventoryService,
+        IWeaponModService weaponModService) : StageResultHandlerBase
     {
         /// <summary>Objective bit 0 — "achieve victory"; set by any win.</summary>
         private const uint ObjectiveVictory = 1;
@@ -45,6 +53,7 @@ namespace NTRSimulator.GameServer.Handlers
         /// </summary>
         private const uint ObjectivesAwardedOnWin = 7;
 
+
         public override void HandleStageResult(CS_StageResult request, Connection connection)
         {
             if (connection.Account is null) return;
@@ -54,6 +63,8 @@ namespace NTRSimulator.GameServer.Handlers
             uint stageId = battle.StageId;
             uint oldCcs = 0;
             uint newCcs = 0;
+            List<UserDropCache> firstDrop = [];
+            StageTotalDrop? targetStudyDrops = null;
 
             // Only a win records progress (BattleResult_Win = 1); a loss or an exit must not mark a stage cleared.
             if (stageId != 0 && request.BattleResult == BattleResult.Win)
@@ -70,10 +81,43 @@ namespace NTRSimulator.GameServer.Handlers
                     connection.Account.Uid, stageId, oldCcs, newCcs);
 
                 PushRecordUpdate(connection, stageId, row);
+
+                // Target Study / SimCombat missions drop attachments; every other stage drops nothing here.
+                // Guarded for the same reason as the first-clear reward below: a throw here suppresses the reply and
+                // the client never leaves the battle (measured twice — a null message field, then a locale table).
+                if (StageRecordUniverses.TypeFor(stageId) == 41)
+                {
+                    try
+                    {
+                        targetStudyDrops = BuildTargetStudyDrops(connection, stageId);
+                    }
+                    catch (Exception ex)
+                    {
+                        Log.Error(ex, "StageResult: Target Study drop list for stage {Stage} failed; replying without it", stageId);
+                    }
+                }
+
+                // The first-clear reward, which this server used to neither grant nor report (P333). Guarded: a
+                // table failure here must never stop the reply — a handler that throws leaves the client on the
+                // battle screen forever (measured: `StageData.bytes` in a locale directory threw
+                // FileNotFoundException after the clear was recorded, and the stage never ended).
+                if (oldCcs == 0)
+                {
+                    try
+                    {
+                        firstDrop = GrantFirstReward(connection, stageId);
+                    }
+                    catch (Exception ex)
+                    {
+                        Log.Error(ex, "StageResult: first-clear reward for stage {Stage} failed; replying without it", stageId);
+                    }
+                }
             }
 
-            Log.Information("StageResult: uid {Uid} stage {Stage} -> {Result}", connection.Account.Uid, stageId,
-                request.BattleResult);
+            Log.Information("StageResult: uid {Uid} stage {Stage} -> {Result} (first_drop {Drops}, package {Package})",
+                connection.Account.Uid, stageId, request.BattleResult,
+                string.Join(",", firstDrop.Select(drop => $"{drop.ItemId}x{drop.ItemNum}")),
+                targetStudyDrops?.Drop.DropCache.Count ?? 0);
 
             connection.Send(new SC_StageResult
             {
@@ -81,7 +125,85 @@ namespace NTRSimulator.GameServer.Handlers
                 BattleResult = request.BattleResult,
                 OldCcs = oldCcs,
                 NewCcs = newCcs,
+                FirstDrop = { firstDrop },
+                // Retail always carries this object, empty when the stage dropped nothing in the normal table:
+                // `1a 00` on the wire (steam3.0-5388-battle.pcap, stages 34305 and 34343). Omitting it is a shape
+                // difference, and the result screen has nothing to lay out.
+                Drops = targetStudyDrops ?? new StageTotalDrop { Drop = new StageDrop() },
             });
+        }
+
+        /// <summary>
+        /// The Target Study drop list, built the way retail's own result payload is built (P334).
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// Decoded from `tools/captures/steam3.0-target-study-clear.pcap` (mission VIII, 100 % coverage): the whole
+        /// screen comes from `drops.drop.drop_cache_`, whose `drop_type 2` (DropPackage) group holds 16 attachment
+        /// entries on that mission — `{item_id, item_num 1, relate = &lt;WeaponMod id&gt;}` — plus one ordinary item
+        /// `300003`. `drop_type 7` is sent empty. Retail's group also carries `{item_id, item_num 1, tran_items
+        /// {8307: n}}` rows (the "auto-dismantled into Focusing Crystal Cluster" line); this server stopped emitting
+        /// them in P342, because the identity that produced them was the definition id alone and `8307` was never
+        /// actually granted.
+        /// </para>
+        /// <para>
+        /// Each kept attachment is created **here** and announced with `SC_NewGunWeaponMod` (11062) before the result,
+        /// exactly as retail does; `relate` then points at a mod the client already knows. `20066` becomes a receipt
+        /// (see <see cref="SimCombatHandler"/>) instead of the grant path it used to be, which is what left the result
+        /// screen with no tiles and the mods arriving a login later.
+        /// </para>
+        /// <para>
+        /// **Not modelled, deliberately:** retail's other two groups — gold ×945 / Combat Report ×1140 under
+        /// `drop_type 9`, and item 200 ×30 under `drop_type 1`. Their amounts vary per mission and no table for them has
+        /// been decoded, so they are left out rather than guessed; `16` entries is likewise an observation on mission
+        /// VIII, not a rule.
+        /// </para>
+        /// </remarks>
+        /// <summary>
+        /// One clear's drop package. The shape lives in <see cref="TargetStudyDropBuilder"/> so the Auto Mode raid path
+        /// (`RaidHandler`) and a single clear cannot drift apart (P338).
+        /// </summary>
+        private StageTotalDrop BuildTargetStudyDrops(Connection connection, uint stageId) =>
+            TargetStudyDropBuilder.Build(connection, weaponModService, stageId, 1);
+
+        private List<UserDropCache> GrantFirstReward(Connection connection, uint stageId)
+        {
+            List<UserDropCache> granted = [];
+
+            StageData? row = tableService.GetTable<StageData>().FirstOrDefault(stage => stage.Id == stageId);
+            if (row is null || row.FirstReward.Count == 0) return granted;
+
+            foreach (KeyValuePair<uint, uint> entry in row.FirstReward)
+            {
+                if (entry.Value == 0) continue;
+
+                ItemGrant.Add(inventoryService, itemService, connection.Account!.Uid, entry.Key, (int)entry.Value);
+                granted.Add(new UserDropCache
+                {
+                    ItemId = entry.Key,
+                    ItemNum = entry.Value,
+                    CIPFHAHNMBM = FMMNODBGEJC.StageOther,
+                });
+
+                Log.Information("StageResult: first clear of stage {Stage} paid {Count} x item {Item}",
+                    stageId, entry.Value, entry.Key);
+            }
+
+            RefreshItems(connection);
+            return granted;
+        }
+
+        /// <summary>Re-sends the whole item list, the way the Target Study grant does, so currency moves on screen.</summary>
+        private void RefreshItems(Connection connection)
+        {
+            if (connection.Account is null) return;
+
+            ItemEntity[] items = inventoryService.GetPlayerInventory<ItemEntity>(connection.Account.Uid);
+            if (items.Length == 0) return;
+
+            SC_Items refresh = new();
+            foreach (ItemEntity item in items) refresh.Items[item.ItemId] = item.Count;
+            connection.SendAutoEncrypted(refresh);
         }
 
         /// <summary>
