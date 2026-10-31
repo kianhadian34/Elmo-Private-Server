@@ -9,6 +9,22 @@ Last updated: 2026-10-31 (after Phase 354 — placeholder plan rows crash the cl
 to the retail-shaped 16 rows with rules only where the operator set them).
 **`docs/target-study-rewards.md`** — read it before touching anything in the Supply/Target Study path.
 
+## Resume here — 2026-10-31 (P356: the Lock Plan set list is the account's collection — fixed by seeding)
+
+**Closed.** A card exists per set effect **present in the inventory**, with the owned count beside it — proven by inserting
+two attachments of unowned powers and watching the dialog go **2 → 4 cards**. An empty inventory lists all 33 because the
+client falls back to the catalogue with nothing to derive from. Retail looks complete because a played-in account spans
+nearly every effect; the emulator's account is fresh and, since P353, deliberately Burn-only.
+
+**Remedy (shipped):** `scripts/seed-set-effects.cmd` → `seed-set-effects.sql` grants **one attachment per power 1–33**, idempotent,
+one shared roll (only `Field5` is read for the card). Account now holds 176 attachments spanning powers **0–33**, so every card
+the dialog can show is present and a plan can be written for any of them, including "No Set Effects" (row 0).
+
+**Remove with** `DELETE FROM "WeaponMods" WHERE "Uid" = 32049064118573;`.
+
+**Do not re-investigate this as a plan-reply bug.** Seventeen rows, the switch, `PushLockPlan` ordering and the plan rules were
+all excluded across P352–P355; the list never came from a message.
+
 ## Resume here — 2026-10-31 (P355: the plan has SEVENTEEN rows — row 0 is "No Set Effects")
 
 **Cause of the Lock Plan crash, found and fixed.** Retail's reply carries rows **0..16**, seventeen of them: the first has

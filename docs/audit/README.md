@@ -15,9 +15,9 @@ both copies are kept, because both were written.
 | [`03-phases-100-149.md`](03-phases-100-149.md) | 100–149 | 42 |
 | [`04-phases-150-199.md`](04-phases-150-199.md) | 150–176 | 23 |
 | [`05-phases-200-240.md`](05-phases-200-240.md) | 205–240 | 24 |
-| [`06-phases-241-332.md`](06-phases-241-332.md) | 241–355 | 108 |
+| [`06-phases-241-332.md`](06-phases-241-332.md) | 241–356 | 109 |
 
-Total: **278 chapter headings** across the six era files — 49 + 32 + 42 + 23 + 24 + 108, counted with
+Total: **279 chapter headings** across the six era files — 49 + 32 + 42 + 23 + 24 + 109, counted with
 `grep -cE '^## (Phase|Phases)'`. The `06` file is named `241-332` because it kept growing past its original
 300 ceiling; the earlier "193 / 194 / 201 chapters" figures were inflated by a `06` row that claimed 23–24
 chapters while the file held 17.
@@ -329,6 +329,7 @@ chapters while the file held 17.
 | 353 | Reverted: the suit plan decides the set effect again (P351's per-drop draw removed) | 5985 |
 | 354 | Placeholder plan rows rejected — an empty attribute list crashes the client's handler | 6009 |
 | 355 | Row 0 is the "No Set Effects" plan row — 17 rows, and its absence crashed the dialog | 6043 |
+| 356 | The Lock Plan set list is the account's collection — seeding one piece per set restores it | 6076 |
 
 *Line numbers verified 2026-10-29. The six anchors for 250–262 previously read 6–10, which pointed into Phase
 241; the Phase 263 row added by `44760bc` also carried `6` and is now `940`.*
