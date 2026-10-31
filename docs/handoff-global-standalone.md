@@ -9,18 +9,21 @@ Last updated: 2026-10-31 (after Phase 354 — placeholder plan rows crash the cl
 to the retail-shaped 16 rows with rules only where the operator set them).
 **`docs/target-study-rewards.md`** — read it before touching anything in the Supply/Target Study path.
 
-## Resume here — 2026-10-31 (P356: the Lock Plan set list is the account's collection — fixed by seeding)
+## Resume here — 2026-10-31 (P356: the set list is the account's collection — the SEED WAS REVERTED)
 
 **Closed.** A card exists per set effect **present in the inventory**, with the owned count beside it — proven by inserting
 two attachments of unowned powers and watching the dialog go **2 → 4 cards**. An empty inventory lists all 33 because the
 client falls back to the catalogue with nothing to derive from. Retail looks complete because a played-in account spans
 nearly every effect; the emulator's account is fresh and, since P353, deliberately Burn-only.
 
-**Remedy (shipped):** `scripts/seed-set-effects.cmd` → `seed-set-effects.sql` grants **one attachment per power 1–33**, idempotent,
-one shared roll (only `Field5` is read for the card). Account now holds 176 attachments spanning powers **0–33**, so every card
-the dialog can show is present and a plan can be written for any of them, including "No Set Effects" (row 0).
+**The seed was a bad call and is reverted.** Granting one attachment per power filled the inventory with 30 fake pieces that
+render as broken tiles (duplicate art, empty badge, set effects paired with definitions that are not theirs — powers 17–33
+belong to a different suit plan). All 32 rows were deleted; account is back to **144 attachments at powers 0 and 8**, and
+`scripts/seed-set-effects.{cmd,sql}` are removed. **Do not re-add fabricated stock to populate a UI.**
 
-**Remove with** `DELETE FROM "WeaponMods" WHERE "Uid" = 32049064118573;`.
+**Open decision for the operator:** accept the list as the collection it is (one card per owned set effect), or let a minority
+of drops land off-plan so a Burn-focused account still accumulates other sets over time, the way a retail account did. The
+second is the only option that widens the list with *real* items.
 
 **Do not re-investigate this as a plan-reply bug.** Seventeen rows, the switch, `PushLockPlan` ordering and the plan rules were
 all excluded across P352–P355; the list never came from a message.
