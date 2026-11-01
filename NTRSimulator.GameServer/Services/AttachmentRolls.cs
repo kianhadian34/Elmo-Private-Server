@@ -147,13 +147,34 @@ namespace NTRSimulator.GameServer.Services
             return string.Join(",", attributes);
         }
 
-        /// <summary>Packs an upgrade roll (tenths of a percent) into the client's `suit` layout.</summary>
-        public static ulong PackSuit(uint crit, uint attack, uint boost) =>
-            crit | ((ulong)attack << 16) | ((ulong)boost << 32);
+        /// <summary>
+        /// Packs a calibration vector (tenths of a percent) into the client's `suit` layout: **one multiplier per
+        /// base-roll word, in the same slot**.
+        /// </summary>
+        /// <remarks>
+        /// The words are positional, not family-typed. Retail's captured bipod
+        /// (`tools/captures/steam3.0-calibration-polarization.pcap`) is a three-attribute definition — base roll
+        /// `0x1D26_0115_092D` = Attack Boost 45 / Attack 21 / Crit Rate 38 — and its two vectors are
+        /// `0x0000_02BC_0384_02BC` (70 / 90 / 70 %) and `0x0000_0320_06A4_00C8` (20 / 170 / 80 %): three attributes,
+        /// three multipliers, the fourth word zero, and the **base roll unchanged**. A four-attribute definition
+        /// (every slot-54 muzzle) therefore needs all four words; writing three leaves its last stat at its base
+        /// value — the operator's "a muzzle only gains 3 stats" report (P369).
+        /// </remarks>
+        public static ulong PackSuit(uint word0, uint word1, uint word2, uint word3 = 0) =>
+            word0 | ((ulong)word1 << 16) | ((ulong)word2 << 32) | ((ulong)word3 << 48);
 
-        /// <summary>Splits a `suit` value into (crit, attack, boost, fourth) tenths. Used by logs and tests.</summary>
-        public static (uint Crit, uint Attack, uint Boost, uint Fourth) UnpackSuit(ulong suit) =>
-            ((uint)(suit & 0xFFFF), (uint)((suit >> 16) & 0xFFFF), (uint)((suit >> 32) & 0xFFFF), (uint)((suit >> 48) & 0xFFFF));
+        /// <summary>Number of populated (non-zero) words in a base roll or a vector, 0–4.</summary>
+        public static int WordCount(ulong roll)
+        {
+            int count = 0;
+            for (int slot = 0; slot < 4; slot++)
+                if (((roll >> (16 * slot)) & 0xFFFF) != 0) count++;
+            return count;
+        }
+
+        /// <summary>Splits a `suit` value into its four 16-bit words (tenths of a percent). Used by logs and tests.</summary>
+        public static (uint Word0, uint Word1, uint Word2, uint Word3) UnpackSuit(ulong suit) =>
+            ((uint)(suit & 0xFFFF), (uint)((suit >> 16) & 0xFFFF), (uint)((suit >> 32) & 0xFFFF), (uint)(suit >> 48));
 
         private sealed record BaseRolls(
             Dictionary<uint, ulong[]> ByDefinition,

@@ -351,8 +351,9 @@ namespace NTRSimulator.GameServer.Handlers
                 return;
             }
 
-            // Roll before charging: a definition with no affix table must not cost the player materials.
-            ulong? suit = AttachmentCalibration.Roll(tableService, mod.WeaponModId);
+            // Roll before charging: a definition with no affix table must not cost the player materials. The base
+            // roll decides how many multipliers the vector needs — a four-stat muzzle gets four (P369).
+            ulong? suit = AttachmentCalibration.Roll(tableService, mod.WeaponModId, mod.Uid);
 
             if (suit is null)
             {

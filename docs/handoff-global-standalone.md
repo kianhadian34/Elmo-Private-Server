@@ -5,9 +5,32 @@
 > 2026-10-29). Claims below written before P241 remain *2.7-era* where they describe message shapes or in-game
 > behaviour; re-verify ids against the running build rather than trusting the phrasing.
 
-Last updated: 2026-11-01 (after Phase 368 — Extreme Calibration answers on `CS_WeaponModAdvanceEnhance` 11058: the
-base stat of every paid row goes to its line and the multiplier to 200 %, uncharged).
+Last updated: 2026-11-01 (after Phase 369 — calibration writes one multiplier per base-roll word, so a four-stat muzzle
+gains all four stats instead of three).
 **`docs/target-study-rewards.md`** — read it before touching anything in the Supply/Target Study path.
+
+## CONTINUE HERE — 2026-11-01 (P369: calibration moves all four stats on a muzzle — one in-game check pending)
+
+**Full record: audit `06-phases-241-332.md` P369.** The wire is verified; the panel is not.
+
+**Cause.** `AttachmentCalibration.Roll` drew a fixed **three** values and `PackSuit` wrote three 16-bit words, while a
+slot-54 muzzle carries **four** attributes in `locked`. The client multiplies base word *i* by vector word *i*, so the
+fourth stat never moved. `AddPoints` (Extreme Calibration) also dropped the fourth word when it repacked.
+
+**Why positional, not family-typed:** retail's captured bipod is a three-attribute definition
+(`WeaponModData.f15 = 53`; base `0x1D26_0115_092D` = Attack Boost 45 / Attack 21 / Crit Rate 38) and its two vectors are
+`[700, 900, 700]` and `[200, 1700, 800]` — three multipliers, fourth word zero, base roll unchanged. The account holds
+**171** four-word attachments; before this phase **none** had a fourth multiplier.
+
+**Fix.** `PackSuit` takes four words; `Roll(tables, stc, baseRoll)` draws one value per populated word, in the same
+slots; `AddPoints` carries and steps word 3; `MaxVector` fills four; `WeaponHandler` accepts key 3 on the Extreme screen.
+
+**Verified on the wire:** probe on attachment **716** (`stc 40114453`, slot 54, base `[30:33, 4:9, 10:26, 1:19]`) →
+suit `[1200, 1300, 1300, 1700]`, persisted, then reverted; a three-attribute probe on **720** → `[2000, 1100, 1200, 0]`,
+also reverted. Build 0 errors / 79 warnings, server gate `200`, 0 `[ERR]`/`[FTL]`, client relaunched.
+
+**Needs the operator:** calibrate one muzzle and confirm **all four** rows move. Attachments already calibrated under the
+old three-word vector keep that vector until they are recalibrated.
 
 ## CONTINUE HERE — 2026-11-01 (P368: Extreme Calibration works — verified in game)
 

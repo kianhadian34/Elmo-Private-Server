@@ -85,7 +85,7 @@ has none of that. The click itself is still refused by the client, so the activa
 | 11064 → 11065 | `CS_GunWeaponModLockUnlock` (padlock toggle) | `GunWeaponHandler.HandleGunWeaponModLockUnlock` | **VERIFIED** |
 | 11144/11146/11147/11148/11150/11152/11154 | the Lock Plan family | `GunWeaponHandler`, `LockGunWeaponHandler` | **VERIFIED** |
 | 12700 → 12701 | `CS_GunWeaponModGetContinuouslyPolarization` | `GunWeaponHandler` | IMPL. |
-| 11073 → 11074 | `CS_GunWeaponModPolarization` (**Calibrate**) | `GunWeaponHandler` + `Services/AttachmentCalibration` | **VERIFIED** (P367) — roll range 100 %–200 % by operator request |
+| 11073 → 11074 | `CS_GunWeaponModPolarization` (**Calibrate**) | `GunWeaponHandler` + `Services/AttachmentCalibration` | **VERIFIED** (P367) — roll range 100 %–200 % by operator request; **one multiplier per base-roll word** since P369, so a four-stat muzzle gains all four |
 | 12702 → 12703 | `CS_GunWeaponModContinuouslyPolarization` (**Confirm** on the success dialog) | `GunWeaponHandler` | **VERIFIED** (P367). Not the Extreme button — see 11058 |
 | 11077 → 11078 | `CS_WeaponModPolarityRollBack` (**Restore**) | `WeaponHandler` (its base owns the message) | **VERIFIED** (P367) — undo from `WeaponMods.PreviousSuit` |
 | 11066 | `CS_GunWeaponModDismantle` | — | **MISSING** |

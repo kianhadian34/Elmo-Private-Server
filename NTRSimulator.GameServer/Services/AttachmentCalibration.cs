@@ -3,17 +3,24 @@ using NTRSimulator.Common.Table;
 namespace NTRSimulator.GameServer.Services
 {
     /// <summary>
-    /// Rolls an attachment's **calibration vector** — `suit` (`GunWeaponMod.f7`), the three orange bars on the
-    /// attachment panel.
+    /// Rolls an attachment's **calibration vector** — `suit` (`GunWeaponMod.f7`), one multiplier per base-roll word.
     /// </summary>
     /// <remarks>
     /// <para>
     /// Decoded from `tools/captures/steam3.0-calibration-polarization.pcap`: the Calibrate button sends
     /// `CS_GunWeaponModPolarization` (11073) with `{ id, items: {8307: n} }` and the server answers
     /// `SC_GunWeaponModPolarization` (11074) with the re-rolled mod. Two calibrations of the same bipod in that
-    /// capture produced `[700, 900, 700]` and `[200, 1700, 800]` — three values in the same space as
-    /// <c>PolarityAffixData</c>'s keys, packed `crit | attack &lt;&lt; 16 | boost &lt;&lt; 32` (tenths of a percent, so
-    /// 700 = 7.0%). The panel in the same capture read +90 attack / +70 crit / +70 boost for the first of them.
+    /// capture produced `[700, 900, 700]` and `[200, 1700, 800]` — three values, matching the three base-roll words
+    /// `[Attack Boost 45, Attack 21, Crit Rate 38]` slot for slot, packed `w0 | w1 &lt;&lt; 16 | w2 &lt;&lt; 32 |
+    /// w3 &lt;&lt; 48` (tenths of a percent, so 700 = 70 %). The panel read +90 attack / +70 crit / +70 boost for the
+    /// first of them.
+    /// </para>
+    /// <para>
+    /// **One multiplier per populated base word, never a fixed three** (P369). The vector is positional: word *i*
+    /// multiplies base word *i*. A slot-54 muzzle carries four attributes, so a three-word vector left its fourth
+    /// stat at its base value — the operator's "calibrating a muzzle only increases 3 stats" report. The count comes
+    /// from the instance's own base roll, so a two-attribute definition gets two values and a four-attribute one gets
+    /// four.
     /// </para>
     /// <para>
     /// The affix group (<c>WeaponModData.PolarityAffix</c> → <c>PolarityAffixData</c>) is what makes a definition
@@ -42,8 +49,16 @@ namespace NTRSimulator.GameServer.Services
         /// <summary>Retail's values are multiples of 100, i.e. 10 % steps; keep the same grid.</summary>
         private const uint GridStep = 100;
 
-        /// <summary>The packed vector for one calibration, or <c>null</c> when the tables cannot describe it.</summary>
-        public static ulong? Roll(ITableService tables, uint stcId)
+        /// <summary>
+        /// The packed vector for one calibration, or <c>null</c> when the tables cannot describe it.
+        /// </summary>
+        /// <param name="tables">Table service, for the definition and its affix ladder.</param>
+        /// <param name="stcId">The attachment definition.</param>
+        /// <param name="baseRoll">
+        /// The instance's base roll (`WeaponMods.Uid`, the wire's `locked`). Its populated words decide how many
+        /// multipliers the vector needs and which slots they occupy.
+        /// </param>
+        public static ulong? Roll(ITableService tables, uint stcId, ulong baseRoll)
         {
             WeaponModData? definition = tables.GetTable<WeaponModData>().FirstOrDefault(row => row.Id == stcId);
             if (definition is null) return null;
@@ -59,18 +74,40 @@ namespace NTRSimulator.GameServer.Services
             // remarks — the operator asked for a 100 %..200 % floor so every roll is an upgrade).
             if (Parse(affixes.PolarityValue).Count == 0) return null;
 
+            // **One multiplier per populated base word, in the same slot** (P369). The vector is positional: word i
+            // multiplies base word i, so a four-attribute muzzle needs four values. Drawing a fixed three is what
+            // left the fourth stat at its base value on every slot-54 attachment.
+            uint[] vector = new uint[4];
+
+            for (int slot = 0; slot < 4; slot++)
+            {
+                if (((baseRoll >> (16 * slot)) & 0xFFFF) == 0) continue;
+
+                vector[slot] = DrawWithinRange();
+            }
+
+            // Legacy rows can carry a zero base roll (pre-P343 fixtures). Keep the old three-value shape so
+            // calibration still does something visible rather than writing an empty vector.
+            if (AttachmentRolls.WordCount(baseRoll) == 0)
+            {
+                vector[0] = DrawWithinRange();
+                vector[1] = DrawWithinRange();
+                vector[2] = DrawWithinRange();
+            }
+
             // Packing lives in `AttachmentRolls` — it reproduces both retail vectors exactly
             // (`PackSuit(700, 900, 700) == 3006536090300`), so there is one definition of the word order.
-            return AttachmentRolls.PackSuit(DrawWithinRange(), DrawWithinRange(), DrawWithinRange());
+            return AttachmentRolls.PackSuit(vector[0], vector[1], vector[2], vector[3]);
         }
 
         /// <summary>
-        /// The maximum vector: every affix at <see cref="MaxPercent"/>. **Extreme Calibration** hands this out instead
+        /// The maximum vector: every word at <see cref="MaxPercent"/>. **Extreme Calibration** hands this out instead
         /// of a roll — the operator's rule is that a Targeting Calibration Chip maxes the attachment with no RNG
         /// (P368).
         /// </summary>
         public static ulong MaxVector() => AttachmentRolls.PackSuit(
-            MaxPercent * UnitsPerPercent, MaxPercent * UnitsPerPercent, MaxPercent * UnitsPerPercent);
+            MaxPercent * UnitsPerPercent, MaxPercent * UnitsPerPercent,
+            MaxPercent * UnitsPerPercent, MaxPercent * UnitsPerPercent);
 
         /// <summary>
         /// Percentage points one Targeting Calibration Chip adds. The operator's screenshot pins it: 110 % + 9 chips
@@ -83,22 +120,25 @@ namespace NTRSimulator.GameServer.Services
         /// <see cref="MaxPercent"/> — one Targeting Calibration Chip's worth of progress (P368).
         /// </summary>
         /// <param name="suit">The packed vector.</param>
-        /// <param name="slot">0 = crit, 1 = attack (the defence bar), 2 = boost (health).</param>
+        /// <param name="slot">Word index, 0–3 — the same index the base roll uses.</param>
         /// <param name="points">Percentage points to add, e.g. 10 for one chip.</param>
         public static ulong AddPoints(ulong suit, int slot, uint points)
         {
-            (uint crit, uint attack, uint boost, uint fourth) = AttachmentRolls.UnpackSuit(suit);
+            // Every word is carried through: dropping the fourth is what let Extreme Calibration wipe a muzzle's
+            // last multiplier (P369), the same defect class as the three-value roll.
+            (uint word0, uint word1, uint word2, uint word3) = AttachmentRolls.UnpackSuit(suit);
 
             uint ceiling = MaxPercent * UnitsPerPercent;
 
             switch (slot)
             {
-                case 0: crit = Math.Min(ceiling, crit + points * UnitsPerPercent); break;
-                case 1: attack = Math.Min(ceiling, attack + points * UnitsPerPercent); break;
-                case 2: boost = Math.Min(ceiling, boost + points * UnitsPerPercent); break;
+                case 0: word0 = Math.Min(ceiling, word0 + points * UnitsPerPercent); break;
+                case 1: word1 = Math.Min(ceiling, word1 + points * UnitsPerPercent); break;
+                case 2: word2 = Math.Min(ceiling, word2 + points * UnitsPerPercent); break;
+                case 3: word3 = Math.Min(ceiling, word3 + points * UnitsPerPercent); break;
             }
 
-            return AttachmentRolls.PackSuit(crit, attack, boost);
+            return AttachmentRolls.PackSuit(word0, word1, word2, word3);
         }
 
         /// <summary>One affix value, uniform over the inclusive 100 %–200 % grid.</summary>

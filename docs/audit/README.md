@@ -343,6 +343,7 @@ chapters while the file held 17.
 | **366** | **The Common Key node is FIXED: field 47 paints it, and the activation is derived from a complete spine** | **6823** |
 | **367** | **Attachment calibration works — roll, Confirm, Restore — with a 100 %–200 % floor** | **6917** |
 | **368** | **Extreme Calibration: the button is `AdvanceEnhance` 11058, the base stat climbs to its line, the multiplier to 200 %** | **7009** |
+| **369** | **Calibration: one multiplier per base-roll word — a muzzle's fourth stat now moves too** | **7100** |
 
 *Line numbers verified 2026-10-29. The six anchors for 250–262 previously read 6–10, which pointed into Phase
 241; the Phase 263 row added by `44760bc` also carried `6` and is now `940`.*

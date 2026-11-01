@@ -316,7 +316,7 @@ A `GunWeaponMod` is a definition plus **instance data**, and the stat block live
 |---|---|---|
 | `stc_id` (f2) | definition only: set, slot, tier, icon | — |
 | `locked` (f3) | **base stat roll**, 4 × uint16 **`attr << 8 \| value`** — high byte = **attribute id**, low byte = the roll (P347 correction of the earlier `statId*100 + roll%` reading, which produced ids such as 74/77/84 that no client table uses); the stock RNG (same cap, different landing) | random 64-bit ⇒ tile with **no stats and no set** |
-| `suit` (f7) | **calibration** vector: `crit \| attack<<16 \| boost<<32`, tenths of a %; `base × (1 + pct)` | — |
+| `suit` (f7) | **calibration** vector: **one 16-bit multiplier per base-roll word, in the same slot** (word *i* multiplies `locked` word *i*); tenths of a %, `base × (1 + pct)`. A three-attribute row uses three words and leaves the fourth 0 — retail's captured bipod does exactly that; a four-attribute muzzle uses all four (P369) | — |
 | `mod_suit_power_id` (f4) | plan id; on a calibrated instance only {1,2,3,7,8,9,10,11,12,16} | blank tile |
 | `exp` (f6) | always 1 once a vector is present | blank tile |
 
@@ -340,8 +340,11 @@ calibrated instances is wrong even when the stats render.
 - **Calibration is implemented (P367).** `Services/AttachmentCalibration` rolls the vector and
   `GunWeaponHandler.HandleGunWeaponModPolarization` answers 11073, charges the crystal map the client sends and returns
   the re-rolled mod. The success dialog's Confirm (12702) and Restore (11077) are handled too; the undo lives in
-  `WeaponMods.PreviousSuit`. **Deliberate deviation:** the roll is uniform over **100 %–200 %** (every calibration
-  doubles-to-triples the stat) instead of retail's weighted 10 %–200 % ladder, at the operator's request.
+  `WeaponMods.PreviousSuit`. **One multiplier per base-roll word (P369):** the roll draws as many values as the
+  instance's `locked` roll has populated words and packs them in the same slots — three for a sight, **four for a
+  muzzle**. The earlier fixed three left a muzzle's fourth stat at its base value. **Deliberate deviation:** the roll is
+  uniform over **100 %–200 %** (every calibration doubles-to-triples the stat) instead of retail's weighted 10 %–200 %
+  ladder, at the operator's request.
 
 ### Auto Mode is a raid (§10a)
 

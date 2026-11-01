@@ -69,8 +69,9 @@ namespace NTRSimulator.GameServer.Handlers
                 // The key is the vector's own word index, and the naming in `AttachmentRolls` reads it backwards from
                 // the screen: word 0 is the attachment's THIRD row, word 2 its first. Attachment 694 settled it —
                 // words [1100, 1300, 1500] render as Health Boost 110 % / Defense 130 % / Crit Rate 150 %, and the
-                // same click sent keys {2: 10 (Crit), 1: 8 (Defense), 0: 9 (Health)}. So key K → word K.
-                int slot = purchase.Key switch { 0 => 0, 1 => 1, 2 => 2, _ => -1 };
+                // same click sent keys {2: 10 (Crit), 1: 8 (Defense), 0: 9 (Health)}. So key K → word K, including
+                // key 3 on a four-stat muzzle — the row the three-key switch used to drop (P369).
+                int slot = purchase.Key switch { 0 => 0, 1 => 1, 2 => 2, 3 => 3, _ => -1 };
 
                 if (slot < 0)
                 {
