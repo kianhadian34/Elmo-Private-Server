@@ -10,18 +10,25 @@ in-game look is pending. Phase 370's dorm hub is [`dorm.md`](dorm.md); P369's ca
 **`docs/target-study-rewards.md`** — read it before touching anything in the Supply/Target Study path.
 **`docs/dorm.md`** — read it before touching anything in the dormitory.
 
-## CURRENT WORKSTREAM — Dorms (2026-11-01, P371: T-pose fix landed)
+## CURRENT WORKSTREAM — Dorms (2026-11-01, P372: outfit locks fixed)
 
-**What was wrong.** `SC_DormInfo` carried each doll's **battle** costume. A combat suit (`ClothesData.Type == 1`) has no
-dormitory idle timeline, so the client logged `Timeline Model: , Clip: c__Bedroom_0N_Idle` +
-`LoadAsset Failed: …/Player///Animations/c__Bedroom_0N_Idle.anim` and stood the doll in its bind pose. Groza, Nagant and
-Sabrina rendered only because their equipped outfits happened to be `Type 2` (casual).
+**Latest: P372.** Opening **Change Outfit** showed every costume padlocked — not a dorm regression. `CS_Index` made
+`IndexHandler.HandleIndex` throw `Key already exists in map` at `IndexHandler.cs:653` (`Indices[21].Details.Add(...)` on a
+duplicate attachment definition), which killed the **entire** index reply, so the client thought the account owned
+nothing. Fixed: every index loop is now `map[key] = true` (types 21, 60, 61 were still `Add`). Wire: `SC_Index` 9,214 B,
+177 costumes, 338 accessories, 143 attachment definitions, 0 handler failures.
+
+**P371 put the dorm models back.** `SC_DormInfo` had carried each doll's **battle** costume; a combat suit
+(`ClothesData.Type == 1`) has no dormitory idle timeline, so the client logged `Timeline Model: , Clip:
+c__Bedroom_0N_Idle` + `LoadAsset Failed: …/Player///Animations/c__Bedroom_0N_Idle.anim` and left the doll in its bind
+pose. Groza, Nagant and Sabrina rendered only because their equipped outfits happened to be `Type 2` (casual).
 
 **The fix (in tree, wire-verified 20:42).** `DormHandler` sends a casual outfit per doll — the equipped costume when it is
 `Type 2`, else that doll's lowest-id `Type 2` row. All nine owned dolls now go out as `Type 2`
 (`1008→1100804, 1025→1102501, 1043→1104301, 1060→1106001, 1073→1107301, 1078→1107801`, the other three unchanged).
 
-**Needs the operator:** one dorm visit — every doll should animate, none should T-pose.
+**Needs the operator:** open **Change Outfit** — every owned costume should be selectable again; the dorm models are
+already confirmed back.
 
 **Still the first non-visual question:** the pose list (`dorm.md` §5). Its unlock ids are in the login `SC_CountSection`;
 no in-game read since P365.

@@ -128,6 +128,10 @@ Drops and the reward chain: [`target-study-rewards.md`](target-study-rewards.md)
 3. Confirm the id's owner class in the generated base — a `NotImplementedException` from `…HandlerBase` is swallowed by the
    dispatcher (see `docs/audit/` P324 and P344 for two worked examples).
 4. Cross-check the id in §1 above: if it is **MISSING**, implement the reply (even for a refusal — silence is a hang).
+5. **A whole catalogue locked or empty is a thrown reply, not a payload bug.** Grep the server log for
+   `Handler … failed for MsgCs…`; a `MapField.Add` on a duplicate id kills the message before it is sent (P372:
+   `SC_Index` type 21, 720 attachments over 143 definitions, every outfit padlocked). Every ownership/index map must be
+   written `map[key] = value`.
 
 The client's own `Player.log` (`%LOCALAPPDATA%Low/SunBorn/EXILIUM/Player.log`) names the handler when the fault is a crash
 rather than a hang (`DGBJPKONJHD(UInt16, IMessage)` in the stack is the packet dispatcher).

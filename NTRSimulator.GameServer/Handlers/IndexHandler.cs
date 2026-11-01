@@ -629,8 +629,11 @@ namespace NTRSimulator.GameServer.Handlers
                 scIndex.Indices[20].Details[weapon.WeaponId] = true;
             }
 
-            // Index assignments are idempotent on purpose: with every costume granted (P154) a duplicate
-            // id here would throw on Add and take the whole index response down.
+            // Index assignments are idempotent on purpose: with every costume granted (P154) and every rolled
+            // attachment kept as its own instance (P342), a duplicate id here throws `Key already exists in map`
+            // on MapField.Add and takes the WHOLE index response down — the client then thinks the account owns
+            // no dolls, weapons, costumes or accessories, and every outfit in the refitting room renders locked
+            // (P372: 720 attachments, ~80 definitions, so duplicates are guaranteed).
             foreach (CostumeEntity costume in inventoryService.GetPlayerInventory<CostumeEntity>(connection.Account.Uid))
             {
                 scIndex.Indices[13].Details[costume.CostumeId] = true;
@@ -650,17 +653,18 @@ namespace NTRSimulator.GameServer.Handlers
 
             foreach (WeaponModEntity weaponMod in inventoryService.GetPlayerInventory<WeaponModEntity>(connection.Account.Uid))
             {
-                scIndex.Indices[21].Details.Add(weaponMod.WeaponModId, true);
+                // Set semantics: one entry per DEFINITION, not per instance.
+                scIndex.Indices[21].Details[weaponMod.WeaponModId] = true;
             }
 
             foreach (WeaponSkinEntity weaponSkin in inventoryService.GetPlayerInventory<WeaponSkinEntity>(connection.Account.Uid))
             {
-                scIndex.Indices[60].Details.Add(weaponSkin.WeaponSkinId, true);
+                scIndex.Indices[60].Details[weaponSkin.WeaponSkinId] = true;
             }
 
             foreach (WeaponModSkinEntity weaponModSkin in inventoryService.GetPlayerInventory<WeaponModSkinEntity>(connection.Account.Uid))
             {
-               scIndex.Indices[61].Details.Add(weaponModSkin.WeaponModSkinId, true);
+               scIndex.Indices[61].Details[weaponModSkin.WeaponModSkinId] = true;
             }
 
             foreach (ItemEntity item in inventoryService.GetPlayerInventory<ItemEntity>(connection.Account.Uid))
