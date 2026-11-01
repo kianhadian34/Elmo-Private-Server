@@ -37,8 +37,8 @@ list when a claim fires, so the node and belt update without a relog.
 server performs the activation on the doll's behalf at the moment the spine completes. Wire state for a completed doll
 is identical to retail's. Do not re-introduce the blanket grant, and do not set `f47` early — P225's shortcut.
 
-**Not verified:** completing a doll end-to-end *while connected*; the push path is implemented but was not exercised
-mid-session in this phase.
+**Verified mid-session (operator, 2026-11-01):** a freshly acquired doll can be walked through every Helix node in one
+session — key claimed, node lit, no relog. That covers the push path (`PushRoster` + `PushKeyList`).
 
 ## CONTINUE HERE — 2026-11-01 (P365: a doll drawn mid-session is level 1 immediately — CLOSED, verified in game)
 
