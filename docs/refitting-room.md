@@ -47,9 +47,10 @@ a shape retail does not send (usually empty); **MISSING** = no override exists, 
 | 11191 | `CS_PublicTalentItemLevelUp` | — | **MISSING** |
 | 11148/11150/11152/11154 | lock-plan editing (attachments) | `GunWeaponHandler` / `LockGunWeaponHandler` | **VERIFIED** (P347–P362) |
 
-Full record: [`neural-helix.md`](neural-helix.md). The **Common Key node `#-02` is brute-forced, not earned** — every owned
-doll gets the key plus field 44; the node bit stays off, so its own effect never applies. Do not report the column as
-working (§12 of that document).
+Full record: [`neural-helix.md`](neural-helix.md). The **Common Key node `#-02` is FIXED (P366)** — when every spine
+tier is active the server activates the node, sets `f44` and `f47`, and the key appears in the belt; an unfinished doll
+has none of that. The click itself is still refused by the client, so the activation is derived rather than clicked
+(§12 of that document).
 
 ### 1.3 Keys — the three rings
 
@@ -139,7 +140,7 @@ rather than a hang (`DGBJPKONJHD(UInt16, IMessage)` in the stack is the packet d
 | 2 | Attachments → weapon | **Equip** spins for ever | 11068 `CS_GunWeaponModBelong` has no handler; this is the only path that fills `Weapons.EquippedModIds` |
 | 3 | Weapons | dismantle / break / evolution / polarization / compose all silent | 11024, 11029, 11033, 11034, 11036/11038, 11040 unimplemented |
 | 4 | Pattern Remoulder | 41 unowned plugins, every action hangs | 41 hardcoded entries + 12 unimplemented messages (§1.6) |
-| 5 | Neural Helix | `GunSpTalentLvUp` (11187) and `PublicTalentItemLevelUp` (11191) hang | unimplemented; the `#-02` Common Key node is brute-forced by design |
+| 5 | Neural Helix | `GunSpTalentLvUp` (11187) and `PublicTalentItemLevelUp` (11191) hang | unimplemented. The `#-02` Common Key node itself is no longer open — fixed in P366 |
 | 6 | Dolls | dorm poses stay padlocked above their printed level | the pose gate is **not** the counter system (`docs/player-counters.md` §5.7) and not in any table we can read; needs a retail capture of the panel opening with the pose unlocked |
 
 ---

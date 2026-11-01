@@ -30,7 +30,7 @@ Status at time of writing (2026-10-29, client `SUNBORN 3.0.5400`; the arc itself
 > |---|---|
 > | Helix panel, activation, relog restore | **working** — the two mechanisms are §3 (which nodes are offered) and §7 (which are active) |
 > | Keys — Fixed / Common / Peak rings, install + uninstall | **working** (§12–§13); a universal Common Key lives in one ring at a time and both dolls are repainted on a move |
-> | `#-02` Common Key node | **brute-forced, not earned** — field 44 + a key in the inventory, node bit stays off (§12). Do not report the column as working |
+> | `#-02` Common Key node | **FIXED in P366, verified in game** — when every spine tier is active the server activates the node and sends `f44` + `f47`; it renders gold/Claimed and the key lands in the belt. An unfinished doll gets none of it. The client still refuses the *click*, so the activation is derived (§12) |
 > | `CS_LockGunPublicTalentItem` (11189) | **implemented** since P347 (`GunHandler.HandleLockGunPublicTalentItem`) — §11.3 below still listed it as missing |
 > | `CS_GunSpTalentLvUp` (11187), `CS_PublicTalentItemLevelUp` (11191), `CS_GunTalentReset` (11118) | **still unimplemented** — each hangs the client on click |
 > | A doll **drawn mid-session** | **fixed in P365, verified in game** — the achievement map *and* `SC_LobbyGetGunSetting` (the room's doll rail) are pushed in the draw reply, so neither her Helix nor her card waits for a relog. The map is the gate; no level is compared |
@@ -109,7 +109,7 @@ Relevant `Gun` fields (the doll record):
 |---|---|---|
 | `talent_tree` | 46 | `map<uint64, uint32>` — node point id → level. **Stored by this server, but retail never sends it and the client does not use it to restore activation** (§7.1) |
 | `gun_talent_consume` | 35 | `map<uint32, uint32>` — per-node consumed resources |
-| `is_all_talnet_unlock` | 47 | bool — blanket "every node available" switch, not progression state |
+| `is_all_talnet_unlock` | 47 | bool — **what paints the key nodes**: retail sets it on dolls whose tree is complete (1048 14/14, 1069 13/13) and not before; setting it early is what P225's shortcut did, and it is why the key column read "unlocked" for everyone (§12) |
 | `public_talent_skill_items` | 43 | plug-in item ids |
 | `public_talent_skill_items_uid` | 45 | plug-in instance ids |
 | `is_get_public_talent_skill_item` | 44 | bool |
@@ -388,7 +388,8 @@ change — `GunHandler.HandleGuns`, `LoginHandler` (roster push **and** `SC_NewG
 post-draw roster, `StageHandler`'s lineup and the `/inventory` command — because a partial fix moves the
 symptom instead of removing it.
 
-Deliberately **not** touched: `IsAllTalentUnlock` (still `false` on every doll), the counter emitters, and
+Deliberately **not** touched: `IsAllTalentUnlock` (still `false` on every doll at that point — since P366 it is
+`true` only for dolls whose tree is complete), the counter emitters, and
 the activation reply. This is one variable.
 
 ### 7.6 Verification, in order
@@ -664,15 +665,18 @@ neutral no-op — it is a hang.
 
 Build: 0 errors (after stopping the running server, which had the output DLL locked).
 
-## 12 — The Common Key column (`#-02`, `#-03`): what it is, what we send, and the one thing we cannot do
+## 12 — The Common Key column (`#-02`, `#-03`): what it is, what we send, and the rule that unlocks it
 
-> **STATUS: DEFERRED — the Common Key unlock is BRUTE-FORCED, not fixed.**
-> `#-02` cannot be activated: the client refuses it with "Must unlock all previous nodes" no matter how correct our
-> state is, and that check lives in IL2CPP code we cannot read (Phases 258–259). The node bit stays **off**. What we
-> shipped instead is a forced grant: every owned doll is handed its Common Key in the key inventory and gets field 44
-> set, so the column reads *Claimed* and the key is usable. That is a workaround, not parity — the node's own effect
-> will not apply. Do not report the column as working, and do not "fix" it by tightening the grant. Revisit only if
-> the client's IL ever becomes readable.
+> **STATUS: FIXED (P366, verified in game).** The column works: with every spine tier active the doll's Common Key node
+> renders gold with a *Claimed* badge, the key appears in the Key Regulation belt, and its effect applies.
+> The paint input is **field 47 `is_all_talnet_unlock`** — retail sends it only for completed trees (1048 14/14, 1069
+> 13/13) and it is what marks the key node claimed; the mask bit and `f44` alone paint nothing (measured one variable at
+> a time, 2026-11-01).
+> The client still refuses the node's **click** ("Must unlock all previous nodes", IL2CPP, Phases 258–259), so
+> `TalentKeyClaims` performs the activation the rule entitles the doll to: complete spine → key node active + `f44` +
+> `f47`. Inside `SC_PublicTalentSkillItems` a key is listed only for dolls whose `f44` is set, which is why an
+> unfinished doll now carries no key at all. The old blanket grant (every doll, at login) is **gone** and must not
+> return — it is what made a freshly drawn doll read "Claimed" with an empty tree.
 
 ### The fields involved
 
@@ -694,19 +698,20 @@ Ownership and installation are kept strictly apart:
 
 | Piece | Behaviour |
 |---|---|
-| `Gun` 44 `is_get_public_talent_skill_item` | set for **every owned doll** — this is the "unlocked / Claimed" flag |
+| `Gun` 44 `is_get_public_talent_skill_item` | **derived, not granted**: true only when the doll's Common Key node is active, which the server reaches by completing the spine (P366) |
 | `Gun` 43 / 45 (equip list) | **never written by the server**; only the player's install action writes it |
-| `SC_PublicTalentSkillItems` | the key **inventory**: every doll's Common Key plus anything the player has installed. The Expansion Key is **not** listed — it lives only in field 52 (retail: 0 of 119 ids are in the 920xxx range) |
+| `SC_PublicTalentSkillItems` | the key **inventory**: a doll's Common Key **only if her `f44` is set**, plus anything the player has installed. The Expansion Key is **not** listed — it lives only in field 52 (retail: 0 of 119 ids are in the 920xxx range) |
 | `HandleLockGunPublicTalentItem` (11189) | the player's install/uninstall — persists the slot in field 43/45 (arrays replaced, not mutated, or EF sees no change) |
 
 Earlier revisions got this wrong twice: field 42 filled from activated Fixed Key nodes silently **equipped** three
 fixed keys, and field 43 filled from the Common Key grant silently **equipped** the common key. Both writes are gone.
 
-### The blocker, stated precisely
+### What was tried and did not work (kept so nobody repeats it)
 
-`#-02` (`1005007001`, `PointType 4`, no unlock condition) refuses activation with **"Must unlock all previous
-nodes"** even when all twelve of its predecessors are active (mask `4095`, all painted) and every other state we
-control matches retail. Varied one at a time against a live client, with no effect on that message:
+`#-02` (`1005007001`, `PointType 4`, no unlock condition) refuses a **click** with **"Must unlock all previous
+nodes"** even when all twelve of its predecessors are active (mask `4095`, all painted). Each of these was varied
+alone against a live client and none of them changed that message — the resolution is in P366 above, and none of these
+was the answer:
 
 | Varied | Result |
 |---|---|
@@ -722,15 +727,18 @@ The check lives in client code. That code cannot be read: the client is **IL2CPP
 (0 of 240), and a 3 GB sweep of live process memory found no decrypted metadata header. Phases 258–259 in the audit
 record each of those with its evidence.
 
-### Consequence to expect in game
+### What happens in game now
 
-`#-02` will read **Claimed — "will come into effect after installation"** and its effect will not apply, because the
-node bit stays off. `#-03` (Expansion Key) is reachable and activatable normally, and its key is recorded when it is.
-That is the agreed end state, not a defect to "fix" by tightening the grant.
+| Doll state | `#-02` renders | Key Regulation belt |
+|---|---|---|
+| spine incomplete | locked, "Must unlock all previous nodes" — the same message as before, but now it is *true* | no key for her |
+| spine complete | **gold ring, "Claimed" badge on the node**, effect applied | her Common Key, installable into any doll's right ring |
+| Expansion node (`#-03`) | the player's own click, available once the Common Key node is active | Peak key enters `Gun` field 52 |
 
-**Deferred, not done.** The unlock is brute-forced: ownership is asserted (field 44 + a key in the inventory) rather
-than earned through an activation the client will accept. Tracked as a known gap in `docs/handoff-global-standalone.md`
-under "Deferred / brute-forced".
+The one deviation left is the *interaction*: retail claims it on a click, this server claims it on the activation that
+completes the spine, because the client will not send that click. The end state on the wire is identical to a completed
+retail doll's — key node in the mask, `f44`, `f47`, key in the account list. Recorded as P366 in
+`docs/audit/06-phases-241-332.md`.
 
 ## 13 — Installing and uninstalling keys (the three rings)
 

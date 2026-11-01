@@ -17,14 +17,19 @@ namespace NTRSimulator.GameServer.Services
     /// account-level <c>SC_PublicTalentSkillItems</c> list, which is why the Key Regulation belt can show them.
     /// </para>
     /// <para>
-    /// <b>Deliberate deviation, chosen by the operator on 2026-10-29:</b> every owned doll receives its Common Key,
-    /// regardless of how much of its tree is active. Retail grants it only once the key node is reached, but this
-    /// server cannot make that node activatable — the client's own "all previous nodes" check refuses it and the
-    /// check lives in protected IL2CPP code (Phases 258/259, documented dead end). Granting the key account-wide is
-    /// the operator's chosen workaround: the key node then reads <b>Claimed</b>, the key is in the key belt, and the
-    /// Expansion Key node behind it is reachable, which is the behaviour the player wants. The key node itself stays
-    /// <b>inactive</b> in <see cref="GunEntity.TalentTree"/>, so no effect is applied and nothing is activated.
-    /// Do not "restore parity" by tightening this back to a completed spine without solving the gate first.
+    /// <b>Solved in P366: the node is not clickable, so the server performs the activation.</b> The client refuses
+    /// the Common Key node with "Must unlock all previous nodes" no matter what the doll's state is, and the check is
+    /// in protected IL2CPP code (Phases 258/259). But the <i>rule</i> is not a mystery any more: retail's completed
+    /// dolls carry the key node <b>active</b> (1048 is 14/14, mask 16383; 1069 is 13/13, mask 8191), alongside
+    /// `is_get_public_talent_skill_item` (f44) and `is_all_talnet_unlock` (f47). So on the doll's behalf this class
+    /// activates the Common Key node the moment the spine is complete, then sets f44 and f47 and leaves the key in the
+    /// account list. Field 47 is what paints the node as claimed — measured in game: a doll with the mask bit and f44
+    /// but without f47 still rendered "Must unlock all previous nodes" (2026-11-01).
+    /// </para>
+    /// <para>
+    /// What this is <b>not</b>: the old blanket grant. Nothing is claimed until every spine node (PointType 1 and 3)
+    /// is active, and a doll with an incomplete tree has f44 and f47 cleared, so her key node stays locked and her
+    /// key is absent from the Key Regulation belt. Do not move the grant back to login for every doll.
     /// </para>
     /// <para>
     /// Neither key <i>equip</i> list is written: field 42 (<c>private_talent_skill_items</c>) and field 43
@@ -40,6 +45,12 @@ namespace NTRSimulator.GameServer.Services
         private const uint CommonKeyBase = 900000;
         private const uint ExpansionKeyBase = 920000;
 
+        /// <summary>`SquadTalentGroupData.PointType` of the node that grants the Common (Universal) Key.</summary>
+        public const uint CommonKeyPointType = 4;
+
+        /// <summary>`SquadTalentGroupData.PointType` of the node that grants the Expansion (Peak) Key.</summary>
+        public const uint ExpansionKeyPointType = 6;
+
         /// <summary>
         /// Applies the claims the doll has earned. Idempotent; returns <c>true</c> when it changed the doll so the
         /// caller can save.
@@ -53,13 +64,64 @@ namespace NTRSimulator.GameServer.Services
 
             bool changed = false;
 
-            // Common Key: every owned doll has it OBTAINED, never equipped. Field 43 is the equip list, so it is
-            // left untouched here; the key reaches the player's key inventory through the account-level
-            // `SC_PublicTalentSkillItems` list, which PublicTalentHandler builds from the table for every doll.
-            if (CommonKey(tables, gun.GunId) is not null && !gun.IsGetPublicTalentSkillItem)
+            List<SquadTalentGroupData> nodes = tables.GetTable<SquadTalentGroupData>()
+                .Where(row => row.SquadTalentTreeGroup / 1000 == talentGun.SquadTalentTreeId)
+                .ToList();
+
+            if (nodes.Count == 0) return false;
+
+            // The spine is every node that is not a key node: PointType 1 and 3 are the enhancement nodes, 4 is the
+            // Common (Universal) Key node and 6 the Expansion (Peak) Key node.
+            bool spineComplete = nodes
+                .Where(node => node.PointType != CommonKeyPointType && node.PointType != ExpansionKeyPointType)
+                .All(node => gun.TalentTree.TryGetValue((ulong)node.PointId, out uint nodeLevel) && nodeLevel > 0);
+
+            if (spineComplete)
             {
-                gun.IsGetPublicTalentSkillItem = true;
-                changed = true;
+                // Retail's completed dolls carry the Common Key node ACTIVE — 1048 is 14/14 (mask 16383) and 1069 is
+                // 13/13 (mask 8191) — together with `is_get_public_talent_skill_item` (f44) and `is_all_talnet_unlock`
+                // (f47). The client refuses the player's click on that node ("Must unlock all previous nodes", an
+                // unreadable IL2CPP check, Phases 258/259), so the server performs the activation the rule entitles
+                // the doll to and sends the state retail reaches: node active in the mask, key claimed, completion
+                // flag set. Field 47 is what actually paints the node as claimed — verified in game 2026-11-01 with a
+                // doll that had the mask bit and f44 but not f47, and stayed locked (P366).
+                foreach (SquadTalentGroupData node in nodes.Where(node => node.PointType == CommonKeyPointType))
+                {
+                    if (gun.TalentTree.TryGetValue((ulong)node.PointId, out uint nodeLevel) && nodeLevel > 0) continue;
+
+                    Dictionary<ulong, uint> withKeyNode = new(gun.TalentTree) { [(ulong)node.PointId] = 1 };
+                    gun.TalentTree = withKeyNode;
+                    changed = true;
+                }
+
+                if (!gun.IsGetPublicTalentSkillItem && CommonKey(tables, gun.GunId) is not null)
+                {
+                    gun.IsGetPublicTalentSkillItem = true;
+                    changed = true;
+                }
+
+                if (!gun.IsAllTalentUnlock)
+                {
+                    gun.IsAllTalentUnlock = true;
+                    changed = true;
+                }
+            }
+            else
+            {
+                // An incomplete spine owns no key and is not a completed tree. Clearing these is what keeps a fresh
+                // doll honest: before P366 every doll carried f44 from login, which made `#-02` read "Claimed" on
+                // dolls that had never unlocked a single node.
+                if (gun.IsGetPublicTalentSkillItem)
+                {
+                    gun.IsGetPublicTalentSkillItem = false;
+                    changed = true;
+                }
+
+                if (gun.IsAllTalentUnlock)
+                {
+                    gun.IsAllTalentUnlock = false;
+                    changed = true;
+                }
             }
 
             return changed;

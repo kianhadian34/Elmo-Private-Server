@@ -196,6 +196,12 @@ is modelled. Recorded here so the trade-off is explicit: a readable Helix with f
 > `Gun.DKKBDFJPOOA`, field 51). The counter *values* remain eliminated as the pose gate (§5.7 stands); the achievement *map*
 > is a different structure in the same message.
 
+> **Second correction (2026-11-01, audit P366).** `IsAllTalentUnlock` is **not** a global switch to keep false. Retail
+> sends it `true` on exactly the dolls whose Helix tree is complete (1048 14/14, 1069 13/13) and on none of the partial
+> ones, and it is the field that paints a **claimed key node**. `TalentKeyClaims` now sets it when the spine completes
+> (together with the Common Key node and `f44`) and clears it otherwise, so a doll reads `IsAllTalentUnlock = true` only
+> when nothing is left to unlock. Setting it early — P225 — is what unlocked Common Keys for everyone.
+
 ### 5.9 — the two unearned "Fixed Keys" (my doing, reverted)
 
 The Key screen showed Groza holding two **Fixed Keys** she never earned. Cause, established by elimination:

@@ -90,8 +90,14 @@ namespace NTRSimulator.GameServer.Handlers
             }
 
             // Pass 2: owned but not installed — unbound, so the player can put them into any doll's ring.
+            //
+            // Ownership is the doll's own claim flag (field 44), which `TalentKeyClaims` now derives from the Common Key
+            // node being active. A doll whose Helix has not reached that node owns no key, so nothing is listed for
+            // her: the previous unconditional listing is what put every doll's key in the belt at login (P255/P366).
             foreach (GunEntity gun in dolls)
             {
+                if (!gun.IsGetPublicTalentSkillItem) continue;
+
                 if (TalentKeyClaims.CommonKey(tableService, gun.GunId) is uint commonKey)
                 {
                     Add(commonKey, TalentKeyClaims.InstanceId(gun.GunId, commonKey, 0xB000000000000000UL), 0);

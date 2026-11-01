@@ -581,7 +581,9 @@ namespace NTRSimulator.GameServer.Handlers
 
             // The node also claims its key: Fixed Key nodes put an id in the doll's private list, the Common /
             // Expansion Key nodes fill the public slots. Recorded only for nodes that are actually active.
-            if (TalentKeyClaims.Apply(tableService, gun)) db.SaveChanges();
+            bool claimed = TalentKeyClaims.Apply(tableService, gun);
+
+            if (claimed) db.SaveChanges();
 
             Log.Information("GunTalentLvUp: doll {Doll} node {Point} -> level {Level} ({Count} node(s) unlocked)",
                 gun.GunId, pointId, level, gun.TalentTree.Count);
@@ -608,6 +610,16 @@ namespace NTRSimulator.GameServer.Handlers
             // Retail follows the reply with the cost confirmation (steam7: 11202 + 11212); the client uses it to
             // update the displayed material counts and to repaint the node. See PushTalentCost.
             PushTalentCost(connection, node.Cost, items);
+
+            if (claimed)
+            {
+                // A claim changed the doll record itself — f44/f47, plus the Common Key node when this activation
+                // completed the spine. The node, the ring and the key belt all render from messages rather than from
+                // the activation reply, so without these two pushes the key column only came right after a relog
+                // (P366).
+                PushRoster(connection);
+                PushKeyList(connection);
+            }
         }
 
         /// <summary>Highest expansion tier: tier 1 caps at level 20, tier 5 at 60.</summary>

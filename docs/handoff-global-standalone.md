@@ -9,6 +9,37 @@ Last updated: 2026-10-31 (after Phase 354 — placeholder plan rows crash the cl
 to the retail-shaped 16 rows with rules only where the operator set them).
 **`docs/target-study-rewards.md`** — read it before touching anything in the Supply/Target Study path.
 
+## CONTINUE HERE — 2026-11-01 (P366: the Common Key node is FIXED — verified in game)
+
+**Full record: audit `06-phases-241-332.md` P366.** The `#-02` Common Key column now works: gold ring, *Claimed* badge,
+key in the Key Regulation belt, effect applied — on any doll whose spine is complete.
+
+**What decides it.** Field **47 `is_all_talnet_unlock`** paints a claimed key node. The mask bit (`f51`) and the claim
+flag (`f44`) alone paint nothing — measured one variable at a time on a completed doll. Retail sets `f47` only on
+completed trees (1048 14/14 mask 16383, 1069 13/13 mask 8191) and on no partial doll.
+
+**Two grants existed, and only one was known.** `TalentKeyClaims` set `f44` at login *and*
+`ProtoExtensions.ToProtoGunCharacter` forced it again in the projection, which is why fixing the first left the column
+reading "Claimed" on a freshly drawn doll. The projection override is gone; `f44` now comes from the entity.
+
+**The rule** (`TalentKeyClaims.Apply`, idempotent, runs at login and after every node activation):
+
+```
+spine complete (every PointType 1/3 node active)?
+  yes → activate the Common Key node (PointType 4) + f44 + f47
+  no  → f44 = false, f47 = false   (no key in the belt, node stays locked)
+```
+
+`SC_PublicTalentSkillItems` lists a key only when `f44` is set, and `HandleGunTalentLvUp` pushes `SC_Guns` + the key
+list when a claim fires, so the node and belt update without a relog.
+
+**Deviation left, deliberately:** the client still refuses the *click* on that node (IL2CPP, Phases 258/259), so the
+server performs the activation on the doll's behalf at the moment the spine completes. Wire state for a completed doll
+is identical to retail's. Do not re-introduce the blanket grant, and do not set `f47` early — P225's shortcut.
+
+**Not verified:** completing a doll end-to-end *while connected*; the push path is implemented but was not exercised
+mid-session in this phase.
+
 ## CONTINUE HERE — 2026-11-01 (P365: a doll drawn mid-session is level 1 immediately — CLOSED, verified in game)
 
 **Full record: audit `06-phases-241-332.md` P365 (§1–§5 the Helix, §6 the rail).** Verified in game by the operator: the
@@ -730,8 +761,9 @@ Full backup with a **proven** restore: `scratch/p153/ntr-FULL-20261030-1253.dump
 [`docs/tools/`](tools/README.md) is the documentation. The capture arming tool
 (`python tools/capture/capture.py probe|arm|mark|status|stop|self-test`) refuses invalid sessions before they are
 taken; the decoder (`gf2cap`, with a coverage verdict) and the framing sweep are **specified, not implemented**.
-The Helix work stands where P262/P263 left it — the three key rings work, the Common Key node is deferred and
-brute-forced, and the level-gated text (dorm poses, Pattern Remoulder) is still open. The `2.7 -> 3.0.5400`
+The Helix work stands at P366 — the three key rings work **and the Common Key node is fixed** (field 47 paints it;
+the activation is derived from a complete spine). Still open: the level-gated text on dorm poses and the Pattern
+Remoulder. The `2.7 -> 3.0.5400`
 migration is done and login-verified (P241); the ordered playbook for the next client patch is
 [`docs/client-migration.md`](client-migration.md).
 ## Where things stand
@@ -1022,14 +1054,15 @@ Rules that save time:
 
 ## Open issues
 
-### Deferred / brute-forced — do not report as fixed
+### Resolved — was deferred / brute-forced
 
-- **Common Key node `#-02` (`1005007001`) cannot be activated.** The client refuses it with *"Must unlock all
-  previous nodes"* even with all twelve predecessors active (mask `4095`), and the rule lives in IL2CPP code that
-  cannot be read (`ilspycmd` aborts, `global-metadata.dat` is encrypted at rest, a 3 GB live-memory sweep found no
-  decrypted header — audit Phases 258–259). **We force it**: every owned doll gets its Common Key in the key
-  inventory plus field 44 set, so the column reads *Claimed* and the key is installable. The node bit stays **off**,
-  so the node's own effect never applies. This is a workaround, not parity.
+- **Common Key node `#-02` (`1005007001`) — solved in P366, verified in game.** History: the client refuses a *click*
+  on that node with "Must unlock all previous nodes" (IL2CPP, Phases 258–259), so the column was brute-forced for three
+  phases by handing every doll the key and setting `f44` at login. What was missing was **field 47
+  `is_all_talnet_unlock`**: it is what paints a claimed key node, retail sends it only for completed trees, and neither
+  the mask bit nor `f44` alone has any visual effect. `TalentKeyClaims.Apply` now derives the whole column from a
+  completed spine (activate the node, `f44`, `f47`) and clears it for unfinished dolls, so no key is granted at login.
+  The remaining deviation is the interaction only: the server activates the node instead of accepting a click.
 - Everything else about the rings — activation of ordinary nodes, per-slot install/uninstall, cross-doll installation
   of universal keys, live repaint — is real server behaviour and was verified in game.
 
@@ -1511,12 +1544,12 @@ Build 0 errors / 80 warnings (project baseline). Committed and pushed as `a9f895
 | Replies must describe **persisted** state | `db.Entry(gun).Reload()` before replying; the in-memory array and the database disagreed and the ring followed the database |
 | A universal key is **one instance in one ring** | installing it elsewhere must clear the old doll's slot **and** push `SC_Guns` — the ring renders from the doll record, so the doll that lost the key needs a repaint just as much as the one that gained it (Phase 263) |
 
-### Deferred / brute-forced (unchanged, do not report as fixed)
+### Deferred / brute-forced (superseded by P366)
 
-The Common Key **node** `#-02` still cannot be activated — client-side "Must unlock all previous nodes", unreadable
-IL2CPP (Phases 258–259). The server force-grants the key and sets field 44 so the column reads *Claimed*. The node bit
-stays off, its effect never applies. See "Deferred / brute-forced" under Open issues, `docs/neural-helix.md` §12
-status banner, and audit Phase 262.
+This block described the state before P366: the Common Key **node** `#-02` could not be activated, and the key was
+force-granted with `f44` so the column read *Claimed* while the node bit stayed off. **That is fixed** — see the P366
+CONTINUE-HERE block at the top of this file and `docs/neural-helix.md` §12. The interaction is still derived rather than
+clicked, and that is the only part that remains a deviation.
 
 ### Next action when work resumes on this system
 

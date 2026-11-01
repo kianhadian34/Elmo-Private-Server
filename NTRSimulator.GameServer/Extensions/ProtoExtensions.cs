@@ -40,15 +40,12 @@ public static class ProtoExtensions
         proto.PublicTalentSkillItems.AddRange(gun.PublicTalentSkillItems);
         proto.PublicTalentSkillItemsUid.AddRange(gun.PublicTalentSkillItemsUid);
 
-        // Every owned doll is marked as HAVING its public talent skill item (the Common Key) — field 44, which is
-        // what turns the key node into "Claimed". The key itself is served in the account-level
-        // `SC_PublicTalentSkillItems` list (PublicTalentHandler) and is NOT written into field 43 here: 43 is the
-        // equip list the Key Regulation ring renders as installed, and the server must not install keys for the
-        // player. Ensured here as well as in the login reconciliation so a doll obtained mid-session has it at once.
-        if (TalentKeyClaims.CommonKey(tables, gun.GunId) is not null)
-        {
-            proto.IsGetPublicTalentSkillItem = true;
-        }
+        // Field 44 (`is_get_public_talent_skill_item`) is the doll's own claim flag and comes straight from the
+        // entity (assigned above). It used to be forced true here for every doll with a Common Key in the table —
+        // that override is what kept `#-02` reading "Claimed" on dolls that had never unlocked the node, even after
+        // the login reconciliation stopped granting it (P366). Do not restore it: ownership follows the node
+        // (`TalentKeyClaims.Apply`), and the key itself is served in the account-level `SC_PublicTalentSkillItems`
+        // list (PublicTalentHandler) — never written into field 43, which is the equip list the ring renders.
 
         // Mirror retail's key-state lists exactly. The live server sends `f52`, `f59` and `f60` as a
         // single zero for a doll with no keys (retail6 capture, doll 1017), i.e. present-but-empty rather than
