@@ -5,13 +5,13 @@
 > 2026-10-29). Claims below written before P241 remain *2.7-era* where they describe message shapes or in-game
 > behaviour; re-verify ids against the running build rather than trusting the phrasing.
 
-Last updated: 2026-11-01 (after Phase 369 — calibration writes one multiplier per base-roll word, so a four-stat muzzle
-gains all four stats instead of three).
+Last updated: 2026-11-01 (after Phase 369 — calibration writes one multiplier per base-roll word; the operator confirmed
+all four stats move on a muzzle, and the four-row Extreme screen sends key 3).
 **`docs/target-study-rewards.md`** — read it before touching anything in the Supply/Target Study path.
 
-## CONTINUE HERE — 2026-11-01 (P369: calibration moves all four stats on a muzzle — one in-game check pending)
+## CONTINUE HERE — 2026-11-01 (P369: calibration moves all four stats on a muzzle — verified in game)
 
-**Full record: audit `06-phases-241-332.md` P369.** The wire is verified; the panel is not.
+**Full record: audit `06-phases-241-332.md` P369.** Verified on the wire and in game.
 
 **Cause.** `AttachmentCalibration.Roll` drew a fixed **three** values and `PackSuit` wrote three 16-bit words, while a
 slot-54 muzzle carries **four** attributes in `locked`. The client multiplies base word *i* by vector word *i*, so the
@@ -29,7 +29,10 @@ slots; `AddPoints` carries and steps word 3; `MaxVector` fills four; `WeaponHand
 suit `[1200, 1300, 1300, 1700]`, persisted, then reverted; a three-attribute probe on **720** → `[2000, 1100, 1200, 0]`,
 also reverted. Build 0 errors / 79 warnings, server gate `200`, 0 `[ERR]`/`[FTL]`, client relaunched.
 
-**Needs the operator:** calibrate one muzzle and confirm **all four** rows move. Attachments already calibrated under the
+**Confirmed in game (operator, 2026-11-01):** on a four-stat muzzle (713, `stc 20223453`) Calibrate gave
+`[1200, 1400, 1800, 2000]`, Restore `[1000, 1700, 1500, 1100]`, a second Calibrate `[1300, 1200, 1500, 1400]`; Extreme
+Calibration then sent `{3:12, 0:10, 1:9, 2:7}` and produced `[2000, 2000, 2000, 2000]` — the four-row Extreme screen is
+real, not inferred. Four-word attachments holding a fourth multiplier went **0 → 1**. Attachments calibrated under the
 old three-word vector keep that vector until they are recalibrated.
 
 ## CONTINUE HERE — 2026-11-01 (P368: Extreme Calibration works — verified in game)

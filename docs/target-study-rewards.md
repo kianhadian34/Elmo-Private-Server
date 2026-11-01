@@ -4,7 +4,8 @@ Everything the server does for **Supply → Targeted Study**, why each piece exi
 Written 2026-10-30 after the feature was made to work end to end (audit Phases 317–326).
 
 > **Status 2026-11-01: functional and operator-confirmed** across all four categories (AR & SG, SMG & MG, RF & BLD, HG) and
-> all 32 missions, together with the attachment Lock Plan (drops, lock evaluation, plan editing, the seventeen-row catalogue).
+> all 32 missions, together with the attachment Lock Plan (drops, lock evaluation, plan editing, the seventeen-row catalogue)
+> and attachment calibration (P367/P369 — a muzzle's four stats all move).
 > "Working as intended until proven otherwise." The only open items are deliberate behaviour changes listed in §8 (the
 > hardcoded ordinary item, and the unused tier-4 half of every drop package) — neither is a defect.
 
@@ -344,7 +345,9 @@ calibrated instances is wrong even when the stats render.
   instance's `locked` roll has populated words and packs them in the same slots — three for a sight, **four for a
   muzzle**. The earlier fixed three left a muzzle's fourth stat at its base value. **Deliberate deviation:** the roll is
   uniform over **100 %–200 %** (every calibration doubles-to-triples the stat) instead of retail's weighted 10 %–200 %
-  ladder, at the operator's request.
+  ladder, at the operator's request. **Verified in game 2026-11-01:** on a four-stat muzzle (attachment 713) Calibrate
+  produced `[1300, 1200, 1500, 1400]`, Restore returned `[1000, 1700, 1500, 1100]`, and Extreme Calibration sent
+  `{3:12, 0:10, 1:9, 2:7}` → `[2000, 2000, 2000, 2000]` — all four rows move.
 
 ### Auto Mode is a raid (§10a)
 
