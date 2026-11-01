@@ -4,20 +4,27 @@ using Serilog;
 namespace NTRSimulator.GameServer.Services
 {
     /// <summary>
-    /// The attachment drop table for the Target Study ladder (`SimCombat` missions 27101–27108), generated from the
-    /// client's own tables (P320).
+    /// The attachment drop table for the Target Study ladder — **all four categories**, `SimCombat` missions
+    /// `27101`–`27408` (AR &amp; SG, SMG &amp; MG, RF &amp; BLD, HG), generated from the client's own tables (P320, P363).
     /// </summary>
     /// <remarks>
     /// <para>
     /// Derivation, so this file can be rebuilt rather than trusted blindly: for each stage, `StageData.f18` names drop
-    /// packages (`900N` plus `10022`/`10023`); each package row in `DropPackageData` is a list of
-    /// <c>'id:count:weight'</c> entries; the entries whose id is a `WeaponModData` row are attachment definitions.
-    /// Each stage yields 168 of them, and their weights shift with the stage (9,666 on 27101 down to 3,833 on 27108),
-    /// which is why the ladder gets better as it climbs.
+    /// packages (`900N` for AR &amp; SG, `910N` for SMG &amp; MG, `920N` for RF &amp; BLD, `930N` for HG, plus the shared
+    /// `10022`/`10023`); each package row in `DropPackageData` is a list of <c>'id:count:weight'</c> entries; the entries
+    /// whose id is a `WeaponModData` row are attachment definitions. The weight written here is the package's own entry
+    /// weight, which is what makes the ladder get better as it climbs (333 on mission I to 3,333 on mission VIII).
+    /// </para>
+    /// <para>
+    /// **Not every WeaponModData id qualifies.** The table has 782 rows and only those carrying `f15` have a slot and a
+    /// set for the store to group by (P333), and of those the packages carry two families — slot 43/44 at tier `f3` 4 and
+    /// slot 53/54 at tier 5 — of which the pool keeps **tier 5 only** (P342). That yields 42 definitions per AR &amp; SG
+    /// stage, 48 per SMG &amp; MG, 39 per RF &amp; BLD and 18 per HG.
     /// </para>
     /// <para>
     /// The file lives next to the assembly because the table formats are decoded in Python tooling, not at runtime:
-    /// `tools/ntrtables` reads them, the server only consumes the result. Regenerate it if the client build changes.
+    /// `scripts/make-target-study-pools.py` regenerates it (`--write`) and refuses if its output would disagree with the
+    /// committed AR &amp; SG stages.
     /// </para>
     /// </remarks>
     public static class TargetStudyPools

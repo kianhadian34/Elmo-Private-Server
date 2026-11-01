@@ -3,6 +3,11 @@
 Everything the server does for **Supply → Targeted Study**, why each piece exists, and what is still unproven.
 Written 2026-10-30 after the feature was made to work end to end (audit Phases 317–326).
 
+> **Status 2026-11-01: functional and operator-confirmed** across all four categories (AR & SG, SMG & MG, RF & BLD, HG) and
+> all 32 missions, together with the attachment Lock Plan (drops, lock evaluation, plan editing, the seventeen-row catalogue).
+> "Working as intended until proven otherwise." The only open items are deliberate behaviour changes listed in §8 (the
+> hardcoded ordinary item, and the unused tier-4 half of every drop package) — neither is a defect.
+
 **Read this before touching the reward path.** The chain is four hops long and every hop was a separate wrong guess
 before it was decoded; the notes below say which hop each earlier mistake belonged to.
 
@@ -13,7 +18,7 @@ before it was decoded; the notes below say which hop each earlier mistake belong
 | Fact | Value | Evidence |
 |---|---|---|
 | Where it lives | Supply tab → **Targeted Study** | in-game screen, P317 |
-| Mission stages | `27101`–`27108` (`Target – AR and SG I … VIII`) | `StageData` rows |
+| Mission stages | **32**: `271xx` AR & SG, `272xx` SMG & MG, `273xx` RF & BLD, `274xx` HG (8 missions each) | `StageData` rows, §1a |
 | Energy cost | 30 | `StageData.f9` |
 | Categories | 4 tabs (AR & SG / SMG & MG / RF & BLD / HG) | `SupplytypeData` = exactly **4** rows (`Physical`, …) |
 | Protocol family | **`SimCombat`**, *not* `TargetBoss` | no `TargetBoss*` id appears in a capture taken while clearing a mission (P318) |
@@ -42,7 +47,23 @@ Two of these produced the three "black screen" phases:
   Fix: unknown plan types now answer the same empty 2-byte `SC_Plan` retail sends for an empty plan (`080c`).
 * **`CS_StageRecord` type `41` had no universe mapping** (P326), so the reply was an empty map: mission II stayed
   locked and the result screen kept saying "no more items for repeated challenges" *after a genuine first clear*.
-  Fix: `41 => Range(27101, 27108)` in `StageRecordUniverses` and `41` added to its type list.
+  Fix: `41` now covers **all four ladders** — `Range(27101, 27108)`, `Range(27201, 27208)`, `Range(27301, 27308)`,
+  `Range(27401, 27408)` (P340) — 32 stages, which is exactly what `us/StageData.bytes` holds.
+
+---
+
+## 1a. The ladder is four categories, and so are the drop packages (P363)
+
+| category | stages | `StageData.f18` packages | attachments per stage after the filter |
+|---|---|---|---:|
+| AR & SG | `27101`–`27108` | `9001`–`9008` + `10022` + `10023` | **42** |
+| SMG & MG | `27201`–`27208` | `9101`–`9108` + `10022` + `10023` | **48** |
+| RF & BLD | `27301`–`27308` | `9201`–`9208` + `10022` + `10023` | **39** |
+| HG | `27401`–`27408` | `9301`–`9308` + `10022` + `10023` | **18** |
+
+Until P363 the drop table held only the AR & SG stages, so the other 24 missions ran, recorded their clear and granted the
+ordinary item — **no attachments at all**. `TargetStudyPools.Roll` returns 0 for a stage that has no pool and the builder
+breaks out of its loop on 0, which is why the failure was silent rather than an error.
 
 ---
 
@@ -169,14 +190,15 @@ including Target Study, and why the tiles were missing.
 | File | Role |
 |---|---|
 | `NTRSimulator.GameServer/Services/TargetStudyPools.cs` | loads the drop table, `Roll(stage)` for an attachment, `RollItems(stage)` for ordinary items, weighted picks |
-| `NTRSimulator.GameServer/Data/target-study-pools.json` | generated table: `{ "<stage>": { "mods": [{stc, weight}], "items": [{id, count, weight}] } }` (76,803 B) |
+| `NTRSimulator.GameServer/Data/target-study-pools.json` | generated table: `{ "<stage>": { "mods": [{stc, weight, set, slot}], "items": [{id, count, weight}] } }` — **32 stages** since P363, 1,176 attachment entries |
+| `scripts/make-target-study-pools.py` | **the generator** (P363): reads `StageData`/`DropPackageData`/`WeaponModData`, refuses unless it reproduces the committed AR & SG stages, writes all 32 (`--write`) |
 | `NTRSimulator.GameServer/Services/TargetStudyDropBuilder.cs` | the single builder for both a clear and a raid: `DropsPerClear = 16`, every roll kept as an instance with `relate`, one ordinary item, `drop_type 2` + `drop_type 7` |
 | `NTRSimulator.GameServer/Handlers/SimCombatHandler.cs` | `HandleSimCombatWeaponModAssignedDrop` — records the suit plan from `HDABMJHKFIE` and answers 20067; it grants nothing (P334/P339) |
 | `NTRSimulator.GameServer/Handlers/SimCombatWeekHandler.cs` | serves `Data/simcombat-week.bin` verbatim (1,005 B retail payload) |
 | `NTRSimulator.GameServer/Data/simcombat-week.bin` | retail's `SC_SimCombatWeekInfo` body, extracted from `tools/captures/steam3.0-target-study.pcap` |
 | `NTRSimulator.GameServer/Handlers/GuildHandler.cs` | supply list: one entry per **`GuildSupplyCData`** row (25 = 5 categories × 5 tiers, `801001…900005`) |
 | `NTRSimulator.GameServer/Handlers/PlanHandler.cs` | `default:` answers an empty `SC_Plan` (kills the spinner) |
-| `NTRSimulator.GameServer/Handlers/StageRecordUniverses.cs` | `41 => Range(27101, 27108)` |
+| `NTRSimulator.GameServer/Handlers/StageRecordUniverses.cs` | `41` → four ranges, `27101–27108`, `27201–27208`, `27301–27308`, `27401–27408` (P340) |
 | `tools/captures/steam3.0-target-study.pcap` | the capture every number above comes from |
 
 `SupplyData` (8 rows: 80001/80002, 80011/80012, 80021/80022, 80031/80032) is the **dorm/expedition** table — it was used
@@ -190,22 +212,24 @@ Needed whenever the client build changes (the retail updater rewrites `Table/*.b
 `handoff-global-standalone.md`).
 
 ```bash
-T="F:/Exilium Standalone Global/GF2Exilium/GF2 Game/GF2_Exilium_Data/LocalCache/Data/Table"
-# 1. the attachment id universe
-python tools/ntrtables/ntrtables.py rows "$T/WeaponModData.bytes" --limit 100000 | grep -oE "id=[0-9]+"
-# 2. a stage's packages
-python tools/ntrtables/ntrtables.py show "$T/intl/DropPackageData.bytes" --id 9001
-# 3. parse entries 'id:count:weight', partition by membership in (1), write the JSON
+python scripts/make-target-study-pools.py            # verify only: exits 2 if the AR & SG stages would change
+python scripts/make-target-study-pools.py --write    # regenerate all 32 stages
+python scripts/make-target-study-pools.py --table "F:/Exilium Standalone Global/GF2Exilium/GF2 Game/GF2_Exilium_Data/LocalCache/Data/Table"
 ```
 
-Sanity checks that must hold (they did on 2026-10-30, before **and** after a retail update):
+The generator prints one row per stage (mods, items, sets/slots, weights) and **refuses** on: a stage missing from
+`StageData`, an `f18` package missing from `DropPackageData`, a stage whose pool would be empty, or any disagreement with the
+committed AR & SG stages — so it cannot silently rewrite the eight stages that were derived by hand before it existed.
+
+Sanity checks that must hold (they did on 2026-10-31, after the client update to `3.0.5400`):
 
 | Check | Expected |
 |---|---|
 | `WeaponModData` rows | 782 |
-| attachments per stage | **84** (rows carrying `f15`; the other 84 of the pool are minimal-family rows retail never owns — P333) |
+| stages in the file | **32** (four categories × 8) |
+| attachments per stage | AR & SG **42**, SMG & MG **48**, RF & BLD **39**, HG **18** (tier-5 rows with a slot; the rest of each package is the tier-4 family and the minimal family retail never owns — P333/P342) |
 | ordinary items per stage | `300003` and `300064`, each as a 0/1 weighted pair |
-| weights | first attachment 9,666 on `27101`, 3,833 on `27108` |
+| weights | 333 on mission I → 3,333 on mission VIII, the same progression in every category |
 
 ---
 
@@ -246,6 +270,17 @@ Sanity checks that must hold (they did on 2026-10-30, before **and** after a ret
 8. **Duplicate drops no longer exist (P342).** Every roll is kept as an instance; the `tran_items { 8307: n }` chip is
    not emitted. Do not reintroduce a definition-keyed dedupe: `suit` is `0` on every drop, so that key collapses to the
    definition id and discards most of the reward.
+9. ~~**Only AR & SG awards attachments**~~ **Closed in P363, confirmed in game 2026-11-01** — the drop table held only
+   `27101–27108`; all 32 stages are now generated (`scripts/make-target-study-pools.py`) and the operator confirmed every
+   category awards attachments.
+10. **The ordinary item is hardcoded, and `RollItems` is dead code (P363).** `TargetStudyDropBuilder` always grants
+    `300003`; the generated item pools say retail rolls `10022` → `300003` at 55/45 and `10023` → `300064` at 91/9, i.e.
+    **300003 ~45 %, 300064 ~9 %**, with a real chance of neither. *Next action:* call `RollItems(stage)` and grant what it
+    returns — a deliberate reward-behaviour change, so it needs the operator's go-ahead first.
+11. **Half of every package is unused: the tier-4 family** (P363). Each package carries slot 43/44 definitions (`f3 = 4`)
+    at the same weights as the tier-5 family the pool uses — 30/12 for `27101`, 36/12 `27201`, 27/12 `27301`, 12/6 `27401`.
+    The committed pool has only ever held tier 5. *Next action:* one retail clear showing a slot-43 attachment, or evidence
+    they come from elsewhere, before widening the filter.
 
 
 ---
