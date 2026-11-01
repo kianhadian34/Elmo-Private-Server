@@ -22,6 +22,13 @@ namespace NTRSimulator.Database.Entities
 
         public ulong Field7 { get; set; }
 
+        /// <summary>
+        /// The calibration vector this attachment carried **before** its last calibration, so the client's
+        /// "Restore" button (`CS_WeaponModPolarityRollBack`, 11077) can put it back (P367). Zero when no
+        /// calibration is pending a decision.
+        /// </summary>
+        public ulong PreviousSuit { get; set; }
+
         [JsonIgnore]
         public virtual AccountEntity Account { get; set; } = null!;
     }

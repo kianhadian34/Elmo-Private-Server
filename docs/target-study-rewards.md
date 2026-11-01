@@ -337,6 +337,11 @@ calibrated instances is wrong even when the stats render.
   from `Data/base-rolls.json` (per-definition preferred, global pool fallback).
 - `suit` was decoded from `tools/captures/steam3.0-calibration-polarization.pcap`: calibration is **polarization**
   (`CS/SC_GunWeaponModPolarization`, 11073/11074); both `*ModCalibration` messages are `deprecated` and never fire.
+- **Calibration is implemented (P367).** `Services/AttachmentCalibration` rolls the vector and
+  `GunWeaponHandler.HandleGunWeaponModPolarization` answers 11073, charges the crystal map the client sends and returns
+  the re-rolled mod. The success dialog's Confirm (12702) and Restore (11077) are handled too; the undo lives in
+  `WeaponMods.PreviousSuit`. **Deliberate deviation:** the roll is uniform over **100 %–200 %** (every calibration
+  doubles-to-triples the stat) instead of retail's weighted 10 %–200 % ladder, at the operator's request.
 
 ### Auto Mode is a raid (§10a)
 

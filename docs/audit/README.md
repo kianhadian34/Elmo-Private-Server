@@ -15,9 +15,9 @@ both copies are kept, because both were written.
 | [`03-phases-100-149.md`](03-phases-100-149.md) | 100–149 | 42 |
 | [`04-phases-150-199.md`](04-phases-150-199.md) | 150–176 | 23 |
 | [`05-phases-200-240.md`](05-phases-200-240.md) | 205–240 | 24 |
-| [`06-phases-241-332.md`](06-phases-241-332.md) | 241–366 | 119 |
+| [`06-phases-241-332.md`](06-phases-241-332.md) | 241–367 | 120 |
 
-Total: **289 chapter headings** across the six era files — 49 + 32 + 42 + 23 + 24 + 119, counted with
+Total: **290 chapter headings** across the six era files — 49 + 32 + 42 + 23 + 24 + 120, counted with
 `grep -cE '^## (Phase|Phases)'`. The `06` file is named `241-332` because it kept growing past its original
 300 ceiling; the earlier "193 / 194 / 201 chapters" figures were inflated by a `06` row that claimed 23–24
 chapters while the file held 17.
@@ -340,6 +340,7 @@ chapters while the file held 17.
 | **364** | **Refitting Room: panel-by-panel inventory + three stale documents corrected (no behaviour change)** | **6663** |
 | **365** | **A doll drawn mid-session is level 1 immediately — the unlock map and the room's doll list are re-sent on the draw** | **6709** |
 | **366** | **The Common Key node is FIXED: field 47 paints it, and the activation is derived from a complete spine** | **6823** |
+| **367** | **Attachment calibration works — roll, Confirm, Restore — with a 100 %–200 % floor** | **6917** |
 
 *Line numbers verified 2026-10-29. The six anchors for 250–262 previously read 6–10, which pointed into Phase
 241; the Phase 263 row added by `44760bc` also carried `6` and is now `940`.*

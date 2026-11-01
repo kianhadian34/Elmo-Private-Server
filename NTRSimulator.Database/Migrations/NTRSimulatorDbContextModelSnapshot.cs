@@ -478,6 +478,9 @@ namespace NTRSimulator.Database.Migrations
                         .HasColumnType("bigint")
                         .HasDefaultValue(0L);
 
+                    b.Property<decimal>("PreviousSuit")
+                        .HasColumnType("numeric(20,0)");
+
                     b.Property<decimal>("Uid")
                         .HasColumnType("numeric(20,0)");
 

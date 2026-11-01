@@ -2,6 +2,7 @@
 using NTRSimulator.Common.Proto;
 using NTRSimulator.Common.Protocol;
 using NTRSimulator.Common.Table;
+using NTRSimulator.Database.Core;
 using NTRSimulator.Database.Entities;
 using NTRSimulator.Database.Repositories;
 using NTRSimulator.GameServer.Extensions;
@@ -14,7 +15,8 @@ namespace NTRSimulator.GameServer.Handlers
     public sealed class GunWeaponHandler(
         IInventoryService inventoryService,
         IWeaponRepository weaponRepository,
-        ITableService tableService) : GunWeaponHandlerBase
+        ITableService tableService,
+        NTRSimulatorDbContext db) : GunWeaponHandlerBase
     {
         /// <summary>
         /// Weapon level-up. Unimplemented in the base class, so the client's click threw
@@ -311,6 +313,156 @@ namespace NTRSimulator.GameServer.Handlers
                 response.PGMKLGCFAOF[weaponSkin.WeaponSkinId] = 1;
 
             connection.Send(response);
+        }
+
+        /// <summary>
+        /// Attachment calibration — the **Calibrate** button on an attachment.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// The client sends <c>CS_GunWeaponModPolarization</c> (11073) as `{ id, items: {8307: n} }` — the attachment
+        /// instance and the materials it took out of the bag — and keeps a loading spinner up until
+        /// <c>SC_GunWeaponModPolarization</c> (11074) arrives. Nothing answered it, so the screen spun for ever (P367).
+        /// </para>
+        /// <para>
+        /// The reply is `{ id, mod }`: the mod record with its new **suit** vector (see <see cref="AttachmentCalibration"/>),
+        /// re-rolled from the definition's own affix table. Every refusal path answers with the *current* record rather
+        /// than staying silent — the client replaces its copy from this message, so an echo is the difference between
+        /// "nothing happened" and a spinner.
+        /// </para>
+        /// </remarks>
+        public override void HandleGunWeaponModPolarization(CS_GunWeaponModPolarization request, Connection connection)
+        {
+            if (connection.Account is null)
+            {
+                connection.Send(new SC_GunWeaponModPolarization { Id = request.Id, FKBCLPBCILC = request.FKBCLPBCILC });
+                return;
+            }
+
+            uint uid = connection.Account.Uid;
+
+            WeaponModEntity? mod = db.WeaponMods.FirstOrDefault(candidate =>
+                candidate.Id == request.Id && candidate.Account.Uid == uid);
+
+            if (mod is null)
+            {
+                Log.Warning("GunWeaponModPolarization: uid {Uid} owns no attachment {Mod}", uid, request.Id);
+                connection.Send(new SC_GunWeaponModPolarization { Id = request.Id, FKBCLPBCILC = request.FKBCLPBCILC });
+                return;
+            }
+
+            // Roll before charging: a definition with no affix table must not cost the player materials.
+            ulong? suit = AttachmentCalibration.Roll(tableService, mod.WeaponModId);
+
+            if (suit is null)
+            {
+                Log.Warning("GunWeaponModPolarization: no calibratable affix table for stc {Stc} (attachment {Mod})",
+                    mod.WeaponModId, mod.Id);
+
+                connection.Send(new SC_GunWeaponModPolarization
+                {
+                    Id = mod.Id,
+                    Mod = mod.ToProtoWeaponMod(),
+                    FKBCLPBCILC = request.FKBCLPBCILC,
+                });
+
+                return;
+            }
+
+            List<ItemEntity> stock = db.Items.Where(item => item.Account.Uid == uid).ToList();
+
+            foreach (KeyValuePair<uint, uint> cost in request.Items)
+            {
+                ItemEntity? held = stock.FirstOrDefault(item => item.ItemId == cost.Key);
+
+                if (held is null || held.Count < cost.Value)
+                {
+                    Log.Information(
+                        "GunWeaponModPolarization refused: attachment {Mod} needs {Count} x item {Item}, held {Have}",
+                        mod.Id, cost.Value, cost.Key, held?.Count ?? 0);
+
+                    connection.Send(new SC_GunWeaponModPolarization
+                    {
+                        Id = mod.Id,
+                        Mod = mod.ToProtoWeaponMod(),
+                        FKBCLPBCILC = request.FKBCLPBCILC,
+                    });
+
+                    return;
+                }
+            }
+
+            foreach (KeyValuePair<uint, uint> cost in request.Items)
+            {
+                ItemEntity held = stock.First(item => item.ItemId == cost.Key);
+                held.Count -= (int)cost.Value;
+
+                if (held.Count <= 0) db.Items.Remove(held);
+            }
+
+            // Only the calibration vector changes. `exp` (f6) is the attachment's lock state, not a calibration
+            // marker: retail's calibrated sample happened to be a locked instance (`exp = 1`), and writing 1 here
+            // would silently lock every calibrated attachment (P367).
+            //
+            // The old vector is kept because the success dialog offers **Restore** as well as Confirm, and Restore
+            // (11077) carries no values of its own — the server is the only side that can undo the roll.
+            mod.PreviousSuit = mod.Field7;
+            mod.Field7 = suit.Value;
+            db.SaveChanges();
+
+            Log.Information("GunWeaponModPolarization: attachment {Mod} (stc {Stc}) calibrated -> suit {Suit}",
+                mod.Id, mod.WeaponModId, suit.Value);
+
+            connection.Send(new SC_GunWeaponModPolarization
+            {
+                Id = mod.Id,
+                Mod = mod.ToProtoWeaponMod(),
+                FKBCLPBCILC = request.FKBCLPBCILC,
+            });
+        }
+
+        /// <summary>
+        /// **Confirm** on the calibration-success dialog.
+        /// </summary>
+        /// <remarks>
+        /// The client sends `CS_GunWeaponModContinuouslyPolarization` (12702) — `{ id, repeated costs, bool }`, one
+        /// cost entry per calibration the dialog covers — and waits for
+        /// `SC_GunWeaponModContinuouslyPolarization` (12703) `{ id, repeated uint64 }`. Our calibration applies its
+        /// roll immediately, so accepting is a no-op on state: the reply confirms the vector the attachment now
+        /// carries. Confirming also clears the restore point, because there is nothing left to undo.
+        /// </remarks>
+        public override void HandleGunWeaponModContinuouslyPolarization(
+            CS_GunWeaponModContinuouslyPolarization request, Connection connection)
+        {
+            SC_GunWeaponModContinuouslyPolarization reply = new() { Id = request.Id };
+
+            if (connection.Account is not null)
+            {
+                uint uid = connection.Account.Uid;
+
+                WeaponModEntity? mod = db.WeaponMods.FirstOrDefault(candidate =>
+                    candidate.Id == request.Id && candidate.Account.Uid == uid);
+
+                if (mod is null)
+                {
+                    Log.Warning("GunWeaponModContinuouslyPolarization: uid {Uid} owns no attachment {Mod}", uid, request.Id);
+                }
+                else
+                {
+                    reply.GENGCMEPHFM.Add(mod.Field7);
+
+                    if (mod.PreviousSuit != 0)
+                    {
+                        mod.PreviousSuit = 0;
+                        db.SaveChanges();
+                    }
+
+                    Log.Information("GunWeaponModContinuouslyPolarization: attachment {Mod} confirmed at suit {Suit}",
+                        mod.Id, mod.Field7);
+                }
+            }
+
+            connection.Send(reply);
         }
 
         public override void HandleGunWeaponModGetContinuouslyPolarization(CS_GunWeaponModGetContinuouslyPolarization request, Connection connection)

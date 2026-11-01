@@ -85,11 +85,13 @@ has none of that. The click itself is still refused by the client, so the activa
 | 11064 → 11065 | `CS_GunWeaponModLockUnlock` (padlock toggle) | `GunWeaponHandler.HandleGunWeaponModLockUnlock` | **VERIFIED** |
 | 11144/11146/11147/11148/11150/11152/11154 | the Lock Plan family | `GunWeaponHandler`, `LockGunWeaponHandler` | **VERIFIED** |
 | 12700 → 12701 | `CS_GunWeaponModGetContinuouslyPolarization` | `GunWeaponHandler` | IMPL. |
+| 11073 → 11074 | `CS_GunWeaponModPolarization` (**Calibrate**) | `GunWeaponHandler` + `Services/AttachmentCalibration` | **VERIFIED** (P367) — roll range 100 %–200 % by operator request |
+| 12702 → 12703 | `CS_GunWeaponModContinuouslyPolarization` (**Confirm** on the success dialog) | `GunWeaponHandler` | **VERIFIED** (P367) |
+| 11077 → 11078 | `CS_WeaponModPolarityRollBack` (**Restore**) | `WeaponHandler` (its base owns the message) | **VERIFIED** (P367) — undo from `WeaponMods.PreviousSuit` |
 | 11066 | `CS_GunWeaponModDismantle` | — | **MISSING** |
 | 11068 | `CS_GunWeaponModBelong` (**equip / unequip an attachment**) | — | **MISSING** |
 | 11070 | `CS_GunWeaponModLvUp` | — | **MISSING** |
-| 11073 | `CS_GunWeaponModPolarization` (**calibration**) | — | **MISSING** |
-| 11075 | `CS_GunWeaponModCalibration` (deprecated in the proto, never fires) | — | **MISSING** |
+| 11075 | `CS_GunWeaponModCalibration` (deprecated in the proto, never fires) | — | n/a — `deprecated = true` |
 | 11056 | `CS_GunWeaponModRedDotClear` | — | **MISSING** |
 | 11058 | `CS_WeaponModAdvanceEnhance` | — | **MISSING** |
 
@@ -136,7 +138,7 @@ rather than a hang (`DGBJPKONJHD(UInt16, IMessage)` in the stack is the packet d
 
 | # | Panel | Symptom | Cause, with evidence |
 |---:|---|---|---|
-| 1 | Attachments → details | **Calibrate** spins for ever | 11073/11075 have no handler. Calibration is *polarization* (`suit` vector, `docs/target-study-rewards.md` §10); nothing on the server reads or writes it |
+| 1 | Attachments → details | ~~**Calibrate** spins for ever~~ **fixed in P367** | 11073 now answers (11074 with the re-rolled vector) and the dialog's Confirm/Restore are handled too; the roll is uniform 100 %–200 % by operator request |
 | 2 | Attachments → weapon | **Equip** spins for ever | 11068 `CS_GunWeaponModBelong` has no handler; this is the only path that fills `Weapons.EquippedModIds` |
 | 3 | Weapons | dismantle / break / evolution / polarization / compose all silent | 11024, 11029, 11033, 11034, 11036/11038, 11040 unimplemented |
 | 4 | Pattern Remoulder | 41 unowned plugins, every action hangs | 41 hardcoded entries + 12 unimplemented messages (§1.6) |

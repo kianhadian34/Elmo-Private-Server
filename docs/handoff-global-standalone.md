@@ -9,6 +9,29 @@ Last updated: 2026-10-31 (after Phase 354 — placeholder plan rows crash the cl
 to the retail-shaped 16 rows with rules only where the operator set them).
 **`docs/target-study-rewards.md`** — read it before touching anything in the Supply/Target Study path.
 
+## CONTINUE HERE — 2026-11-01 (P367: attachment calibration works — verified in game)
+
+**Full record: audit `06-phases-241-332.md` P367.** Calibrate, Confirm and Restore all answer; the operator confirmed
+the flow in game.
+
+**Three messages, three bases.** Calibrate is `CS_GunWeaponModPolarization` (11073 → 11074); Confirm is
+`CS_GunWeaponModContinuouslyPolarization` (12702 → 12703); Restore is `CS_WeaponModPolarityRollBack` (11077 → 11078,
+**0 bytes**). Restore is declared on **`WeaponHandlerBase`** (`WeaponHandler`), the other two on `GunWeaponHandlerBase` —
+a `CS0115` from the compiler is the tell that the override belongs in another class.
+
+**The roll.** `Services/AttachmentCalibration` draws three affix values and packs them with
+`AttachmentRolls.PackSuit` (crit | attack<<16 | boost<<32, `base × (1 + pct)`). Charging uses the crystal map the client
+sends, validates before subtracting, and **every** path answers — silence is the spinner.
+
+**The undo needs server memory.** `WeaponMods.PreviousSuit` (migration `20261101095709_AddWeaponModPreviousSuit`) keeps
+the pre-calibration vector; Restore copies it back, Confirm clears it.
+
+**Deliberate deviation:** the draw is uniform over **100 %–200 %** (`AttachmentCalibration.MinPercent/MaxPercent`), not
+retail's weighted 10 %–200 % ladder — the operator's call, so every calibration is an upgrade. Restoring parity means
+deleting `DrawWithinRange` and drawing from `PolarityValue` weights again.
+
+**Not verified:** `GENGCMEPHFM` in 12703 (the accepted vector) — no committed capture carries 12702/12703.
+
 ## CONTINUE HERE — 2026-11-01 (P366: the Common Key node is FIXED — verified in game)
 
 **Full record: audit `06-phases-241-332.md` P366.** The `#-02` Common Key column now works: gold ring, *Claimed* badge,
