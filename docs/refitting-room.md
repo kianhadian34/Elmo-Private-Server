@@ -143,7 +143,7 @@ rather than a hang (`DGBJPKONJHD(UInt16, IMessage)` in the stack is the packet d
 | 3 | Weapons | dismantle / break / evolution / polarization / compose all silent | 11024, 11029, 11033, 11034, 11036/11038, 11040 unimplemented |
 | 4 | Pattern Remoulder | 41 unowned plugins, every action hangs | 41 hardcoded entries + 12 unimplemented messages (§1.6) |
 | 5 | Neural Helix | `GunSpTalentLvUp` (11187) and `PublicTalentItemLevelUp` (11191) hang | unimplemented. The `#-02` Common Key node itself is no longer open — fixed in P366 |
-| 6 | Dolls | dorm poses stay padlocked above their printed level | the pose gate is **not** the counter system (`docs/player-counters.md` §5.7) and not in any table we can read; needs a retail capture of the panel opening with the pose unlocked |
+| 6 | Dolls | dorm poses stay padlocked above their printed level | the gate is **`SC_CountSection` type Achievement → rewards** (`docs/dorm.md` §5); the pose condition ids have been on the wire since P365 and **have not been read back in game since** — the counter family remains eliminated (`docs/player-counters.md` §5.7) |
 
 ---
 

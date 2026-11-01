@@ -1,0 +1,278 @@
+# The Dormitory — rooms, poses, outfits, affinity
+
+Everything this server does for the dormitory, what the client actually asks for, which table drives each surface, and
+what is still unproven. Written 2026-11-01 (Phase 370) as the dorm hub; `docs/refitting-room.md` keeps the wider
+Refitting-Room inventory and links here for anything dorm-specific.
+
+> **Status 2026-11-01: material inventory complete, behaviour partly verified.** Room entry works and every owned doll
+> has a dorm record on the wire. The **pose gate has its candidate mechanism on the wire but has not been read back in
+> game since P365**, and **affinity is display-only** (`LoveLevel` is written once, at doll creation, and never raised
+> again). Two dorm messages have no handler; this client does not send either of them in a normal dorm visit.
+
+**Read this before touching the dorm.** The subsystem is small — six routed messages — but three separate earlier
+conclusions about it were wrong, and each one is recorded below with the evidence that replaced it. In particular the
+dorm reply is **account-dependent**: an account with no dorm dolls gets an empty `SC_DormInfo`, a populated account gets
+a per-doll map. "Retail sends it empty" and "retail sends it populated" are both true, of different accounts.
+
+---
+
+## 1. What the dorm is
+
+| Fact | Value | Evidence |
+|---|---|---|
+| Where it lives | Barracks → **Dormitory**; one room per doll | in-game screen |
+| Dolls with dorm content | **31** (`DormGeneralData` rows, ids `1001`–`1048`) | table |
+| Room templates | **9** (`DormRoomData`) | table |
+| Pose rows | **363** across dolls `1001`–`1084`, ~12 per doll | `DormFormationData` |
+| Poses with an unlock condition | **201** (`unlockType` present) | `DormFormationData.f14` |
+| Poses tied to an outfit | **28** (`ClothesId` present) | `DormFormationData.f16` |
+| Room scene ids observed | `273`, `545`, `546` | captures (steam6, retail6) |
+| Affinity | per-doll level + exp, **no progression implemented** | §8 |
+
+UI labels, scanned out of `LangPackageTableEnusData` by phrase (the ids are per-feature blocks; read neighbours, do not
+guess ids): `Go to the Dormitory ({0})`, `Dormitory of {0}`, `Select Display Doll`, `Display Doll`, `Change Dormitory`,
+`Combat Suits cannot be worn in the Dormitory`, `Accompany any Doll in the Dormitory 6/12/20/30 times`, `Collect
+Affinity`, `Affinity Level`, `Affinity Gift - <Doll>`, `Dormitory Shop`, `Dormitory Gifting`.
+
+---
+
+## 2. The message surface — six routed messages, four handlers
+
+Ids computed from `MsgId.cs` (never quote one without recomputing: the enum auto-increments; `MsgCsDorm = 11600` and
+`MsgCsCharacterAffection = 11619` are the only explicit anchors in this block).
+
+| id | message | proto | handler | status | sent by this client? |
+|---:|---|---|---|---|---|
+| 10929 → 10930 | `CS/SC_GetCharacterDailyInfo` | yes | `CharacterDailyHandler` (empty reply) | IMPL. — dorm-adjacent, not dorm-specific | yes, once per session |
+| 10931 → 10932 | `CS/SC_GetDormFormationInfo` | yes | `DormHandler.HandleGetDormFormationInfo` | **VERIFIED shape** — zero-length reply, as retail | yes, once per session |
+| 11620 → 11621 | `CS/SC_DormSkinChange` `{gun_id, costume_id}` | yes | `DormHandler.HandleDormSkinChange` | **ECHO ONLY** — nothing persisted | **no** |
+| 11624 → 11625 | `CS/SC_DormGetCharacterReward` `{id}` | yes | — | **MISSING** (base throws; silence = spinner) | **no** |
+| 11626 → 11627 | `CS/SC_DormInfo` | yes | `DormHandler.HandleDormInfo` | **VERIFIED wire shape**, in-game effect unrecorded | yes, once per session |
+| 11628 → 11629 | `CS/SC_DormSetLove` `{gun_id}` | yes | — | **MISSING** | **no** |
+| 11630 → 11631 | `CS/SC_EnterDorm` `{gun_id}` | yes | `DormHandler.HandleEnterDorm` | **VERIFIED** — bare echo, as retail | yes, every room change |
+
+**The rest of the `MsgCsDorm*` block has no proto message in this build** and therefore cannot be sent by the client:
+`MsgCsDorm` (11600), `DormBindCharacter` (11602), `DormUnlock` (11604), `DormUpgrade` (11606), `DormSendGift` (11608),
+`DormDialogue` (11610), `DormCostume` (11612), `DormPlotRecord` (11614), `DormDecoration` (11616). They are enum
+members that name no `message` in `GF2_deobfuscated.proto`, so "implement a handler" is not the fix for any of them —
+there is nothing to parse. Do not add handlers for those ids.
+
+Payloads (`NTRSimulator.Common.Proto/protos/GF2_deobfuscated.proto`):
+
+```proto
+message CS_DormInfo {}                       // empty request
+message SC_DormInfo { NOMHELOJFLJ info = 1; map<uint32,uint32> GDJOKNOBNBM = 2; }
+message NOMHELOJFLJ { map<uint32,IIAPLDFGPNF> PIOFFPPPEPK = 3; uint32 KBCJNGDOGKJ = 9; }
+message IIAPLDFGPNF { uint32 OFOAKMGLEPL = 1; uint32 PPMIBJEJABD = 8; }   // doll id, costume id
+message CS_GetDormFormationInfo {}
+message SC_GetDormFormationInfo { map<uint32,bool> AHFNBKINDGB = 1; }     // retail: zero-length
+message CS_DormSkinChange { uint32 gun_id = 1; uint32 costume_id = 2; }
+message CS_DormSetLove  { uint32 gun_id = 1; }
+message CS_DormGetCharacterReward { uint32 id = 1; }
+message CS_EnterDorm   { uint32 gun_id = 1; }
+```
+
+---
+
+## 3. What each handler does
+
+`NTRSimulator.GameServer/Handlers/DormHandler.cs` — one class, four overrides.
+
+| line | handler | behaviour | what it does not do |
+|---:|---|---|---|
+| `:44` | `HandleDormInfo` (11626) | builds `info.PIOFFPPPEPK` from **every owned doll**: `dollId → {dollId, costumeId}` where costume falls back to the doll id when `Guns.CostumeId == 0`; `GDJOKNOBNBM` maps each costume to a room scene (`:15` five-costume dictionary, else `DefaultRoomSkin = 273`); `KBCJNGDOGKJ` = the **lowest gun id** | does not persist a displayed-doll choice; does not filter to dorm-eligible dolls; room skins are canned (§7) |
+| `:81` | `HandleGetDormFormationInfo` (10931) | answers a **zero-length** `SC_GetDormFormationInfo` | — (retail does the same; the unlock state is client-side) |
+| `:88` | `HandleEnterDorm` (11630) | echoes `{gun_id}` | does not change the displayed doll or any state |
+| `:96` | `HandleDormSkinChange` (11620) | echoes `{gun_id, costume_id}` | **does not write `Guns.CostumeId`** — a dorm outfit change is lost |
+
+Live evidence, 2026-11-01 session (`MsgScDormInfo`, 213 B for a 9-doll account): `info.PIOFFPPPEPK` carries all nine
+owned dolls with their costumes (`1008 → 1100803`, `1017 → 1101705`, …), `GDJOKNOBNBM` carries costume → `273`.
+
+---
+
+## 4. The dorm tables
+
+All under `NTRSimulator/bin/Debug/net8.0/Resources/Tables/` (root set, not per locale).
+
+| table | rows | what it carries | used by |
+|---|---:|---|---|
+| `DormFormationData` | 363 | one row per doll pose: `f1` = `dollId*100 + pose`, `f3` = doll id, `f10` animation (`c_{0}_Bedroom_01_Idle`), `f11` prefab, `f13` `Unlock`, **`f14` `UnlockType`** (201 rows, `410011`–`410842` = `4<dollId><tier>`), `f16` `ClothesId` (28 rows) | the pose gate (§5) |
+| `DormGeneralData` | 31 | the **id list of dolls that have a dorm** (`1001`–`1048`); every row carries only `f1` | eligibility reference — **not consulted by the handler** |
+| `DormRoomData` | 9 | room templates (`f1` 1–9, `f4` name bytes, `f10`) | client-side room rendering |
+| `DormRoomskinData` | 2 | two room-skin rows | unidentified; too small to be the costume→scene map |
+| `DormFavorData` | 7 | seven **personalities**, `f3` names: Charolic, Colphne, Groza, Nemesis, Vepley, Lenna, Peritya; `f4 = 1000`, `f5 = 10`, `f6` = 10 thresholds `100…1000` | affinity tuning, not per-doll progress (P231/P232) |
+| `DormCharacterData` | 1 | single config row | client-side |
+| `DormCharacterPartData`, `DormDecorationData` | — | character parts / decorations | client-side |
+| `DormActionarrayData`, `DormActionsData`, `DormBranchstateData`, `DormCameraData`, `DormFacialexpressData`, `DormMainstateData`, `DormPathpointData`, `DormWalkData` | — | idle animation, camera, pathing, facial expressions | client-side only; no server message carries them |
+| `PlotDormParagraphData`, `PlotDormSentenceData` | — | dorm story text | client-side |
+| `GunData.f60` (`POBHEFFJGOP`) | all dolls | the doll's **dorm id** (`1008 → 44003`, `1017 → 44001`, `1039 → 44039`, `1078 → 44078`) | `DollUnlockSections` keys the unlock map by it (§5) |
+
+---
+
+## 5. The pose gate — candidate mechanism on the wire, not read back since P365
+
+A pose the account has not "unlocked" renders padlocked with a printed requirement ("Doll reaches level 20"). The
+requirement is **not** a level comparison; it is the hint printed for an id missing from the client's unlock map.
+
+### What is known, in order
+
+| phase | finding |
+|---|---|
+| P231 | the dorm is computed client-side; retail6's `SC_DormInfo` was `0a 00`, formation info zero-length; a **fabricated** room map made the client show the wrong poses and "Unlocked after obtaining Lewis" |
+| P232 | Groza levelled to 60 **in game** still showed the level-20 poses locked → the gate is not a level field |
+| P234 | the player-counter family was eliminated two ways (including retail's own counter copied verbatim) |
+| P238 | **the per-doll unlock gate is `SC_CountSection` type `Achievement` → `rewards: map<uint32,bool>`**; presence of an id makes the entity's unlock entries exist. Adding the Helix condition ids unlocked a node — verified in game |
+| P365 | one builder (`DollUnlockSections.BuildAchievementSection`) is shared by login, the counter reply, the admin command and a gacha draw; a doll obtained mid-session gets her entries in the same reply — verified in game for Helix nodes |
+
+### What the server sends today
+
+`NTRSimulator.GameServer/Services/DollUnlockSections.cs:43` adds, for every owned doll:
+
+1. her **dorm id** (`GunData.POBHEFFJGOP[0]`), `DollUnlockSections.cs:70`;
+2. every **pose condition id** — `DollConditionCounters.ConditionsByDoll` (`DollConditionCounters.cs:71`) walks
+   `DormFormationData.f14` and keeps the `4<dollId><tier>` ids whose owner matches the row's doll (`:75`–`:90`);
+3. every **Helix condition id** from `SquadTalentGroupData.UnlockCondition`;
+4. the Pattern Remoulder hint `398052` (sent `true`).
+
+Verified on the wire (2026-11-01 live session): Groza's two pose conditions `410171` and `410172`, and her dorm id
+`44001`, are present in the login `SC_CountSection` (six sends, five carrying them). So the **input P238 proved for
+Helix is now also being sent for dorm poses**.
+
+### What is not known
+
+Whether those ids **paint the poses unlocked**. The last in-game observation of poses predates P238's map (P232: level
+60, still locked). `docs/refitting-room.md`'s "needs a retail capture" note is stale — the mechanism is identified; what
+is missing is one look at the screen.
+
+**Exact next action:** log in, open a doll's dorm, and read the pose list. If Deep Sleep / Observing / Pondering are
+unlocked, this phase is closed and `docs/refitting-room.md` row 6 and handoff open issue 12 both get a dated
+verification line. If they are still locked, the next single-variable test is the **`SC_DormInfo` payload** (§3): our
+reply is 213 B of per-doll state, while both 3.0 retail captures we hold answered `CS_DormInfo` with **0 bytes** — the
+populated shape has never been tested on this client build (P237 marked it unverified). Do that as one change, not
+alongside anything else.
+
+---
+
+## 6. The displayed doll
+
+`SC_DormInfo.info.KBCJNGDOGKJ` is the doll the room shows by default. Our handler always sends **the lowest gun id**
+(`DormHandler.cs:55`, guns sorted by `GunId`), so a fresh login shows Nemesis (`1008`) whatever the player last picked.
+
+There is no server-side record of a chosen doll: `CS_DormSetLove` (11628) is the only message whose payload is a bare
+`gun_id`, and it has **no handler**. P232 read it as a displayed-doll toggle rather than a favour level (it carries
+nothing else); that reading is plausible but has never been exercised, because this client does not send it during a
+normal dorm visit (0 of 5 room changes in the live session).
+
+**Next action if the player reports "it keeps opening the wrong doll":** implement 11628 as
+`{gun_id} → store → echo + push SC_DormInfo`, with the stored choice in an account column. Get a capture or a click
+first; do not guess between "displayed doll" and "affinity".
+
+---
+
+## 7. Outfits and room skins
+
+- The dorm outfit **is** `Guns.CostumeId`: `SC_DormInfo` sends it per doll (`DormHandler.cs:62`).
+- `CS_DormSkinChange` echoes and **does not persist** (`DormHandler.cs:96`). If the player changes an outfit inside the
+  dorm, the reply repaints it once and the next `SC_DormInfo` serves the old `Guns.CostumeId`. Whether this client sends
+  the message at all is unmeasured (it did not in the observed session).
+- The client itself refuses combat suits in the dorm ("Combat Suits cannot be worn in the Dormitory") — a client-side
+  rule, nothing for the server to enforce.
+- **Room skins are canned.** `DormHandler.RoomSkinsByCostume` (`:15`) maps five costume ids to scene `273`, except
+  `1105203 → 545`; everything else falls back to `273` (`:24`). Retail's captured map had at least `1104402 → 273` and
+  `1106901 → 546`, i.e. three distinct scenes exist. No table has been identified that derives costume → scene
+  (`DormRoomskinData` has two rows; `CostumeData` has no scene field). Treat the mapping as **UNKNOWN** and capture a
+  populated account's `SC_DormInfo` before extending the literal — extending a five-entry guess is how the P226-era
+  fabricated map happened.
+
+---
+
+## 8. Affinity — display-only today
+
+The dorm is where affinity (the operator's word; the proto calls it `love`) is meant to grow. On this server it never
+does.
+
+| fact | evidence |
+|---|---|
+| `Guns.LoveLevel` / `LoveExp` exist and are projected to the doll record | `GunEntity.cs:62,64`; `ProtoExtensions.cs:34-35` |
+| they are set **once**, at doll creation (`1` / `0`) | `GunService.cs:116-117` |
+| nothing ever increments them | no writer outside creation (grep) |
+| no gift / dialogue / reward message has a proto in this build | §2 |
+| `CS_DormGetCharacterReward` (11624, `{id}`) — the obvious affinity-level reward claim | **MISSING handler** |
+| `DormFavorData` is seven personalities with ten thresholds, not per-doll progress | table; P232 |
+
+UI strings that depend on a system the server does not model: `Collect Affinity`, `Affinity Level`, `Affinity Gift -
+<Doll>`, `Crew Deck Affinity Storage`, `Affinity Dolls: {0}/{1}`, `Accompany any Doll in the Dormitory N times`,
+`Increase your Affinity with {0} to receive Feedback`. Do not build these from strings alone: they are evidence of a
+feature, not a protocol.
+
+**Next action:** establish what raises affinity **before** writing any of it. The cheapest source is a retail capture
+of one dorm interaction with a `mark` at the interaction, filtered to the game port and decoded with `gf2cap`. If the
+message turns out to be one of the missing two, the payload is already in the proto; if it is one of the 11600-family
+ids, it has no message in this build and the feature is client-side only.
+
+---
+
+## 9. Verification status
+
+| claim | status | evidence |
+|---|---|---|
+| `SC_DormInfo` in retail is account-dependent | **verified** | `0a 00` on retail6 (2.7) and Haoplay 3.0 cafe/dorm capture; 215 B per-doll map on steam6 (2.0, populated account); P237 |
+| our `SC_DormInfo` carries every owned doll + costume | **verified on the wire** | 213 B live reply, 2026-11-01 |
+| our `SC_GetDormFormationInfo` is zero-length | **verified on the wire** | matches retail's 0-byte reply in the 3.0 capture |
+| `CS_EnterDorm` is a bare echo | **verified in game** | doors open for owned dolls (P231); 5 echoes in the live session |
+| the pose unlock ids are in the login map | **verified on the wire** | `410171`/`410172`/`44001` in `MsgScCountSection`, 2026-11-01 |
+| poses paint unlocked | **UNVERIFIED** | last read predates the map (P232) — §5 |
+| `SC_DormInfo` unlocks the poses | **UNVERIFIED** | P237's own note; never tested on 3.0 |
+| dorm outfit change persists | **not implemented** | `DormSkinChange` echo only |
+| affinity grows | **not implemented** | no writer |
+| room scene mapping | **CANNED** | five hardcoded costumes, fallback 273 |
+
+---
+
+## 10. Open, with the exact next action
+
+1. **Pose gate** — read it in game (§5). One look settles six phases. If locked, the single-variable follow-up is the
+   `SC_DormInfo` payload, not the counters (already eliminated) and not a table edit (P231's black screen).
+2. **Displayed doll** — no persistence. Needs a capture/click of 11628 before modelling it (§6).
+3. **Dorm outfit change** — `HandleDormSkinChange` must write `Guns.CostumeId` (and push the doll) if the client is
+   confirmed to send it; today it only echoes (§7).
+4. **Room skins** — replace the five-entry literal only with a rule derived from a table or a populated capture (§7).
+5. **Affinity** — nothing to fix yet; first establish which message raises it (§8).
+6. **`CS_DormGetCharacterReward` (11624)** — no handler, and the client has not sent it. Capture the reward panel before
+   implementing; a guessed reward is worse than silence for a currency.
+7. **Dorm eligibility** — the handler lists every owned doll; `DormGeneralData` lists 31 dolls with dorm content. If a
+   doll without a dorm ever appears in the room, filter by that table. Not observed with 31 ≥ 9.
+
+---
+
+## 11. Dead ends — do not retry
+
+| don't | why it fails |
+|---|---|
+| Patch `DormFormationData.bytes` in place (stripping `unlockType`) | **black screen** entering the dorm — the client indexes the records; restored from `DormFormationData.bytes.orig-backup` (P231) |
+| Send `SC_GetDormFormationInfo` with every formation `true` | fills the room but does not unlock poses (P231) |
+| Rebuild `SC_DormInfo` from a **literal** doll list | that was the P226 defect: the capture account's roster leaked into the handler and the client drew a different pose list than retail |
+| Assume "retail sends the dorm payloads empty" and revert the handler | the empty captures had no dorm dolls; a populated account gets a per-doll map (P237). The reply is account-dependent |
+| Re-open the player-counter family for the pose gate | eliminated twice, including a byte-faithful copy of retail's counter (P234, `player-counters.md` §5.7) |
+| Read the level off any doll field | level 1, 20 and 60 all locked (P232) |
+| Add handlers for 11600/11602/11604/11606/11608/11610/11612/11614/11616 | no proto message exists in this build; nothing can be sent |
+
+---
+
+## 12. Evidence index
+
+| artefact | what it proves |
+|---|---|
+| `tools/captures/steam6.pcap` | populated account: `SC_DormInfo` 215 B — per-doll map, displayed doll, costume→scene |
+| `tools/captures/retail6.pcap` | empty account: `SC_DormInfo` `0a 00`, formation info zero-length |
+| `tools/captures/steam3.0-5388-cafe-dorm.pcap` | 3.0 retail: `CS_DormInfo` → **0-byte** reply; formation info 0 bytes; 45 ids, 100 % coverage |
+| live server log 2026-11-01 | our 213 B `SC_DormInfo`, 5 × `EnterDorm` echo, pose ids in `SC_CountSection` |
+| `docs/audit/05-phases-200-240.md` P231, P232, P234, P237, P238 | the four earlier conclusions and their evidence |
+| `docs/audit/06-phases-241-332.md` P365 | the shared unlock builder and the mid-session push |
+| `docs/player-counters.md` §5.7 | why the counter family is not the gate |
+| `docs/instant-dorm-lobby-packet-order.md` | **provenance unknown** — predates the Haoplay/Darkwinter split; do not cite until re-derived |
+
+Tools for the next session: `python tools/replay/replay.py list <capture>` (which dorm exchanges a capture holds),
+`python tools/ntrtables/ntrtables.py show DormFormationData --id <doll*100+pose> --deep` (pose row and its condition),
+`python tools/ntrlog/ntrlog.py server <log>` (is a dorm click unanswered?), `python tools/capture/capture.py mark "dorm"`
+(arm a dorm capture properly).

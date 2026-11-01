@@ -5,9 +5,25 @@
 > 2026-10-29). Claims below written before P241 remain *2.7-era* where they describe message shapes or in-game
 > behaviour; re-verify ids against the running build rather than trusting the phrasing.
 
-Last updated: 2026-11-01 (after Phase 369 — calibration writes one multiplier per base-roll word; the operator confirmed
-all four stats move on a muzzle, and the four-row Extreme screen sends key 3).
+Last updated: 2026-11-01 (after Phase 370 — the Dormitory hub [`dorm.md`](dorm.md) is written; the pose gate's input is
+on the wire and needs one in-game read. P369's calibration record follows below).
 **`docs/target-study-rewards.md`** — read it before touching anything in the Supply/Target Study path.
+**`docs/dorm.md`** — read it before touching anything in the dormitory.
+
+## CURRENT WORKSTREAM — Dorms (2026-11-01, P370 inventory)
+
+Focus has moved to the **Dormitory**. The hub is [`dorm.md`](dorm.md) — read it first. In one paragraph: six dorm
+messages are routed, four are implemented (`DormInfo` per-doll map, empty `GetDormFormationInfo`, `EnterDorm` echo,
+`DormSkinChange` echo), two are **MISSING** and this client does not send either (`DormSetLove` 11628,
+`DormGetCharacterReward` 11624), and the rest of the `MsgCsDorm*` block has **no proto message** in this build.
+
+The first move is **not code**: open a doll's dorm and read the pose list (`dorm.md` §5). The unlock ids
+(`DormFormationData.unlockType`, `4<dollId><tier>`) have been in the login `SC_CountSection` since P365 — verified on
+the wire today — but no in-game read has been taken since. If locked, the single-variable follow-up is the `SC_DormInfo`
+payload (our 213 B populated reply vs retail 3.0's 0-byte answer), not counters and not table edits.
+
+Also on record: **affinity is display-only** — `Guns.LoveLevel` is written once at creation and never raised, and no
+message in this build carries a gift/dialogue/reward. Do not build affinity from UI strings.
 
 ## CONTINUE HERE — 2026-11-01 (P369: calibration moves all four stats on a muzzle — verified in game)
 
@@ -1229,6 +1245,11 @@ _Full detail: `docs/neural-helix.md` §12 (status banner) and §13; audit Phase 
    condition, so it is **not** evidence that the level gate moved. The counter family is eliminated as the gate
    (`docs/player-counters.md` §5.7) — do not re-open it. Tracked with the rest of the Refitting Room inventory in
    [`refitting-room.md`](refitting-room.md) §3.
+   **Correction (2026-11-01, P370).** The gate is identified: `SC_CountSection` type `Achievement` → `rewards` (P238),
+   and `DollUnlockSections` has added every owned doll's dorm id **and** every `DormFormationData.unlockType` id since
+   P365 — verified on the wire today (`410171`/`410172`/`44001` in the login reply). What is missing is one read of the
+   pose list in game; the last observation predates the map. Full inventory and the exact next action:
+   [`dorm.md`](dorm.md) §5.
 13. **Pattern Remoulder (Refitting Room) — OPEN, and now measured.** The slot reads "Level 55" above the doll's level, so
    the panel's own lock is still unexplained. What the server does today, from
    [`refitting-room.md`](refitting-room.md) §1.6: `CS_GunRemouldingPlugins` (11162) answers **41 plugins hardcoded from a
