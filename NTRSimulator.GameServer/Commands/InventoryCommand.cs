@@ -244,28 +244,10 @@ public sealed class InventoryCommand(IInventoryService inventoryService, ITableS
 
     private SC_CountSection CreateGunAchievementCountSection(uint accountUid)
     {
-        SC_CountSection countSection = new SC_CountSection
-        {
-            Counters =
-            {
-                new CommonQuestCounters
-                {
-                    Type = CommonQuestCounters.Types.Type.Achievement,
-                    Rewards = { },
-                    PhaseRewards = { },
-                    JGOJBNHMJJH = { },
-                },
-            },
-        };
-
-        List<GunData> gunData = tableService.GetTable<GunData>();
-        foreach (GunEntity gun in inventoryService.GetPlayerInventory<GunEntity>(accountUid))
-        {
-            uint dormId = gunData.Where(g => g.Id == gun.GunId).FirstOrDefault().POBHEFFJGOP[0];
-            countSection.Counters[0].Rewards.Add(dormId, false);
-        }
-
-        return countSection;
+        // Delegates to the single builder so a doll granted by this command gets exactly what a gacha grant gets:
+        // dorm id, her Helix condition ids, and the Pattern-Remoulder hint (P365).
+        return DollUnlockSections.BuildAchievementSection(
+            inventoryService.GetPlayerInventory<GunEntity>(accountUid), tableService);
     }
 
     private SC_Guns CreateGunResponse(uint accountUid)

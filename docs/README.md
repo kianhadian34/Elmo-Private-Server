@@ -31,6 +31,7 @@ Consequences:
 | If you want to… | Read |
 |---|---|
 | run the server and client, or see what currently works | [`handoff-global-standalone.md`](handoff-global-standalone.md) |
+| **work on the Refitting Room — dolls, weapons, attachments, keys, the Pattern Remoulder** | [`refitting-room.md`](refitting-room.md) — the panel-by-panel inventory: what is implemented, what is only canned, and which message ids are missing (they hang the client) |
 | **take the server to a newly patched client** | [`client-migration.md`](client-migration.md) — ordered playbook (2.7 → 3.0) |
 | know which dolls are released vs shipped-but-future | [`doll-release-order.md`](doll-release-order.md) |
 | know the current state of the Neural Helix, including what is broken | [`neural-helix.md`](neural-helix.md) |

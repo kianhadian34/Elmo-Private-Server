@@ -23,6 +23,20 @@ Status at time of writing (2026-10-29, client `SUNBORN 3.0.5400`; the arc itself
 | Activation persisted to the database | **works** — verified by reading it back off the wire at next login |
 | Activation restored in the UI after relog | **works — fixed in P249** (field 51, `DKKBDFJPOOA`); verified in game on `3.0.5400`. See §7 |
 
+> **Status refresh (2026-11-01, audit P364).** The table above is the state at the end of the P235–P249 arc and is kept as
+> written. What has happened since, and what a reader needs to know before touching this panel:
+>
+> | | State now |
+> |---|---|
+> | Helix panel, activation, relog restore | **working** — the two mechanisms are §3 (which nodes are offered) and §7 (which are active) |
+> | Keys — Fixed / Common / Peak rings, install + uninstall | **working** (§12–§13); a universal Common Key lives in one ring at a time and both dolls are repainted on a move |
+> | `#-02` Common Key node | **brute-forced, not earned** — field 44 + a key in the inventory, node bit stays off (§12). Do not report the column as working |
+> | `CS_LockGunPublicTalentItem` (11189) | **implemented** since P347 (`GunHandler.HandleLockGunPublicTalentItem`) — §11.3 below still listed it as missing |
+> | `CS_GunSpTalentLvUp` (11187), `CS_PublicTalentItemLevelUp` (11191), `CS_GunTalentReset` (11118) | **still unimplemented** — each hangs the client on click |
+> | A doll **drawn mid-session** | **fixed in P365, verified in game** — the achievement map *and* `SC_LobbyGetGunSetting` (the room's doll rail) are pushed in the draw reply, so neither her Helix nor her card waits for a relog. The map is the gate; no level is compared |
+> | Dorm poses and the Pattern Remoulder's own lock | **still open**, and *not* the counters (§11.1) — see `docs/refitting-room.md` §3 |
+> | Account state on this host (2026-11-01, after the P365 in-game test) | 5 dolls (`1008, 1017, 1026, 1029, 1078`), all level 1 / class 1, `TalentTree` empty, `IsAllTalentUnlock = false`, `IsGetPublicTalentSkillItem = true` (the forced Common Key). The seven probe-drawn dolls were removed and dumped to `artifacts/backups/guns-weapons-pre-reset-20261101-104043.dump` |
+
 ---
 
 ## 1. What the Neural Helix is
@@ -496,8 +510,9 @@ The relog restore is **closed** (§7). What is left on this subsystem, in priori
    multi-bit path is proven against retail's bytes (`1017` = `19`, `1041` = `3`) and the table arithmetic,
    not by a click. Two activations on one doll, then a relog, is the cheap confirmation.
 3. **The rest of the Helix is still unhandled messages**: `GunSpTalentLvUp` (11187),
-   `PublicTalentItemLevelUp` (11191), `LockGunPublicTalentItem` (11189), `GunTalentReset` and the
-   Fortification tab. Each one hangs the client until implemented — reply even on refusal.
+   `PublicTalentItemLevelUp` (11191) and `GunTalentReset` (11118). Each one hangs the client until implemented — reply even
+   on refusal. (`LockGunPublicTalentItem` 11189 was listed here too; it has been implemented since P347, and the
+   Fortification tab is covered by `GunClassUpdate`.)
 4. **Do not replay activation.** With field 51 carrying state, a replay is not merely useless, it can pay
    node rewards again through field 5. The mask is the mechanism; leave §7.4's channels in the ground.
 5. If a future patch renumbers the trees, `DollTalentMask` follows the tables automatically (it resolves

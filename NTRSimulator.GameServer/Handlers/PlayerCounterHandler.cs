@@ -2996,59 +2996,11 @@ namespace NTRSimulator.GameServer.Handlers
             };
             connection.SendUnsequenced(countSection5);
 
-            SC_CountSection countSection6 = new SC_CountSection
-            {
-                Counters =
-                {
-                        new CommonQuestCounters
-                        {
-                            Type = CommonQuestCounters.Types.Type.Guide,
-                            Rewards =
-                            {
-                           
-                                //{ 44051, false },
-                            
-                            },
-                            PhaseRewards = { },
-                            JGOJBNHMJJH = { },
-                        },
-                    }            };
-
-            List<GunData> gunData = tableService.GetTable<GunData>();
-
-            countSection6.Counters[0].Type = CommonQuestCounters.Types.Type.Achievement;
-
-            // This section is how the client is told that per-doll unlock entries exist: one achievement reward
-            // per owned doll, keyed by `GunData.POBHEFFJGOP[0]` (the dorm id). A working community fork fixed
-            // "2D dorm unlocked" with exactly this block, which is why the counters never mattered for it.
-            //
-            // The Neural Helix reads its unlock state from the same family, so the doll's Helix condition ids are
-            // added here too (Groza 401702..401706, Lewis 406401..406410, ...). Only owned dolls' conditions are
-            // listed, so nothing is claimed for dolls the account does not have.
-            Dictionary<uint, SortedSet<uint>> conditionsByDoll = DollConditionCounters.ConditionsByDoll(tableService);
-
-            foreach (GunEntity gun in gunService.GetPlayerGuns(connection.Account.Uid))
-            {
-                uint dormId = gunData.Where(g => g.Id == gun.GunId).FirstOrDefault().POBHEFFJGOP[0];
-
-                countSection6.Counters[0].Rewards.Add(dormId, false);
-
-                if (!conditionsByDoll.TryGetValue(gun.GunId, out SortedSet<uint>? conditions)) continue;
-
-                foreach (uint condition in conditions)
-                {
-                    countSection6.Counters[0].Rewards[condition] = false;
-                }
-            }
-
-            // The remolding pattern slot ("Unlocks after reaching Level 55" on a maxed doll) is not a per-doll
-            // condition: its displayed hint is 398052, the single hint in the whole game whose text is an
-            // "Unlocks after reaching Level" line (HintData -> LangPackage 198885). Present with `false` did not
-            // unlock it, so the flag is set to `true` here: for the per-doll entries presence alone is what the
-            // client reads, but this entry is the only one whose value is being exercised both ways.
-            countSection6.Counters[0].Rewards[398052] = true;
-
-            connection.SendUnsequenced(countSection6);
+            // The per-doll unlock map (dorm ids + each doll's Helix condition ids). One builder, so an in-session
+            // grant can push the identical section — see `DollUnlockSections` and P365.
+            connection.SendUnsequenced(
+                DollUnlockSections.BuildAchievementSection(gunService.GetPlayerGuns(connection.Account.Uid),
+                    tableService));
         }
 
     }

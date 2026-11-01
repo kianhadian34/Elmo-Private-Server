@@ -9,6 +9,64 @@ Last updated: 2026-10-31 (after Phase 354 — placeholder plan rows crash the cl
 to the retail-shaped 16 rows with rules only where the operator set them).
 **`docs/target-study-rewards.md`** — read it before touching anything in the Supply/Target Study path.
 
+## CONTINUE HERE — 2026-11-01 (P365: a doll drawn mid-session is level 1 immediately — CLOSED, verified in game)
+
+**Full record: audit `06-phases-241-332.md` P365 (§1–§5 the Helix, §6 the rail).** Verified in game by the operator: the
+rail renders, and a fresh pull's `1-02` offers `Activate Node` without a relog.
+
+**The unlock is a map, not a number.** A node is offered when its id exists in
+`SC_CountSection.Counters[Type = Achievement].Rewards`; the red `Doll reaches level N` caption is the hint printed for an
+**absent** id. Per doll that means her dorm id (`GunData.POBHEFFJGOP[0]`) plus her Helix condition ids
+(`DollConditionCounters.ConditionsByDoll`).
+
+**Defect.** Two per-doll messages were login-only, and a gacha draw pushed neither:
+
+| message | built by | what it feeds |
+|---|---|---|
+| `SC_CountSection` (10833) | `DollUnlockSections.BuildAchievementSection` | every Helix gate, dorm unlocks |
+| `SC_LobbyGetGunSetting` (29163) | `LobbyHandler.BuildGunSetting` | the refitting-room doll rail (one entry per doll with her `costume_id`) |
+
+**Fix.** `GachaHandler.DrawStandardBanner` (single and ten pulls — one code path) pushes both in the reply, in the order
+`SC_Guns → SC_LobbyGetGunSetting → SC_CountSection → SC_GunWeapons → SC_Items`. `PlayerCounterHandler` and `InventoryCommand`
+now share `DollUnlockSections` instead of carrying their own copies.
+
+**A stale rail is silent.** It does not error: the card binder throws `NullReferenceException` once per card per frame
+(`%LOCALAPPDATA%Low/SunBorn/EXILIUM/Player.log`) and the rail renders as blank cards plus a `?`. That log is the fastest way
+to tell "no data" from "wrong data" on any UI screen.
+
+**Any future grant path** (mail, compensation, event reward) must push both messages — the rule is in the builder's
+`<remarks>` and in the skill's `references/talent-state.md`.
+
+## CONTINUE HERE — 2026-11-01 (P363: Target Study — all four categories now award attachments)
+
+**Full record: audit `06-phases-241-332.md` P363 (index row 363).** Verified on the wire; the operator has not yet cleared a
+mission in game on this build.
+
+**Cause.** `Data/target-study-pools.json` held only `27101–27108` (AR & SG). `TargetStudyPools.Roll` returns 0 for a stage with
+no pool and the builder breaks on 0, so the other 24 missions ran, recorded the clear, granted the ordinary item and dropped
+**no attachments** — silently.
+
+**Fix (data + a tool, no code path change).** `scripts/make-target-study-pools.py` (new) derives every stage from
+`StageData.f18` → `DropPackageData` entries → `WeaponModData` rows with `f15` **and** tier 5, and refuses unless it reproduces
+the committed AR & SG stages. The JSON now holds **32 stages / 1,176 attachment entries**: AR & SG 42 per stage, SMG & MG 48,
+RF & BLD 39, HG 18. The eight AR & SG stages are byte-identical (the generator asserted it before writing).
+
+**Verified through the wire** (`CS_Raid`, no combat): `TargetStudyPools: 32 stage pool(s) loaded`; stages `27201`, `27301`,
+`27401` each returned a 224 B `SC_Raid` with 16 `relate`-linked attachments + the ordinary item and 16 × `SC_NewGunWeaponMod`.
+Build 0 errors / 81 warnings, gate `200`, 0 `[ERR]`/`[FTL]`.
+
+**Confirmed in game by the operator, 2026-11-01:** Target Study and the Lock Plan are fully functional across all four
+categories — "working as intended until proven otherwise". The phase is closed; the two findings below are behaviour changes,
+not defects, and neither blocks play.
+
+**Two open findings from this phase, both deliberate deferrals:**
+1. The **ordinary item is hardcoded** to `300003` and `TargetStudyPools.RollItems` is never called. Retail rolls `300003`
+   ~45 % and `300064` ~9 % per clear. Changing it alters rewards, so it waits for the operator's go-ahead (doc §8.10).
+2. **The tier-4 half of every package is unused** (slot 43/44, `f3 = 4`): the pool has only ever held tier 5. Needs one retail
+   clear showing a slot-43 attachment before the filter is widened (doc §8.11).
+
+
+
 ## CONTINUE HERE — 2026-10-31 (P362: Lock Plan catalogue **FIXED** — login must not send `11062`)
 
 **Full record: audit `06-phases-241-332.md` P362 (index row 362). Verified in game by the operator.**
@@ -1062,10 +1120,17 @@ _Full detail: `docs/neural-helix.md` §12 (status banner) and §13; audit Phase 
    `docs/neural-helix.md` §7.
 12. **Dorm poses still level-gated — OPEN.** `SC_DormInfo` now carries the real per-doll map, yet Deep Sleep /
    Observing / Pondering stay padlocked on a level-60 doll. "Decorating" unlocking was the *wear this skin*
-   condition, so it is **not** evidence that the level gate moved.
-13. **Pattern Remolder (Refitting Room) still locked — OPEN.** The weapon reads `Lv.60` while the slot still says
-   "Level 55"; `398052` is the display hint, not the unlock key. Retail appears to send no core state at login, and
-   the 2.0 decoder cannot read its large-payload frames (P239).
+   condition, so it is **not** evidence that the level gate moved. The counter family is eliminated as the gate
+   (`docs/player-counters.md` §5.7) — do not re-open it. Tracked with the rest of the Refitting Room inventory in
+   [`refitting-room.md`](refitting-room.md) §3.
+13. **Pattern Remoulder (Refitting Room) — OPEN, and now measured.** The slot reads "Level 55" above the doll's level, so
+   the panel's own lock is still unexplained. What the server does today, from
+   [`refitting-room.md`](refitting-room.md) §1.6: `CS_GunRemouldingPlugins` (11162) answers **41 plugins hardcoded from a
+   capture**, every `GunId = 0` and nothing persisted; `CS_GetGunRemouldingPluginLockPlan` (11171) answers a **placeholder**
+   (`COFDFFJMNMA = false`, no rows); and **ten** messages of the remoulding family have no handler at all — plugin install
+   (11164), decompose (11167), lock (11169), batch lock (11173), lock plan get/set/del (11175/11177/11179), batch belong
+   (11181), core level-up (11158) and core belong (11160) — plus `GunTransform` (11197). Every one of those clicks hangs the
+   client. `398052` is a display hint, not the unlock key.
 
 ## Dead ends — do not retry
 

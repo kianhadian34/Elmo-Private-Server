@@ -1,0 +1,159 @@
+# The Refitting Room — what the server does, panel by panel
+
+The Refitting Room (Barrack → a doll → **Overview / Fortification / Neural Helix**, plus the weapon and
+attachment screens and the **Pattern Remoulder**) is the largest surface the server exposes after login, and it is the one
+with the most *silent* failures: an unimplemented handler throws inside the generated base, the dispatcher swallows it and
+sends nothing, and the client keeps its loading spinner up for ever. A missing handler here reads as a frozen screen, not as
+an error.
+
+This page is the inventory: **what is implemented, what is only canned data, what is missing**, with the file that owns each
+answer. Deep material lives in the companion documents it links to.
+
+Written 2026-11-01 (audit P364) against client `3.0.5400.15024.28917.3300`, server `HEAD` after `07a2d5a`.
+
+---
+
+## 1. Panels and the messages behind them
+
+Legend — **VERIFIED** = exercised in game and confirmed by the operator; **IMPL.** = implemented and answered, not
+re-verified recently; **CANNED** = the reply is a hardcoded capture, not derived from the account; **PLACEHOLDER** = answers
+a shape retail does not send (usually empty); **MISSING** = no override exists, so the client hangs on the click.
+
+### 1.1 Dolls (Overview / levelling / expansion)
+
+| id | message | handler | status |
+|---:|---|---|---|
+| 11101 | `SC_Guns` (roster push) | `GunHandler.HandleGuns`, pushed from `LoginHandler` | **VERIFIED** — every screen renders from this record |
+| 11111 | `CS_GunLevelUp` → `SC_GunLevelUp` | `GunHandler.HandleGunLevelUp` | **VERIFIED** — charges item 25, multi-level jumps priced correctly (`docs/doll-levelling.md` §6) |
+| 11109 | `CS_GunClassUpdate` → `SC_GunClassUpdate` | `GunHandler.HandleGunClassUpdate` | **VERIFIED** — requires cap, charges `GunClassData.ItemCost` |
+| 11135 | `CS_GetGunPublicSkillItem` | `GunHandler.HandleGetGunPublicSkillItem` | IMPL. |
+| 11118 | `CS_GunTalentReset` | — | **MISSING** |
+| 11122 / 11124 / 11126 | level-up finish / reduce-cd / exit | — | **MISSING** (the client sends these around the training screen; no click has hung on them yet) |
+
+> **The rail down the left side** is not built from `SC_Guns`. It comes from `SC_LobbyGetGunSetting` (29163): one entry per
+> owned doll carrying her `costume_id`. This client never *requests* it (`CS_LobbyGetGunSetting` is never sent on
+> `3.0.5400`), so it is pushed at login — and, since P365, pushed again in the gacha reply, because a doll granted after
+> login was otherwise missing from the rail until a relog. A stale list does not produce an error screen: the card binder
+> throws `NullReferenceException` once per card per frame (`Player.log`) and the rail renders as blank cards plus a `?`.
+
+### 1.2 Neural Helix (per-doll talent tree)
+
+| id | message | handler | status |
+|---:|---|---|---|
+| 11116 | `CS_GunTalentLvUp` → `SC_GunTalentLvUp` | `GunHandler.HandleGunTalentLvUp` | **VERIFIED** — validates tree/condition/cost, replies on refusal, sends the activation mask (f5) |
+| — | unlock gate (not a message) | `PlayerCounterHandler` counter section 6 + `DollConditionCounters` | **VERIFIED** — `SC_CountSection` achievement map |
+| — | relog restore (not a message) | `Services/DollTalentMask.cs` → `Gun.DKKBDFJPOOA` (f51) | **VERIFIED** |
+| 11187 | `CS_GunSpTalentLvUp` | — | **MISSING** |
+| 11191 | `CS_PublicTalentItemLevelUp` | — | **MISSING** |
+| 11148/11150/11152/11154 | lock-plan editing (attachments) | `GunWeaponHandler` / `LockGunWeaponHandler` | **VERIFIED** (P347–P362) |
+
+Full record: [`neural-helix.md`](neural-helix.md). The **Common Key node `#-02` is brute-forced, not earned** — every owned
+doll gets the key plus field 44; the node bit stays off, so its own effect never applies. Do not report the column as
+working (§12 of that document).
+
+### 1.3 Keys — the three rings
+
+| id | message | handler | status |
+|---:|---|---|---|
+| 11137 → 11138 | `CS/SC_PublicTalentSkillItems` | `PublicTalentHandler.HandlePublicTalentSkillItems` | **VERIFIED** — the account-level key inventory |
+| 11139 | `CS_GunPrivateTalentSkillItemBelong2` (Fixed + Peak rings) | `GunHandler.HandleGunPrivateTalentSkillItemBelong2` | **VERIFIED** — toggle, doll-bound keys refused on another doll, repaints both dolls |
+| 11141 | `CS_GunPublicTalentSkillItemBelong2` (Common ring) | `GunHandler.HandleGunPublicTalentSkillItemBelong2` | **VERIFIED** — one universal key sits in one ring at a time |
+| 11189 | `CS_LockGunPublicTalentItem` | `GunHandler.HandleLockGunPublicTalentItem` | IMPL. |
+
+### 1.4 Weapons
+
+| id | message | handler | status |
+|---:|---|---|---|
+| 11020 → 11021 | `CS/SC_GunWeapons` | `GunWeaponHandler.HandleGunWeapons` | **VERIFIED** |
+| 11026 | `CS_GunWeaponLvUp` | `GunWeaponHandler.HandleGunWeaponLvUp` | **VERIFIED** (P219) |
+| 11031 | `CS_GunWeaponBelong` | `GunWeaponHandler.HandleGunWeaponBelong` | IMPL. |
+| 11042 | `CS_GunWeaponRedDotClear` | `GunWeaponHandler` | IMPL. |
+| — | weapon skins | `WeaponHandler.HandleUnlockAllWeaponAndModSkin`, `ReplaceGunWeaponHandler` | IMPL. |
+| 11024 | `CS_GunWeaponLockUnlock` | — | **MISSING** |
+| 11029 | `CS_GunWeaponDismantle` | — | **MISSING** |
+| 11033 | `CS_GunWeaponBreak` | — | **MISSING** |
+| 11034 | `CS_GunWeaponEvolution` | — | **MISSING** |
+| 11036 / 11038 | weapon polarization (get / select) | — | **MISSING** |
+| 11040 | `CS_WeaponCompose` | — | **MISSING** |
+
+### 1.5 Attachments (weapon mods)
+
+| id | message | handler | status |
+|---:|---|---|---|
+| 11060 → 11061 | `CS/SC_GunWeaponMods` | `GunWeaponHandler.HandleGunWeaponMods` (+ login push, twice) | **VERIFIED** |
+| 11064 → 11065 | `CS_GunWeaponModLockUnlock` (padlock toggle) | `GunWeaponHandler.HandleGunWeaponModLockUnlock` | **VERIFIED** |
+| 11144/11146/11147/11148/11150/11152/11154 | the Lock Plan family | `GunWeaponHandler`, `LockGunWeaponHandler` | **VERIFIED** |
+| 12700 → 12701 | `CS_GunWeaponModGetContinuouslyPolarization` | `GunWeaponHandler` | IMPL. |
+| 11066 | `CS_GunWeaponModDismantle` | — | **MISSING** |
+| 11068 | `CS_GunWeaponModBelong` (**equip / unequip an attachment**) | — | **MISSING** |
+| 11070 | `CS_GunWeaponModLvUp` | — | **MISSING** |
+| 11073 | `CS_GunWeaponModPolarization` (**calibration**) | — | **MISSING** |
+| 11075 | `CS_GunWeaponModCalibration` (deprecated in the proto, never fires) | — | **MISSING** |
+| 11056 | `CS_GunWeaponModRedDotClear` | — | **MISSING** |
+| 11058 | `CS_WeaponModAdvanceEnhance` | — | **MISSING** |
+
+Drops and the reward chain: [`target-study-rewards.md`](target-study-rewards.md). The attachment instance contract
+(`locked` = stat roll, `suit` = calibration vector, `exp` = 1/2 lock state) is in that document §10.
+
+### 1.6 Pattern Remoulder (Remoulding plugins)
+
+| id | message | handler | status |
+|---:|---|---|---|
+| 11162 → 11163 | `CS/SC_GunRemouldingPlugins` | `GunHandler.HandleGunRemouldingPlugins` (`:618`) | **CANNED** — **41** plugins hardcoded from a capture, every `GunId = 0`, no persistence |
+| 11171 → 11172 | `CS/SC_GetGunRemouldingPluginLockPlan` | `GunHandler.HandleGetGunRemouldingPluginLockPlan` (`:1190`) | **PLACEHOLDER** — `DJNPEOFHKHD = { COFDFFJMNMA = false }`, no rows |
+| 11158 | `CS_GunRemouldingCoreLvUp` | — | **MISSING** |
+| 11160 | `CS_GunRemouldingCoreBelong` | — | **MISSING** |
+| 11164 | `CS_GunRemouldingPluginBelong` (**install a plugin**) | — | **MISSING** |
+| 11167 | `CS_GunRemouldingPluginDecompose` | — | **MISSING** |
+| 11169 | `CS_GunRemouldingPluginLockUnlock` | — | **MISSING** |
+| 11173 | `CS_GunRemouldingPluginBatchLockUnlock` | — | **MISSING** |
+| 11175 | `CS_GunRemouldingPluginLockPlan` | — | **MISSING** |
+| 11177 / 11179 | `CS_GunRemouldingPlugin{Set,Del}LockPlan` | — | **MISSING** |
+| 11181 | `CS_GunRemouldingPluginBatchBelong` | — | **MISSING** |
+| 11197 | `CS_GunTransform` | — | **MISSING** |
+
+**Consequence:** the panel lists 41 plugins that the account does not own and cannot persist, and every action inside it
+(install, lock, decompose, core level-up) hangs the client. The earlier note that retail "sends no core state at login"
+(P-2xx) is consistent with 11160 being the only core message and never being sent by us.
+
+---
+
+## 2. How a "nothing happens" click is diagnosed
+
+1. `python tools/ntrlog/ntrlog.py server <server-log> --top 8` — unanswered `CS_*` requests and retry storms.
+2. Grep the last `Received ... raw msg id N` with no `Sending ... raw msg id N+1` after it. That id is the missing handler.
+3. Confirm the id's owner class in the generated base — a `NotImplementedException` from `…HandlerBase` is swallowed by the
+   dispatcher (see `docs/audit/` P324 and P344 for two worked examples).
+4. Cross-check the id in §1 above: if it is **MISSING**, implement the reply (even for a refusal — silence is a hang).
+
+The client's own `Player.log` (`%LOCALAPPDATA%Low/SunBorn/EXILIUM/Player.log`) names the handler when the fault is a crash
+rather than a hang (`DGBJPKONJHD(UInt16, IMessage)` in the stack is the packet dispatcher).
+
+---
+
+## 3. What is open here, in the order the player meets it
+
+| # | Panel | Symptom | Cause, with evidence |
+|---:|---|---|---|
+| 1 | Attachments → details | **Calibrate** spins for ever | 11073/11075 have no handler. Calibration is *polarization* (`suit` vector, `docs/target-study-rewards.md` §10); nothing on the server reads or writes it |
+| 2 | Attachments → weapon | **Equip** spins for ever | 11068 `CS_GunWeaponModBelong` has no handler; this is the only path that fills `Weapons.EquippedModIds` |
+| 3 | Weapons | dismantle / break / evolution / polarization / compose all silent | 11024, 11029, 11033, 11034, 11036/11038, 11040 unimplemented |
+| 4 | Pattern Remoulder | 41 unowned plugins, every action hangs | 41 hardcoded entries + 12 unimplemented messages (§1.6) |
+| 5 | Neural Helix | `GunSpTalentLvUp` (11187) and `PublicTalentItemLevelUp` (11191) hang | unimplemented; the `#-02` Common Key node is brute-forced by design |
+| 6 | Dolls | dorm poses stay padlocked above their printed level | the pose gate is **not** the counter system (`docs/player-counters.md` §5.7) and not in any table we can read; needs a retail capture of the panel opening with the pose unlocked |
+
+---
+
+## 4. Grading
+
+**Verified** in game by the operator at some point in the record: roster, levelling, expansion, Helix activation + relog
+restore, key installation/uninstallation (three rings), weapon level-up, attachment list, padlock toggle, Lock Plan
+(catalogue, rules, switch), Target Study drops in all four categories.
+
+**Inventory claims on this page** (which ids have a handler) are **verified from the source**, not by clicking: they come from
+`grep -r "override void Handle<Name>" NTRSimulator.GameServer/Handlers`, and the ids from
+`NTRSimulator.Common.Proto/tcp/GF2Deobfuscated.cs`. A `MISSING` row is a prediction that the click hangs — cheap to confirm
+by attempting it once per panel.
+
+**Not verified:** whether retail's Pattern Remoulder actually shows the 41 captured plugins for this account (the capture
+came from a developed retail account, so the ids are plausible but the ownership is not ours).

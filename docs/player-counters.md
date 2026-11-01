@@ -189,6 +189,13 @@ it also left every doll with its Common Keys available, regardless of progressio
 is reverted: `IsAllTalentUnlock = false` on all dolls. The Helix tree is hidden again until the real unlock condition
 is modelled. Recorded here so the trade-off is explicit: a readable Helix with false state, or an honest empty one.
 
+> **Correction (2026-11-01, audit P238/P364).** The last sentence is obsolete. **P238 found the real unlock condition**:
+> the client evaluates a node's `UnlockCondition` against the `SC_CountSection` **achievement rewards map**
+> (`PlayerCounterHandler` section 6, filled from `DollConditionCounters`). With that map populated the tree renders and
+> activates with `IsAllTalentUnlock = false` — verified in game, and re-confirmed by P249 (activation survives a relog via
+> `Gun.DKKBDFJPOOA`, field 51). The counter *values* remain eliminated as the pose gate (§5.7 stands); the achievement *map*
+> is a different structure in the same message.
+
 ### 5.9 — the two unearned "Fixed Keys" (my doing, reverted)
 
 The Key screen showed Groza holding two **Fixed Keys** she never earned. Cause, established by elimination:
@@ -213,3 +220,10 @@ inventory exists to spend.
 holds the key or meets the requirement. Any node the client offers can be activated. That is a missing-rule problem,
 not a data problem, and it is the reason unearned keys can appear at all — a proper implementation has to consume the
 key item and refuse nodes whose condition is unmet, which depends on the condition work in P231 that is still open.
+
+> **Correction (2026-11-01, audit P228/P238/P364).** This paragraph describes the state **before** the validation landed.
+> `HandleGunTalentLvUp` now checks, in order: the node exists in `SquadTalentGroupData`; it belongs to the doll's own tree
+> (`SquadTalentTreeId` → `SquadTalentTreeData`); it is not already active; and its `Cost` is affordable — charging it and
+> answering on every refusal path (silence is a hang on this client). The **key-ownership** rule is still not enforced: a
+> node whose prerequisites are satisfied by the achievement map can be bought without holding a Fixed Key item, because node
+> costs are materials, not keys. That residual gap is what "unearned keys can appear" means today.

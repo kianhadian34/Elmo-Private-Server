@@ -559,9 +559,23 @@ namespace NTRSimulator.GameServer.Handlers
             // Tell the client about the dolls it just acquired. Without a roster update the grant is
             // real in the database but invisible in game until a relogin: the draw reply alone does
             // not add anything to the collection, so the refitting room and roster stay stale.
+            List<GunEntity> ownedGuns = inventoryService.GetPlayerInventory<GunEntity>(uid).ToList();
+
             SC_Guns roster = new SC_Guns();
-            foreach (GunEntity gun in inventoryService.GetPlayerInventory<GunEntity>(uid))
+            foreach (GunEntity gun in ownedGuns)
                 roster.Guns.Add(gun.ToProtoGunCharacter(tableService));
+
+            // A doll drawn here is real in the database and on the roster, but the client only offers her Neural Helix
+            // nodes (and dorm entries) when its achievement map lists her — and that map is otherwise sent only when
+            // the client asks for counters, i.e. at login. Without this the new doll reads "Doll reaches level 1" on
+            // every gated node until the next relog (P365, `DollUnlockSections`).
+            // The refitting room builds its doll list from `SC_LobbyGetGunSetting` (P242: the client never requests it
+            // on 3.0.5400, so it is pushed at login). A doll drawn after login is therefore missing from the room's own
+            // list until the next relog — the room's card binder then has no costume/entry to draw (client log: NRE in
+            // the `LoopGridView` item binder). Push the rebuilt setting with the roster, before the unlock map.
+            SC_LobbyGetGunSetting gunSetting = LobbyHandler.BuildGunSetting(inventoryService, uid);
+
+            SC_CountSection unlockMap = DollUnlockSections.BuildAchievementSection(ownedGuns, tableService);
 
             SC_GunWeapons weaponsMsg = new SC_GunWeapons();
             foreach (WeaponEntity weapon in inventoryService.GetPlayerInventory<WeaponEntity>(uid))
@@ -586,7 +600,7 @@ namespace NTRSimulator.GameServer.Handlers
             List<IMessage> reply =
             [
                 .. pendingWeaponDrops.Select(d => (IMessage)new SC_NewGunWeapon { Weapon = d.Weapon.ToProtoWeapon() }),
-                roster, weaponsMsg, itemsMsg, cumulative
+                roster, gunSetting, unlockMap, weaponsMsg, itemsMsg, cumulative
             ];
             connection.SendAutoEncrypted(reply.ToArray());
 
