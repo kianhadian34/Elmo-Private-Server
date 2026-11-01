@@ -345,8 +345,8 @@ chapters while the file held 17.
 | **368** | **Extreme Calibration: the button is `AdvanceEnhance` 11058, the base stat climbs to its line, the multiplier to 200 %** | **7009** |
 | **369** | **Calibration: one multiplier per base-roll word — a muzzle's fourth stat moves too; the four-row Extreme screen sends key 3 (verified in game)** | **7100** |
 | **370** | **Dormitory hub written (`docs/dorm.md`): six routed messages, four handlers, the pose gate's input on the wire and unread, affinity display-only** | **7189** |
-| **371** | **Dorm T-poses fixed: the server was sending the battle costume; the dorm needs the casual outfit (`ClothesData.Type == 2`)** | **7266** |
-| **372** | **Every outfit locked: `SC_Index` died on a duplicate attachment id (`MapField.Add`) — all index loops are set semantics now** | **7354** |
+| **371** | **Dorm T-poses fixed: the server was sending the battle costume; the dorm needs the casual outfit (`ClothesData.Type == 2`) — verified in game** | **7266** |
+| **372** | **Every outfit locked: `SC_Index` died on a duplicate attachment id (`MapField.Add`) — all index loops are set semantics now; verified in game** | **7354** |
 
 *Line numbers verified 2026-10-29. The six anchors for 250–262 previously read 6–10, which pointed into Phase
 241; the Phase 263 row added by `44760bc` also carried `6` and is now `940`.*

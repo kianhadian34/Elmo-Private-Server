@@ -85,8 +85,10 @@ message CS_EnterDorm   { uint32 gun_id = 1; }
 | `:88` | `HandleEnterDorm` (11630) | echoes `{gun_id}` | does not change the displayed doll or any state |
 | `:96` | `HandleDormSkinChange` (11620) | echoes `{gun_id, costume_id}` | **does not write `Guns.CostumeId`** — a dorm outfit change is lost |
 
-Live evidence, 2026-11-01 session (`MsgScDormInfo`, 213 B for a 9-doll account): `info.PIOFFPPPEPK` carries all nine
-owned dolls with their costumes (`1008 → 1100803`, `1017 → 1101705`, …), `GDJOKNOBNBM` carries costume → `273`.
+Live evidence: the **pre-P371** session (2026-11-01, `MsgScDormInfo`, 213 B for a 9-doll account) carried the *battle*
+costumes (`1008 → 1100803`, `1017 → 1101705`, …) — that is what T-posed six of the nine. The **post-P371** reply on the
+same account carries casual outfits (`1008 → 1100804`, `1025 → 1102501`, `1043 → 1104301`, `1060 → 1106001`,
+`1073 → 1107301`, `1078 → 1107801`; Groza/Nagant/Sabrina unchanged) and `GDJOKNOBNBM` maps every costume to `273`.
 
 ---
 
@@ -228,7 +230,7 @@ ids, it has no message in this build and the feature is client-side only.
 | our `SC_GetDormFormationInfo` is zero-length | **verified on the wire** | matches retail's 0-byte reply in the 3.0 capture |
 | `CS_EnterDorm` is a bare echo | **verified in game** | doors open for owned dolls (P231); 5 echoes in the live session |
 | the pose unlock ids are in the login map | **verified on the wire** | `410171`/`410172`/`44001` in `MsgScCountSection`, 2026-11-01 |
-| a combat-suit costume breaks the dorm model | **verified in the client's own log** | `Timeline Model: , Clip: c__Bedroom_0N_Idle` + `LoadAsset Failed: …/Player///…` for every `Type 1` costume; resolved for every `Type 2` one (P371) |
+| a combat-suit costume breaks the dorm model | **verified in the client's own log and in game** | `Timeline Model: , Clip: c__Bedroom_0N_Idle` + `LoadAsset Failed: …/Player///…` for every `Type 1` costume; after P371 the same log has **0** empty-model lines and **0** failed player-asset loads, and the operator confirms every model animates |
 | the dorm now receives a casual outfit per doll | **verified on the wire** | `SC_DormInfo` 2026-11-01 20:42: all nine owned dolls `Type 2` (P371) |
 | poses paint unlocked | **UNVERIFIED** | last read predates the map (P232) — §5 |
 | `SC_DormInfo` unlocks the poses | **UNVERIFIED** | P237's own note; never tested on 3.0 |

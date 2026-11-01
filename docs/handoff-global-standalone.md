@@ -5,12 +5,13 @@
 > 2026-10-29). Claims below written before P241 remain *2.7-era* where they describe message shapes or in-game
 > behaviour; re-verify ids against the running build rather than trusting the phrasing.
 
-Last updated: 2026-11-01 (after Phase 371 — dorm T-poses fixed: the server now sends each doll's casual outfit; the
-in-game look is pending. Phase 370's dorm hub is [`dorm.md`](dorm.md); P369's calibration record follows below).
+Last updated: 2026-11-01 (after Phase 372 — dorm T-poses (P371) and the locked-costume regression (P372) are both fixed
+and **verified in game** by the operator. Phase 370's dorm hub is [`dorm.md`](dorm.md); P369's calibration record follows
+below).
 **`docs/target-study-rewards.md`** — read it before touching anything in the Supply/Target Study path.
 **`docs/dorm.md`** — read it before touching anything in the dormitory.
 
-## CURRENT WORKSTREAM — Dorms (2026-11-01, P372: outfit locks fixed)
+## CURRENT WORKSTREAM — Dorms (2026-11-01, P371 + P372 verified in game)
 
 **Latest: P372.** Opening **Change Outfit** showed every costume padlocked — not a dorm regression. `CS_Index` made
 `IndexHandler.HandleIndex` throw `Key already exists in map` at `IndexHandler.cs:653` (`Indices[21].Details.Add(...)` on a
@@ -27,8 +28,12 @@ pose. Groza, Nagant and Sabrina rendered only because their equipped outfits hap
 `Type 2`, else that doll's lowest-id `Type 2` row. All nine owned dolls now go out as `Type 2`
 (`1008→1100804, 1025→1102501, 1043→1104301, 1060→1106001, 1073→1107301, 1078→1107801`, the other three unchanged).
 
-**Needs the operator:** open **Change Outfit** — every owned costume should be selectable again; the dorm models are
-already confirmed back.
+**Needs the operator:** nothing on these two — both confirmed below.
+
+**Confirmed in game (operator, 2026-11-01):** every dorm model is back and animating, and every costume in the refitting
+room is unlocked and selectable. The client's own log for the confirming session (`log_20261101205116.bin_c*`) carries
+**0** empty-model timeline lines and **0** failed player-asset loads, with `GrozaSR0105`, `TololoSSR0101`, `FayeSSR0101`,
+`PhaetusaSSR0101`, `SextansSSR0101`, `FaelynnSSR0101` and `SabrinaSSR0101` all resolving.
 
 **Still the first non-visual question:** the pose list (`dorm.md` §5). Its unlock ids are in the login `SC_CountSection`;
 no in-game read since P365.
