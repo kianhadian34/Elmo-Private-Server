@@ -86,14 +86,14 @@ has none of that. The click itself is still refused by the client, so the activa
 | 11144/11146/11147/11148/11150/11152/11154 | the Lock Plan family | `GunWeaponHandler`, `LockGunWeaponHandler` | **VERIFIED** |
 | 12700 → 12701 | `CS_GunWeaponModGetContinuouslyPolarization` | `GunWeaponHandler` | IMPL. |
 | 11073 → 11074 | `CS_GunWeaponModPolarization` (**Calibrate**) | `GunWeaponHandler` + `Services/AttachmentCalibration` | **VERIFIED** (P367) — roll range 100 %–200 % by operator request |
-| 12702 → 12703 | `CS_GunWeaponModContinuouslyPolarization` (**Confirm** on the success dialog) | `GunWeaponHandler` | **VERIFIED** (P367) |
+| 12702 → 12703 | `CS_GunWeaponModContinuouslyPolarization` (**Confirm** on the success dialog) | `GunWeaponHandler` | **VERIFIED** (P367). Not the Extreme button — see 11058 |
 | 11077 → 11078 | `CS_WeaponModPolarityRollBack` (**Restore**) | `WeaponHandler` (its base owns the message) | **VERIFIED** (P367) — undo from `WeaponMods.PreviousSuit` |
 | 11066 | `CS_GunWeaponModDismantle` | — | **MISSING** |
 | 11068 | `CS_GunWeaponModBelong` (**equip / unequip an attachment**) | — | **MISSING** |
 | 11070 | `CS_GunWeaponModLvUp` | — | **MISSING** |
 | 11075 | `CS_GunWeaponModCalibration` (deprecated in the proto, never fires) | — | n/a — `deprecated = true` |
 | 11056 | `CS_GunWeaponModRedDotClear` | — | **MISSING** |
-| 11058 | `CS_WeaponModAdvanceEnhance` | — | **MISSING** |
+| 11058 → 11059 | `CS_WeaponModAdvanceEnhance` (**Extreme Calibration**) | `WeaponHandler` + `AttachmentRolls.RangeOf` | **VERIFIED** (P368) — payload is `{ id, map<statKey, chips> }`; base stat → its line, multiplier +10/chip to 200 %. **Nothing is charged**: the message carries no item ids |
 
 Drops and the reward chain: [`target-study-rewards.md`](target-study-rewards.md). The attachment instance contract
 (`locked` = stat roll, `suit` = calibration vector, `exp` = 1/2 lock state) is in that document §10.

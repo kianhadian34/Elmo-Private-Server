@@ -40,7 +40,7 @@ namespace NTRSimulator.GameServer.Services
         private const uint UnitsPerPercent = 10;
 
         /// <summary>Retail's values are multiples of 100, i.e. 10 % steps; keep the same grid.</summary>
-        private const uint Step = 100;
+        private const uint GridStep = 100;
 
         /// <summary>The packed vector for one calibration, or <c>null</c> when the tables cannot describe it.</summary>
         public static ulong? Roll(ITableService tables, uint stcId)
@@ -64,15 +64,52 @@ namespace NTRSimulator.GameServer.Services
             return AttachmentRolls.PackSuit(DrawWithinRange(), DrawWithinRange(), DrawWithinRange());
         }
 
+        /// <summary>
+        /// The maximum vector: every affix at <see cref="MaxPercent"/>. **Extreme Calibration** hands this out instead
+        /// of a roll — the operator's rule is that a Targeting Calibration Chip maxes the attachment with no RNG
+        /// (P368).
+        /// </summary>
+        public static ulong MaxVector() => AttachmentRolls.PackSuit(
+            MaxPercent * UnitsPerPercent, MaxPercent * UnitsPerPercent, MaxPercent * UnitsPerPercent);
+
+        /// <summary>
+        /// Percentage points one Targeting Calibration Chip adds. The operator's screenshot pins it: 110 % + 9 chips
+        /// → 200 % and 130 % + 8 chips → 200 %, i.e. a 10 % step with a 200 % ceiling (P368).
+        /// </summary>
+        public const uint ChipStepPoints = 10;
+
+        /// <summary>
+        /// Adds <paramref name="points"/> percentage points to one slot of a vector, clamped at
+        /// <see cref="MaxPercent"/> — one Targeting Calibration Chip's worth of progress (P368).
+        /// </summary>
+        /// <param name="suit">The packed vector.</param>
+        /// <param name="slot">0 = crit, 1 = attack (the defence bar), 2 = boost (health).</param>
+        /// <param name="points">Percentage points to add, e.g. 10 for one chip.</param>
+        public static ulong AddPoints(ulong suit, int slot, uint points)
+        {
+            (uint crit, uint attack, uint boost, uint fourth) = AttachmentRolls.UnpackSuit(suit);
+
+            uint ceiling = MaxPercent * UnitsPerPercent;
+
+            switch (slot)
+            {
+                case 0: crit = Math.Min(ceiling, crit + points * UnitsPerPercent); break;
+                case 1: attack = Math.Min(ceiling, attack + points * UnitsPerPercent); break;
+                case 2: boost = Math.Min(ceiling, boost + points * UnitsPerPercent); break;
+            }
+
+            return AttachmentRolls.PackSuit(crit, attack, boost);
+        }
+
         /// <summary>One affix value, uniform over the inclusive 100 %–200 % grid.</summary>
         private static uint DrawWithinRange()
         {
             uint lowest = MinPercent * UnitsPerPercent;
             uint highest = MaxPercent * UnitsPerPercent;
 
-            int steps = (int)((highest - lowest) / Step) + 1;
+            int steps = (int)((highest - lowest) / GridStep) + 1;
 
-            return lowest + (uint)Random.Shared.Next(steps) * Step;
+            return lowest + (uint)Random.Shared.Next(steps) * GridStep;
         }
 
         /// <summary>`"100:1:1,200:2:2,…"` → (value, weight) pairs. The third number (rank) is not used here.</summary>

@@ -118,6 +118,18 @@ namespace NTRSimulator.GameServer.Services
             return roll;
         }
 
+        /// <summary>
+        /// The roll range retail has ever shown for one attribute, taken from the census in `base-rolls.json`. The
+        /// **maximum is the line the calibration screen draws under each stat** — Extreme Calibration fills the base
+        /// stat up to it first (P368).
+        /// </summary>
+        public static (byte Min, byte Max) RangeOf(uint attribute)
+        {
+            return Rolls.Value.ValueRanges.TryGetValue(attribute, out (byte Min, byte Max) range)
+                ? range
+                : ((byte)0, (byte)0);
+        }
+
         /// <summary>Share of retail's rolls that carry four attributes: 295 of 1,088 three-or-four rolls.</summary>
         private const double FourAttributeChance = 0.27;
 

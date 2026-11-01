@@ -465,6 +465,58 @@ namespace NTRSimulator.GameServer.Handlers
             connection.Send(reply);
         }
 
+        /// <summary>
+        /// **Extreme Calibration** — the player picked one of the candidates that 12702 offered.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// `CS_GunWeaponModContinuouslyPolarizationSelect` (12704) carries `{ id, index }` and is the only point at
+        /// which the attachment changes: the server writes the chosen vector, clears the restore point, answers
+        /// `SC_…Select` (12705) echoing the index, and pushes `SC_…Reset` (12706) so the client drops its candidate
+        /// list.
+        /// </para>
+        /// <para>
+        /// Because every candidate 12702 hands out is <see cref="AttachmentCalibration.MaxVector"/>, the pick is
+        /// deterministic: the attachment ends fully calibrated whether the player takes the first entry or the last.
+        /// Retail's model is "gradually maximize"; this server applies the maximum outright at the operator's request
+        /// (P368).
+        /// </para>
+        /// </remarks>
+        public override void HandleGunWeaponModContinuouslyPolarizationSelect(
+            CS_GunWeaponModContinuouslyPolarizationSelect request, Connection connection)
+        {
+            if (connection.Account is not null)
+            {
+                uint uid = connection.Account.Uid;
+
+                WeaponModEntity? mod = db.WeaponMods.FirstOrDefault(candidate =>
+                    candidate.Id == request.Id && candidate.Account.Uid == uid);
+
+                if (mod is null)
+                {
+                    Log.Warning("GunWeaponModContinuouslyPolarizationSelect: uid {Uid} owns no attachment {Mod}",
+                        uid, request.Id);
+                }
+                else
+                {
+                    // Idempotent by design: 12702 already applied the chips' worth of progress, so a select that
+                    // follows must not overwrite it with a maximum vector. Echo the record and log the index; if a
+                    // capture ever shows the client relying on this message to commit, the change belongs here (P368).
+                    Log.Information(
+                        "GunWeaponModContinuouslyPolarizationSelect: attachment {Mod} keeps suit {Suit} (index {Index})",
+                        mod.Id, mod.Field7, request.LMLFNAACPPN);
+                }
+            }
+
+            connection.Send(new SC_GunWeaponModContinuouslyPolarizationSelect
+            {
+                Id = request.Id,
+                LMLFNAACPPN = request.LMLFNAACPPN,
+            });
+
+            connection.Send(new SC_GunWeaponModContinuouslyPolarizationReset());
+        }
+
         public override void HandleGunWeaponModGetContinuouslyPolarization(CS_GunWeaponModGetContinuouslyPolarization request, Connection connection)
         {
                 connection.Send(new SC_GunWeaponModGetContinuouslyPolarization

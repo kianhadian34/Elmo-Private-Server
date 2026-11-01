@@ -5,9 +5,32 @@
 > 2026-10-29). Claims below written before P241 remain *2.7-era* where they describe message shapes or in-game
 > behaviour; re-verify ids against the running build rather than trusting the phrasing.
 
-Last updated: 2026-10-31 (after Phase 354 — placeholder plan rows crash the client and are reverted; the plan reply is back
-to the retail-shaped 16 rows with rules only where the operator set them).
+Last updated: 2026-11-01 (after Phase 368 — Extreme Calibration answers on `CS_WeaponModAdvanceEnhance` 11058: the
+base stat of every paid row goes to its line and the multiplier to 200 %, uncharged).
 **`docs/target-study-rewards.md`** — read it before touching anything in the Supply/Target Study path.
+
+## CONTINUE HERE — 2026-11-01 (P368: Extreme Calibration works — verified in game)
+
+**Full record: audit `06-phases-241-332.md` P368.** The chip-bought upgrade on the calibration screen applies what its
+preview promises; the operator confirmed it in game.
+
+**The button is not 12702.** Extreme Calibration is `CS_WeaponModAdvanceEnhance` (**11058** → 11059 `{ mod }`), declared
+on **`WeaponHandlerBase`** — the row the inventory had as MISSING. 12700/12702/12704 are the state read and the ordinary
+dialog's confirm/select; a speculative "extreme" branch on 12702 (offering `MaxVector()` candidates) was written, proven
+wrong by the click and **deleted**.
+
+**Payload is stat key → chips:** `{ id, NOADAJNECCF: {2: 6, 1: 5, 0: 3} }`, key = the word index, and the panel prints
+the words bottom-up (word 2 is the top row).
+
+**Two bars, two stores.** `locked` (f3, served from `WeaponMods.Uid`) is the **base roll** — four words of
+`attr << 8 | value`; `suit` (f7) is the multiplier. The tick under each bar is the attribute's **max roll** from the
+census (`AttachmentRolls.RangeOf`). Rule: the base of every paid row goes **to the line**, the multiplier takes
+**+10 points per chip**, capped at 200 %. Stepping the base by a fraction of its range is what produced 23 / 3.7 instead
+of 24 / 3.8 — the preview's green bar always ends on the line, at any chip count.
+
+**Not done, stated plainly:** nothing is charged (11058 carries no item ids — the chip stack is unidentified, the feed
+prices 50 000 credits + one chip each); "cannot be calibrated normally after extreme" is not enforced; a partial chip
+spend also jumps to the line, which matches the preview but may not match retail.
 
 ## CONTINUE HERE — 2026-11-01 (P367: attachment calibration works — verified in game)
 
