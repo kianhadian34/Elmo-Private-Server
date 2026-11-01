@@ -26,9 +26,10 @@ sends, validates before subtracting, and **every** path answers — silence is t
 **The undo needs server memory.** `WeaponMods.PreviousSuit` (migration `20261101095709_AddWeaponModPreviousSuit`) keeps
 the pre-calibration vector; Restore copies it back, Confirm clears it.
 
-**Deliberate deviation:** the draw is uniform over **100 %–200 %** (`AttachmentCalibration.MinPercent/MaxPercent`), not
-retail's weighted 10 %–200 % ladder — the operator's call, so every calibration is an upgrade. Restoring parity means
-deleting `DrawWithinRange` and drawing from `PolarityValue` weights again.
+**Deliberate deviation, confirmed in game:** the draw is uniform over **100 %–200 %**
+(`AttachmentCalibration.MinPercent/MaxPercent`), not retail's weighted 10 %–200 % ladder — the operator's call, so every
+calibration is an upgrade, and they signed off on the result in game. Restoring parity means deleting `DrawWithinRange`
+and drawing from `PolarityValue` weights again.
 
 **Not verified:** `GENGCMEPHFM` in 12703 (the accepted vector) — no committed capture carries 12702/12703.
 
