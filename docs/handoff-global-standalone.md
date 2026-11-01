@@ -5,22 +5,26 @@
 > 2026-10-29). Claims below written before P241 remain *2.7-era* where they describe message shapes or in-game
 > behaviour; re-verify ids against the running build rather than trusting the phrasing.
 
-Last updated: 2026-11-01 (after Phase 370 — the Dormitory hub [`dorm.md`](dorm.md) is written; the pose gate's input is
-on the wire and needs one in-game read. P369's calibration record follows below).
+Last updated: 2026-11-01 (after Phase 371 — dorm T-poses fixed: the server now sends each doll's casual outfit; the
+in-game look is pending. Phase 370's dorm hub is [`dorm.md`](dorm.md); P369's calibration record follows below).
 **`docs/target-study-rewards.md`** — read it before touching anything in the Supply/Target Study path.
 **`docs/dorm.md`** — read it before touching anything in the dormitory.
 
-## CURRENT WORKSTREAM — Dorms (2026-11-01, P370 inventory)
+## CURRENT WORKSTREAM — Dorms (2026-11-01, P371: T-pose fix landed)
 
-Focus has moved to the **Dormitory**. The hub is [`dorm.md`](dorm.md) — read it first. In one paragraph: six dorm
-messages are routed, four are implemented (`DormInfo` per-doll map, empty `GetDormFormationInfo`, `EnterDorm` echo,
-`DormSkinChange` echo), two are **MISSING** and this client does not send either (`DormSetLove` 11628,
-`DormGetCharacterReward` 11624), and the rest of the `MsgCsDorm*` block has **no proto message** in this build.
+**What was wrong.** `SC_DormInfo` carried each doll's **battle** costume. A combat suit (`ClothesData.Type == 1`) has no
+dormitory idle timeline, so the client logged `Timeline Model: , Clip: c__Bedroom_0N_Idle` +
+`LoadAsset Failed: …/Player///Animations/c__Bedroom_0N_Idle.anim` and stood the doll in its bind pose. Groza, Nagant and
+Sabrina rendered only because their equipped outfits happened to be `Type 2` (casual).
 
-The first move is **not code**: open a doll's dorm and read the pose list (`dorm.md` §5). The unlock ids
-(`DormFormationData.unlockType`, `4<dollId><tier>`) have been in the login `SC_CountSection` since P365 — verified on
-the wire today — but no in-game read has been taken since. If locked, the single-variable follow-up is the `SC_DormInfo`
-payload (our 213 B populated reply vs retail 3.0's 0-byte answer), not counters and not table edits.
+**The fix (in tree, wire-verified 20:42).** `DormHandler` sends a casual outfit per doll — the equipped costume when it is
+`Type 2`, else that doll's lowest-id `Type 2` row. All nine owned dolls now go out as `Type 2`
+(`1008→1100804, 1025→1102501, 1043→1104301, 1060→1106001, 1073→1107301, 1078→1107801`, the other three unchanged).
+
+**Needs the operator:** one dorm visit — every doll should animate, none should T-pose.
+
+**Still the first non-visual question:** the pose list (`dorm.md` §5). Its unlock ids are in the login `SC_CountSection`;
+no in-game read since P365.
 
 Also on record: **affinity is display-only** — `Guns.LoveLevel` is written once at creation and never raised, and no
 message in this build carries a gift/dialogue/reward. Do not build affinity from UI strings.

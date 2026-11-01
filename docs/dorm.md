@@ -80,7 +80,7 @@ message CS_EnterDorm   { uint32 gun_id = 1; }
 
 | line | handler | behaviour | what it does not do |
 |---:|---|---|---|
-| `:44` | `HandleDormInfo` (11626) | builds `info.PIOFFPPPEPK` from **every owned doll**: `dollId → {dollId, costumeId}` where costume falls back to the doll id when `Guns.CostumeId == 0`; `GDJOKNOBNBM` maps each costume to a room scene (`:15` five-costume dictionary, else `DefaultRoomSkin = 273`); `KBCJNGDOGKJ` = the **lowest gun id** | does not persist a displayed-doll choice; does not filter to dorm-eligible dolls; room skins are canned (§7) |
+| `:44` | `HandleDormInfo` (11626) | builds `info.PIOFFPPPEPK` from **every owned doll**: `dollId → {dollId, costumeId}` where the costume is the doll's **casual outfit** (`ClothesData.Type == 2`, P371) — her equipped costume when that is casual, else her lowest-id casual row; `GDJOKNOBNBM` maps each costume to a room scene (`:15` five-costume dictionary, else `DefaultRoomSkin = 273`); `KBCJNGDOGKJ` = the **lowest gun id** | does not persist a displayed-doll choice; does not filter to dorm-eligible dolls; room skins are canned (§7) |
 | `:81` | `HandleGetDormFormationInfo` (10931) | answers a **zero-length** `SC_GetDormFormationInfo` | — (retail does the same; the unlock state is client-side) |
 | `:88` | `HandleEnterDorm` (11630) | echoes `{gun_id}` | does not change the displayed doll or any state |
 | `:96` | `HandleDormSkinChange` (11620) | echoes `{gun_id, costume_id}` | **does not write `Guns.CostumeId`** — a dorm outfit change is lost |
@@ -171,10 +171,17 @@ first; do not guess between "displayed doll" and "affinity".
 
 ## 7. Outfits and room skins
 
-- The dorm outfit **is** `Guns.CostumeId`: `SC_DormInfo` sends it per doll (`DormHandler.cs:62`).
-- `CS_DormSkinChange` echoes and **does not persist** (`DormHandler.cs:96`). If the player changes an outfit inside the
-  dorm, the reply repaints it once and the next `SC_DormInfo` serves the old `Guns.CostumeId`. Whether this client sends
-  the message at all is unmeasured (it did not in the observed session).
+- **The dorm outfit is the doll's casual outfit, not her battle suit (P371).** `SC_DormInfo` sends a costume id per
+  doll, and the client refuses a combat suit in the dormitory: the model-specific idle timeline does not resolve, the
+  log reads `Timeline Model: , Clip: c__Bedroom_0N_Idle` + `LoadAsset Failed: …/Player///Animations/c__Bedroom_0N_Idle.anim`,
+  and the doll stands in its bind pose. `ClothesData.Type` is the discriminator — **2 = casual outfit, 1 = combat
+  suit** — and it matched every doll in the 2026-11-01 session (the three working ones were `Type 2`) and all three
+  costumes in retail's captured map. `DormHandler` therefore sends `Guns.CostumeId` only when that row is `Type 2`,
+  otherwise the doll's lowest-id `Type 2` row. Twenty dolls in `ClothesData` have no `Type 2` row at all; for those the
+  handler falls back to the equipped costume.
+- `CS_DormSkinChange` echoes and **does not persist** (`DormHandler.cs:96`). The dorm's own skin panel can change the
+  outfit, but the change is lost on relog because nothing writes a dorm outfit; today the casual-outfit rule above is
+  what keeps the room renderable.
 - The client itself refuses combat suits in the dorm ("Combat Suits cannot be worn in the Dormitory") — a client-side
   rule, nothing for the server to enforce.
 - **Room skins are canned.** `DormHandler.RoomSkinsByCostume` (`:15`) maps five costume ids to scene `273`, except
@@ -221,6 +228,8 @@ ids, it has no message in this build and the feature is client-side only.
 | our `SC_GetDormFormationInfo` is zero-length | **verified on the wire** | matches retail's 0-byte reply in the 3.0 capture |
 | `CS_EnterDorm` is a bare echo | **verified in game** | doors open for owned dolls (P231); 5 echoes in the live session |
 | the pose unlock ids are in the login map | **verified on the wire** | `410171`/`410172`/`44001` in `MsgScCountSection`, 2026-11-01 |
+| a combat-suit costume breaks the dorm model | **verified in the client's own log** | `Timeline Model: , Clip: c__Bedroom_0N_Idle` + `LoadAsset Failed: …/Player///…` for every `Type 1` costume; resolved for every `Type 2` one (P371) |
+| the dorm now receives a casual outfit per doll | **verified on the wire** | `SC_DormInfo` 2026-11-01 20:42: all nine owned dolls `Type 2` (P371) |
 | poses paint unlocked | **UNVERIFIED** | last read predates the map (P232) — §5 |
 | `SC_DormInfo` unlocks the poses | **UNVERIFIED** | P237's own note; never tested on 3.0 |
 | dorm outfit change persists | **not implemented** | `DormSkinChange` echo only |
@@ -234,8 +243,9 @@ ids, it has no message in this build and the feature is client-side only.
 1. **Pose gate** — read it in game (§5). One look settles six phases. If locked, the single-variable follow-up is the
    `SC_DormInfo` payload, not the counters (already eliminated) and not a table edit (P231's black screen).
 2. **Displayed doll** — no persistence. Needs a capture/click of 11628 before modelling it (§6).
-3. **Dorm outfit change** — `HandleDormSkinChange` must write `Guns.CostumeId` (and push the doll) if the client is
-   confirmed to send it; today it only echoes (§7).
+3. **Dorm outfit change** — renderability is fixed (P371: the handler now sends a casual outfit). Persistence is not:
+   `HandleDormSkinChange` only echoes, and a dorm outfit is a **different** value from `Guns.CostumeId` (battle), so it
+   needs its own stored field plus a push, not a write to the battle costume.
 4. **Room skins** — replace the five-entry literal only with a rule derived from a table or a populated capture (§7).
 5. **Affinity** — nothing to fix yet; first establish which message raises it (§8).
 6. **`CS_DormGetCharacterReward` (11624)** — no handler, and the client has not sent it. Capture the reward panel before
@@ -256,6 +266,8 @@ ids, it has no message in this build and the feature is client-side only.
 | Re-open the player-counter family for the pose gate | eliminated twice, including a byte-faithful copy of retail's counter (P234, `player-counters.md` §5.7) |
 | Read the level off any doll field | level 1, 20 and 60 all locked (P232) |
 | Add handlers for 11600/11602/11604/11606/11608/11610/11612/11614/11616 | no proto message exists in this build; nothing can be sent |
+| Send the equipped **battle** costume in `SC_DormInfo` | combat suits (`ClothesData.Type == 1`) have no dorm timeline; the client logs `Timeline Model: ,` and the doll T-poses — fixed in P371 |
+| Gate the dorm costume on `ClothesData.f7 == f8`, or on the 6-hex `f6` field | both look plausible and both are wrong: `f7 == f8` predicts Groza broken (she renders), and `f6` is the outfit's `Color`, not an asset hash. The discriminator is `Type` (P371) |
 
 ---
 
