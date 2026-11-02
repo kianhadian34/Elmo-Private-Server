@@ -42,6 +42,13 @@ deploys her must carry `42 12 08 99 ff f6 fc 83 80 80 80 b0 01 10 99 ff 36 18 f9
 because an attachment slot needs per-instance values no table carries. Detail: audit P381;
 [`Combat-and-deployment.md`](Combat-and-deployment.md) §4.1.
 
+**Latest (P392): the stat map is multiplicative** — `ceil((base × curve + flats) × (1 + Σ%))`, per the operator. A
+contribution's percentage comes from **every** system, not only its own — which is why 131 of helix flat prints as
+252.08 and 430.9 of Basic Doll prints as 539. Solving the panel gives **99.1 % / 102.0 % / 104.2 %** for ATK/HP/DEF,
+one consistent ≈2.0× that the additive reading never produced. The missing ~90 % must come from affinity, covenant,
+pattern, weapon sub-stats and dispatch as **percentages**, not flats — which is why adding flats one at a time never
+converged. Card now ≈ **623 / 2352 / 599**.
+
 **Latest (P391): helix flats are projected.** Tree id is `SquadTalentGunData.SquadTalentTreeId` — Groza's is `1005`,
 **not** her GunId — and each stat node owns `PropertyData[8000000 + treeId × 100 + nodeIndex]`, six per tree. Her six
 nodes sum to **131 Pow / 349 MaxHp / 97 Armor / +10 % MaxHp** and now ride in `f22`, so the card should read

@@ -318,10 +318,26 @@ namespace NTRSimulator.GameServer.Handlers
             List<byte[]> entries = [];
             Dictionary<int, ulong> keyBonuses = KeyPercentBonuses(gun);
 
-            // P391: the Neural Helix's activated nodes contribute flat Pow / MaxHp / ShieldArmor (and, on the HP
-            // nodes, a percentage). The card prints attrs 1/2/4 verbatim (P385), so the flats ride in those
-            // attributes; the percentages go to 29/30/33 alongside the key's.
+            // P392: every contribution is multiplied by the percentage total before it is added — the panel's
+            // helix line reads 252.08 for six nodes whose table flats sum to 131, because the percentage from the
+            // other systems scales it too. So the map is built multiplicatively:
+            //     value = ceil((base * curve + flats) * (1 + pct))
+            // with pct accumulated from every percentage source, not carried as a separate additive line.
             (ulong Pow, ulong MaxHp, ulong Armor, ulong PowPct, ulong MaxHpPct, ulong ArmorPct) helix = HelixBonuses(gun);
+
+            Dictionary<int, ulong> percents = [];
+            foreach (int attributeId in PercentAttributes)
+            {
+                percents[attributeId] = PercentBaseline
+                    + keyBonuses.GetValueOrDefault(attributeId)
+                    + attributeId switch
+                    {
+                        29 => helix.PowPct,
+                        30 => helix.MaxHpPct,
+                        33 => helix.ArmorPct,
+                        _ => 0UL,
+                    };
+            }
 
             foreach ((int attributeId, int propertyField) in StatFields)
             {
@@ -329,28 +345,26 @@ namespace NTRSimulator.GameServer.Handlers
 
                 if (attributeId is 1 or 2 or 4)
                 {
-                    value = (ulong)Math.Ceiling(value * levelFactor);
+                    double scaled = Math.Ceiling(value * levelFactor);
+
+                    scaled += attributeId switch
+                    {
+                        1 => WeaponAttack(uid, gunId) + helix.Pow,
+                        2 => helix.MaxHp,
+                        4 => helix.Armor,
+                        _ => 0UL,
+                    };
+
+                    int percentId = attributeId switch { 1 => 29, 2 => 30, _ => 33 };
+                    double percent = percents[percentId] / 1000.0;
+
+                    value = (ulong)Math.Ceiling(scaled * (1.0 + percent));
                 }
-
-                // Attack also carries the equipped weapon's attack, which the level-up preview omits but the
-                // battle record includes (retail's level-8 Groza: 84 from her own curve + 22 from her weapon).
-                if (attributeId == 1)
+                else if (keyBonuses.TryGetValue(attributeId, out ulong keyBonus))
                 {
-                    value += WeaponAttack(uid, gunId);
+                    // Flat attributes that are not level-scaled (crit, armour pen, ...) still take the key's flat.
+                    value += keyBonus;
                 }
-
-                value += attributeId switch
-                {
-                    1 => helix.Pow,
-                    2 => helix.MaxHp,
-                    4 => helix.Armor,
-                    _ => 0UL,
-                };
-
-                // P382: a universal key's chosen rows are stat percentages, and the battle panel reads f22
-                // verbatim — with the key present in f30.f8 it still printed 120.0% crit damage against the
-                // refitting room's 125%, so the bonus has to ride in the map.
-                if (keyBonuses.TryGetValue(attributeId, out ulong keyBonus)) value += keyBonus;
 
                 entries.Add(LenDelim(1, Concat(VarintField(1, (ulong)attributeId), VarintField(2, value))));
             }
