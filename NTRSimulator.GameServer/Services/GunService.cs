@@ -84,7 +84,7 @@ namespace NTRSimulator.GameServer.Services
 
         public static GunEntity CreateDefault(GunData data, int level)
         {
-            return new GunEntity
+            GunEntity gun = new()
             {
                 GunId = data.Id,
                 Level = level,
@@ -120,6 +120,12 @@ namespace NTRSimulator.GameServer.Services
                 LoveExp = AffinityDefaults.FloorExp,
                 TimeCreated = DateTime.UtcNow,
             };
+
+            // NTR override part two: the Covenant is formed up front as well, so the 5 % endowment and the hand ring
+            // are present from the moment the doll exists (see `AffinityDefaults.ApplyCovenant`).
+            AffinityDefaults.ApplyCovenant(gun);
+
+            return gun;
         }
 
         public static uint GetDefaultWeaponId(GunData data)

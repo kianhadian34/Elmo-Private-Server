@@ -5,14 +5,32 @@
 > 2026-10-29). Claims below written before P241 remain *2.7-era* where they describe message shapes or in-game
 > behaviour; re-verify ids against the running build rather than trusting the phrasing.
 
-Last updated: 2026-11-02 (after Phase 374 — **the dorm's affinity system works**: gifts raise the level, levels pay
-their stats and item bundles, every doll is created at level 9 by design, and the doll's Affinity Key installs, switches
-and uninstalls in the Key Regulation ring. P373 closed the dorm pose gate; the dorm hub is [`dorm.md`](dorm.md), the
-affinity subsystem is [`affinity.md`](affinity.md)).
+Last updated: 2026-11-02 (after Phase 375 — **the Covenant works**: every doll is covenanted with the player alongside the
+level-9 cap, the Covenant Ring is granted, the 5 % endowment appears as its own line in the attribute breakdown
+(Groza `365.71` Attack = base 62 + Helix 167.12 + Affinity 77.00 + Weapon 31 + Key 13.54 + Covenant 15.05) and the ring
+renders on her hand. The affinity subsystem is [`affinity.md`](affinity.md); the dorm hub is [`dorm.md`](dorm.md)).
 **`docs/target-study-rewards.md`** — read it before touching anything in the Supply/Target Study path.
 **`docs/dorm.md`** — read it before touching anything in the dormitory.
 
-## CURRENT WORKSTREAM — Affinity (2026-11-02, P374: gifts, rewards and the Affinity Key work)
+## CURRENT WORKSTREAM — Affinity & Covenant (2026-11-02, P375: the Covenant works)
+
+**Latest: P375.** Every doll is covenanted with the player at creation and on every login, next to the level-9 cap. The
+panel's two requirements are satisfied (Covenant Ring `300001`, granted once per account; Affinity 9/5), the 5 %
+endowment is applied, and the ring renders on the doll's hand. Detail: [`affinity.md`](affinity.md) §6; phase: audit P375.
+
+| piece | detail |
+|---|---|
+| message | `CS_LoveVow` 21806 → `SC_LoveVow { gun_id, int64 PCPEAMOJPCF }` — `LoveHandler`, idempotent, roster push |
+| doll state | `Gun.love.f4` (`APPPIAJDHLD`) flag + `f5` (`PCPEAMOJPCF`) date; `Guns.IsCovenanted` / `CovenantTime`, migration `20261102054253_AddGunCovenant` |
+| the date | `StaticConfig.ServerTimeUnix` (the advertised clock), never `UtcNow` |
+| in game | Groza: 62.00 + 167.12 + **77.00 Affinity** + 31.00 + 13.54 + **15.05 Covenant** = **365.71**; hand ring renders |
+
+**Open on this path:** the 5 % base is a client formula (`15.05` = 5 % of `301.0`, not of the 350.66 subtotal); and
+neither the affinity nor the covenant bonuses reach **combat** — `StageHandler.BuildStatMap` builds the camp unit's `f22`
+from `GunData.f40 → PropertyData` alone. Direct upgrade (21808/9), event gifts (21803/4), reward claims (29050/29052) and
+`SC_LoveLevelUpdate` (21805) stay unimplemented.
+
+## CONTINUE HERE — 2026-11-02 (P374: gifts, rewards and the Affinity Key work)
 
 **Latest: P374.** The dorm's affinity chain is implemented end to end and verified in game. Subsystem page:
 [`affinity.md`](affinity.md); phase chapter: audit P374.
@@ -1333,12 +1351,13 @@ _Full detail: `docs/neural-helix.md` §12 (status banner) and §13; audit Phase 
    (11164), decompose (11167), lock (11169), batch lock (11173), lock plan get/set/del (11175/11177/11179), batch belong
    (11181), core level-up (11158) and core belong (11160) — plus `GunTransform` (11197). Every one of those clicks hangs the
    client. `398052` is a display hint, not the unlock key.
-14. **Affinity — implemented in P374, with the family incomplete.** Gifts (21801), the level/exp model, the per-level
-   item bundles, the level-9 override and the **Affinity Key** ring (11193) all work and are verified in game; the
-   subsystem page is [`affinity.md`](affinity.md). Still open there: the Covenant (`CS_LoveVow` 21806/7), the
-   direct-upgrade message (21808/9), event gifts (21803/4) and the reward-claim path (29050/29052); the bar at level 9
-   has not been read back; and the affinity **battle** stats are not in the camp unit's f22 map (the refitting-room
-   numbers are client-derived).
+14. **Affinity — implemented in P374/P375, with the family incomplete.** Gifts (21801), the level/exp model, the
+   per-level item bundles, the level-9 override, the **Affinity Key** ring (11193) and the **Covenant** (21806, with its
+   5 % endowment and hand ring) all work and are verified in game; the subsystem page is
+   [`affinity.md`](affinity.md). Still open there: the direct-upgrade message (21808/9), event gifts (21803/4) and the
+   reward-claim path (29050/29052); the bar at level 9 has not been read back; and neither the affinity nor the covenant
+   bonuses are in the camp unit's f22 map (the refitting-room numbers are client-derived, combat still uses the base
+   line).
 
 ## Dead ends — do not retry
 

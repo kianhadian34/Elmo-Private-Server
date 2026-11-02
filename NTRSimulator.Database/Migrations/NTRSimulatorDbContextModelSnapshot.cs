@@ -216,6 +216,9 @@ namespace NTRSimulator.Database.Migrations
                     b.Property<long>("CostumeParts")
                         .HasColumnType("bigint");
 
+                    b.Property<long>("CovenantTime")
+                        .HasColumnType("bigint");
+
                     b.Property<long>("Energy")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint")
@@ -244,6 +247,9 @@ namespace NTRSimulator.Database.Migrations
                         .HasDefaultValueSql("'{}'::jsonb");
 
                     b.Property<bool>("IsAllTalentUnlock")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsCovenanted")
                         .HasColumnType("boolean");
 
                     b.Property<bool>("IsGetPublicTalentSkillItem")

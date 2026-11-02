@@ -77,6 +77,15 @@ namespace NTRSimulator.Database.Entities
         /// <summary>Instance id of the installed Affinity Key, echoed back so the key list can mark it bound.</summary>
         public ulong LoveTalentSkillItemUid { get; set; }
 
+        /// <summary>
+        /// Covenant ("vow") formed with this doll — `Gun.love.f4` (`APPPIAJDHLD`). Paints the ring on her hand and
+        /// carries the 5 % endowment the Covenant panel draws.
+        /// </summary>
+        public bool IsCovenanted { get; set; }
+
+        /// <summary>When the Covenant was formed — `Gun.love.f5` (`PCPEAMOJPCF`), and what `SC_LoveVow` echoes.</summary>
+        public long CovenantTime { get; set; }
+
         public DateTime TimeCreated { get; set; }
 
         [JsonIgnore]

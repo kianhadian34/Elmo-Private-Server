@@ -7,9 +7,11 @@ install / switch / uninstall in the Key Regulation ring.
 
 > **Status 2026-11-02: working end to end, verified in game.** `CS_LoveSendGift` (21801) is handled, the exp curve and
 > the level bundles come from the client's own tables, the Affinity Key is in the account key list and can be installed
-> on any doll, moved between dolls and uninstalled. **Every doll is created at affinity level 9 (the cap) — an
-> deliberate override of retail, marked in `Services/AffinityDefaults.cs`.** Nothing is committed to retail parity on
-> the Covenant, the direct-upgrade message or the reward-claim messages (§7).
+> on any doll, moved between dolls and uninstalled, and the **Covenant** (`CS_LoveVow` 21806) is formed for every doll —
+> the ring on her hand renders and the 5 % endowment appears as its own line in the attribute breakdown. **Every doll is
+> created at affinity level 9 (the cap) and covenanted — a deliberate override of retail, marked in
+> `Services/AffinityDefaults.cs`.** Nothing is committed to retail parity on the direct-upgrade message, the event gifts
+> or the reward-claim messages (§8).
 
 Read [`dorm.md`](dorm.md) for the room itself (messages, poses, outfits); this page is the affinity subsystem only.
 
@@ -25,6 +27,7 @@ Read [`dorm.md`](dorm.md) for the room itself (messages, poses, outfits); this p
 | levels | 9 (`LoveConfigData.f1`), Covenant FX from level 5 (`LoveLevelData.f9/f10 = FX_Love_Vow`) |
 | rewards per level | stat bonuses (L2-L5) and an item bundle (L2/3/4/5/8/9) — §4 |
 | the key | a doll-bound **universal** key (`TalentKeyData` type 4, `910000 + dollId`) — §5 |
+| the Covenant | `Gun.love.f4` flag + `f5` date; the 5 % endowment and the ring on her hand — §6 |
 
 ---
 
@@ -37,9 +40,9 @@ Read [`dorm.md`](dorm.md) for the room itself (messages, poses, outfits); this p
 | **11137 → 11138** | `CS/SC_PublicTalentSkillItems` | implemented — the account key list; the Affinity Key is listed here (§5) |
 | 21805 | `SC_LoveLevelUpdate` | **not sent.** The roster push carries the new level; no capture shows retail sending it |
 | 21803/21804 | `CS/SC_LoveSendEventGift { gun_id }` | not implemented (event gifts; no observed traffic) |
-| 21806/21807 | `CS/SC_LoveVow { gun_id }` | not implemented — the Covenant at level 5 |
+| **21806 → 21807** | `CS/SC_LoveVow { gun_id }` → `{ gun_id, int64 PCPEAMOJPCF }` | **implemented** (`LoveHandler`), verified in game — the Covenant |
 | 21808/21809 | `CS/SC_LoveUpgradeDirectly { gun_id }` | not implemented — buying a level outright |
-| 29050 / 29052 | `CS_LobbyClaimSingleLove` / `ClaimAllLove` | not implemented — the per-level reward *claim* path (see §7) |
+| 29050 / 29052 | `CS_LobbyClaimSingleLove` / `ClaimAllLove` | not implemented — the per-level reward *claim* path (see §8) |
 
 The dorm's own `MsgCsDorm*` block is unrelated: `CS_DormSetLove` (11628) is a bare `gun_id` and this client never sends
 it (it does not raise affinity).
@@ -104,7 +107,36 @@ badge on a level-2 doll); `JKGBIKEDACK` is the exp total. `FDKIHAPHHPD` is the s
 
 ---
 
-## 6. Defects found while building this (each measured)
+## 6. The Covenant
+
+The Covenant ("vow") is the affinity system's endgame: it needs **affinity level 5** and one **Covenant Ring**, then
+gives a 5 % endowment and a ring on the doll's hand.
+
+| piece | value |
+|---|---|
+| message | `CS_LoveVow` (21806) → `SC_LoveVow { gun_id, int64 PCPEAMOJPCF }`; `PCPEAMOJPCF` is the same token as `Gun.love.f5` |
+| the ring item | `ItemData` **300001** "Covenant Ring" (type 4) — the panel's "Hold 1 Covenant Ring"; `LoveConfigData.f7` names the same id. Granted once per account |
+| state on the doll | `Gun.love.f4` (`APPPIAJDHLD`, bool) is the flag the client paints the hand ring and the 5 % endowment from; `f5` (`PCPEAMOJPCF`, int64) is the date the reply echoes |
+| persistence | `Guns.IsCovenanted` (bool) + `Guns.CovenantTime` (bigint), migration `20261102054253_AddGunCovenant` |
+| the date | the server's **advertised clock** (`StaticConfig.ServerTimeUnix`), not `UtcNow` — a date in the future relative to `SC_Sync` is not worth risking |
+| override | every doll is covenanted at creation and reconciled at login, alongside the level-9 cap (`AffinityDefaults.ApplyCovenant`) |
+| second icon in the panel | `300002` "Covenant Projection" — **not granted**; the hand ring renders without it |
+
+**Verified in game (2026-11-02), Groza's attribute breakdown:**
+
+| line | value | note |
+|---|---:|---|
+| Basic Doll | 62.00 | `PropertyData 11017.f2` |
+| Affinity | **77.00** | exactly the sum of her three affinity rows (15 + 27 + 35) |
+| Neural Helix | 167.12 | her tree is complete (mask 16383, `f47`) |
+| Weapon | 31.00 | — |
+| Universal Key | 13.54 | — |
+| **Covenant** | **15.05** | the 5 % endowment, its own additive line; the base it multiplies is a client formula (15.05 = 5 % of 301.0, not of the 350.66 pre-covenant subtotal) |
+| Attack | **365.71** | the six lines sum exactly to the total |
+
+The ring on the doll's hand renders as well (operator, 2026-11-02).
+
+## 7. Defects found while building this (each measured)
 
 | # | symptom | cause | evidence |
 |---:|---|---|---|
@@ -119,10 +151,8 @@ badge on a level-2 doll); `JKGBIKEDACK` is the exp total. `FDKIHAPHHPD` is the s
 
 ---
 
-## 7. Open, and deliberately not modelled
+## 8. Open, and deliberately not modelled
 
-- **Covenant** (`CS_LoveVow` 21806/21807): the panel offers it at level 5; no handler, and `LoungeChatMessage.f4/f5`
-  (a bool and an int64, likely the vow flag and its timestamp) are not written. Retail's completed doll has `f4 = 1`.
 - **Direct upgrade** (`CS_LoveUpgradeDirectly` 21808/9) and **event gifts** (21803/4): routed, unimplemented.
 - **Reward claims** (29050/29052): the panel shows each level's bundle as unlocked; this server pays the bundle on the
   level-up itself. Whether retail pays on level-up or on a claim has never been captured — if a claim message appears
@@ -136,7 +166,7 @@ badge on a level-2 doll); `JKGBIKEDACK` is the exp total. `FDKIHAPHHPD` is the s
 
 ---
 
-## 8. Evidence index
+## 9. Evidence index
 
 | artefact | what it shows |
 |---|---|
@@ -144,7 +174,8 @@ badge on a level-2 doll); `JKGBIKEDACK` is the exp total. `FDKIHAPHHPD` is the s
 | `tools/captures/steam6.pcap` (`SC_Guns`) | retail doll 1048: `f50 love {9, 41500}`, `f52 = 921048`, `f59 = 911048` + uid |
 | `LoveLevelData` / `LoveGiftData` / `PropertyData` via `tools/ntrtables` | the curve, the exp per gift, the stat rows |
 | operator, in game | stats appear; the key lists, installs, switches and uninstalls; the panel's `-780/1960` and `60/1960` |
-| audit P374 | the phase record |
+| operator, in game — Covenant | Groza's breakdown: `62.00 + 167.12 + 77.00 Affinity + 31.00 + 13.54 + 15.05 Covenant = 365.71`, and the ring on her hand (§6) |
+| audit P374, P375 | the phase records |
 
 Tools for the next session: `python tools/ntrtables/ntrtables.py show bin/Debug/net8.0/Resources/Tables/LoveLevelData.bytes --id 5 --deep`,
 `python tools/ntrlog/ntrlog.py server <log>` (unanswered `CS_*`), and the live server log for `LoveSendGift:` /

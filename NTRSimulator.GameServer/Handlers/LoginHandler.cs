@@ -842,8 +842,15 @@ namespace NTRSimulator.GameServer.Handlers
                 // NTR override: every doll sits at the affinity cap. See `AffinityDefaults`.
                 if (AffinityDefaults.Apply(gun)) db.SaveChanges();
 
+                // ...and is covenanted with the player, which is what paints her hand ring and enables the 5 % endowment.
+                if (AffinityDefaults.ApplyCovenant(gun)) db.SaveChanges();
+
                 roster.Guns.Add(gun.ToProtoGunCharacter(tableService));
             }
+
+            // The Covenant panel's first requirement is "Hold 1 Covenant Ring", an item the account is given up front.
+            if (AffinityDefaults.EnsureCovenantRing(db, connection.Account.Uid)) db.SaveChanges();
+
             connection.Send(roster);
 
             // `SC_NewGun` (11102) is how a doll actually ENTERS the client's collection — `SC_Guns` alone is only

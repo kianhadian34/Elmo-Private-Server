@@ -226,7 +226,7 @@ page — [`affinity.md`](affinity.md) — with the message surface, both field l
 | **every doll is created at level 9** | NTR override (`Services/AffinityDefaults.cs`); retail starts at 1 — marked in-source, do not "restore parity" without reading it |
 | level rewards | stats L2–L5, client-derived from `LovePropertyGroupByGunIdData → PropertyData`; items L2/3/4/5/8/9 from `LoveLevelData.f7` |
 | the Affinity Key | `TalentKeyData` type 4, id `910000 + dollId`; listed in `SC_PublicTalentSkillItems`, installed/switched/uninstalled with **11193**, painted on the doll by `Gun.f59/f60` |
-| not modelled | Covenant (`CS_LoveVow` 21806), direct upgrade (21808), reward claims (29050/29052) — [`affinity.md`](affinity.md) §7 |
+| not modelled | direct upgrade (21808), event gifts (21803), reward claims (29050/29052) — [`affinity.md`](affinity.md) §8 |
 
 The old note here said the UI strings ("Collect Affinity", "Affinity Gift - <Doll>") described a system with no server
 side. That was true of this server, not of the protocol: `CS_LoveSendGift` existed all along and the whole chain is
@@ -266,7 +266,7 @@ driven by tables in the client.
 4. **Room skins** — replace the five-entry literal only with a rule derived from a table or a populated capture (§7).
 5. ~~**Affinity**~~ — **implemented and verified in game (P374)**: gifts → exp → level → stat bonuses + item bundle +
    Affinity Key, with every doll capped at level 9 by design. What is left is the Covenant (21806), the direct-upgrade
-   message (21808) and the reward-claim path (29050/29052) — [`affinity.md`](affinity.md) §7.
+   message (21808) and the reward-claim path (29050/29052) — [`affinity.md`](affinity.md) §8.
 6. **`CS_DormGetCharacterReward` (11624)** — no handler, and the client has not sent it. Capture the reward panel before
    implementing; a guessed reward is worse than silence for a currency.
 7. **Dorm eligibility** — the handler lists every owned doll; `DormGeneralData` lists 31 dolls with dorm content. If a

@@ -5,6 +5,7 @@ using NTRSimulator.Common.Table;
 using NTRSimulator.Database.Core;
 using NTRSimulator.Database.Entities;
 using NTRSimulator.GameServer.Extensions;
+using NTRSimulator.GameServer.Services;
 using Serilog;
 
 namespace NTRSimulator.GameServer.Handlers
@@ -228,8 +229,42 @@ namespace NTRSimulator.GameServer.Handlers
         }
 
         /// <summary>
-        /// Re-sends the account's whole roster, so a changed doll record repaints without a relog.
+        /// Forms the Covenant with the doll — `CS_LoveVow` (21806) → `SC_LoveVow` (21807).
         /// </summary>
+        /// <remarks>
+        /// The panel asks for two things: **Hold 1 Covenant Ring** (`ItemData` 300001, granted to the account by
+        /// `AffinityDefaults.EnsureCovenantRing`) and **Reach Affinity Level 5** — satisfied for every doll here because
+        /// the override caps them at 9. The server's state is the doll record: `Gun.love.f4` is the flag the client
+        /// paints the hand ring and the 5 % endowment from, and `f5` the date that `SC_LoveVow` echoes. Idempotent — a
+        /// second call keeps the original date, so an already-covenanted doll re-forms nothing.
+        /// </remarks>
+        public override void HandleLoveVow(CS_LoveVow request, Connection connection)
+        {
+            if (connection.Account is null) return;
+
+            GunEntity? gun = db.Guns.FirstOrDefault(candidate =>
+                candidate.GunId == request.GunId && candidate.Account.Uid == connection.Account.Uid);
+
+            if (gun is null || gun.LoveLevel < AffinityDefaults.KeyLevel)
+            {
+                Log.Warning("LoveVow refused: uid {Uid} doll {Doll} level {Level}",
+                    connection.Account.Uid, request.GunId, gun?.LoveLevel ?? 0);
+
+                connection.Send(new SC_LoveVow { GunId = request.GunId });
+                return;
+            }
+
+            if (AffinityDefaults.ApplyCovenant(gun)) db.SaveChanges();
+
+            Log.Information("LoveVow: doll {Doll} covenanted at {Time}", gun.GunId, gun.CovenantTime);
+
+            // The covenant is painted from the doll record (`f4`/`f5`), so the roster has to follow the reply.
+            PushRoster(connection);
+
+            connection.Send(new SC_LoveVow { GunId = gun.GunId, PCPEAMOJPCF = gun.CovenantTime });
+        }
+
+        /// <summary>Re-sends the account's whole roster, so a changed doll record repaints without a relog.</summary>
         /// <remarks>
         /// This exists because the affinity panel is **record-driven**: a relog painted the stored level and the stored
         /// exp bar, while the gift reply's own numbers moved only the level badge. The roster is the same message the

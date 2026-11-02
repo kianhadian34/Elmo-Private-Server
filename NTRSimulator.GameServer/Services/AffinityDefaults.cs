@@ -1,5 +1,9 @@
+using Microsoft.EntityFrameworkCore;
 using NTRSimulator.Common.Table;
+using NTRSimulator.Common.Utils;
+using NTRSimulator.Database.Core;
 using NTRSimulator.Database.Entities;
+using Serilog;
 
 namespace NTRSimulator.GameServer.Services
 {
@@ -54,6 +58,45 @@ namespace NTRSimulator.GameServer.Services
 
         /// <summary>Base of the doll-bound Affinity Key ids (`TalentKeyData.TalentKeyType = 4`).</summary>
         public const uint KeyBase = 910000;
+
+        /// <summary>
+        /// The Covenant Ring (`ItemData` 300001, type 4) — the item the Covenant panel's first requirement asks the
+        /// player to hold ("Hold 1 Covenant Ring"). `LoveConfigData.f7` names the same id.
+        /// </summary>
+        public const uint CovenantRingItem = 300001;
+
+        /// <summary>
+        /// Forms the Covenant. `Gun.love.f4` is the flag the client paints the hand ring and the 5 % endowment from,
+        /// `f5` the date `SC_LoveVow` echoes; the timestamp is the server's advertised clock so it cannot sit in the
+        /// future relative to `SC_Sync`.
+        /// </summary>
+        public static bool ApplyCovenant(GunEntity gun)
+        {
+            if (gun.IsCovenanted && gun.CovenantTime != 0) return false;
+
+            gun.IsCovenanted = true;
+            gun.CovenantTime = StaticConfig.ServerTimeUnix;
+
+            return true;
+        }
+
+        /// <summary>Ensures the account holds one Covenant Ring. Idempotent.</summary>
+        public static bool EnsureCovenantRing(NTRSimulatorDbContext db, uint uid)
+        {
+            bool held = db.Items.Any(item =>
+                EF.Property<uint>(item, "AccountUid") == uid && item.ItemId == CovenantRingItem);
+
+            if (held) return false;
+
+            ItemEntity ring = new() { ItemId = CovenantRingItem, Count = 1, Type = 4 };
+
+            db.Items.Add(ring);
+            db.Entry(ring).Property("AccountUid").CurrentValue = uid;
+
+            Log.Information("AffinityDefaults: granted Covenant Ring {Item} (uid {Uid})", CovenantRingItem, uid);
+
+            return true;
+        }
 
         /// <summary>Raises a doll to the cap. Returns true when it changed the entity, so the caller can save.</summary>
         public static bool Apply(GunEntity gun)

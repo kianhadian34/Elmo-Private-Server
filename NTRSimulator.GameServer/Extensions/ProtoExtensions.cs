@@ -33,6 +33,10 @@ public static class ProtoExtensions
             {
                 KFIAKLNJHMB = gun.LoveLevel,
                 ABOJJOJODME = gun.LoveExp,
+                // Covenant: f4 is the flag that paints the ring on her hand and enables the 5 % endowment, f5 the date
+                // `SC_LoveVow` echoes. Retail's finished doll (steam6, 1048) carries `f4 = 1, f5 = 1785163482`.
+                APPPIAJDHLD = gun.IsCovenanted,
+                PCPEAMOJPCF = gun.CovenantTime,
             },
         };
 
