@@ -31,6 +31,7 @@ Consequences:
 | If you want to… | Read |
 |---|---|
 | run the server and client, or see what currently works | [`handoff-global-standalone.md`](handoff-global-standalone.md) |
+| **work on Combat and deployment — stage messages, the camp unit, battle stats** | [`Combat-and-deployment.md`](Combat-and-deployment.md) — the message loop, the 3.0 camp record field by field, what is proven about the stat map and what has no source, and the deployment screen's client-side rules |
 | **work on the Refitting Room — dolls, weapons, attachments, keys, the Pattern Remoulder** | [`refitting-room.md`](refitting-room.md) — the panel-by-panel inventory: what is implemented, what is only canned, and which message ids are missing (they hang the client) |
 | **work on the Dormitory — rooms, poses, outfits, affinity** | [`dorm.md`](dorm.md) — the dorm hub: the six routed messages, the pose gate (**closed in game, P373**), the displayed doll, room skins, and affinity → [`affinity.md`](affinity.md) |
 | **work on gacha banners — windows, reruns, the Procurement rail** | [`gacha-and-banners.md`](gacha-and-banners.md) — the client's banner table, what the server names, the window patch and the dedupe (**verified in game, P379**) |
@@ -81,7 +82,7 @@ split by era and indexed per chapter:
 | [`audit/03-phases-100-149.md`](audit/03-phases-100-149.md) | 100–149 | 42 |
 | [`audit/04-phases-150-199.md`](audit/04-phases-150-199.md) | 150–176 | 23 |
 | [`audit/05-phases-200-240.md`](audit/05-phases-200-240.md) | 205–240 | 24 |
-| [`audit/06-phases-241-332.md`](audit/06-phases-241-332.md) | 241–376 | 128 |
+| [`audit/06-phases-241-332.md`](audit/06-phases-241-332.md) | 241–380 | 132 |
 
 The split was verified lossless — 15,855 non-blank lines, 0 missing, 0 extra, original order preserved.
 Phase numbers have gaps (74 numbers were never used); those phases were never written.

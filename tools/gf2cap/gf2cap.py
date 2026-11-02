@@ -550,9 +550,56 @@ def _map_entry(blob: bytes) -> tuple[object, bytes | None]:
     return key, value
 
 
+def looks_like_message(buf: bytes) -> bool:
+    """True when `buf` parses as a protobuf field sequence that consumes it exactly.
+
+    Used by `dump --raw` to descend into a len-delimited blob whose *type* declares no fields in the
+    proto — the camp unit (`LECCHKLIOOK`) is the case that forced this: 3.0's battle record lives
+    inside it and the schema cannot express a single field of it (P273-P278).
+    """
+    if len(buf) < 2:
+        return False
+    try:
+        buf.decode("utf-8")
+        return False          # printable text is a string field, not a message
+    except UnicodeDecodeError:
+        pass
+    i = fields = 0
+    while i < len(buf):
+        tag, i = _varint(buf, i)
+        if i > len(buf):
+            return False
+        fno, wire = tag >> 3, tag & 7
+        if not 1 <= fno <= 536_870_911:
+            return False
+        if wire == 0:
+            _, i = _varint(buf, i)
+            if i > len(buf):
+                return False
+        elif wire == 2:
+            ln, i = _varint(buf, i)
+            if i + ln > len(buf):
+                return False
+            i += ln
+        elif wire == 5:
+            i += 4
+        elif wire == 1:
+            i += 8
+        else:
+            return False
+        if i > len(buf):
+            return False
+        fields += 1
+    return i == len(buf) and fields >= 1
+
+
 def wire_tree(buf: bytes, schema, mname: str | None = None, depth: int = 0, maxdepth: int = 6,
-              indent: int = 0):
-    """Schema-aware field tree. Unknown numbers print as `?N`, never invented as a name."""
+              indent: int = 0, raw: bool = False):
+    """Schema-aware field tree. Unknown numbers print as `?N`, never invented as a name.
+
+    `raw=True` descends into len-delimited blobs the schema cannot name (see `looks_like_message`);
+    the descent is heuristic, so a `?N` produced that way is structural evidence, not a field name.
+    """
     rows, i = [], 0
     fields = schema.get(mname or "", {})
     while i < len(buf):
@@ -581,7 +628,10 @@ def wire_tree(buf: bytes, schema, mname: str | None = None, depth: int = 0, maxd
                 if value is not None and valtyp in schema:
                     rows += wire_tree(value, schema, valtyp, depth + 1, maxdepth, indent + 2)
             elif typ in schema and depth < maxdepth:
-                rows += wire_tree(blob, schema, typ, depth + 1, maxdepth, indent + 2)
+                rows += wire_tree(blob, schema, typ, depth + 1, maxdepth, indent + 2, raw)
+            elif raw and depth < maxdepth and looks_like_message(blob):
+                rows.append((" " * (indent + 1)) + "raw descent (type unreadable) ↓")
+                rows += wire_tree(blob, schema, None, depth + 1, maxdepth, indent + 2, raw)
         elif wire == 5:
             i += 4
             rows.append((" " * indent) + f"f{fno} {fname} <fixed32>")
@@ -614,7 +664,7 @@ def cmd_dump(args) -> int:
         print(f"\n=== id {mid} ({label}) → {tree or 'no schema'} {direction} {len(payload):,} B ===")
         if tree is None:
             print("  (no protobuf schema for this id — field numbers below are unnamed)")
-        print("".join(f"  {row}\n" for row in wire_tree(payload, schema, tree, maxdepth=args.depth)), end="")
+        print("".join(f"  {row}\n" for row in wire_tree(payload, schema, tree, maxdepth=args.depth, raw=args.raw)), end="")
     return EXIT_OK
 
 
@@ -1001,6 +1051,9 @@ def main(argv: list[str] | None = None) -> int:
     du.add_argument("--id", type=int, help="message id to dump (default: every packet)")
     du.add_argument("--message", help="proto message name to decode against")
     du.add_argument("--depth", type=int, default=4, help="nesting depth (default 4)")
+    du.add_argument("--raw", action="store_true",
+                    help="descend into len-delimited blobs whose type declares no fields (heuristic; "
+                         "printed as `raw descent`)")
     du.add_argument("--limit", type=int, default=3, help="how many payloads to print (default 3)")
     du.add_argument("--port", type=int)
     du.set_defaults(func=cmd_dump)

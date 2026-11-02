@@ -15,9 +15,9 @@ both copies are kept, because both were written.
 | [`03-phases-100-149.md`](03-phases-100-149.md) | 100–149 | 42 |
 | [`04-phases-150-199.md`](04-phases-150-199.md) | 150–176 | 23 |
 | [`05-phases-200-240.md`](05-phases-200-240.md) | 205–240 | 24 |
-| [`06-phases-241-332.md`](06-phases-241-332.md) | 241–376 | 128 |
+| [`06-phases-241-332.md`](06-phases-241-332.md) | 241–380 | 132 |
 
-Total: **302 chapter headings** across the six era files — 50 + 35 + 42 + 23 + 24 + 128, counted with `grep -cE '^#{1,2} Phase '`. Recounted 2026-11-02 at Phase 376.
+Total: **306 chapter headings** across the six era files — 50 + 35 + 42 + 23 + 24 + 132, counted with `grep -cE '^#{1,2} Phase '`. Recounted 2026-11-02 at Phase 380.
 `grep -cE '^#{1,2} Phase '` and recounted 2026-11-01 at Phase 373. The counts include the duplicate-numbered chapters (19,
 108, 110, 165), because both copies were written, which is why they exceed the number of distinct phase numbers. The `06`
 file mixes `#` and `##` chapter headings (everything from Phase 358 on is `#`), so a `^## (Phase|Phases)` count reads
@@ -222,118 +222,118 @@ file mixes `#` and `##` chapter headings (everything from Phase 358 on is `#`), 
 
 | Phase | Title | Line |
 |---:|---|---:|
-| 241 | 3.0.5400 client: the patcher was the whole failure, and the update gate is beaten | 6 |
-| 242 | 3.0.5400 content gates: the clock decides dolls, the tables only decided two smaller things | 148 |
-| 243 | Future dolls: models ship, visibility is clock-gated, and the gate stops at Cecilia | 215 |
-| 244 | A granted doll with no weapon collapses the deploy list (`Deploy 0/0`) | 283 |
-| 245 | Why Koleda empties the deploy list: a client-side `ArgumentOutOfRangeException`, not a data gap | 330 |
-| 246 | All banners live at once, deduplicated to one card per featured item | 414 |
-| 247 | Weapon banners are a separate family and must be extended by `f4 == 4` | 456 |
-| 248 | Resetting the account to the starter account (snapshot, not an ad-hoc wipe) | 495 |
-| 249 | Neural Helix: the relog restore is field 51, and it was never being sent | 552 |
+| **241** | 3.0.5400 client: the patcher was the whole failure, and the update gate is beaten | **6** |
+| **242** | 3.0.5400 content gates: the clock decides dolls, the tables only decided two smaller things | **148** |
+| **243** | Future dolls: models ship, visibility is clock-gated, and the gate stops at Cecilia | **215** |
+| **244** | A granted doll with no weapon collapses the deploy list (`Deploy 0/0`) | **283** |
+| **245** | Why Koleda empties the deploy list: a client-side `ArgumentOutOfRangeException`, not a data gap | **330** |
+| **246** | All banners live at once, deduplicated to one card per featured item | **414** |
+| **247** | Weapon banners are a separate family and must be extended by `f4 == 4` | **456** |
+| **248** | Resetting the account to the starter account (snapshot, not an ad-hoc wipe) | **495** |
+| **249** | Neural Helix: the relog restore is field 51, and it was never being sent | **552** |
 | 250–257 | The repaint hunt, the mask discovery, and the write that must never be repeated (one chapter) | 602 |
-| 258 | Why the client cannot be decompiled, and the tool that proves it (IL2CPP, encrypted metadata) | 655 |
-| 259 | The key column: field meanings, the equip mistake, and the agreed Common Key workaround | 760 |
-| 260 | Key installation: persistence, uninstall intent, and the Peak key field (52) | 813 |
-| 261 | Common Keys are universal; Fixed and Peak Keys are doll-bound | 901 |
-| 262 | The three key rings: six defects fixed, and the Common Key unlock marked deferred / brute-forced | 924 |
-| 263 | A universal key lives in one ring — move it on install, repaint the doll that lost it | 959 |
-| 264 | Tooling: a tracked home for the capture pipeline, and two facts the fixtures settled | 1000 |
-| 265 | `capture`: the arming tool, and the two defects its own checks found | 1094 |
-| 266 | Steam is a valid capture target; three blind checks fixed; why the live session cannot be captured | 1158 |
-| 267 | The first live capture: a 3.0.5388 battle, 1.47 M packets, 0 drops | 1249 |
-| 268 | Closing the two gaps before calling the capture tool finished | 1338 |
-| 269 | `CS_StageResultNext` is gzip-compressed on 3.0, and the capture tool proves it | 1408 |
-| 270 | Tightening that disproved its own first answer: what a live capture can actually prove | 1475 |
-| 271 | `gf2cap` lands: the seventh decoder is the first tracked one, and it closes the P239 gap | 1565 |
-| 272 | Hole tolerance proved against a real loss, and the inference it replaced was wrong | 1663 |
-| 273 | The 3.0-vs-2.7 `SC_StageInto` diff: the outer map holds, the unit record does not | 1747 |
-| 274 | The level confound is broken: two of P273's claims were wrong | 1843 |
-| 275 | The growth is equipment, not level: keys and attachments are in `f30`, as slots | 1923 |
-| 276 | Keys are equipment, proven: a level-3 doll with three keys fills `f30.f8` | 1990 |
-| 277 | Attachments land in `f9`, and the last five fields are level-correlated after all | 2051 |
-| 278 | Fortification eliminated: the group is level-gated, with computable capacities | 2123 |
-| 279 | `ntrtables`: the table reader/writer the last two phases kept hand-rolling | 2186 |
-| 280 | `ntrlog`: which install wrote this log, what is failing, and what was never answered | 2247 |
-| 281 | `coverage`: 20 % of the client's protocol, and 2,112 ids that number themselves | 2343 |
-| 282 | `replay`: the emulator is drivable headlessly, and `SC_Index` differs only in its payloads | 2434 |
-| 283 | `replay script` found a real protocol gap: `SC_Sync.active_time` was never sent | 2542 |
-| 284 | Replaying the whole capture: 49 shape mismatches across 34 requests | 2597 |
-| 285 | Proto-aware comparison: two of P284's gaps were the tool's own fault | 2705 |
-| 286 | `StageRecord` is a canned fixture, and sequence replay flatters itself | 2774 |
-| 287 | `StageRecord`, corrected: the key is right, the data is invented | 2827 |
-| 288 | `StageRecords` foundation: entity, DbSet, table — and no migration tool | 2879 |
-| 289 | `dotnet-ef` installed; a hand-written `Migration` is silently ignored | 2930 |
-| 290 | Scaffolding from the server project builds against an empty model | 2953 |
-| 291 | Duplicate-context error, and a snapshot a failed scaffold had rewritten | 2975 |
-| 292 | `AddStageRecords` applied; the re-emitted `GachaProgress` block removed by hand | 2997 |
-| 293 | Opening the `StageRecord` switch-over: where the seam actually is | 3034 |
-| 294 | `IStageRecordService` — the seam, and no `HandleStageResult` to hook | 3078 |
-| 295 | Stage-clear write path: `StageResultHandler` records cleared stages, win only | 3109 |
-| 296 | `SC_StageRecord` answers from `StageRecords`; 9,510 lines of constants deleted | 3132 |
-| 297 | `CS_StageInto` without a formation block: `NullReferenceException` at battle load | 3151 |
-| 298 | The account was reset to "new player": the constants WERE the history | 3184 |
-| 299 | Gap list re-derived from the running server: 93 % of real demand, 11 ids | 3219 |
-| 300 | Top of the gap list closed: 1 real reply, 2 labelled stubs, 651 routes mapped | 3261 |
-| 301 | Clear path complete: `old_ccs`/`new_ccs` reply, persisted objectives, `SC_StageRecordUpdate` push | 3298 |
-| 302 | `complete_challenges` is an objective bitmask (1/3/5 measured); OR, never increment | 3321 |
-| 303 | `GachaSelectUp` persisted; `ChapterTakeReward` blocked on undecoded reward data | 3356 |
-| 304 | Up-selection verified live; permanent banners were excluded from every list | 3410 |
-| 305 | Rate-up banner: inferred featured doll overrode the player's selection; rule 3 honoured | 3463 |
-| 306 | Starter reset re-verified after the migration; it now resets stage progress and restores the baseline | 3514 |
-| 307 | Starter reset is one self-verifying command; three PowerShell traps recorded | 3558 |
-| 308 | Fidelity sweep: 24/25 answered, 16 shape matches; `GunWeaponLite.f7` baseline decoded | 3595 |
-| 309 | `Guns`/`PublicTalentSkillItems` diffs decoded: account content, not builder defects | 3648 |
-| 310 | Content-rich sweep abandoned on evidence: grants cannot create per-doll progress | 3690 |
-| 311 | `SC_Guns` decoded: 39 dolls / 16 signatures, grade-gated fields, 3 unnamed | 3735 |
-| 312 | `Exp = 120` traced to `CreateDefault` — a copy of Energy that made the first ~12 levels free | 3809 |
-| 313 | `f9` analysed and shelved (needs a second capture); `SC_GetBgm` decoded, needs persistence | 3870 |
-| 314 | Second capture: `f6`/`f9`/`f12` stable per doll, not derivable; `capture.py` verdict fixed | 3918 |
-| 315 | Weapon mods: builder dropped `locked`/`suit_power_id`, fixed; acquisition still missing | 3982 |
-| 316 | Weapon-mod source identified: Target Study (Supply) — a missing mode, phased plan | 4019 |
-| 317 | Target Study decoded: ladder is `StageData` 271xx; type-21 universe does not cover it | 4059 |
-| 318 | Target Study is SimCombat; attachments granted by `SC_NewGunWeaponMod` (capture decoded) | 4113 |
-| 319 | Drop chain mapped to `DropPackageData`; attachment selection rule still unknown | 4165 |
-| 320 | Target Study attachments work end to end — pool decoded, handler verified by replay | 4210 |
-| 321 | Target Study screen was black — supply list was never answered | 4270 |
-| 322 | Supply list answered, screen still black — weekly ladder is a zero stub | 4305 |
-| 323 | `gf2cap` reads map values; Supply screen served retail's weekly ladder | 4353 |
-| 324 | Spinner was `CS_Plan` — default branch sent no reply | 4401 |
-| 325 | Target Study pays items + duplicate crystals, not just attachments | 4437 |
-| 326 | Target Study progress is `type 41` — unmapped, so clears never showed | 4488 |
-| 327 | Launcher is a resident watcher — relaunches piled up four instances | 4528 |
-| 328 | Unpatched launch let the retail updater run; baseline + verify script added | 4556 |
-| 329 | Logon task keeps one launcher resident; versions aligned at 1199858 | 4609 |
-| 330 | Launcher runs hidden; starts only when none is running | 4665 |
-| 331 | Logon task is now a watchdog — a dead launcher is replaced within 5 s | 4707 |
-| 332 | Unpatched launch root-caused (missing launcher); repair-only watchdog proved | 4748 |
-| 333 | Weapon Attachments: enrolment, and half the drop table was unrenderable | 4792 |
-| 334 | Target Study drops belong to the clear, not to the claim (retail capture decoded) | 4904 |
-| 335 | Attachment instances: `suit` carries the stats; generator replaces the fixture | 4956 |
-| 336 | `suit` decoded: calibration is polarization; three percentages in tenths | 5012 |
-| 337 | `locked` is the base stat roll; a drop is never calibrated | 5059 |
-| 338 | Auto Mode is `CS_Raid`; implemented, set filter still open | 5108 |
-| 339 | The selector is a suit plan, not a set: the drops now carry the chosen power | 5122 |
-| 340 | Every Target Study mission cleared at once; `type 41` covers four ladders, not one | 5194 |
-| 341 | Starter snapshot regenerated from live state; the reset can no longer forget a table | 5244 |
-| 342 | Every rolled attachment is kept: no duplicate drop, and `8307` was never granted | 5291 |
-| 343 | Every drop showed as Locked: the lock plan we answered was 17 invented rows | 5354 |
-| 344 | The lock toggle answered; a grant now announces itself unlocked | 5435 |
-| 345 | The operator's auto-lock rule (set + stats), and the plan shape that satisfies it | 5485 |
-| 346 | The switch the server never sent (11145) — the actual cause of every attachment arriving Locked | 5530 |
-| 347 | The lock-plan dialog stops freezing: plan editing (11148/11150/11152/11154) implemented | 5575 |
-| 348 | Attachment stats are generated uniformly instead of replayed from retail's surviving samples | 5770 |
-| 349 | The attribute count is fixed per definition, not drawn — muzzles always roll four | 5820 |
-| 350 | Muzzles locked by a Burn plan: a family's secondary slot carries no set effect at all | 5868 |
-| 351 | Drops draw their set effect per drop, spanning powers 1–16 — **WITHDRAWN by 360** | 5911 |
-| 352 | The Lock Plan set list is inventory-derived on this client build, not a server bug | 5952 |
-| 353 | Reverted: the suit plan decides the set effect again (P351's per-drop draw removed) | 5989 |
-| 354 | Placeholder plan rows rejected — an empty attribute list crashes the client's handler | 6014 |
-| 355 | Row 0 is the "No Set Effects" plan row — 17 rows, and its absence crashed the dialog | 6048 |
-| 356 | The Lock Plan set list — mechanism measured; the seed was tried and reverted (broken tiles) | 6081 |
-| 357 | Card list keyed on the powers the bag covers — **our build; "retail covers 1–16" withdrawn by 361** | 6123 |
-| 358 | Attachment catalogue in the Lock Plan dialog — UNSOLVED at the time; see 361 for the defect | 6167 |
-| 359 | The Lock Plan list is a login-time snapshot of the bag's powers — **our build only, NOT retail** (see 361) | 6331 |
+| **258** | Why the client cannot be decompiled, and the tool that proves it (IL2CPP, encrypted metadata) | **655** |
+| **259** | The key column: field meanings, the equip mistake, and the agreed Common Key workaround | **760** |
+| **260** | Key installation: persistence, uninstall intent, and the Peak key field (52) | **813** |
+| **261** | Common Keys are universal; Fixed and Peak Keys are doll-bound | **901** |
+| **262** | The three key rings: six defects fixed, and the Common Key unlock marked deferred / brute-forced | **924** |
+| **263** | A universal key lives in one ring — move it on install, repaint the doll that lost it | **959** |
+| **264** | Tooling: a tracked home for the capture pipeline, and two facts the fixtures settled | **1000** |
+| **265** | `capture`: the arming tool, and the two defects its own checks found | **1094** |
+| **266** | Steam is a valid capture target; three blind checks fixed; why the live session cannot be captured | **1158** |
+| **267** | The first live capture: a 3.0.5388 battle, 1.47 M packets, 0 drops | **1249** |
+| **268** | Closing the two gaps before calling the capture tool finished | **1338** |
+| **269** | `CS_StageResultNext` is gzip-compressed on 3.0, and the capture tool proves it | **1408** |
+| **270** | Tightening that disproved its own first answer: what a live capture can actually prove | **1475** |
+| **271** | `gf2cap` lands: the seventh decoder is the first tracked one, and it closes the P239 gap | **1565** |
+| **272** | Hole tolerance proved against a real loss, and the inference it replaced was wrong | **1663** |
+| **273** | The 3.0-vs-2.7 `SC_StageInto` diff: the outer map holds, the unit record does not | **1747** |
+| **274** | The level confound is broken: two of P273's claims were wrong | **1843** |
+| **275** | The growth is equipment, not level: keys and attachments are in `f30`, as slots | **1923** |
+| **276** | Keys are equipment, proven: a level-3 doll with three keys fills `f30.f8` | **1990** |
+| **277** | Attachments land in `f9`, and the last five fields are level-correlated after all | **2051** |
+| **278** | Fortification eliminated: the group is level-gated, with computable capacities | **2123** |
+| **279** | `ntrtables`: the table reader/writer the last two phases kept hand-rolling | **2186** |
+| **280** | `ntrlog`: which install wrote this log, what is failing, and what was never answered | **2247** |
+| **281** | `coverage`: 20 % of the client's protocol, and 2,112 ids that number themselves | **2343** |
+| **282** | `replay`: the emulator is drivable headlessly, and `SC_Index` differs only in its payloads | **2434** |
+| **283** | `replay script` found a real protocol gap: `SC_Sync.active_time` was never sent | **2542** |
+| **284** | Replaying the whole capture: 49 shape mismatches across 34 requests | **2597** |
+| **285** | Proto-aware comparison: two of P284's gaps were the tool's own fault | **2705** |
+| **286** | `StageRecord` is a canned fixture, and sequence replay flatters itself | **2774** |
+| **287** | `StageRecord`, corrected: the key is right, the data is invented | **2827** |
+| **288** | `StageRecords` foundation: entity, DbSet, table — and no migration tool | **2879** |
+| **289** | `dotnet-ef` installed; a hand-written `Migration` is silently ignored | **2930** |
+| **290** | Scaffolding from the server project builds against an empty model | **2953** |
+| **291** | Duplicate-context error, and a snapshot a failed scaffold had rewritten | **2975** |
+| **292** | `AddStageRecords` applied; the re-emitted `GachaProgress` block removed by hand | **2997** |
+| **293** | Opening the `StageRecord` switch-over: where the seam actually is | **3034** |
+| **294** | `IStageRecordService` — the seam, and no `HandleStageResult` to hook | **3078** |
+| **295** | Stage-clear write path: `StageResultHandler` records cleared stages, win only | **3109** |
+| **296** | `SC_StageRecord` answers from `StageRecords`; 9,510 lines of constants deleted | **3132** |
+| **297** | `CS_StageInto` without a formation block: `NullReferenceException` at battle load | **3151** |
+| **298** | The account was reset to "new player": the constants WERE the history | **3184** |
+| **299** | Gap list re-derived from the running server: 93 % of real demand, 11 ids | **3219** |
+| **300** | Top of the gap list closed: 1 real reply, 2 labelled stubs, 651 routes mapped | **3261** |
+| **301** | Clear path complete: `old_ccs`/`new_ccs` reply, persisted objectives, `SC_StageRecordUpdate` push | **3298** |
+| **302** | `complete_challenges` is an objective bitmask (1/3/5 measured); OR, never increment | **3321** |
+| **303** | `GachaSelectUp` persisted; `ChapterTakeReward` blocked on undecoded reward data | **3356** |
+| **304** | Up-selection verified live; permanent banners were excluded from every list | **3410** |
+| **305** | Rate-up banner: inferred featured doll overrode the player's selection; rule 3 honoured | **3463** |
+| **306** | Starter reset re-verified after the migration; it now resets stage progress and restores the baseline | **3514** |
+| **307** | Starter reset is one self-verifying command; three PowerShell traps recorded | **3558** |
+| **308** | Fidelity sweep: 24/25 answered, 16 shape matches; `GunWeaponLite.f7` baseline decoded | **3595** |
+| **309** | `Guns`/`PublicTalentSkillItems` diffs decoded: account content, not builder defects | **3648** |
+| **310** | Content-rich sweep abandoned on evidence: grants cannot create per-doll progress | **3690** |
+| **311** | `SC_Guns` decoded: 39 dolls / 16 signatures, grade-gated fields, 3 unnamed | **3735** |
+| **312** | `Exp = 120` traced to `CreateDefault` — a copy of Energy that made the first ~12 levels free | **3809** |
+| **313** | `f9` analysed and shelved (needs a second capture); `SC_GetBgm` decoded, needs persistence | **3870** |
+| **314** | Second capture: `f6`/`f9`/`f12` stable per doll, not derivable; `capture.py` verdict fixed | **3918** |
+| **315** | Weapon mods: builder dropped `locked`/`suit_power_id`, fixed; acquisition still missing | **3982** |
+| **316** | Weapon-mod source identified: Target Study (Supply) — a missing mode, phased plan | **4019** |
+| **317** | Target Study decoded: ladder is `StageData` 271xx; type-21 universe does not cover it | **4059** |
+| **318** | Target Study is SimCombat; attachments granted by `SC_NewGunWeaponMod` (capture decoded) | **4113** |
+| **319** | Drop chain mapped to `DropPackageData`; attachment selection rule still unknown | **4165** |
+| **320** | Target Study attachments work end to end — pool decoded, handler verified by replay | **4210** |
+| **321** | Target Study screen was black — supply list was never answered | **4270** |
+| **322** | Supply list answered, screen still black — weekly ladder is a zero stub | **4305** |
+| **323** | `gf2cap` reads map values; Supply screen served retail's weekly ladder | **4353** |
+| **324** | Spinner was `CS_Plan` — default branch sent no reply | **4401** |
+| **325** | Target Study pays items + duplicate crystals, not just attachments | **4437** |
+| **326** | Target Study progress is `type 41` — unmapped, so clears never showed | **4488** |
+| **327** | Launcher is a resident watcher — relaunches piled up four instances | **4528** |
+| **328** | Unpatched launch let the retail updater run; baseline + verify script added | **4556** |
+| **329** | Logon task keeps one launcher resident; versions aligned at 1199858 | **4609** |
+| **330** | Launcher runs hidden; starts only when none is running | **4665** |
+| **331** | Logon task is now a watchdog — a dead launcher is replaced within 5 s | **4707** |
+| **332** | Unpatched launch root-caused (missing launcher); repair-only watchdog proved | **4748** |
+| **333** | Weapon Attachments: enrolment, and half the drop table was unrenderable | **4792** |
+| **334** | Target Study drops belong to the clear, not to the claim (retail capture decoded) | **4904** |
+| **335** | Attachment instances: `suit` carries the stats; generator replaces the fixture | **4956** |
+| **336** | `suit` decoded: calibration is polarization; three percentages in tenths | **5012** |
+| **337** | `locked` is the base stat roll; a drop is never calibrated | **5059** |
+| **338** | Auto Mode is `CS_Raid`; implemented, set filter still open | **5108** |
+| **339** | The selector is a suit plan, not a set: the drops now carry the chosen power | **5122** |
+| **340** | Every Target Study mission cleared at once; `type 41` covers four ladders, not one | **5194** |
+| **341** | Starter snapshot regenerated from live state; the reset can no longer forget a table | **5244** |
+| **342** | Every rolled attachment is kept: no duplicate drop, and `8307` was never granted | **5291** |
+| **343** | Every drop showed as Locked: the lock plan we answered was 17 invented rows | **5354** |
+| **344** | The lock toggle answered; a grant now announces itself unlocked | **5435** |
+| **345** | The operator's auto-lock rule (set + stats), and the plan shape that satisfies it | **5485** |
+| **346** | The switch the server never sent (11145) — the actual cause of every attachment arriving Locked | **5530** |
+| **347** | The lock-plan dialog stops freezing: plan editing (11148/11150/11152/11154) implemented | **5575** |
+| **348** | Attachment stats are generated uniformly instead of replayed from retail's surviving samples | **5770** |
+| **349** | The attribute count is fixed per definition, not drawn — muzzles always roll four | **5820** |
+| **350** | Muzzles locked by a Burn plan: a family's secondary slot carries no set effect at all | **5868** |
+| **351** | Drops draw their set effect per drop, spanning powers 1–16 — **WITHDRAWN by 360** | **5911** |
+| **352** | The Lock Plan set list is inventory-derived on this client build, not a server bug | **5952** |
+| **353** | Reverted: the suit plan decides the set effect again (P351's per-drop draw removed) | **5989** |
+| **354** | Placeholder plan rows rejected — an empty attribute list crashes the client's handler | **6014** |
+| **355** | Row 0 is the "No Set Effects" plan row — 17 rows, and its absence crashed the dialog | **6048** |
+| **356** | The Lock Plan set list — mechanism measured; the seed was tried and reverted (broken tiles) | **6081** |
+| **357** | Card list keyed on the powers the bag covers — **our build; "retail covers 1–16" withdrawn by 361** | **6123** |
+| **358** | Attachment catalogue in the Lock Plan dialog — UNSOLVED at the time; see 361 for the defect | **6167** |
+| **359** | The Lock Plan list is a login-time snapshot of the bag's powers — **our build only, NOT retail** (see 361) | **6331** |
 | **360** | **Correction: the "per-drop set effect" was a duplicate announcement — 351 WITHDRAWN** | **6404** |
 | **361** | **The catalogue defect restated: retail shows every card at count 0 — RESOLVED in 362** | **6472** |
 | **362** | **FOUND AND FIXED: the Lock Plan catalogue is built from the enrolment stream (11062); login must send the list only** | **6531** |
@@ -353,7 +353,8 @@ file mixes `#` and `##` chapter headings (everything from Phase 358 on is `#`), 
 | **376** | **Remoulding Pattern: the gate was `grass_group`, slots are 1-based, and the reply is echo-only — verified in game + retail capture; §6 same-day correction reverted the roster push that broke doll expansion** | **7636** |
 | **377** | **Universal key evolution: the `locked` word is three 16-bit row states — store and echo, never parse; verified in game across a relog** | **7740** |
 | **378** | **Growth Data flowers: real retail capture (430 entries, 375 variants, 2-3 rolls) and the tile number is an attribute total, not a rarity — 4-rated set ships, verified in game** | **7820** |
-
-*Every line number above was recomputed from the headings at Phase 378 (2026-11-02), in code:
+| **379** | **Banners: patch the client's windows (a floor, not an offset), then dedupe reruns on `f30`/`f29` — 8 live to 194, then 90 — verified in game; chapter backfilled at P380** | **7891** |
+| **380** | **Combat blocker 1: the 3.0 camp record (13-entry `f30` with four attachment slots, `f41` gone, `f3` from `GunBirthPoints`) — and the stat source that does not exist, so the 27-entry `f22` was NOT faked** | **7927** |
+*Every line number above was recomputed from the headings at Phase 380 (2026-11-02), in code:
 nine `06`-era rows had drifted by 4–8 lines and P372 by one. Re-run the same recompute after inserting a chapter —
 never hand-edit these numbers.*

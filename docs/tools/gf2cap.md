@@ -59,6 +59,13 @@ between builds is a table instead of an afternoon (P273). It never invents a nam
 `?N`, and a message that the proto declares with no fields is annotated as such — that annotation is how the
 empty `LECCHKLIOOK` was found.
 
+`--raw` descends into those unnameable blobs anyway (P380). When a declared type has no fields — the camp
+unit is the case that matters — the schema walker stops at the wrapper and the battle record inside it is
+unreachable. `--raw` tests each len-delimited blob for a protobuf parse that consumes it **exactly** and is
+not printable text, then recurses, printing `raw descent (type unreadable)` as the marker. Numbers come out
+as `?N`: that is structural evidence (how many slots, which attribute ids, what values), never a field name.
+It is heuristic, so a blob can be over-descended — read the shape, not the labels.
+
 ## 4. Wire rules it must implement
 
 These are settled and must not be re-derived. Sources are given so a disagreement can be checked.

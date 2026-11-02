@@ -1,0 +1,353 @@
+# Combat and deployment
+
+The single page for the battle path: how a stage is started, what the camp unit carries, what the
+emulator sends today, and what is proven versus still open. Everything here that came from an older
+page carries a **correction** block where the old text and the measured text disagree — the audit keeps
+its history deliberately, so this page states what stands rather than deleting what was believed.
+
+**Build:** emulated client is Darkwinter **3.0.5400** (`F:\Exilium Standalone Global\GF2Exilium\GF2 Game`).
+Reference captures are Haoplay **3.0.5388**; the 2.7 capture is `tools/captures/dw.pcap`. Never carry a
+field map across builds without diffing it — `docs/README.md:5-14`.
+
+**Evidence tags:** `[VERIFIED-REPO]` observed in this repository with a path · `[VERIFIED-EXTERNAL]` observed
+in a live probe, capture or table row · `[INFERRED]` a conclusion from those, not directly observed ·
+`[UNKNOWN]` not determinable with current evidence.
+
+---
+
+## 1. Scope and the standing decision
+
+Battle is **deliberately unwired past its base line**. Weapons and level already reach combat (§5); the
+per-doll systems — Neural Helix, keys, attachments, affinity, Covenant, Remoulding Pattern — do not, and
+that is the operator's decision: they are to be connected in one final pass once the subsystems are
+finished.
+
+Do not treat the refitting room disagreeing with a battle as a bug. It is that decision showing.
+
+> **Correction (2026-11-02).** `docs/handoff-global-standalone.md:78-79` says
+> `BuildStatMap` builds `f22` from `GunData.f40 → PropertyData` **alone**. That is wrong and it
+> understates what ships: `StageHandler.BuildStatMap` also applies a level curve to three attributes and
+> adds the equipped weapon's attack (`StageHandler.cs:309-332`), and `BuildRecordTail` writes the equipped
+> weapon's definition into `f30.f11.f2` (`:390-405`). What is genuinely excluded is the five per-doll
+> systems above — not level and not the weapon.
+
+---
+
+## 2. The message loop
+
+| Step | Client → server | Reply | Handler |
+|---|---|---|---|
+| Start | `CS_StageStart` **10304** | 10305 | `StageHandler.cs:516` |
+| Picker | `CS_StageUsableGuns` **10300** | 10301 | `:450` |
+| Commit line-up | `CS_StageInto` **10306** | 10307 | `:45` (assembled as raw bytes, §4) |
+| Result | `CS_StageResult` **10310** | 10311 | `StageResultHandler.cs:57` |
+| Advance | `CS_StageResultNext` 10312 | 10313 | `:242` |
+| Confirm | `CS_StageResultConfirm` 10323 | 10324 | `:249` |
+| Exit | `CS_StageExit` 10308 | 10309 | `StageHandler.cs:31` |
+| Auto Mode | `CS_Raid` 10337 | 10338 | `RaidHandler.cs:34` |
+
+`CS_StageResult` carries **no stage id**; the server keeps the committed battle per connection in
+`StageSession` (`StageSession.cs:14`), filled by `CS_StageInto`. A replayed `CS_StageResult` on its own
+therefore resolves `stage 0` — use the raid path, which carries `stc_stage_id`.
+
+`ret code -1000001` in the client log means **success** (`[OriginalName("Success")]`). Do not read it as
+an error.
+
+### 2.1 Handler coverage
+
+Three distinct states, and the difference decides diagnosis `[VERIFIED-REPO]` — measured by grepping
+`override void Handle*` in `Handlers/` and then reading the server's own startup route map:
+
+**Overridden — 9:** 10300, 10304, 10306, 10308, 10310, 10312, 10320, 10323, 10330.
+
+**Routed to the generated base, no override — 4.** The router maps these to `StageHandlerBase` /
+`ChapterHandlerBase`, whose method throws `NotImplementedException`; the dispatcher swallows it and sends
+nothing, so the screen spins:
+
+| Id | Message | Route exists | Override |
+|---|---|---|---|
+| 10314 | `CS_StageAssistantRandom` | yes → `StageHandler.HandleStageAssistantRandom` | **none** |
+| 10317 | `CS_StageOp` `{timestamp, NBCOP, debug}` | yes → `StageHandler.HandleStageOp` | **none** |
+| 10326 | `CS_GetCurrStage` | yes → `StageHandler.HandleGetCurrStage` | **none** |
+| 10334 | `CS_ChapterTakeReward` | yes → `ChapterHandler.HandleChapterTakeReward` | **none** |
+
+**Not routed at all — 1 stage message and the whole battle channel.** No base declares them, so the
+dispatcher never calls anything and the message is dropped in silence:
+
+- `CS_ChapterHeroMode` **10328**
+- `CS_BattleLogin` 20701 · `CS_BattleLoading` 20703 · `CS_OnlineGameStageInfo` 20705 ·
+  `CS_BattleHeartBeat` 20707 · `CS_BattleDeploymentModification` 20709 ·
+  `CS_BattlePlayerReadyForAction` 20712 · `CS_BattlePlayerAction` 20713
+
+> **Method note.** Counting `override void Handle…` alone is not enough to call an id "missing": four of
+> these are routed and only throw, and one plus the battle family are not routed at all. Read
+> `grep 'Mapped MsgCs…' <server log>` — the startup map is authoritative.
+
+That is not an accident and it is not currently a defect: **the client simulates the fight locally** and
+reports the outcome with `CS_StageResult`. Nothing server-side validates a battle. Any mode that opens the
+battle channel would spin.
+
+---
+
+## 3. Why the deployment screen is client-side
+
+`Deploy N/N` is assembled by the client from the owned roster. The server is not asked for a deploy list
+and does not send one — an account with a doll the client cannot index collapses the whole list.
+
+| Observation | Evidence |
+|---|---|
+| Koleda `1079` owned → `Deploy 0/0`, panel empty, `Combat Start` greyed; deleted → `Deploy 5/5` | `[VERIFIED-EXTERNAL]` audit `06:283-294` |
+| Server logged nothing wrong during the collapse (`matches=0` for `Exception|FTL|ERR|refused`) | `[VERIFIED-REPO]` `06:296-298` |
+| Re-granting her **with** her real SSR weapon reproduced `0/0` exactly | `[VERIFIED-REPO]` `06:308-313` |
+| The `ArgumentOutOfRangeException` attributed to her fires on an account that has no Koleda at all | `[VERIFIED-REPO]` `06:395-412` |
+
+**What stands:** the measured behaviour (`0/0` with her owned, `5/5` without) is real; the mechanism is
+not established. An unreleased doll can be made **visible** but not **deployable** on this build, and no
+server data fixes it.
+
+`SC_StageUsableGuns` still matters: it fills the picker with the account's dolls keyed by **gun id**
+(`lineup_guns` is `map<uint32, Gun>`, `lineup` is the auto-filled first `GunLimit` dolls). Stage-specific
+restrictions are **not modelled** — every owned doll is offered on every stage.
+
+> **Correction.** Keying `lineup_guns` by **deploy point** is a dead end: it shrank the picker from 27
+> dolls to the stage's slot count and changed nothing on the field (`audit/04:841-850`).
+
+---
+
+## 4. The camp unit record — 3.0 reference
+
+The team travels in `StageBattle.Camps` (**f9** of the stage), one camp per side:
+
+```
+stage   { f1 id, f2 stc_stage_id, f4 seed, f5 battle_level, f7 side, f8 user_sides, f9 camps, f16 predeployment }
+camp    { f1 = side, f2 = unit*, f7 = len 0 }
+unit    { f1 = <record> }
+record  { f1 core, f2 deploy point, f3 "(x, y, z)", f11 skills, f22 stats, f23 mirror, f24 index }
+core    { f1 gun id, f2 timestamp, f3 level, f4 exp, f5 costume, f6?, f30 talents, f31,
+          f42, f43, f45, f50, f51?, f62 }
+```
+
+Structure identical across **2.0 / 2.7 / 3.0** `[VERIFIED-EXTERNAL]` audit `06:1776-1786`. Only the contents
+changed, so nothing here needs re-deriving.
+
+### 4.1 `f30` — the equipment block, 13 sub-fields
+
+Measured on **11 retail units** across four captures (`gf2cap dump --raw`, plus `golden/msg_10307_*.bin`):
+
+| Sub-field | Wire | Content | Constant? |
+|---|---|---|---|
+| `f5` | varint | **36** | **yes — 11/11** |
+| `f6` ×6 | len 0 | fixed-key slots, empty unless a fixed key is equipped | slot count |
+| `f9` ×4 | len 0 | **attachment slots — 3.0 only**, absent from the 2.7 shape | slot count |
+| `f10` | 4 B | `ef 02 8f 02` | **yes — 11/11** |
+| `f11` | message | `f1` = doll score (see `f62`), `f2` = equipped weapon **stc id**, `f3` = 1, `f6` = 1, `f8` ×4 = per-attachment contributions | per doll |
+
+`f11.f8` mirrors the `f9` slot ids: 4 entries, all empty when nothing is equipped.
+
+### 4.2 `f22` — the stat map, 26–27 entries
+
+Attribute ids observed across five low-level units and four level-60 units `[VERIFIED-EXTERNAL]`:
+
+```
+1, 2, 4, 6, 8, 9, 10, 15, 24, 29, 30, 33, 55, 56, 57, 71, 77, 87, 88, 89, 90, 91, 301
+ + one per-doll elemental family: 203/211/219 · 205/213/221 · 207/215/223
+ + 314 on one doll only
+```
+
+| Group | Values | Reading |
+|---|---|---|
+| `6, 8, 9, 10, 15, 24, 55, 56, 57, 71, 77` | match `PropertyData` **exactly** | mapped, proven |
+| `1, 2, 4` (Pow / MaxHp / ShieldArmor) | **5–7× the doll's `PropertyData` row** | **unexplained — see §6** |
+| `29, 30, 33` | 50 in **every** sample | constant, meaning unknown |
+| `87, 88, 89, 90, 91, 301` | 300 in **every** sample | constant, meaning unknown |
+| `203…223` family | varies per doll | per-doll, unattributed |
+| `314` | 6 on one doll | per-doll, unattributed |
+
+### 4.3 `f23` — a mirror of four stats, in a second id namespace
+
+Present on **every** retail unit, 26 bytes, 4 entries — serialised as a map, so entry **order varies**
+between units: `{101, 102, 103, 105}` with values that equal `f22`'s `{2, 6, 8, …}` for the same doll.
+`Property` enum: `Hp = 101`, `Ap = 102`, `WillValue = 103` `[VERIFIED-EXTERNAL]` audit `01:418`.
+
+The emulator sends `f23` **empty**, and that is measured-safe (dolls deploy and display) but it is not what
+retail sends. Filling it needs `105` attributed first — do not guess it.
+
+### 4.4 `f24` — the unit index, and `f3`
+
+`f3` is the deploy point's **coordinates from `StageConfigData.GunBirthPoints`** — proven by matching three
+captured units against stage `80970`'s own f3 string: point `1310742` → `(0.0, 90.0, 0.0)`, `1638420` and
+`1441812` → `(0.0, 0.0, 0.0)`. `[VERIFIED-EXTERNAL]`
+
+`f24` is **not** array order. In the level-60 capture it reads 1,2,3,4 in array order; in the low-level
+capture the same array reads 3,4,5,2,1. It does not match the point's index in `GunBirthPoints` either
+(those would be 2,4,6,7,8). `[UNKNOWN]` — the emulator writes array order and that has never been observed
+to break a spawn.
+
+---
+
+## 5. What the emulator sends today
+
+| Field | Retail 3.0 | Ours | Gap |
+|---|---|---|---|
+| `f11` skills | `dollId*10000 + {0101,0401,0501,0701,0801}`, `f9` 5110091, `f12` 10000002 | same, generated per doll | **parity** |
+| `f30` | **13** sub-fields (f5, 6×f6, 4×f9, f10, f11) | **13 — byte-identical to retail except `f11.f1`** | **fixed in P380** |
+| `f30.f11` | f1 score, f2 weapon, f3, f6, **4× f8** | f1 = 1, f2 weapon, f3, f6, 4× f8 | only the score differs |
+| `f62` | = `f30.f11.f1`, a per-doll score | `1`, from the same constant | open (§6) |
+| `f41` | **removed in 3.0** | removed | **fixed in P380** |
+| `f22` | 26–27 entries | **14** | open (§6) |
+| `f23` | 4 entries | empty | open |
+| `f52`, `f59`, `f60` | only when keys / affinity key are equipped | always `[0]` | blocker 2 |
+| `f51` | conditional (helix mask) | absent | blocker 2 |
+| `f3` | point coordinates | hardcoded `(0.0, 0.0, 0.0)` | **before P380** |
+| `f11 auto`, `f21 formation_id` | **only on auto/sweep** | omitted | **correct — do not add** |
+
+---
+
+## 6. The stat map: what is proven and what is not
+
+`BuildStatMap` (`StageHandler.cs:296-338`) emits 14 attribute pairs from
+`GunData.f40 → PropertyData`, then:
+
+- `ceil(base × (1 + 0.05 × (level − 1)))` on **Pow / MaxHp / ShieldArmor** only,
+- plus `WeaponAttack` on Pow (`:347`).
+
+The 5 %-per-level curve was derived from a 2.7 client (`Soppo L1 97 → L2 102`; retail Groza L8 `330 HP`
+against base `244`, i.e. ×1.35) and **it does not describe 3.0**:
+
+| Doll | Level | `PropertyData` | Retail 3.0 `f22` | Our formula |
+|---|---|---|---|---|
+| 1009 | 1 | 59 / 220 / 62 | **354 / 1169 / 426** | 59 / 220 / 62 |
+| 1001 | 6 | 71 / 172 / 57 | **446 / 1057 / 396** | 89 / 215 / 71 |
+
+Three searches, all negative `[VERIFIED-REPO]`:
+
+1. **No `PropertyData` row carries the triple.** 150,483 rows scanned byte-for-byte for
+   `(f2,f3,f5) = (354,1169,426)` and `(446,1057,396)` — **0 hits**.
+2. **No `GunPresetData` row helps.** Doll `1009` has 272 preset rows; every one resolves to a *property*
+   row in the same small scale (`11008` Pow 81 / `11009` Pow 59 / `11015` Pow 80).
+3. **The per-level property family exists but is not this.** `LevelPropertyData` maps
+   `group 1101, level N → id 1101001..1101080`, and `PropertyData` `1101001` = Pow 49 / HP 72 / Armor 5 —
+   a growth *row*, still an order of magnitude below retail's battle values.
+
+`f62` / `f30.f11.f1` is likewise not a `GunData` constant: no field of `1009`'s row equals her observed
+`188`, and the value is equipment-independent (188 with three keys, 188 with four attachments) and
+level-independent (188 at level 1 and 3).
+
+**Conclusion, stated precisely:** 11 of the 14 attributes we emit are exact against retail; the three
+combat stats are ~6× too low against 3.0 retail; 13 further attribute ids have no located source. Widening
+`StatFields` to 27 would mean inventing values. **Do not do that until the source is found** — see §9.
+
+> **Contradiction resolved here.** `affinity.md:163-169` and the handoff say the camp `f22` map does not
+> include the per-doll systems "by decision". True — but they also imply nothing else is modelled. Level
+> and weapon are, as of P213; only the five systems are out.
+
+---
+
+## 7. Stage records and rewards
+
+| Piece | Behaviour | Source |
+|---|---|---|
+| `complete_challenges` | **bit mask of objectives**, OR-ed never incremented: bit0 victory, bit1 all units survive, bit2 win within 4 turns; `7` = full clear | `StageResultHandler.cs:27-54`, audit `06` P302 |
+| credit on win | **policy, not measurement** — a win records bits 0|1|2 (`ObjectivesAwardedOnWin = 7`) | same |
+| record write | win only (`BattleResult.Win`); a loss or an exit writes nothing | `:70` |
+| list push | `SC_StageRecordUpdate` for the affected `type`, so the list updates without a relog | `:213` |
+| universes | `StageRecordUniverses`: 11 chapter 1 · 12 tutorial · 13 prologue · 14 challenge · 21 · 36 · **41 Target Study (4 categories × 8)** · 59 | `StageRecordUniverses.cs:23-45` |
+| first-clear reward | `StageData.FirstReward`, granted once (`oldCcs == 0`) | `:169` |
+
+The client never reports what it achieved — `stageProgress` appears zero times in any captured log — so
+the objective award is a deliberate policy. Change `ObjectivesAwardedOnWin` the day battle state (turns
+used, survivors) is derived.
+
+**Current account state** `[VERIFIED-REPO]`, read-only SQL 2026-11-02: 698 rows,
+**666 of them the seeded baseline** (`ccc = 0`, `scripts/seed-stage-records.sql`, retail-captured values
+from the deleted constants), **32 Target Study** (all `ccc = 7`), plus chapter-1/tutorial play. 44 rows
+carry `ccc = 7` overall.
+
+> **Correction.** Deleting the canned `SC_StageRecord` constants in favour of a DB read emptied the
+> account's history and the client concluded it was a new player, replaying the tutorial. Seed first, then
+> switch over — `seed-stage-records.sql` is idempotent.
+
+---
+
+## 8. Adjacent combat surfaces
+
+| Surface | State |
+|---|---|
+| **Auto Mode** (`CS_Raid` 10337) | implemented — not a battle: one `StageTotalDrop` covering `raid_times` (1–8) clears |
+| **Target Study** (type 41) | 4 categories × 8 missions, drops built by `TargetStudyDropBuilder`; 16 attachments per clear |
+| **Chapters** (`10330`) | `ChapterHandler` answers a **hardcoded literal** chapter map — canned, not table-driven |
+| **DifficultInfo** | `DifficultHandler` answers an empty `SimCombatDifficult` |
+| **Dark Zone / PvP / Guild battle** | `NrtPvpHandler.HandleNrtPvpInfo` sends **nothing** — an empty override, which reads as a frozen screen |
+
+---
+
+## 9. Open items
+
+1. **The 3.0 stat scale is unknown.** Three searches negative (§6). Next action: capture one retail doll at
+   **two levels** and diff `f22` for attributes 1/2/4 — that gives the per-level increment directly. The
+   account needed is a Haoplay retail account that can level a doll.
+2. **13 unattributed `f22` ids.** Next action: attribute `105` (the `f23` mirror), then read the client's
+   `Property` enum for 29/30/33/87–91/301 — 101 of the ids are already enumerated in
+   `audit/01:415-422`, so extend that list rather than guessing.
+3. **`f62` / `f30.f11.f1`** is a computed per-doll score. Next action: find the formula or accept `1`
+   (current, never observed to matter).
+4. **`f23`** is sent empty. Safe, not retail. Blocked on item 2.
+5. **`f51`, `f52`, `f59`, `f60`** in the camp record — the helix mask and key rings. This is blocker 2.
+6. **The 20701–20713 battle channel** has no handlers. Not needed for PvE; would be needed for any
+   server-validated battle.
+7. **5 stage messages unhandled** (§2.1). `10317 CS_StageOp` carries an `NBCOP` battle-op envelope, which
+   is the only *action* channel in the proto — worth a probe if a battle ever needs to report actions.
+
+---
+
+## 10. Dead ends — do not retry
+
+- Judging an `SC_StageInto` payload by "the client accepted it". Every payload under 256 bytes passed that
+  test while the real 895+ byte reply was being discarded for an unmasked length byte. **A GF2 main message
+  with a non-zero encryption byte must XOR-mask the length low byte; retail sets it to `bodyLength >> 8`.**
+- Keying `lineup_guns` by deploy point.
+- Reading `[预部署] teamData … Gun count 0` as the battle team — it is logged before the reply is consumed
+  and `teamIndex 0` is the enemy's team.
+- `SC_GetCustomFormation` as the battle's team source. Populate it; do not expect dolls from it.
+- Sending retail's `SC_StageInto` verbatim, or retail's `SC_StageStart` verbatim (it carries retail's uid
+  and gives a black screen).
+- Swapping only the gun ids in retail's unit bytes — hangs, because the blocks reference retail instance ids.
+- Building camp units through the generated protobuf classes: `message LECCHKLIOOK { }` declares no fields,
+  so they serialise zero-length units. The record is assembled by hand.
+- Hand-editing `protos/GF2_deobfuscated.proto` with `GoogIeProtobufOverwriteProtos=true`.
+- Adding `f11 auto` / `f21 formation_id` to a manual fight — P273 recommended it, P274 disproved it.
+- Populating `f23` from a guess, or adding `f22` attributes whose values cannot be sourced.
+- Searching the client tables for a stored per-level combat curve: the rows exist
+  (`PropertyData` `1101<level>`) but they are not the battle values.
+
+---
+
+## 11. Change log
+
+| Phase | Change | Verified |
+|---|---|---|
+| P162–P164 | `StageStart`/`UsableGuns`/`Into` implemented; `CS_StageResult` answered | in game: arena, picker, `Combat Start` — no dolls |
+| P166–P176 | retail captures; side = 1; team travels in camps; camp unit structure decoded | capture |
+| **P205** | **length-mask fix — the actual cause of "no dolls"** | in game: dolls deploy |
+| P206–P213 | `f11` generated per doll; `f22` from `PropertyData`; `f23` dropped | in game: per-doll skills and stats |
+| P214–P219 | level curve `ceil(base × (1+0.05(level−1)))` on 3 attributes; weapon attack added | in game |
+| P273–P278 | 3.0 camp-record census: 13-entry `f30`, 27-entry `f22`, `f41` gone, slots are equipment | capture, 4 fixtures |
+| P286–P305 | stage-record persistence, objective bitmask, first-clear rewards | in game |
+| P326–P340 | Target Study ladder and drops, `CS_Raid` | in game |
+| **P380** | `f30` rebuilt to the 3.0 shape, `f41` removed, `f62` = `f11.f1`, `f3` from `GunBirthPoints`; `gf2cap dump --raw` added | **`f30` 46/47 bytes identical to retail**; wire unverified |
+
+---
+
+## 12. What this page supersedes
+
+- `docs/handoff-global-standalone.md` — the "battle is out of scope / `f22` from `PropertyData` alone"
+  paragraph: correct on scope, wrong on what is modelled (§1).
+- `docs/audit/06` P273 — "the record tail comes from `TemplateRecordTail`". It has been generated per doll
+  since P213; the three `Template*` constants at `StageHandler.cs:218-221` are **dead** and kept only as
+  reference.
+- `docs/audit/06` P275 — "`f5 = 36`" reads as a value; it is a varint 36, confirmed on 11/11 units, and
+  `f10` is a fixed 4-byte blob, not a length.
+- `docs/audit/06` P274 — "12 new `f22` attribute ids". Measured: **13** ids beyond our 14, in four groups
+  (§4.2), and the map is 26–27 entries because a zero value is omitted.
+- `docs/dorm.md:156`, `docs/player-counters.md:3` — status banners older than their own closures; combat
+  state is not written there.

@@ -5,14 +5,83 @@
 > 2026-10-29). Claims below written before P241 remain *2.7-era* where they describe message shapes or in-game
 > behaviour; re-verify ids against the running build rather than trusting the phrasing.
 
-Last updated: 2026-11-02 (after Phase 376 — **the Remoulding Pattern works**: the "Level 55" gate was the doll record's
-missing `grass_group` (`idx` is the pattern level, not the doll's), the six plugin slots equip/swap/Remove All/Quick Equip
-and repaint immediately, and a retail capture proved the reply is echo-only with 1-based slots. Subsystem page:
-[`remoulding.md`](remoulding.md); the affinity chain is [`affinity.md`](affinity.md); the dorm hub is [`dorm.md`](dorm.md)).
+Last updated: 2026-11-02 (after Phase 380 — **combat blocker 1**: the camp unit record is now 3.0's shape
+(13-entry `f30` with the four attachment slots, `f41` gone, `f3` from `GunBirthPoints`) instead of 2.7's, and
+the 27-entry stat map was **not** faked because its source does not exist. The combat hub is
+[`Combat-and-deployment.md`](Combat-and-deployment.md) — read it first for anything in the battle path.
+Subsystem pages: [`remoulding.md`](remoulding.md), [`affinity.md`](affinity.md), [`dorm.md`](dorm.md),
+[`gacha-and-banners.md`](gacha-and-banners.md), [`key-evolution.md`](key-evolution.md)).
 **`docs/target-study-rewards.md`** — read it before touching anything in the Supply/Target Study path.
 **`docs/dorm.md`** — read it before touching anything in the dormitory.
 
-## CURRENT WORKSTREAM — Growth Data flowers + universal key evolution (2026-11-02, P378/P377 verified in game)
+## CURRENT WORKSTREAM — Combat and deployment (2026-11-02, P380)
+
+**We are working through the combat blockers one at a time. Blocker 1 is done to the extent the evidence
+allows; blocker 2 (per-doll systems) is next.** Hub: [`Combat-and-deployment.md`](Combat-and-deployment.md);
+phase: audit P380.
+
+| Blocker | State |
+|---|---|
+| 1. Camp record is 2.7-shaped | **landed** — `f30` is 13 sub-fields, `f41` removed, `f62` = `f30.f11.f1`, `f3` from the stage table |
+| 2. No per-doll system reaches `f22` | next — helix, keys, attachments, affinity, covenant; the `f6`/`f8`/`f9` slots now exist to receive them |
+| 3. `LECCHKLIOOK` declares no fields, so the unit is hand-assembled | open, low risk |
+| 4. 5 stage messages + the whole 20701–20713 battle channel unhandled | open; not needed for PvE |
+| 5. `ChapterHandler` is a hardcoded literal; `DifficultyInfo` empty | open, cosmetic |
+| 6. Stage-specific deploy restrictions not modelled | open |
+| 7. 3.0's stat scale unknown (~6× ours); 13 `f22` ids unattributed | **open, needs retail evidence** |
+
+**What P380 measured, in one line each:** `f30` carries `f5`=36 and `f10`=`ef028f02` as constants on 11/11
+retail units; four `f9` attachment slots exist only from 3.0; `f62` = `f30.f11.f1` in 17/17 and is a
+per-doll score nobody has a formula for; `f3` is the deploy point's coordinates from
+`StageConfigData.GunBirthPoints`; and retail's `f22` is 26–27 entries whose Pow/MaxHp/ShieldArmor are 5–7×
+the doll's `PropertyData` row — **no row in 150,483 `PropertyData` rows carries those triples**, no
+`GunPresetData` row resolves to them, and the per-level family `1101<level>` is not them either.
+
+**Do not widen `StatFields` to 27 by filling constants.** The 12 constant-looking ids
+(`29/30/33` = 50, `87–91`/`301` = 300) are observed, not understood; they were deliberately left out.
+
+## Resume here — 2026-11-02 (P380, combat blocker 1)
+
+**Read order for this workstream:** this block → [`Combat-and-deployment.md`](Combat-and-deployment.md) →
+audit P380 (`docs/audit/06-phases-241-332.md:7927`). The combat page supersedes every older statement about
+the battle path and lists them in its §12; do not re-derive from P162–P176 or from the handoff's older
+resume blocks.
+
+**Next action: blocker 2 — wire the per-doll systems into the camp unit.** The slots exist now:
+`f30.f6` ×6 fixed-key slots, `f30.f8` universal/common keys as `{keyId, dollId}`, `f30.f9` ×4 attachment
+slots (each mirrored into `f11.f8`). The account data is already in the database (`Guns`, `WeaponMods`), so
+this is a projection job in `StageHandler.BuildRecordTail`, not a decode.
+
+**The one thing not to do:** do not pad `f22` with the 12 constant-looking attribute ids to reach retail's
+26–27 entries. They are observed (`29/30/33` = 50, `87–91`/`301` = 300 on 11/11 units), not understood, and
+inventing semantics for them is the failure mode this project keeps paying for.
+
+**Verification loop for any change in this path:**
+
+```
+# 1. stop the server ONLY — it is what locks bin/Debug/net8.0
+powershell -NoProfile -Command "Get-Process NTRSimulator -EA SilentlyContinue | Select Id,Path"
+# 2. build
+dotnet build NTRSimulator.sln
+# 3. start the server, wait ~16 s, then confirm the listeners and zero errors
+scripts\run-server-global-3.0.cmd
+# 4. the client is launched by the agent; a battle still has to be started by hand
+scripts\launch-client.cmd
+# 5. after one battle, diff our record against retail's fixture
+grep 'StageInto raw:' <server log>        # then decode both with tools/gf2cap
+```
+
+> **Never kill a process by image name on this host.** The Steam retail client
+> (`C:\Personal Programs\Steam\steamapps\common\EXILIUM\GF2_Exilium.exe`) and our standalone client
+> (`F:\Exilium Standalone Global\GF2Exilium\GF2 Game\GF2_Exilium.exe`) share the name `GF2_Exilium`.
+> `taskkill /IM GF2_Exilium.exe` or `Stop-Process -Name GF2_Exilium` kills **both**, including someone's
+> retail session. Always resolve by path first and kill by **PID**:
+> `Get-Process NTRSimulator,GF2_Exilium,launcher | Select Id,ProcessName,Path`, then
+> `Stop-Process -Id <ours>`. The launcher itself is safe — it is hardcoded to the standalone path and
+> rejects any `steamapps` path (`launcher/src/main.rs:28,36`) — but the *watchdog* restarts it whenever
+> `GF2_Exilium.exe` is running, so a killed standalone client comes back within ~1 s.
+
+## PREVIOUS WORKSTREAM — Growth Data flowers + universal key evolution (2026-11-02, P378/P377 verified in game)
 
 **Latest: P378 — the flowers are real now.** A live retail capture (430 entries → 375 variants) replaced the synthetic
 set; the tile number is an **attribute stat total**, not a rarity (`ItemData.f9` and `PluginData.f5` both falsified);
@@ -73,11 +142,12 @@ endowment is applied, and the ring renders on the doll's hand. Detail: [`affinit
 **Open on this path:** the 5 % base is a client formula (`15.05` = 5 % of `301.0`, not of the 350.66 subtotal). Direct
 upgrade (21808/9), event gifts (21803/4), reward claims (29050/29052) and `SC_LoveLevelUpdate` (21805) stay unimplemented.
 
-> **Battle is OUT OF SCOPE by decision (2026-11-02).** Nothing is wired into combat yet, and that is intentional: the
-> operator's plan is to connect every per-doll system — weapons, helix, keys, affinity, covenant — to the camp unit in
-> one pass **as the last step**. `StageHandler.BuildStatMap` therefore still uses `GunData.f40 → PropertyData` alone, and
-> the refitting room's numbers will disagree with a battle until that step. Do not treat it as a bug and do not
-> "fix" it inside a subsystem phase.
+> **Battle is in scope now, one blocker at a time (P380).** The subsystem deferral is over — combat is the current
+> workstream and its hub is [`Combat-and-deployment.md`](Combat-and-deployment.md). What remains deliberately
+> unwired is the five per-doll systems (helix, keys, attachments, affinity, covenant), which is blocker 2.
+> **Corrected in P380:** `BuildStatMap` does *not* use `GunData.f40 → PropertyData` alone — it also applies the
+> level curve to three attributes and adds the equipped weapon's attack (`StageHandler.cs:309-332`). Those five
+> systems are what make the refitting room disagree with a battle.
 
 ## CONTINUE HERE — 2026-11-02 (P374: gifts, rewards and the Affinity Key work)
 
@@ -1412,6 +1482,17 @@ _Full detail: `docs/neural-helix.md` §12 (status banner) and §13; audit Phase 
    reward-claim path (29050/29052); the bar at level 9 has not been read back; and neither the affinity nor the covenant
    bonuses are in the camp unit's f22 map (the refitting-room numbers are client-derived, combat still uses the base
    line).
+
+15. **Combat — blocker 1 landed in P380; the 3.0 stat scale is unresolved and is the top open question.**
+   The camp unit record now matches 3.0's shape (`f30` = 13 sub-fields including the four `f9` attachment
+   slots, `f5`=36, `f10`=`ef028f02`; `f41` removed; `f62` = `f30.f11.f1`; `f3` from
+   `StageConfigData.GunBirthPoints`). **What could not be done honestly:** retail's `f22` carries 26–27
+   entries whose Pow/MaxHp/ShieldArmor are 5–7× the doll's `PropertyData` row. Three searches came back
+   empty — no `PropertyData` row carries either retail triple (150,483 rows scanned), no `GunPresetData`
+   row resolves to them, and the per-level family `1101<level>` is not them. `StatFields` was therefore
+   **left at 14** rather than padded with constants whose meaning is unknown. Next evidence needed: one
+   retail doll captured at **two levels**, diffing `f22` ids 1/2/4. Page:
+   [`Combat-and-deployment.md`](Combat-and-deployment.md) §6 and §9; phase audit P380.
 
 ## Dead ends — do not retry
 

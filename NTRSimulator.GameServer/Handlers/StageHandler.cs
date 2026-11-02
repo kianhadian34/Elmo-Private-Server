@@ -106,7 +106,8 @@ namespace NTRSimulator.GameServer.Handlers
             Dictionary<uint, byte[]> statMaps = deployed.ToDictionary(
                 entry => entry.Gun,
                 entry => BuildStatMap(connection.Account.Uid, entry.Gun, gunsById.TryGetValue(entry.Gun, out GunEntity? entity) ? entity.Level : 1));
-            SendStageIntoRaw(connection, requestSequence, stage, deployed, request, statMaps, recordTails, ownedGuns);
+            Dictionary<uint, string> pointCoords = BirthPointCoordinates(battle.StageId);
+            SendStageIntoRaw(connection, requestSequence, stage, deployed, request, statMaps, recordTails, pointCoords, ownedGuns);
         }
 
         /// <summary>
@@ -121,7 +122,7 @@ namespace NTRSimulator.GameServer.Handlers
         /// </remarks>
 
         /// <summary>Builds and sends <c>SC_StageInto</c> with the camps field spliced in by hand.</summary>
-        private static void SendStageIntoRaw(Connection connection, ushort requestSequence, StageBattle stage, List<(uint Point, uint Gun)> deployed, CS_StageInto request, Dictionary<uint, byte[]> statMaps, Dictionary<uint, byte[]> recordTails, GunEntity[] ownedGuns)
+        private static void SendStageIntoRaw(Connection connection, ushort requestSequence, StageBattle stage, List<(uint Point, uint Gun)> deployed, CS_StageInto request, Dictionary<uint, byte[]> statMaps, Dictionary<uint, byte[]> recordTails, Dictionary<uint, string> pointCoords, GunEntity[] ownedGuns)
         {
             byte[] stageBytes = stage.ToByteArray();
 
@@ -184,7 +185,8 @@ namespace NTRSimulator.GameServer.Handlers
                         unknown.CostumeId > 0 ? VarintField(5, unknown.CostumeId) : [],
                         recordTails.TryGetValue(unknown.GunId, out byte[]? tail) ? tail : [])),
                     VarintField(2, d.Point),
-                    LenDelim(3, Encoding.UTF8.GetBytes("(0.0, 0.0, 0.0)")),
+                    LenDelim(3, Encoding.UTF8.GetBytes(
+                        pointCoords.TryGetValue(d.Point, out string? coordinate) ? coordinate : "(0.0, 0.0, 0.0)")),
                     LenDelim(11, skillBlock),
                     // Real per-doll stats from the client's own PropertyData table.
                     LenDelim(22, statMaps.TryGetValue(unknown.GunId, out byte[]? stats) ? stats : []),
@@ -211,10 +213,10 @@ namespace NTRSimulator.GameServer.Handlers
             connection.SendRawMainMessageHexStream(main.ToRawMessageData());
         }
 
-        // Captured from a live 2.7 battle (doll 1017). The record tail and the two stat maps are still the
-        // captured values rather than the doll's own: the tail has not been decoded, and the stat maps are
-        // {attribute id: value} pairs whose source table is unknown. Skills are NOT taken from here - they are
-        // generated per doll from its id.
+        // DEAD since P213 — kept only as the record of what a 2.7 unit looked like. `BuildRecordTail` generates
+        // the tail per doll now, and `BuildStatMap` reads the doll's own PropertyData row, so nothing references
+        // these three constants. Do not wire them back in: they carry doll 1017's weapon and 2.7's field set
+        // (including `f41`, which 3.0 dropped).
         private const string TemplateRecordTail =
             "f201193200320032003200320032005a0b0802108256180130013802f80101c80201d20203000000da0203000000ea02030000009203020801a2030100da030100e2030100f00302";
         private const string TemplateF22 = "0a040808100c0a05080910c8010a05080210ca020a040801106a0a040804105c0a05080610d8040a05084710d8040a05080a10b0090a05083910e8070a04083710030a04080f10320a04083810060a04081810020a04084d1001";
@@ -383,10 +385,34 @@ namespace NTRSimulator.GameServer.Handlers
         }
 
         /// <summary>
-        /// The camp record's talent block, built per doll. Retail's capture shows f30 carrying the doll's equipped
-        /// weapon definition id at f11.f2 (1017 -> 11010 Retired OTs-14, 1008 -> 11009, 1001 -> 11022), with the
-        /// same index repeated in f62 - which is why a shared template made every doll display one doll's weapon.
+        /// The doll score retail repeats in <c>f62</c> and <c>f30.f11.f1</c>. A per-doll computed value (188 on
+        /// doll 1009 at level 1 and at level 3, with and without equipment; 4…310 across nine retail units), not
+        /// a <c>GunData</c> field and not derived from level or gear — the formula is not located yet (P380).
         /// </summary>
+        private const ulong DollScore = 1;
+
+        /// <summary>
+        /// The camp record's tail — retail 3.0's <c>f30</c> equipment block plus the fields after it, built per
+        /// doll. Retail's capture shows f30 carrying the doll's equipped weapon definition id at f11.f2
+        /// (1017 -> 11010 Retired OTs-14, 1008 -> 11009, 1001 -> 11022), with the same index repeated in f62 -
+        /// which is why a shared template made every doll display one doll's weapon.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// **3.0's f30 carries 13 sub-fields, not 7** (P380, measured on 11 retail units across four captures):
+        /// `f5` = 36 (constant 11/11), six fixed-key slots `f6`, **four attachment slots `f9`** — which do not
+        /// exist in the 2.7 shape at all — `f10` (a fixed 4-byte blob, `ef 02 8f 02`, constant 11/11) and the
+        /// summary block `f11`. Before P380 this wrote six empty `f6`, no `f9`, no `f10`, and an `f7` inside
+        /// `f11` that retail does not send — so an attachment could never reach a battle, and the record told
+        /// the client this doll had no slots at all.
+        /// </para>
+        /// <para>
+        /// The slots are written **empty**. Filling them is the per-doll wiring pass (blocker 2): a fixed key
+        /// goes in `f6`, a common/universal key in `f8` as `{keyId, dollId}`, an attachment in `f9`, and each
+        /// filled attachment mirrors into `f11.f8`. `f41` is deliberately gone: 2.7 sent it on every unit, 3.0
+        /// sends it on none.
+        /// </para>
+        /// </remarks>
         private byte[] BuildRecordTail(uint uid, uint gunId)
         {
             ulong weaponDefinition = 0;
@@ -395,19 +421,21 @@ namespace NTRSimulator.GameServer.Handlers
             if (weapon is not null) weaponDefinition = weapon.WeaponId;
 
             byte[] talents = Concat(
+                VarintField(5, 36),
                 LenDelim(6, []), LenDelim(6, []), LenDelim(6, []),
                 LenDelim(6, []), LenDelim(6, []), LenDelim(6, []),
+                LenDelim(9, []), LenDelim(9, []), LenDelim(9, []), LenDelim(9, []),
+                LenDelim(10, [0xEF, 0x02, 0x8F, 0x02]),
                 LenDelim(11, Concat(
-                    VarintField(1, 1),
+                    VarintField(1, DollScore),
                     VarintField(2, weaponDefinition),
                     VarintField(3, 1),
                     VarintField(6, 1),
-                    VarintField(7, 2))));
+                    LenDelim(8, []), LenDelim(8, []), LenDelim(8, []), LenDelim(8, []))));
 
             return Concat(
                 LenDelim(30, talents),
                 VarintField(31, 1),
-                VarintField(41, 1),
                 LenDelim(42, [0, 0, 0]),
                 LenDelim(43, [0, 0, 0]),
                 LenDelim(45, [0, 0, 0]),
@@ -415,7 +443,7 @@ namespace NTRSimulator.GameServer.Handlers
                 LenDelim(52, [0]),
                 LenDelim(59, [0]),
                 LenDelim(60, [0]),
-                VarintField(62, 1));
+                VarintField(62, DollScore));
         }
 
         private static byte[] Concat(params byte[][] parts)
@@ -485,9 +513,18 @@ namespace NTRSimulator.GameServer.Handlers
         }
 
         /// <summary>Splits <c>GunBirthPoints</c> (<c>"1310745:(0.0, 90.0, 0.0)::false|…"</c>) into point ids.</summary>
-        private static List<uint> ParsePoints(string? birthPoints)
+        private static List<uint> ParsePoints(string? birthPoints) =>
+            ParseBirthPoints(birthPoints).Select(entry => entry.Point).ToList();
+
+        /// <summary>
+        /// Splits <c>GunBirthPoints</c> into point ids **and** their coordinates. The coordinate half matters:
+        /// retail's camp unit carries it in the record's <c>f3</c> (P380, matched against stage 80970's own f3
+        /// string for three captured units), and this server used to hardcode <c>(0.0, 0.0, 0.0)</c> for every
+        /// doll on every point.
+        /// </summary>
+        private static List<(uint Point, string Coordinate)> ParseBirthPoints(string? birthPoints)
         {
-            List<uint> points = [];
+            List<(uint, string)> points = [];
 
             if (string.IsNullOrWhiteSpace(birthPoints)) return points;
 
@@ -496,10 +533,33 @@ namespace NTRSimulator.GameServer.Handlers
                 int colon = entry.IndexOf(':');
                 string id = colon > 0 ? entry[..colon] : entry;
 
-                if (uint.TryParse(id.Trim(), out uint point)) points.Add(point);
+                if (!uint.TryParse(id.Trim(), out uint point)) continue;
+
+                int open = entry.IndexOf('(', colon + 1);
+                int close = open > 0 ? entry.IndexOf(')', open + 1) : -1;
+                string coordinate = open > 0 && close > open
+                    ? entry[(open - 1)..(close + 1)]   // include the parentheses, as retail sends them
+                    : "(0.0, 0.0, 0.0)";
+
+                points.Add((point, coordinate));
             }
 
             return points;
+        }
+
+        /// <summary>The deploy point → coordinate map for a stage, empty when the stage has no geometry.</summary>
+        private Dictionary<uint, string> BirthPointCoordinates(uint stageId)
+        {
+            StageConfigData? config = tableService.GetTable<StageConfigData>()
+                .FirstOrDefault(s => s.StageId == stageId);
+
+            Dictionary<uint, string> coordinates = [];
+            foreach ((uint point, string coordinate) in ParseBirthPoints(config?.GunBirthPoints))
+            {
+                coordinates[point] = coordinate;
+            }
+
+            return coordinates;
         }
 
         /// <summary>
