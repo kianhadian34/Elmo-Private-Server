@@ -15,9 +15,9 @@ both copies are kept, because both were written.
 | [`03-phases-100-149.md`](03-phases-100-149.md) | 100–149 | 42 |
 | [`04-phases-150-199.md`](04-phases-150-199.md) | 150–176 | 23 |
 | [`05-phases-200-240.md`](05-phases-200-240.md) | 205–240 | 24 |
-| [`06-phases-241-332.md`](06-phases-241-332.md) | 241–386 | 138 |
+| [`06-phases-241-332.md`](06-phases-241-332.md) | 241–387 | 139 |
 
-Total: **312 chapter headings** across the six era files — 50 + 35 + 42 + 23 + 24 + 138, counted with `grep -cE '^#{1,2} Phase '`. Recounted 2026-11-02 at Phase 386.
+Total: **313 chapter headings** across the six era files — 50 + 35 + 42 + 23 + 24 + 139, counted with `grep -cE '^#{1,2} Phase '`. Recounted 2026-11-02 at Phase 387.
 `grep -cE '^#{1,2} Phase '` and recounted 2026-11-01 at Phase 373. The counts include the duplicate-numbered chapters (19,
 108, 110, 165), because both copies were written, which is why they exceed the number of distinct phase numbers. The `06`
 file mixes `#` and `##` chapter headings (everything from Phase 358 on is `#`), so a `^## (Phase|Phases)` count reads
@@ -361,6 +361,7 @@ file mixes `#` and `##` chapter headings (everything from Phase 358 on is `#`), 
 | **384** | **The stat formula from the operator: `(Initial + Flat) x (1 + %)` — ids `1/2/4` + `225/226/227` + `29/30/33`; the ratio table shows the flat scale stepping 5.5-7.1x up to level 20 and 42-47x at 60 (class ladder), and `%ATK` is gear-derived (79-96% on retail level-60 dolls vs our 5% baseline)** | **8412** |
 | **385** | **Controlled capture kills P383's assumption: with `29:50 30:50 33:50` provably in the payload the unit card still printed 276/964/269 — it displays attrs 1/2/4 and does not apply the percentages; Combat Effectiveness tracks the doll record while the card tracks `f22`** | **8505** |
 | **386** | **The per-level stat ladder exists: `GunPresetGroupPropertyByGroupIdData` → `PropertyData[group x 1000 + level]`, 74 groups x 60 levels — Groza's level-60 row is Pow 2726 / HP 8284 / Armor 745 / CritMult 1400 where the map had been sending 276 / 964 / 269 / 1200 from her level-1 row times an invented 5 %-per-level curve. Base switched, curve removed** | **8576** |
+| **387** | **Retraction of P386. The operator's `View Details` panel decomposes Attack/Defense/Health ADDITIVELY — Basic Doll + Weapon + Neural Helix + Affinity + Covenant + Remolding Pattern — and Basic Doll at level 60 is 539/553/1981, so the P386 table row (2726/745/8284) is some other entity's block. Reverted. Basic Doll grows ~8.1x from the level-1 row, not the 3.95x the emulator assumes; the five system terms are absent from f22 entirely** | **8663** |
 *Every line number above was recomputed from the headings at Phase 380 (2026-11-02), in code:
 nine `06`-era rows had drifted by 4–8 lines and P372 by one. Re-run the same recompute after inserting a chapter —
 never hand-edit these numbers.*

@@ -273,9 +273,22 @@ specific attributes.
 - `WeaponAttack` on Pow (`:347`),
 - plus the **universal key's percentage rows** on crit rate (9) and crit damage (10), since P382 — see below.
 
-Until P386 the base was the **level-1** row multiplied by an invented `1 + 0.05 × (level − 1)` curve. The table
-already carried the ladder; Groza's `101710060` (level 60) holds Pow 2726 / MaxHp 8284 / ShieldArmor 745 against
-62 / 244 / 68 at level 1, and only those four fields change between the two rows.
+Until P386 the base was the **level-1** row multiplied by an invented `1 + 0.05 × (level − 1)` curve. P386 replaced
+it with `PropertyData[group × 1000 + level]` and P387 **reverted that**: the operator's `View Details` breakdown
+shows the doll's own "Basic Doll" share at level 60 is 539 / 553 / 1981, and that table row (2726 / 745 / 8284)
+matches nothing on the panel.
+
+**The real model, from the game's own breakdown** `[VERIFIED-EXTERNAL]` — the refitting room is **additive**:
+
+| | Basic Doll | Weapon | Neural Helix | Affinity | Covenant | Remolding Pattern | total |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Attack | 539.00 | 31.00 | 252.08 | 77.00 | 50.45 | 231.00 | **1180.53** |
+| Defense | 553.00 | — | 216.28 | 113.00 | 49.70 | 231.00 | **1162.98** |
+| Health | 1981.00 | — | 1064.44 | 306.00 | 162.60 | 616.00 | **4130.04** |
+
+"Basic Doll" grows with level by a factor of **≈ 8.1** at level 60 (539/62, 553/68, 1981/244) against 1 at level 1;
+our old curve gives 3.95 and the emulator sends no system terms at all, which is why a battle reads 276 where the
+room reads 1180.
 
 ### A record slot feeds the map — but the card only prints some of it
 
@@ -311,24 +324,25 @@ is `level × 5`. `[VERIFIED-EXTERNAL]` — the battle panel prints **125.0 %** w
 (2026-11-02).
 
 The old 5 %-per-level curve was derived from a 2.7 client (`Soppo L1 97 → L2 102`; retail Groza L8 `330 HP`
-against base `244`, i.e. ×1.35) and **it never described 3.0** — P386 removed it in favour of the table:
+against base `244`, i.e. ×1.35). P386 replaced it with a per-level table row and **P387 reverted that** — the row is
+not this doll's stat block. The curve is still wrong (8.1×, not 3.95× at level 60), but it is the current state:
 
-| Doll | Level | `PropertyData` level-1 row | **per-level row** | Retail 3.0 `f22` |
+| Doll | Level | `PropertyData` level-1 row | Retail 3.0 `f22` |
+|---|---|---|---|
+| 1009 | 1 | 59 / 220 / 62 | **354 / 1169 / 426** |
+| 1001 | 6 | 71 / 172 / 57 | **446 / 1057 / 396** |
+
+What the captures give is the **battle** value, which already includes every system the captured account had:
+
+| Doll | Level | `PropertyData` level-1 row | Retail 3.0 `f22` | implied multiple |
 |---|---|---|---|---|
-| 1009 | 1 | 59 / 220 / 62 | 80 / 220 / 62 | **354 / 1169 / 426** |
-| 1001 | 6 | 71 / 172 / 57 | 113 / 215 / 71 | **446 / 1057 / 396** |
-| 1035 | 60 | 79 / — / — | **1983 / 2880 / 731** | **3670 / 4555 / 1365** |
+| 1009 | 1 | 59 / 220 / 62 | **354 / 1169 / 426** | 6.0 / 5.3 / 6.9× |
+| 1001 | 6 | 71 / 172 / 57 | **446 / 1057 / 396** | 6.3 / 6.1 / 6.9× |
 
-The residue is real and separate `[VERIFIED-EXTERNAL]`:
-
-| Level band | Retail `InitialATK` ÷ its own per-level row | Retail `%ATK` (29) |
-|---|---|---|
-| 1 – 20 | **2.1 – 4.4×** | 50 (5.0 %) |
-| 60 | **1.6 – 1.9×** | **792 – 959 (79 – 96 %)** |
-
-That multiplier is the class/grade/gear term, and it is **not** addressed by the per-level row. The percentage is
-**gear-derived**: every level-60 captured doll carries 79–96 % `%ATK`, so the 5 % baseline describes an *unequipped*
-doll and nothing more.
+So those are an upper bound, not the doll's own share. **The one clean measurement of "Basic Doll" is the operator's
+panel**, and it says 8.1× at level 60 — against the 3.95× the emulator assumes. The percentage `%ATK` (29) is
+**gear-derived** on top of that: every level-60 captured doll carries 79–96 %, so the 5 % baseline describes an
+*unequipped* doll and nothing more.
 
 Three searches, all negative `[VERIFIED-REPO]`:
 
@@ -394,14 +408,15 @@ carry `ccc = 7` overall.
 
 ## 9. Open items
 
-1. **The flat scale — now the only thing that can move the card.** Retail's `InitialATK` is 5.5–7.1× the
-   `PropertyData` value up to level 20 and **42–47×** at level 60; ours is ~4×. Since P385 showed the card prints
-   attrs 1/2/4 verbatim, matching retail means computing the final number. Next action: a retail doll at
-   **level 30–40** brackets the step and says whether it is one `GunClass` multiplier or a ladder.
-2. **The 13 extra ids are named (P383), and `29/30/33` are inert on the card (P385).** Elemental mastery
-   `87–91`/`301` (constant 300) and the per-class block `201–224` are named but unsent — and the class block is now
-   the prime suspect for where the card's `%` actually lives, since we send none of it. Next action: find which
-   table carries a per-doll `ScoutPow`/`AssistPow`-style value — `GunData` and the preset group are the candidates.
+1. **"Basic Doll" growth — the one number still missing.** The operator's panel gives the doll's own share at
+   level 60: 539 / 553 / 1981 from a 62 / 68 / 244 base, i.e. **≈ 8.1×**, where the emulator assumes 3.95×. Next
+   action: one `View Details` panel on a **level-1** doll (1025 or 1026) gives `factor(1)` and fixes the curve's
+   shape.
+2. **The five system terms are absent from `f22` entirely.** The refitting room adds Weapon + Neural Helix +
+   Affinity + Covenant + Remolding Pattern on top of Basic Doll, and the client prints each contribution
+   (Attack: 31 / 252.08 / 77 / 50.45 / 231 for a level-60 Groza). Each is readable today — helix mask and node
+   table, affinity level, covenant flag, pattern `idx`/`core_level`, weapon row — so this is projection work, not
+   decoding.
 3. **`f62` / `f30.f11.f1`** is a computed per-doll score. Next action: find the formula or accept `1`
    (current, never observed to matter).
 4. **`f23`** is sent empty. Its four ids are now named (`InheritProperty` 101/102/103/105), so the blocker is
@@ -463,7 +478,8 @@ carry `ccc = 7` overall.
 | **P383** | `ClientInspect --consts` reads the client's `ProtoObject.Property` enum (127 ids) — every `f22` id is now named; `29/30/33` (Pow %, MaxHp %, ShieldArmor %) wired with their measured 50 baseline | payload pending; panel test in flight |
 | **P384** | the game's stat formula `(Initial + Flat) × (1 + %)`, supplied by the operator, maps onto ids `1/2/4` + `225/226/227` + `29/30/33`; the ratio table shows a class-cap step in the flat scale and gear-derived percentages | analysis only — no code change |
 | **P385** | controlled capture: `29:50 30:50 33:50` provably in the payload, card still printed 276 / 964 / 269 — **the card displays attrs 1/2/4 and does not apply the percentages**; CE tracks the doll record, the card tracks `f22` | **verified in game + payload** |
-| **P386** | the per-level stat ladder found (`GunPresetGroupPropertyByGroupIdData` → `PropertyData[group × 1000 + level]`, 74 groups × 60 levels); base switched off the level-1 row and the invented 5 %-per-level curve removed | payload pending |
+| **P386** | the per-level stat ladder found (`GunPresetGroupPropertyByGroupIdData` → `PropertyData[group × 1000 + level]`, 74 groups × 60 levels); base switched off the level-1 row and the invented 5 %-per-level curve removed | **reverted in P387** |
+| **P387** | **retraction:** the operator's `View Details` panel decomposes Attack/Defense/Health **additively** (Basic Doll + Weapon + Helix + Affinity + Covenant + Pattern) and shows Basic Doll = 539/553/1981 at level 60 — the P386 row matches nothing, so it was reverted; "Basic Doll" grows ≈ 8.1× from level 1, not the 3.95× we assume | **verified in game (operator panel)** |
 
 ---
 

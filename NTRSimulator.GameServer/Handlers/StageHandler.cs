@@ -292,51 +292,42 @@ namespace NTRSimulator.GameServer.Handlers
         }
 
         /// <summary>
-        /// Builds the camp unit's f22 stat map for a doll from the client's own tables.
+        /// Builds the camp unit's f22 stat map for a doll from the client's own tables:
+        /// GunData (field 40 = property id) -> PropertyData row -> attribute id/value pairs.
         /// </summary>
-        /// <remarks>
-        /// <para>
-        /// **The base is the doll's own per-level row, not her level-1 row.** Until P386 this projected
-        /// `GunData.f40` (the level-1 `PropertyData` row, e.g. `11017` for Groza) and then multiplied three stats by
-        /// an invented `1 + 0.05 × (level − 1)` curve. That curve was a guess fitted to a 2.7 client and it left a
-        /// level-60 doll showing Pow 276 where a comparable retail doll reads ~3670.
-        /// </para>
-        /// <para>
-        /// The table already carries the whole ladder: `GunPresetGroupPropertyByGroupIdData` lists 74 groups, each
-        /// with 60 property ids `<group><level>`, and `PropertyData[group × 1000 + level]` is that doll's stat row
-        /// **at that level** — Groza's `101710060` holds Pow 2726 / MaxHp 8284 / ShieldArmor 745 / CritMult 1400
-        /// against 62 / 244 / 68 / 1200 in her level-1 row. P214 concluded no such rows existed; they do.
-        /// </para>
-        /// <para>
-        /// Fields missing from the per-level row fall back to the level-1 row (the level-60 rows omit
-        /// `f55`, which is attribute 57 — retail sends it on every unit, so dropping it would be a regression).
-        /// </para>
-        /// </remarks>
         private byte[] BuildStatMap(uint uid, GunEntity gun)
         {
             uint gunId = gun.GunId;
+            int gunLevel = gun.Level;
             GunData? gunRow = tableService.GetTable<GunData>().FirstOrDefault(row => row.Id == gunId);
             if (gunRow is null) return [];
 
             if (!ReadVarintFields(gunRow.ToByteArray()).TryGetValue(40, out ulong propertyId)) return [];
 
-            // Prefer the doll's own row for this level; fall back to the level-1 row field by field.
-            Dictionary<int, ulong> baseValues = ReadVarintFields(
-                (tableService.GetTable<PropertyData>().FirstOrDefault(row => row.Id == propertyId)?.ToByteArray()) ?? []);
-            if (baseValues.Count == 0) return [];
+            PropertyData? propertyRow = tableService.GetTable<PropertyData>()
+                .FirstOrDefault(row => row.Id == propertyId);
+            if (propertyRow is null) return [];
 
-            if (LevelPropertyRow(gunId, gun.Level) is { } levelRow)
-            {
-                foreach ((int field, ulong value) in levelRow) baseValues[field] = value;
-            }
+            Dictionary<int, ulong> values = ReadVarintFields(propertyRow.ToByteArray());
+
+            // Level scaling, derived from the client's own level-up preview (Soppo 1 -> 2: 97/240/62 ->
+            // 102/252/66) and confirmed against a retail level-8 capture (Groza 330 HP / 92 armour):
+            //     stat = ceil(base * (1 + 0.05 * (level - 1)))
+            // Only the three stats that actually move with level are scaled; MaxAp, Crit, CritMult and the rest
+            // are level-independent (verified against the same captures).
+            int level = Math.Max(gunLevel, 1);
+            double levelFactor = 1.0 + (0.05 * (level - 1));
 
             List<byte[]> entries = [];
             Dictionary<int, ulong> keyBonuses = KeyPercentBonuses(gun);
             foreach ((int attributeId, int propertyField) in StatFields)
             {
-                // Missing field -> skipped. The per-level row omits `f55` (attribute 57) on some dolls, and the
-                // fallback above fills it from the level-1 row, so this is behaviour, not a hole.
-                if (!baseValues.TryGetValue(propertyField, out ulong value) || value == 0) continue;
+                if (!values.TryGetValue(propertyField, out ulong value) || value == 0) continue;
+
+                if (attributeId is 1 or 2 or 4)
+                {
+                    value = (ulong)Math.Ceiling(value * levelFactor);
+                }
 
                 // Attack also carries the equipped weapon's attack, which the level-up preview omits but the
                 // battle record includes (retail's level-8 Groza: 84 from her own curve + 22 from her weapon).
@@ -426,38 +417,6 @@ namespace NTRSimulator.GameServer.Handlers
             }
 
             return bonuses;
-        }
-
-        /// <summary>
-        /// The doll's own <c>PropertyData</c> row for her current level, or null when the ladder has none.
-        /// </summary>
-        /// <remarks>
-        /// <c>GunPresetGroupPropertyByGroupIdData</c> lists every doll's group — `101710` for Groza `1017`,
-        /// `103500` for `1035`, `102600` for `1026` — and `PropertyData[group × 1000 + level]` is her stat row at
-        /// that level. The group is matched on `group / 100 == gunId`; a doll with several groups resolves to the
-        /// lowest id. 74 groups exist, each covering levels 1–60.
-        /// </remarks>
-        private Dictionary<int, ulong>? LevelPropertyRow(uint gunId, int level)
-        {
-            if (level <= 0) return null;
-
-            ulong? group = null;
-            foreach (GunPresetGroupPropertyByGroupIdData groupRow in tableService.GetTable<GunPresetGroupPropertyByGroupIdData>())
-            {
-                if (!ReadVarintFields(groupRow.ToByteArray()).TryGetValue(1, out ulong candidate)) continue;
-                if (candidate / 100 != gunId) continue;
-                if (group is null || candidate < group) group = candidate;
-            }
-
-            if (group is null) return null;
-
-            ulong rowId = (group.Value * 1000UL) + (ulong)level;
-            PropertyData? levelProperty = tableService.GetTable<PropertyData>()
-                .FirstOrDefault(row => row.Id == rowId);
-            if (levelProperty is null) return null;
-
-            Dictionary<int, ulong> values = ReadVarintFields(levelProperty.ToByteArray());
-            return values.Count == 0 ? null : values;
         }
 
         /// <summary>

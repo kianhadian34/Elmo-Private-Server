@@ -5,12 +5,12 @@
 > 2026-10-29). Claims below written before P241 remain *2.7-era* where they describe message shapes or in-game
 > behaviour; re-verify ids against the running build rather than trusting the phrasing.
 
-Last updated: 2026-11-02 (after Phase 386 — **the stat base is now the doll's own per-level table row**, found in
-`GunPresetGroupPropertyByGroupIdData` → `PropertyData[group × 1000 + level]`; the invented 5 %-per-level curve is
-gone and a level-60 Groza's map goes from Pow 276 / HP 964 to 2726 / 8284. P385 proved the unit card prints
-`f22` attrs 1/2/4 verbatim and ignores the percentages. P384 supplied the `(Initial + Flat) × (1 + %)` formula,
-P383 named all 127 stat attributes, P382 wired the universal key's stats, and blocker 1 landed in P380. The combat
-hub is [`Combat-and-deployment.md`](Combat-and-deployment.md) — read it first for anything in the battle path.
+Last updated: 2026-11-02 (after Phase 387 — **P386 reverted**: the per-level table row it used is another entity's
+block. The operator's `View Details` panel shows the stats are built **additively** — Basic Doll + Weapon + Helix +
+Affinity + Covenant + Pattern — with Basic Doll ≈ 8.1× the level-1 row at level 60 and the five system terms absent
+from `f22` entirely. P385 proved the unit card prints attrs 1/2/4 verbatim; P384 supplied the stat formula, P383
+named all 127 attributes, P382 wired the universal key, and blocker 1 landed in P380. The combat hub is
+[`Combat-and-deployment.md`](Combat-and-deployment.md) — read it first for anything in the battle path.
 Subsystem pages: [`remoulding.md`](remoulding.md), [`affinity.md`](affinity.md), [`dorm.md`](dorm.md),
 [`gacha-and-banners.md`](gacha-and-banners.md), [`key-evolution.md`](key-evolution.md)).
 **`docs/target-study-rewards.md`** — read it before touching anything in the Supply/Target Study path.
@@ -41,7 +41,15 @@ deploys her must carry `42 12 08 99 ff f6 fc 83 80 80 80 b0 01 10 99 ff 36 18 f9
 because an attachment slot needs per-instance values no table carries. Detail: audit P381;
 [`Combat-and-deployment.md`](Combat-and-deployment.md) §4.1.
 
-**Latest (P386): the per-level stat ladder exists — the invented curve is gone.** `PropertyData` carries a full
+**Latest (P387): retraction of P386, and the real stat model.** The operator's `View Details` panel decomposes each
+stat **additively** — Basic Doll + Weapon + Neural Helix + Affinity + Covenant + Remolding Pattern — and sums
+exactly (Attack 539 + 31 + 252.08 + 77 + 50.45 + 231 = 1180.53). That shows P386's table row (2726 / 745 / 8284) is
+**some other entity's block**, so P386 is **reverted**. What we now know for certain: "Basic Doll" is 539 / 553 /
+1981 for a level-60 Groza — **≈ 8.1×** her level-1 row (62 / 68 / 244), where the emulator assumes 3.95× — and the
+five system terms are **absent from `f22` entirely**. Next: one `View Details` panel on a **level-1** doll pins the
+growth curve. Detail: audit P387; [`Combat-and-deployment.md`](Combat-and-deployment.md) §6.
+
+**Latest (P386, REVERTED): the per-level stat ladder exists — the invented curve is gone.** `PropertyData` carries a full
 per-doll, per-level row for all 60 levels, reached through `GunPresetGroupPropertyByGroupIdData` (74 groups):
 `PropertyData[group × 1000 + level]`. Groza's level-60 row `101710060` is Pow **2726** / MaxHp **8284** /
 ShieldArmor **745** / CritMult **1400**, where the map had been sending 276 / 964 / 269 / 1200 — her level-1 row
