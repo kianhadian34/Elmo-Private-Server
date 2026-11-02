@@ -171,3 +171,27 @@ all four class costs (gold 1,000/2,000/4,000/12,000 with bars `8328`×4, `8328`�
 
 **Not retro-active:** Groza keeps level 60 with the underpaid total. Re-charging was not attempted; the account holds
 ~1e9 reports, so the only cost is accounting tidiness.
+
+---
+
+# A state reply must not be followed by a roster push (P376 correction, 2026-11-02)
+
+**Symptom.** Nemesis at 20/20 → **Expand**: the "Neural Expansion Completed — Raises Maximum Level To 30" animation
+played, the panel came back at **20/20** with Expand offered again, and every further click was refused. Levelling and
+expanding only advanced after leaving the room and returning.
+
+**Cause.** P376 added `PushRoster(connection)` after `SC_GunClassUpdate` and after `SC_GunLevelUp`, on the theory that
+panels read a cached doll record. It made the training screen rebuild from the roster instead of the reply, so the new
+cap never painted.
+
+```
+12:23:13  SC_GunClassUpdate { gunId 1008, gunClass 2 }      the expansion succeeded
+12:23:16  GunClassUpdate refused: doll 1008 is level 20, needs 30 to expand
+12:23:48  (the same click again, the same refusal)
+```
+
+The server was right and the screen was stale — a disagreement that resolves only on re-entry.
+
+**Fix and rule.** Both pushes are gone. On this client a state reply is the whole repaint (`SC_GunLevelUp`,
+`SC_GunClassUpdate`): **do not follow it with `SC_Guns`**, or the panel re-renders from the roster. The same rule came
+out of the Remoulding Pattern capture (`docs/remoulding.md` §3) and from the echo-only reply pairs there.

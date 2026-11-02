@@ -28,6 +28,10 @@ and repaint immediately, and a retail capture proved the reply is echo-only with
 
 **Retail capture promoted:** `tools/captures/steam3.0-5388-remoulding.pcap` (12 messages, 8 ids, 100 %, 0 drops).
 
+**Correction, same day:** the roster push P376 added after `SC_GunClassUpdate`/`SC_GunLevelUp` made doll **expansion**
+revert (20/20 → animation → 20/20, refused clicks until the room was re-entered). Both pushes are removed; the rule is
+now "a state reply is the whole repaint". Record: audit P376 §6 and [`doll-levelling.md`](doll-levelling.md).
+
 **Still open:** `11160` core belong, `11167` decompose, `11169`/`11173` locks, `11171` lock plan (placeholder), `11175/11177/11179`, `11197` transform — each a spinner; and the Growth Data **cost** of a level is unwired (`11158` carries no price).
 
 ## CONTINUE HERE — 2026-11-02 (P375: the Covenant works)

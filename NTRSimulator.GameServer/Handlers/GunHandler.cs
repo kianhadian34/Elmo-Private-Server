@@ -230,10 +230,10 @@ namespace NTRSimulator.GameServer.Handlers
                 Exp = gun.Exp,
             });
 
-            // Panels other than the card read the CACHED doll record (`SC_Guns`), which was last sent at login. Without
-            // this push a doll levelled in-session still looks level 1 to the dorm panel, the key screens and the
-            // refitting-room slots — the same "state only arrives at login" defect as P365.
-            PushRoster(connection);
+            // NO roster push. A mid-session `SC_Guns` after the reply made the training screen rebuild from the roster
+            // instead of the reply, so an expansion/level-up appeared to revert and the player had to leave the room
+            // (regression introduced in P376 and reverted the same day; the echo-only capture shows this client wants
+            // nothing after a state reply).
         }
 
         /// <summary>Highest level present in the client's own level table (60 in this build).</summary>
@@ -336,9 +336,8 @@ namespace NTRSimulator.GameServer.Handlers
 
             connection.Send(new SC_GunClassUpdate { GunId = gun.GunId, GunClass = gun.GunClass });
 
-            // The cap a slot checks comes from the cached record; an expansion that is not re-pushed leaves every
-            // record-reading screen on the old class (and therefore the old level cap).
-            PushRoster(connection);
+            // NO roster push — see `HandleGunLevelUp`. The push made the Neural Expansion screen revert to the old cap
+            // until the room was re-entered.
         }
 
         /// <summary>
