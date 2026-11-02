@@ -350,13 +350,31 @@ namespace NTRSimulator.GameServer.Handlers
 
                 if (attributeId is 1 or 2 or 4)
                 {
-                    double scaled = Math.Ceiling(value * levelFactor);
+                    // P398: the doll's own base block is data, not `level-1 × curve`. When an anchor is recorded we
+                    // scale THAT (by the same curve ratio, so other levels stay consistent); otherwise fall back to
+                    // the level-1 row. See GunBaseStats for why no table carries these numbers.
+                    double scaled;
+                    (ulong Pow, ulong MaxHp, ulong Armor)? anchor = GunBaseStats.AtAnchor(gunId);
+
+                    if (anchor is { } baseBlock)
+                    {
+                        ulong atAnchor = attributeId switch { 1 => baseBlock.Pow, 2 => baseBlock.MaxHp, _ => baseBlock.Armor };
+                        double ratio = levelFactor / LevelFactor(GunBaseStats.AnchorLevel);
+
+                        scaled = Math.Ceiling(atAnchor * ratio);
+                    }
+                    else
+                    {
+                        scaled = Math.Ceiling(value * levelFactor);
+                    }
+
+                    (ulong Pow, ulong MaxHp, ulong Armor) pattern = GunBaseStats.PatternAtAnchor(gunId) ?? (0, 0, 0);
 
                     scaled += attributeId switch
                     {
-                        1 => WeaponAttack(uid, gunId) + helix.Pow + love.Pow,
-                        2 => helix.MaxHp + love.MaxHp,
-                        4 => helix.Armor + love.Armor,
+                        1 => WeaponAttack(uid, gunId) + helix.Pow + love.Pow + pattern.Pow,
+                        2 => helix.MaxHp + love.MaxHp + pattern.MaxHp,
+                        4 => helix.Armor + love.Armor + pattern.Armor,
                         _ => 0UL,
                     };
 

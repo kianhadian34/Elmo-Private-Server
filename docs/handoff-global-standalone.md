@@ -42,6 +42,19 @@ deploys her must carry `42 12 08 99 ff f6 fc 83 80 80 80 b0 01 10 99 ff 36 18 f9
 because an attachment slot needs per-instance values no table carries. Detail: audit P381;
 [`Combat-and-deployment.md`](Combat-and-deployment.md) §4.1.
 
+**Latest (P398) — THE CHAIN CLOSES.** The Unit Information panel shows 539 / 1981 / 553 is Groza's **base stat block**,
+not a derived value. All **1,572 tables** were scanned: no row contains that triple, and no row contains the pattern's
+231 with 616 — **both are client-computed**. They are now recorded as per-doll data in
+`NTRSimulator.GameServer/Services/GunBaseStats.cs` (anchor + pattern) and added to the map:
+
+- ATK (539 + 470) × 1.17 = **1181**
+- HP (1981 + 1271) × 1.27 = **4131**
+- DEF (553 + 441) × 1.17 = **1163**
+
+against the panel's 1180.53 / 4130.04 / 1162.98 — **exact to the ceil**, which is what the client's header row prints.
+Limitation: anchored for **one** doll; every other doll still falls back to `level-1 × curve` (~25 % low on ATK at 60).
+Dispatch remains excluded by instruction.
+
 **Latest (P396) — THE MODEL IS FULLY RECONCILED.** Read the panel as the formula's **output**: Initial (the "Basic
 Doll" line, used **raw**) + Flat (weapon + helix + affinity + pattern, raw) × (1 + 17/27/17 %):
 
