@@ -42,6 +42,12 @@ deploys her must carry `42 12 08 99 ff f6 fc 83 80 80 80 b0 01 10 99 ff 36 18 f9
 because an attachment slot needs per-instance values no table carries. Detail: audit P381;
 [`Combat-and-deployment.md`](Combat-and-deployment.md) §4.1.
 
+**Latest (P391): helix flats are projected.** Tree id is `SquadTalentGunData.SquadTalentTreeId` — Groza's is `1005`,
+**not** her GunId — and each stat node owns `PropertyData[8000000 + treeId × 100 + nodeIndex]`, six per tree. Her six
+nodes sum to **131 Pow / 349 MaxHp / 97 Armor / +10 % MaxHp** and now ride in `f22`, so the card should read
+**≈ 593 / 2045 / 570**. The panel's helix line for those same nodes is 252 / 1064 / 216 — ratios 1.92 / 3.05 / 2.23,
+i.e. the client scales **per stat**, and that scale is the next thing to identify.
+
 **Latest (P390): the level curve is wired.** `LevelFactor()` in `StageHandler.cs` reads `PropertyData[100000 + level]`
 and `BuildStatMap` scales attrs 1/2/4 with it — Groza's battle card should now read **≈ 462 / 1696 / 473** instead of
 276 / 964 / 269. Build 0 errors, server on 7001, client relaunched; **the card has not been re-read in game yet.** The

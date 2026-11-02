@@ -317,6 +317,12 @@ namespace NTRSimulator.GameServer.Handlers
 
             List<byte[]> entries = [];
             Dictionary<int, ulong> keyBonuses = KeyPercentBonuses(gun);
+
+            // P391: the Neural Helix's activated nodes contribute flat Pow / MaxHp / ShieldArmor (and, on the HP
+            // nodes, a percentage). The card prints attrs 1/2/4 verbatim (P385), so the flats ride in those
+            // attributes; the percentages go to 29/30/33 alongside the key's.
+            (ulong Pow, ulong MaxHp, ulong Armor, ulong PowPct, ulong MaxHpPct, ulong ArmorPct) helix = HelixBonuses(gun);
+
             foreach ((int attributeId, int propertyField) in StatFields)
             {
                 if (!values.TryGetValue(propertyField, out ulong value) || value == 0) continue;
@@ -332,6 +338,14 @@ namespace NTRSimulator.GameServer.Handlers
                 {
                     value += WeaponAttack(uid, gunId);
                 }
+
+                value += attributeId switch
+                {
+                    1 => helix.Pow,
+                    2 => helix.MaxHp,
+                    4 => helix.Armor,
+                    _ => 0UL,
+                };
 
                 // P382: a universal key's chosen rows are stat percentages, and the battle panel reads f22
                 // verbatim — with the key present in f30.f8 it still printed 120.0% crit damage against the
@@ -353,6 +367,15 @@ namespace NTRSimulator.GameServer.Handlers
             foreach (int attributeId in PercentAttributes)
             {
                 ulong value = PercentBaseline + keyBonuses.GetValueOrDefault(attributeId);
+
+                value += attributeId switch
+                {
+                    29 => helix.PowPct,
+                    30 => helix.MaxHpPct,
+                    33 => helix.ArmorPct,
+                    _ => 0UL,
+                };
+
                 entries.Add(LenDelim(1, Concat(VarintField(1, (ulong)attributeId), VarintField(2, value))));
             }
 
@@ -436,6 +459,61 @@ namespace NTRSimulator.GameServer.Handlers
                 && perMille > 0
                 ? perMille / 1000.0
                 : 1.0;
+        }
+
+        /// <summary>
+        /// Flat stats from the doll's activated Neural Helix nodes.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// A doll's tree is <c>SquadTalentGunData.SquadTalentTreeId</c>; its nodes are the
+        /// <c>SquadTalentGroupData</c> rows whose <c>SquadTalentTreeGroup / 1000</c> equals that tree. Each stat-bearing
+        /// node owns a <c>PropertyData</c> row at <c>8000000 + treeId * 100 + nodeIndex</c> — six per tree — whose
+        /// fields 2/3/5 are Pow / MaxHp / ShieldArmor and 29/30/33 the matching percentages. Groza's tree (<c>1005</c>)
+        /// sums to 131 Pow, 349 MaxHp, 97 ShieldArmor and +10 % MaxHp.
+        /// </para>
+        /// <para>
+        /// Known shortfall: the client's own panel prints a larger helix figure for the same six nodes (252.08 / 1064.44
+        /// / 216.28 against these 131 / 349 / 97), so some client-side scale is still unaccounted for. The flats are sent
+        /// because they are table-true and were previously sent as nothing — not because they close the gap.
+        /// </para>
+        /// </remarks>
+        private (ulong Pow, ulong MaxHp, ulong Armor, ulong PowPct, ulong MaxHpPct, ulong ArmorPct) HelixBonuses(GunEntity gun)
+        {
+            (ulong, ulong, ulong, ulong, ulong, ulong) none = (0, 0, 0, 0, 0, 0);
+
+            if (gun.TalentTree.Count == 0) return none;
+
+            SquadTalentGunData? talentGun = tableService.GetTable<SquadTalentGunData>()
+                .FirstOrDefault(row => row.Id == gun.GunId);
+
+            if (talentGun is null || talentGun.SquadTalentTreeId == 0) return none;
+
+            ulong pow = 0, maxHp = 0, armor = 0, powPct = 0, maxHpPct = 0, armorPct = 0;
+
+            foreach (SquadTalentGroupData node in tableService.GetTable<SquadTalentGroupData>()
+                .Where(row => row.SquadTalentTreeGroup / 1000 == talentGun.SquadTalentTreeId))
+            {
+                // Only an activated node contributes; the tree map holds node -> level, 0 meaning inactive.
+                if (!gun.TalentTree.TryGetValue((ulong)node.PointId, out uint level) || level == 0) continue;
+
+                ulong propertyId = 8_000_000UL + (talentGun.SquadTalentTreeId * 100UL) + ((ulong)node.PointId % 1000UL);
+
+                PropertyData? row = tableService.GetTable<PropertyData>().FirstOrDefault(candidate => candidate.Id == propertyId);
+
+                if (row is null) continue;
+
+                Dictionary<int, ulong> fields = ReadVarintFields(row.ToByteArray());
+
+                pow += fields.GetValueOrDefault(2);
+                maxHp += fields.GetValueOrDefault(3);
+                armor += fields.GetValueOrDefault(5);
+                powPct += fields.GetValueOrDefault(29);
+                maxHpPct += fields.GetValueOrDefault(30);
+                armorPct += fields.GetValueOrDefault(33);
+            }
+
+            return (pow, maxHp, armor, powPct, maxHpPct, armorPct);
         }
 
         /// <summary>

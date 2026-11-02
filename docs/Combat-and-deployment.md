@@ -505,6 +505,7 @@ carry `ccc = 7` overall.
 | **P388** | the operator's DPS simulator supplies the model the panel implements: `ceil((base + flat) × (1 + pct))` at one final-stat point, a **flat bucket per source**, percentages applied **per source** (helix `+12 %` global and `+5 %` nodes), and "Basic Doll" as per-doll level-N data — the simulator stores the level-60 value and does not model the growth | **read-only review; model validated in that project** |
 | **P389** | **the level curve was in our own tables**: `GunLevelExpData.PropertyId = 100000 + level` → `PropertyData[f2/f3/f5]` = per-mille **1000 → 6950** (L1 → L60) for Pow/MaxHp/ShieldArmor only; the old 3.95× curve is wrong by 3× | reading verified against the tables |
 | **P390** | the curve is **wired**: `LevelFactor()` reads `PropertyData[100000 + level]` and `BuildStatMap` scales attrs 1/2/4 with it — Groza 276/964/269 → **≈ 462/1696/473**; the 1.17 residual is deliberately **not** baked in (it would double-count the helix) | build 0 errors, server up; **card not yet re-read in game** |
+| **P391** | **helix flats projected**: tree id is `SquadTalentGunData.SquadTalentTreeId` (Groza `1005`), node stats live at `PropertyData[8000000 + treeId×100 + node]` — six per tree; Groza sums **131 Pow / 349 MaxHp / 97 Armor / +10 % MaxHp**, now in `f22` → **≈ 593 / 2045 / 570**. The panel's helix line for the same nodes is 252/1064/216, i.e. the client scales **per stat** (1.92× / 3.05× / 2.23×) — unmodelled | build 0 errors, server up; **not re-read in game** |
 
 ---
 
