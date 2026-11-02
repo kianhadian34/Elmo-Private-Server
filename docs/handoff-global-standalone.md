@@ -42,6 +42,18 @@ deploys her must carry `42 12 08 99 ff f6 fc 83 80 80 80 b0 01 10 99 ff 36 18 f9
 because an attachment slot needs per-instance values no table carries. Detail: audit P381;
 [`Combat-and-deployment.md`](Combat-and-deployment.md) §4.1.
 
+**Latest (P396) — THE MODEL IS FULLY RECONCILED.** Read the panel as the formula's **output**: Initial (the "Basic
+Doll" line, used **raw**) + Flat (weapon + helix + affinity + pattern, raw) × (1 + 17/27/17 %):
+
+- ATK: (539 + 470) × 1.17 = **1180.53** ✓
+- HP: (1981 + 1271) × 1.27 = **4130.04** ✓
+- DEF: (553 + 441) × 1.17 = **1162.98** ✓
+
+Three for three, no residual. The helix line is **flat + its % share** (131 + 12 % of 1009 = 252.08; DEF 97 + 12 % of
+994 = 216.28; HP 349 + 22 % of 3252 = 1064.44), and Covenant's 50.45 / 162.60 / 49.70 is 5 % of the pre-% sum.
+**P395's covenant divisor is retracted** — the 5 % was always inside Σ — and removed from the code. Single remaining
+error: our Initial is **431** (62 × 6.95), the game's is **539**; the Initial is not `base × levelCurve`.
+
 **Latest (P395): Covenant is a percentage, not a flat.** Each panel total divided by its own multiplier gives a
 pre-% sum (1009.00 / 3252.00 / 994.00), and the Covenant line is **exactly 0.0500** of it on all three stats — so it
 is self-referential and divides out (`/ (1 − 0.05)`) rather than adding a 5 % line. Card → **826 / 3143 / 842**. This
