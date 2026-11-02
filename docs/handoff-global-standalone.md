@@ -42,6 +42,16 @@ deploys her must carry `42 12 08 99 ff f6 fc 83 80 80 80 b0 01 10 99 ff 36 18 f9
 because an attachment slot needs per-instance values no table carries. Detail: audit P381;
 [`Combat-and-deployment.md`](Combat-and-deployment.md) §4.1.
 
+**Latest (P403) — POW'S GROWTH DEPENDS ON RARITY; HP AND DEF DO NOT.** Phaetusa is doll `1060` (**5★**, L1
+92/245/65) with a base block of 802/1989/528. Her **HP 1989 ✓** and **DEF 528 ✓** fall exactly inside the 4★
+intervals, but **Pow 802 is unreachable** — the 4★ Pow interval caps at 8.679 (→ 799) while she needs
+`(8.706522, 8.717391]`. Disjoint intervals ⇒ **rarity splits Pow only**. `GunData` field 15 is the discriminator
+(57 dolls 5★, 10 4★). Implemented: Pow 4★ 8.678216 / 5★ **8.711957**, MaxHp and Armor shared across rarity.
+
+All three verified dolls now exact: Groza 539/1981/553, Nemesis 703/1656/463, Phaetusa 802/1989/528.
+**Caveat, stated plainly:** the 5★ Pow constant rests on **one** doll — ±0.4 % (±3 points at 800) until a second
+5★ confirms it. It is the only number in the chain built from a single observation.
+
 **Latest (P402) — THE BASE CURVE, FROM TWO DOLLS.** Nemesis's panel identifies her as doll `1008` (81/204/57 →
 703/1656/463, the only match among all 67) and turns the level curve into three **measured** constants:
 

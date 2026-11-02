@@ -336,6 +336,9 @@ namespace NTRSimulator.GameServer.Handlers
                 ? (GunBaseStats.PatternPow, GunBaseStats.PatternMaxHp, GunBaseStats.PatternArmor)
                 : (0UL, 0UL, 0UL);
 
+            // P403: rarity lives in GunData field 15 (5 vs 4) and affects Pow's growth only.
+            bool fiveStar = ReadVarintFields(gunRow.ToByteArray()).TryGetValue(15, out ulong rarity) && rarity == 5;
+
             Dictionary<int, ulong> percents = [];
             foreach (int attributeId in PercentAttributes)
             {
@@ -365,7 +368,8 @@ namespace NTRSimulator.GameServer.Handlers
                     // P402: the base block is `level-1 stat × growth[stat]` (GunBaseStats), then scaled by the level
                     // curve's RATIO so any level stays consistent. This replaces both the bare `level-1 × curve`
                     // (which was ~25 % low at 60) and the single-doll anchor.
-                    double atAnchor = GunBaseStats.AtAnchorLevel(attributeId, value);
+                    // P403: rarity (GunData field 15) affects Pow's growth only — see GunBaseStats.
+                    double atAnchor = GunBaseStats.AtAnchorLevel(attributeId, value, fiveStar);
                     double ratio = levelFactor / LevelFactor(GunBaseStats.AnchorLevel);
 
                     double scaled = Math.Ceiling(atAnchor * ratio);
