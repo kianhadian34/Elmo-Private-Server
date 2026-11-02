@@ -101,8 +101,9 @@ namespace NTRSimulator.GameServer.Handlers
             ushort requestSequence = connection.SendSequenceId;
             GunEntity[] ownedGuns = inventoryService.GetPlayerInventory<GunEntity>(connection.Account!.Uid);
             Dictionary<uint, GunEntity> gunsById = ownedGuns.ToDictionary(entity => entity.GunId);
-            Dictionary<uint, byte[]> recordTails = deployed.ToDictionary(
-                entry => entry.Gun, entry => BuildRecordTail(connection.Account!.Uid, entry.Gun));
+            Dictionary<uint, byte[]> recordTails = deployed
+                .Where(entry => gunsById.ContainsKey(entry.Gun))
+                .ToDictionary(entry => entry.Gun, entry => BuildRecordTail(connection.Account!.Uid, gunsById[entry.Gun]));
             Dictionary<uint, byte[]> statMaps = deployed.ToDictionary(
                 entry => entry.Gun,
                 entry => BuildStatMap(connection.Account.Uid, entry.Gun, gunsById.TryGetValue(entry.Gun, out GunEntity? entity) ? entity.Level : 1));
@@ -407,14 +408,18 @@ namespace NTRSimulator.GameServer.Handlers
         /// the client this doll had no slots at all.
         /// </para>
         /// <para>
-        /// The slots are written **empty**. Filling them is the per-doll wiring pass (blocker 2): a fixed key
-        /// goes in `f6`, a common/universal key in `f8` as `{keyId, dollId}`, an attachment in `f9`, and each
-        /// filled attachment mirrors into `f11.f8`. `f41` is deliberately gone: 2.7 sent it on every unit, 3.0
-        /// sends it on none.
+        /// **`f8` — the universal/common key ring — is filled since P381**, from the doll's own
+        /// `PublicTalentSkillItems` + `PublicTalentSkillItemsUid` (`BuildKeySlots`). The remaining arrays are
+        /// written **empty**: `f6` because retail's ids there (`985302`, `985101`, `995101`) are in **no** key
+        /// family — they are not `TalentKeyData` rows at all, so there is nothing to project — and `f9` because
+        /// an attachment slot needs per-instance values (`f1` slot id, `f3`, `f4`, `f5`, `f7`) that no table row
+        /// carries. Emitting a guessed `f9` risks the silent "accepted but places nothing" failure (§ the P380
+        /// correction), so it waits for a decode rather than a guess.
         /// </para>
         /// </remarks>
-        private byte[] BuildRecordTail(uint uid, uint gunId)
+        private byte[] BuildRecordTail(uint uid, GunEntity gun)
         {
+            uint gunId = gun.GunId;
             ulong weaponDefinition = 0;
             WeaponEntity? weapon = inventoryService.GetPlayerInventory<WeaponEntity>(uid)
                 .FirstOrDefault(candidate => candidate.GunId == gunId);
@@ -424,6 +429,7 @@ namespace NTRSimulator.GameServer.Handlers
                 VarintField(5, 36),
                 LenDelim(6, []), LenDelim(6, []), LenDelim(6, []),
                 LenDelim(6, []), LenDelim(6, []), LenDelim(6, []),
+                BuildKeySlots(gun),
                 LenDelim(9, []), LenDelim(9, []), LenDelim(9, []), LenDelim(9, []),
                 LenDelim(10, [0xEF, 0x02, 0x8F, 0x02]),
                 LenDelim(11, Concat(
@@ -444,6 +450,40 @@ namespace NTRSimulator.GameServer.Handlers
                 LenDelim(59, [0]),
                 LenDelim(60, [0]),
                 VarintField(62, DollScore));
+        }
+
+        /// <summary>
+        /// The doll's universal/common key ring, as retail 3.0 sends it in <c>f30.f8</c>.
+        /// </summary>
+        /// <remarks>
+        /// Shape measured on <c>steam3.0-5388-lowlevel-battle</c> (3 keys on a level-3 doll) and
+        /// <c>steam3.0-5388-battle</c> (3 per level-60 doll):
+        /// <code>{ f1 = instance uid, f2 = TalentKeyData id, f3 = the doll the key is bound to }</code>
+        /// One entry per **filled** slot; the array is **absent entirely** when the ring is empty, which is why
+        /// this returns zero bytes rather than six empty slots. Order follows the storage slots, as the capture's
+        /// does. Every key in this family is `TalentKeyData.f2 == 2` — verified for both the captured ids
+        /// (`92030`, `92031`) and this account's (`901017`, which the login payload already lists).
+        /// </remarks>
+        private static byte[] BuildKeySlots(GunEntity gun)
+        {
+            List<byte[]> slots = [];
+
+            for (int slot = 0; slot < gun.PublicTalentSkillItems.Length; slot++)
+            {
+                uint keyId = gun.PublicTalentSkillItems[slot];
+                if (keyId == 0) continue;
+
+                ulong keyUid = slot < gun.PublicTalentSkillItemsUid.Length
+                    ? gun.PublicTalentSkillItemsUid[slot]
+                    : 0;
+
+                slots.Add(LenDelim(8, Concat(
+                    VarintField(1, keyUid),
+                    VarintField(2, keyId),
+                    VarintField(3, gun.GunId))));
+            }
+
+            return Concat(slots.ToArray());
         }
 
         private static byte[] Concat(params byte[][] parts)

@@ -144,6 +144,30 @@ Measured on **11 retail units** across four captures (`gf2cap dump --raw`, plus 
 
 `f11.f8` mirrors the `f9` slot ids: 4 entries, all empty when nothing is equipped.
 
+#### The key families — what may legally appear in `f8`
+
+`TalentKeyData.f2` is the key **type**, and the four families are disjoint ranges `[VERIFIED-EXTERNAL]`
+(`TalentKeyByTalentKeyTypeData`, 4 rows):
+
+| Type | Range in the table | Means | In the camp record |
+|---:|---|---|---|
+| 1 | `200101 … 208406` (402 keys) | per-doll / fixed | **not `f8`** |
+| 2 | `91001 … 901084` (158 keys) | universal / common | **`f30.f8`** |
+| 3 | `921001 … 921072` (50 keys) | peak | not `f8` |
+| 4 | `911001 … 911083` (65 keys) | affinity | `f59`/`f60` of the doll record |
+
+Retail's `f30.f6` carries ids that are in **none** of these families (`985302`, `985101`, `995101` are not
+`TalentKeyData` rows at all), so `f6` is a separate system and this server leaves it empty.
+
+`f8` entry shape, measured on the 3-keys and level-60 fixtures:
+
+```
+f30.f8 { f1 = instance uid, f2 = TalentKeyData id (type 2), f3 = the doll the key is bound to }
+```
+
+One entry per **filled** slot, and the array is **absent entirely** when the ring is empty — six empty `f8`
+entries are not the same thing as none.
+
 ### 4.2 `f22` — the stat map, 26–27 entries
 
 Attribute ids observed across five low-level units and four level-60 units `[VERIFIED-EXTERNAL]`:
@@ -199,6 +223,9 @@ to break a spawn.
 |---|---|---|---|
 | `f11` skills | `dollId*10000 + {0101,0401,0501,0701,0801}`, `f9` 5110091, `f12` 10000002 | same, generated per doll | **parity** |
 | `f30` | **13** sub-fields (f5, 6×f6, 4×f9, f10, f11) | **13 — byte-identical to retail except `f11.f1`** | **fixed in P380** |
+| `f30.f8` (universal keys) | one entry per filled slot: `{uid, keyId, dollId}` | **filled from `PublicTalentSkillItems` + uids** | **wired in P381** |
+| `f30.f6` (fixed / expansion) | 6 slots, retail ids in no key family | empty | open — nothing to project |
+| `f30.f9` (attachments) | 4 slots `{slotId, modStc, …}` | empty | open — per-instance values unsourced |
 | `f30.f11` | f1 score, f2 weapon, f3, f6, **4× f8** | f1 = 1, f2 weapon, f3, f6, 4× f8 | only the score differs |
 | `f62` | = `f30.f11.f1`, a per-doll score | `1`, from the same constant | open (§6) |
 | `f41` | **removed in 3.0** | removed | **fixed in P380** |
@@ -300,10 +327,15 @@ carry `ccc = 7` overall.
 3. **`f62` / `f30.f11.f1`** is a computed per-doll score. Next action: find the formula or accept `1`
    (current, never observed to matter).
 4. **`f23`** is sent empty. Safe, not retail. Blocked on item 2.
-5. **`f51`, `f52`, `f59`, `f60`** in the camp record — the helix mask and key rings. This is blocker 2.
-6. **The 20701–20713 battle channel** has no handlers. Not needed for PvE; would be needed for any
+5. **`f30.f8` is wired (P381); `f6` and `f9` are not.** `f6`'s retail ids are in no key family, so there is
+   nothing to project. An attachment slot needs per-instance values (`f1` slot id, `f3`, `f4`, `f5`, `f7`) that
+   no table row carries — next action: decode `f9` against a capture where the *same* attachment is equipped
+   on two dolls, so the per-instance fields can be separated from the definition's.
+6. **`f51`, `f52`, `f59`, `f60`** in the camp record — the helix mask and the affinity/peak rings. Same
+   blocker-2 family as `f8`, and the same rule: only emit them with a sourced value.
+7. **The 20701–20713 battle channel** has no handlers. Not needed for PvE; would be needed for any
    server-validated battle.
-7. **5 stage messages unhandled** (§2.1). `10317 CS_StageOp` carries an `NBCOP` battle-op envelope, which
+8. **5 stage messages unhandled** (§2.1). `10317 CS_StageOp` carries an `NBCOP` battle-op envelope, which
    is the only *action* channel in the proto — worth a probe if a battle ever needs to report actions.
 
 ---
@@ -347,6 +379,7 @@ carry `ccc = 7` overall.
 | P326–P340 | Target Study ladder and drops, `CS_Raid` | in game |
 | **P380** | `f30` rebuilt to the 3.0 shape, `f41` removed, `f62` = `f11.f1`, `f3` from `GunBirthPoints`; `gf2cap dump --raw` added | **`f30` 46/47 bytes identical to retail**; wire unverified |
 | **P380 correction** | `f3` sliced with a leading separator colon (`:(0.0, 90.0, 0.0)`, 17 B) — the client accepted it and spawned **no dolls**; slice fixed, plus a guard that rejects a malformed position | regression found in game, fixed same day |
+| **P381** | `f30.f8` filled from the doll's universal/common key ring (`{uid, keyId, dollId}`); `f6`/`f9` left empty with the reason recorded; the four key families mapped (`TalentKeyData.f2`) | structural, prediction stated before the test |
 
 ---
 

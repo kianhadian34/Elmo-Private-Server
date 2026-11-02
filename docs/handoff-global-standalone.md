@@ -5,9 +5,10 @@
 > 2026-10-29). Claims below written before P241 remain *2.7-era* where they describe message shapes or in-game
 > behaviour; re-verify ids against the running build rather than trusting the phrasing.
 
-Last updated: 2026-11-02 (after Phase 380 — **combat blocker 1**: the camp unit record is now 3.0's shape
-(13-entry `f30` with the four attachment slots, `f41` gone, `f3` from `GunBirthPoints`) instead of 2.7's, and
-the 27-entry stat map was **not** faked because its source does not exist. The combat hub is
+Last updated: 2026-11-02 (after Phase 381 — **combat blocker 2 started**: the camp record's universal-key ring
+(`f30.f8`) is now filled from the account, while `f6` and `f9` stay empty with measured reasons. Blocker 1 landed
+in P380: `f30` is 13 sub-fields, `f41` gone, `f3` from `GunBirthPoints`, and the 27-entry stat map was **not**
+faked because its source does not exist. The combat hub is
 [`Combat-and-deployment.md`](Combat-and-deployment.md) — read it first for anything in the battle path.
 Subsystem pages: [`remoulding.md`](remoulding.md), [`affinity.md`](affinity.md), [`dorm.md`](dorm.md),
 [`gacha-and-banners.md`](gacha-and-banners.md), [`key-evolution.md`](key-evolution.md)).
@@ -23,12 +24,21 @@ phase: audit P380.
 | Blocker | State |
 |---|---|
 | 1. Camp record is 2.7-shaped | **landed** — `f30` is 13 sub-fields, `f41` removed, `f62` = `f30.f11.f1`, `f3` from the stage table |
-| 2. No per-doll system reaches `f22` | next — helix, keys, attachments, affinity, covenant; the `f6`/`f8`/`f9` slots now exist to receive them |
+| 2. Per-doll systems → the camp record | **started (P381)** — `f30.f8` universal keys are wired from `PublicTalentSkillItems`; `f6` (retail ids in no key family) and `f9` (per-instance values unsourced) stay empty; `f22` bonuses still have no source |
 | 3. `LECCHKLIOOK` declares no fields, so the unit is hand-assembled | open, low risk |
 | 4. 5 stage messages + the whole 20701–20713 battle channel unhandled | open; not needed for PvE |
 | 5. `ChapterHandler` is a hardcoded literal; `DifficultyInfo` empty | open, cosmetic |
 | 6. Stage-specific deploy restrictions not modelled | open |
 | 7. 3.0's stat scale unknown (~6× ours); 13 `f22` ids unattributed | **open, needs retail evidence** |
+
+**Latest (P381): blocker 2 started.** The camp record's equipment block has three arrays; only the
+universal-key one has both a known shape and a database source, and it is wired —
+`f30.f8 = {f1 instance uid, f2 TalentKeyData id, f3 the doll it is bound to}`, one entry per filled slot,
+absent when the ring is empty. Groza `1017` holds `901017` (uid `12682136551742619545`), so a battle that
+deploys her must carry `42 12 08 99 ff f6 fc 83 80 80 80 b0 01 10 99 ff 36 18 f9 07` in her `f30`.
+`f6` stays empty because retail's ids there (`985302`/`985101`/`995101`) are in **no** key family, and `f9`
+because an attachment slot needs per-instance values no table carries. Detail: audit P381;
+[`Combat-and-deployment.md`](Combat-and-deployment.md) §4.1.
 
 **What P380 measured, in one line each:** `f30` carries `f5`=36 and `f10`=`ef028f02` as constants on 11/11
 retail units; four `f9` attachment slots exist only from 3.0; `f62` = `f30.f11.f1` in 17/17 and is a
