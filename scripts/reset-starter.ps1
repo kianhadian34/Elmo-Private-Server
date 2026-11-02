@@ -67,7 +67,7 @@ $row = (& $psql -w -h $hostName -U $user -d $database -Atf $checkFile).Trim()
 Remove-Item $checkFile -ErrorAction SilentlyContinue
 if (-not $row) { throw 'verification query returned nothing' }
 $fields = $row -split '\|'
-$expected = [ordered]@{ guns = 2; levelled = 0; weapons = 52; items = 24; stages = 698; tutorial = 3; cleared_today = 0; up_selected = 0 }
+$expected = [ordered]@{ guns = 2; levelled = 0; weapons = 52; items = 25; stages = 698; tutorial = 3; cleared_today = 0; up_selected = 0 }
 $keys = @('guns', 'levelled', 'weapons', 'items', 'stages', 'tutorial', 'cleared_today', 'up_selected')
 
 $ok = $true

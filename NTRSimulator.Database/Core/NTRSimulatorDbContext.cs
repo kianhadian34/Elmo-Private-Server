@@ -65,6 +65,7 @@ namespace NTRSimulator.Database.Core
                 e.Property(g => g.RemouldPluginUids).HasColumnType("numeric(20,0)[]").HasDefaultValue(new ulong[] { 0, 0, 0, 0, 0, 0 });
                 ConfigureJsonDictionary(e.Property(g => g.TalentTree));
                 ConfigureJsonDictionary(e.Property(g => g.GunTalentConsume));
+                ConfigureJsonDictionary(e.Property(g => g.KeyStates));
             });
 
             modelBuilder.Entity<CostumeEntity>(e =>

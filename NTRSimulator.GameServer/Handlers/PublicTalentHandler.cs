@@ -2,6 +2,7 @@ using NTRSimulator.Common.Networking;
 using NTRSimulator.Common.Proto;
 using NTRSimulator.Common.Protocol;
 using NTRSimulator.Common.Table;
+using NTRSimulator.Database.Core;
 using NTRSimulator.Database.Entities;
 using NTRSimulator.GameServer.Services;
 
@@ -24,7 +25,8 @@ namespace NTRSimulator.GameServer.Handlers
     /// </remarks>
     public sealed class PublicTalentHandler(
         IInventoryService inventoryService,
-        ITableService tableService) : PublicTalentHandlerBase
+        ITableService tableService,
+        NTRSimulatorDbContext db) : PublicTalentHandlerBase
     {
         public override void HandlePublicTalentSkillItems(CS_PublicTalentSkillItems request, Connection connection)
         {
@@ -56,7 +58,7 @@ namespace NTRSimulator.GameServer.Handlers
             // another — without this the list carried duplicates and the client could not tell which was bound.
             HashSet<uint> emitted = [];
 
-            void Add(uint stcId, ulong id, uint boundTo)
+            void Add(uint stcId, ulong id, uint boundTo, ulong locked = 0)
             {
                 if (stcId == 0 || !emitted.Add(stcId)) return;
 
@@ -65,7 +67,7 @@ namespace NTRSimulator.GameServer.Handlers
                     Id = id,
                     StcId = stcId,
                     GunId = boundTo,
-                    Locked = 0,
+                    Locked = locked,
                     MDFIDAFPBJN = false,
                 });
             }
@@ -84,7 +86,7 @@ namespace NTRSimulator.GameServer.Handlers
                     if (installed == 0) continue;
 
                     ulong id = slot < gun.PublicTalentSkillItemsUid.Length ? gun.PublicTalentSkillItemsUid[slot] : 0;
-                    Add(installed, id, gun.GunId);
+                    Add(installed, id, gun.GunId, State(gun, id));
                 }
 
             }
@@ -100,7 +102,8 @@ namespace NTRSimulator.GameServer.Handlers
 
                 if (TalentKeyClaims.CommonKey(tableService, gun.GunId) is uint commonKey)
                 {
-                    Add(commonKey, TalentKeyClaims.InstanceId(gun.GunId, commonKey, 0xB000000000000000UL), 0);
+                    ulong instanceId = TalentKeyClaims.InstanceId(gun.GunId, commonKey, 0xB000000000000000UL);
+                    Add(commonKey, instanceId, 0, State(gun, instanceId));
                 }
             }
 
@@ -117,7 +120,7 @@ namespace NTRSimulator.GameServer.Handlers
             {
                 if (gun.LoveTalentSkillItem == 0) continue;
 
-                Add(gun.LoveTalentSkillItem, gun.LoveTalentSkillItemUid, gun.GunId);
+                Add(gun.LoveTalentSkillItem, gun.LoveTalentSkillItemUid, gun.GunId, State(gun, gun.LoveTalentSkillItemUid));
             }
 
             // 3b. Owned but not installed — unbound, so the player can put it into any doll's affinity ring.
@@ -126,10 +129,73 @@ namespace NTRSimulator.GameServer.Handlers
                 uint ownedKey = AffinityDefaults.KeyId(tableService, gun.GunId, gun.LoveLevel);
                 if (ownedKey == 0) continue;
 
-                Add(ownedKey, TalentKeyClaims.InstanceId(gun.GunId, ownedKey, 0xC000000000000000UL), 0);
+                ulong instanceId = TalentKeyClaims.InstanceId(gun.GunId, ownedKey, 0xC000000000000000UL);
+                Add(ownedKey, instanceId, 0, State(gun, instanceId));
             }
 
             return reply;
+        }
+
+        /// <summary>The opaque evolution word stored for a key instance, 0 when it has never been evolved.</summary>
+        private static ulong State(GunEntity gun, ulong instanceId) =>
+            instanceId != 0 && gun.KeyStates.TryGetValue(instanceId, out ulong state) ? state : 0;
+
+        /// <summary>
+        /// Universal-key evolution — `CS_PublicTalentItemLevelUp` (11191) → 11192.
+        /// </summary>
+        /// <remarks>
+        /// One message covers all three actions (`type`): level up a stat row, choose its stat array, reset. What it
+        /// changes rides in the opaque `locked` word, which the client computes; this server stores it per key instance
+        /// and echoes the request. Measured on this build: two different array picks sent the *identical* word while the
+        /// server did not answer, and the level-up request carried no `level` field — so `locked` is state, not input.
+        /// <para>
+        /// **Nothing is charged.** The panel's "Requires" line (65 x item `228` + gold) is priced in
+        /// `TalentKeyCopyableCostCsData`, but the payload carries no item ids or counts, so a charge would be a guess;
+        /// a free upgrade is the lesser wrong until a capture shows the deduction.
+        /// </para>
+        /// </remarks>
+        public override void HandlePublicTalentItemLevelUp(CS_PublicTalentItemLevelUp request, Connection connection)
+        {
+            if (connection.Account is null) return;
+
+            uint uid = connection.Account.Uid;
+            ulong instanceId = request.Id;
+            uint gunId = (uint)((instanceId >> 20) & 0xFFFFFFFFUL);
+
+            GunEntity? gun = db.Guns.FirstOrDefault(candidate =>
+                candidate.GunId == gunId && candidate.Account.Uid == uid);
+
+            if (gun is null || instanceId == 0)
+            {
+                Serilog.Log.Warning("PublicTalentItemLevelUp: uid {Uid} has no doll-key {Key} (doll {Doll})",
+                    uid, instanceId, gunId);
+
+                connection.Send(new SC_PublicTalentItemLevelUp { Id = instanceId, Type = request.Type });
+                return;
+            }
+
+            // A JSON-mapped dictionary must be REASSIGNED, not mutated, or EF writes no UPDATE.
+            Dictionary<ulong, ulong> states = new(gun.KeyStates)
+            {
+                [instanceId] = request.Locked,
+            };
+
+            gun.KeyStates = states;
+            db.SaveChanges();
+
+            Serilog.Log.Information(
+                "PublicTalentItemLevelUp: key {Key} doll {Doll} type {Type} index {Index} level {Level} -> locked {Locked}",
+                instanceId, gunId, request.Type, request.Index, request.Level, request.Locked);
+
+            connection.Send(new SC_PublicTalentItemLevelUp
+            {
+                Id = instanceId,
+                Type = request.Type,
+                Index = request.Index,
+                Level = request.Level,
+                NLHNEDAJMAD = request.NLHNEDAJMAD,
+                Locked = request.Locked,
+            });
         }
     }
 }

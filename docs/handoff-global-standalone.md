@@ -1,4 +1,4 @@
-﻿# Handoff — Global standalone client (`3.0.5400.15024.28917.3300`)
+# Handoff — Global standalone client (`3.0.5400.15024.28917.3300`)
 
 > **Migration status.** The installed Darkwinter client is `3.0.5400`; login is verified on it (P241) and the
 > server's root table set is now **byte-identical to that client's** (all 1,572 files match, md5, re-checked
@@ -12,7 +12,23 @@ and repaint immediately, and a retail capture proved the reply is echo-only with
 **`docs/target-study-rewards.md`** — read it before touching anything in the Supply/Target Study path.
 **`docs/dorm.md`** — read it before touching anything in the dormitory.
 
-## CURRENT WORKSTREAM — Remoulding Pattern (2026-11-02, P376: verified in game + retail capture)
+## CURRENT WORKSTREAM — Universal key evolution (2026-11-02, P377: verified in game, survives a relog)
+
+**Latest: P377.** The Common Key evolve page works end to end. Detail: [`key-evolution.md`](key-evolution.md); phase:
+audit P377. Superseded workstream below is P376 (Remoulding Pattern), still current for that room.
+
+| piece | detail |
+|---|---|
+| message | `CS_PublicTalentItemLevelUp` **11191 → 11192** — one message, three actions: `LEVELUP` (0, default when `type` is absent), `RESET` (1), `Type_CHOOSE` (2, also used by **Unlock Array**) |
+| the payload | in practice only `{ id, type?, locked }` — a Build click sends **no `level` field at all** |
+| `locked` | **the whole row state, computed by the client**: three 16-bit words, one per row, each `statBase + level` — row 1 static `0x1E06`, row 2 Critical Damage `0x0A01 + level`, row 3 Crit Rate `0x0901 + level` |
+| the rule | **store and echo, never parse.** While the page was unanswered, two different array picks sent the identical word; once answered, every word moved exactly as the screen did |
+| storage | `Guns.KeyStates` — `Dictionary<ulong, ulong>`, `jsonb`, migration `20261102092614_AddGunKeyStates`; **reassign** the dictionary, never mutate it |
+| read path | `PublicTalentHandler.Build` publishes the word on each `PublicSkillItem.locked` (it was a hard-coded `0`, which is why rows 2-3 always read "Unknown") |
+| charging | **none, by decision** — resources are infinite here. Item `228` Universal Chain Key sits at 999 999 999 and is row 285 of the starter snapshot (`reset-starter.ps1` now expects 25 items) |
+| open | the array pool is not reproduced server-side; `TalentKeyCopyableCostCsData` (55 rows) is unread; `Type_RESET` has never been seen |
+
+## SUPERSEDED WORKSTREAM — Remoulding Pattern (2026-11-02, P376: verified in game + retail capture)
 
 **Latest: P376.** The pattern screen is real and responsive. Detail: [`remoulding.md`](remoulding.md); phase: audit P376.
 

@@ -576,7 +576,7 @@ INSERT INTO "Guns" ("Id", "GunId", "Level", "CostumeId", "TimeCreated", "Account
   (1, 1008, 1, 1100803, '2026-10-22 13:23:03.900886+03:30', 1, 0, 120, 1, 0, 0, 0, 2069, true, false, 0, 0, 0, '{0,0,0}', '{0,0,0}', '{0,0,0}', '{}'::jsonb, '{}'::jsonb, 1, 0, false),
   (2, 1017, 1, 1101705, '2026-10-22 13:23:03.9945+03:30', 1, 0, 120, 1, 0, 0, 0, 2070, true, false, 0, 0, 0, '{0,0,0}', '{0,0,0}', '{0,0,0}', '{}'::jsonb, '{}'::jsonb, 1, 0, false);
 
--- ===== Items (24 row(s)) =====
+-- ===== Items (25 row(s)) =====
 INSERT INTO "Items" ("Id", "ItemId", "Count", "AccountUid", "Type") OVERRIDING SYSTEM VALUE VALUES
   (261, 2, 999999999, 1, 3),
   (262, 25, 999999999, 1, 3),
@@ -601,7 +601,8 @@ INSERT INTO "Items" ("Id", "ItemId", "Count", "AccountUid", "Type") OVERRIDING S
   (281, 9011, 999999999, 1, 3),
   (282, 47, 999999999, 1, 3),
   (283, 8307, 2147483647, 1, 3),
-  (284, 131004, 2147483647, 1, 3);
+  (284, 131004, 2147483647, 1, 3),
+  (285, 228, 999999999, 1, 4);
 
 -- ===== StageRecords (698 row(s)) =====
 INSERT INTO "StageRecords" ("Id", "StageId", "AccountUid", "FirstPassTime", "CompleteChallenges", "NOAHEPNBHPG", "HKEGGELDDEP", "MCDNPPCAFOK", "BEGDAIAHIBG", "CKEMELBKBNE") OVERRIDING SYSTEM VALUE VALUES

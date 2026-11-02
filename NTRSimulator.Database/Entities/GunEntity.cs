@@ -105,6 +105,19 @@ namespace NTRSimulator.Database.Entities
         /// <remarks>Slot index is positional: one uid per slot, 0 = empty. Stored as a Postgres `numeric(20,0)[]`.</remarks>
         public ulong[] RemouldPluginUids { get; set; } = [0, 0, 0, 0, 0, 0];
 
+        /// <summary>
+        /// Universal-key evolution state, keyed by key instance id — the key's `locked` word.
+        /// </summary>
+        /// <remarks>
+        /// **The word is OPAQUE and deliberately not decoded.** `CS_PublicTalentItemLevelUp` (11191) carries it in its
+        /// `locked` field for all three actions (level up, choose array, reset), and the same field is published per key
+        /// in `SC_PublicTalentSkillItems` (`PublicSkillItem.locked`, which this server used to send as 0 for every key —
+        /// that is why the evolve page showed "Unknown" for both array rows). The client computes the word; the server
+        /// stores and echoes it. Measured: two different array picks sent the *identical* word while the server never
+        /// answered, and the level-up request carried no `level` field at all.
+        /// </remarks>
+        public Dictionary<ulong, ulong> KeyStates { get; set; } = [];
+
         public DateTime TimeCreated { get; set; }
 
         [JsonIgnore]

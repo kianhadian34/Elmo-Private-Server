@@ -59,6 +59,7 @@ has none of that. The click itself is still refused by the client, so the activa
 | 11137 → 11138 | `CS/SC_PublicTalentSkillItems` | `PublicTalentHandler.HandlePublicTalentSkillItems` | **VERIFIED** — the account-level key inventory |
 | 11139 | `CS_GunPrivateTalentSkillItemBelong2` (Fixed + Peak rings) | `GunHandler.HandleGunPrivateTalentSkillItemBelong2` | **VERIFIED** — toggle, doll-bound keys refused on another doll, repaints both dolls |
 | 11141 | `CS_GunPublicTalentSkillItemBelong2` (Common ring) | `GunHandler.HandleGunPublicTalentSkillItemBelong2` | **VERIFIED** — one universal key sits in one ring at a time |
+| 11191 → 11192 | `CS/SC_PublicTalentItemLevelUp` (**universal key evolution**) | `PublicTalentHandler.HandlePublicTalentItemLevelUp` | **VERIFIED** (P377) — level build, array choose and row unlock; `locked` is three 16-bit row states, stored and echoed, never parsed ([key-evolution.md](key-evolution.md)) |
 | 11193 → 11194 | `CS/SC_GunLoveTalentSkillItemBelong` (**affinity ring**) | `GunHandler.HandleGunLoveTalentSkillItemBelong` | **VERIFIED** (P374) — any affinity key on any doll, one ring at a time, install/switch/uninstall; the ring paints from `Gun.f59/f60` |
 | 11189 | `CS_LockGunPublicTalentItem` | `GunHandler.HandleLockGunPublicTalentItem` | IMPL. |
 
