@@ -267,12 +267,15 @@ that the card prints attrs 1/2/4 verbatim and ignores `29/30/33` entirely (see b
 *accounting* model — what the numbers mean, and how a screen would derive them — and the card as a display of
 specific attributes.
 
-`BuildStatMap` (`StageHandler.cs:294-345`) therefore emits components from
-`GunData.f40 → PropertyData`, then:
+`BuildStatMap` (`StageHandler.cs:294-345`) emits components from the doll's **own per-level row**
+(`PropertyData[group × 1000 + level]`, reached through `GunPresetGroupPropertyByGroupIdData`, P386), then:
 
-- `ceil(base × (1 + 0.05 × (level − 1)))` on **Pow / MaxHp / ShieldArmor** only,
-- plus `WeaponAttack` on Pow (`:347`),
+- `WeaponAttack` on Pow (`:347`),
 - plus the **universal key's percentage rows** on crit rate (9) and crit damage (10), since P382 — see below.
+
+Until P386 the base was the **level-1** row multiplied by an invented `1 + 0.05 × (level − 1)` curve. The table
+already carried the ladder; Groza's `101710060` (level 60) holds Pow 2726 / MaxHp 8284 / ShieldArmor 745 against
+62 / 244 / 68 at level 1, and only those four fields change between the two rows.
 
 ### A record slot feeds the map — but the card only prints some of it
 
@@ -307,25 +310,25 @@ Each level of an array row is 0.5 %, and `f22` stores tenths of a percent (`1200
 is `level × 5`. `[VERIFIED-EXTERNAL]` — the battle panel prints **125.0 %** with `f22 = 1250` on the wire
 (2026-11-02).
 
-The 5 %-per-level curve was derived from a 2.7 client (`Soppo L1 97 → L2 102`; retail Groza L8 `330 HP`
-against base `244`, i.e. ×1.35) and **it does not describe 3.0**:
+The old 5 %-per-level curve was derived from a 2.7 client (`Soppo L1 97 → L2 102`; retail Groza L8 `330 HP`
+against base `244`, i.e. ×1.35) and **it never described 3.0** — P386 removed it in favour of the table:
 
-| Doll | Level | `PropertyData` | Retail 3.0 `f22` | Our formula |
+| Doll | Level | `PropertyData` level-1 row | **per-level row** | Retail 3.0 `f22` |
 |---|---|---|---|---|
-| 1009 | 1 | 59 / 220 / 62 | **354 / 1169 / 426** | 59 / 220 / 62 |
-| 1001 | 6 | 71 / 172 / 57 | **446 / 1057 / 396** | 89 / 215 / 71 |
+| 1009 | 1 | 59 / 220 / 62 | 80 / 220 / 62 | **354 / 1169 / 426** |
+| 1001 | 6 | 71 / 172 / 57 | 113 / 215 / 71 | **446 / 1057 / 396** |
+| 1035 | 60 | 79 / — / — | **1983 / 2880 / 731** | **3670 / 4555 / 1365** |
 
-Adding the level-60 units turns that into a ratio table, and the shape of the problem shows up `[VERIFIED-EXTERNAL]`:
+The residue is real and separate `[VERIFIED-EXTERNAL]`:
 
-| Level band | Retail `InitialATK` ÷ `PropertyData.Pow` | Retail `%ATK` (29) |
+| Level band | Retail `InitialATK` ÷ its own per-level row | Retail `%ATK` (29) |
 |---|---|---|
-| 1 – 20 | **5.5 – 7.1×** | 50 (5.0 %) |
-| 60 | **42 – 47×** | **792 – 959 (79 – 96 %)** |
+| 1 – 20 | **2.1 – 4.4×** | 50 (5.0 %) |
+| 60 | **1.6 – 1.9×** | **792 – 959 (79 – 96 %)** |
 
-No smooth level curve takes a doll from ~7× at level 20 to ~46× at level 60 — the `GunClass` ladder (cap
-20/30/40/50/60) is the obvious candidate for that step. And the percentage is **gear-derived**: every level-60
-captured doll carries 79–96 % `%ATK`, so the emulator's 5 % baseline describes an *unequipped* doll and nothing
-more.
+That multiplier is the class/grade/gear term, and it is **not** addressed by the per-level row. The percentage is
+**gear-derived**: every level-60 captured doll carries 79–96 % `%ATK`, so the 5 % baseline describes an *unequipped*
+doll and nothing more.
 
 Three searches, all negative `[VERIFIED-REPO]`:
 
@@ -460,6 +463,7 @@ carry `ccc = 7` overall.
 | **P383** | `ClientInspect --consts` reads the client's `ProtoObject.Property` enum (127 ids) — every `f22` id is now named; `29/30/33` (Pow %, MaxHp %, ShieldArmor %) wired with their measured 50 baseline | payload pending; panel test in flight |
 | **P384** | the game's stat formula `(Initial + Flat) × (1 + %)`, supplied by the operator, maps onto ids `1/2/4` + `225/226/227` + `29/30/33`; the ratio table shows a class-cap step in the flat scale and gear-derived percentages | analysis only — no code change |
 | **P385** | controlled capture: `29:50 30:50 33:50` provably in the payload, card still printed 276 / 964 / 269 — **the card displays attrs 1/2/4 and does not apply the percentages**; CE tracks the doll record, the card tracks `f22` | **verified in game + payload** |
+| **P386** | the per-level stat ladder found (`GunPresetGroupPropertyByGroupIdData` → `PropertyData[group × 1000 + level]`, 74 groups × 60 levels); base switched off the level-1 row and the invented 5 %-per-level curve removed | payload pending |
 
 ---
 

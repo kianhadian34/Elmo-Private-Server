@@ -5,12 +5,12 @@
 > 2026-10-29). Claims below written before P241 remain *2.7-era* where they describe message shapes or in-game
 > behaviour; re-verify ids against the running build rather than trusting the phrasing.
 
-Last updated: 2026-11-02 (after Phase 385 — **the unit card displays `f22` attrs 1/2/4 verbatim and does not apply
-`PowPercent`/`MaxHpPercent`/`ShieldArmorPercent`**, proven with the percentages in the payload; Combat Effectiveness
-tracks the doll record while the card tracks `f22`. So the flat scale is the whole remaining visible gap. P384
-supplied the game's `(Initial + Flat) × (1 + %)` formula, P383 named all 127 stat attributes, P382 wired the
-universal key's stats, and blocker 1 landed in P380 with the camp record at 3.0's shape. The combat hub is
-[`Combat-and-deployment.md`](Combat-and-deployment.md) — read it first for anything in the battle path.
+Last updated: 2026-11-02 (after Phase 386 — **the stat base is now the doll's own per-level table row**, found in
+`GunPresetGroupPropertyByGroupIdData` → `PropertyData[group × 1000 + level]`; the invented 5 %-per-level curve is
+gone and a level-60 Groza's map goes from Pow 276 / HP 964 to 2726 / 8284. P385 proved the unit card prints
+`f22` attrs 1/2/4 verbatim and ignores the percentages. P384 supplied the `(Initial + Flat) × (1 + %)` formula,
+P383 named all 127 stat attributes, P382 wired the universal key's stats, and blocker 1 landed in P380. The combat
+hub is [`Combat-and-deployment.md`](Combat-and-deployment.md) — read it first for anything in the battle path.
 Subsystem pages: [`remoulding.md`](remoulding.md), [`affinity.md`](affinity.md), [`dorm.md`](dorm.md),
 [`gacha-and-banners.md`](gacha-and-banners.md), [`key-evolution.md`](key-evolution.md)).
 **`docs/target-study-rewards.md`** — read it before touching anything in the Supply/Target Study path.
@@ -40,6 +40,15 @@ deploys her must carry `42 12 08 99 ff f6 fc 83 80 80 80 b0 01 10 99 ff 36 18 f9
 `f6` stays empty because retail's ids there (`985302`/`985101`/`995101`) are in **no** key family, and `f9`
 because an attachment slot needs per-instance values no table carries. Detail: audit P381;
 [`Combat-and-deployment.md`](Combat-and-deployment.md) §4.1.
+
+**Latest (P386): the per-level stat ladder exists — the invented curve is gone.** `PropertyData` carries a full
+per-doll, per-level row for all 60 levels, reached through `GunPresetGroupPropertyByGroupIdData` (74 groups):
+`PropertyData[group × 1000 + level]`. Groza's level-60 row `101710060` is Pow **2726** / MaxHp **8284** /
+ShieldArmor **745** / CritMult **1400**, where the map had been sending 276 / 964 / 269 / 1200 — her level-1 row
+multiplied by an invented `1 + 0.05 × (level − 1)` from a 2.7 client. P214 had concluded no per-level rows existed.
+**Expected card now: Attack ≈ 2757, HP 8284, Defence 745, Critical Damage 140.0 %.** Residual: the captured retail
+dolls still sit 1.6–1.9× above their own per-level row — a class/grade/gear term, untouched. Detail: audit P386;
+[`Combat-and-deployment.md`](Combat-and-deployment.md) §6.
 
 **Latest (P385): the card prints the attribute, it does not apply the percentage.** With `29:50 30:50 33:50`
 provably in the payload, Groza's card still printed Attack 276 / HP 964 / Defence 269 — attrs `1/2/4` verbatim. So
