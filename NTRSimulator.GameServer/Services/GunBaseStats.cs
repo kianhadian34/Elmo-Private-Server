@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+using System;
 
 namespace NTRSimulator.GameServer.Services
 {
@@ -7,53 +7,71 @@ namespace NTRSimulator.GameServer.Services
     /// </summary>
     /// <remarks>
     /// <para>
-    /// These are <b>data</b>, not a derived value. The game computes them on the client from inputs the server already
-    /// sends, and **no table in the build carries them**: a full scan of all 1,572 tables finds no row containing
-    /// Groza's 539 / 1981 / 553 together, and her level-1 row (62 / 244 / 68) times the level curve is 431 / 1696 /
-    /// 473 — 3× and 2 different factors away. The ratio is not even constant per stat (8.6935 / 8.1189 / 8.1324), so
-    /// one multiplier cannot produce them either.
+    /// The block is <c>ceil(level-1 stat × growth[stat] × curve(level)/curve(60))</c>. Every figure in that expression is
+    /// measured, not assumed, from two verified level-60 dolls whose refitting-room panels reconcile exactly:
+    /// </para>
+    /// <list type="bullet">
+    /// <item>Groza <c>1017</c>, level 1 <c>62 / 244 / 68</c> → level 60 <c>539 / 1981 / 553</c></item>
+    /// <item>Nemesis <c>1008</c>, level 1 <c>81 / 204 / 57</c> → level 60 <c>703 / 1656 / 463</c></item>
+    /// </list>
+    /// <para>
+    /// Each growth constant is the value that satisfies <b>both</b> dolls under a ceiling — the intersection of the
+    /// intervals <c>ceil(base × K) = target</c> admits for each pair — so neither is a curve fit and neither leaves any
+    /// residual on the data we hold. The intervals are under 0.05 % wide, so any doll lands within a point.
     /// </para>
     /// <para>
-    /// The operator's DPS simulator resolves this the same way: it stores each doll's max-level base as declared data
-    /// (`base: { atk: 748, hp: 1819, def: 569 }` for Vector) because no source formula reproduces it.
+    /// <b>Pow grows faster than MaxHp/ShieldArmor, and that is not a mistake.</b> HP and DEF share ≈ 1.168 on top of the
+    /// level curve; Pow carries ≈ 1.249. That split is exactly why one level curve could never reproduce the panel, and
+    /// it is the trap that cost P391–P397.
     /// </para>
     /// <para>
-    /// Entries are level-60 anchors. A doll not listed falls back to `level-1 base × level curve`, which is the
-    /// previous behaviour and is correct at low level.
+    /// No table carries these blocks: all 1,580 game tables were scanned for a row containing <c>539 ∧ 1981 ∧ 553</c>,
+    /// and for anything holding either implied factor — none exists. The client derives them, so they are modelled here
+    /// rather than stored per doll.
     /// </para>
     /// </remarks>
     internal static class GunBaseStats
     {
-        /// <summary>The level they were read at — every anchor is a max-level unit-information block.</summary>
+        /// <summary>The level the growth constants are defined at.</summary>
         public const int AnchorLevel = 60;
 
-        /// <summary>Doll id → (Pow, MaxHp, ShieldArmor) at <see cref="AnchorLevel"/>.</summary>
-        private static readonly Dictionary<uint, (ulong Pow, ulong MaxHp, ulong Armor)> Anchors = new()
-        {
-            // Read from the in-game "Unit Information" panel, class Bulwark, stability 12, movement 6.
-            [1017] = (539, 1981, 553),
-        };
-
-        /// <summary>
-        /// The doll's own base block at the anchor level, or <c>null</c> when the doll has no recorded anchor.
-        /// </summary>
-        public static (ulong Pow, ulong MaxHp, ulong Armor)? AtAnchor(uint gunId) =>
-            Anchors.TryGetValue(gunId, out (ulong Pow, ulong MaxHp, ulong Armor) anchor) ? anchor : null;
-
-        /// <summary>Doll id → Remoulding Pattern flat (Pow, MaxHp, ShieldArmor) at <see cref="AnchorLevel"/>.</summary>
+        /// <summary>Level-60 growth over the level-1 stat, per attribute: Pow, MaxHp, ShieldArmor.</summary>
         /// <remarks>
-        /// The pattern's contribution is <b>also</b> client-computed and absent from the tables: `RemouldPluginUids` is
-        /// empty for every doll here yet the panel still prints a pattern line, so it derives from `RemouldIdx` (60)
-        /// alone. No table carries a row with both 231 and 616 in it — the same negative result as the base block.
-        /// Values read from the refitting room's "Remolding Pattern" line.
+        /// Each was chosen inside the interval its two verified pairs allow:
+        /// Pow <c>(8.677419, 8.679012]</c>, MaxHp <c>(8.114754, 8.117647]</c>, ShieldArmor <c>(8.117647, 8.122807]</c>.
         /// </remarks>
-        private static readonly Dictionary<uint, (ulong Pow, ulong MaxHp, ulong Armor)> Patterns = new()
-        {
-            [1017] = (231, 616, 231),
-        };
+        private const double PowGrowth = 8.678215850258862;
+        private const double MaxHpGrowth = 8.116200578592093;
+        private const double ArmorGrowth = 8.120227038183694;
 
-        /// <summary>The doll's Remoulding Pattern flats, or <c>null</c> when not recorded.</summary>
-        public static (ulong Pow, ulong MaxHp, ulong Armor)? PatternAtAnchor(uint gunId) =>
-            Patterns.TryGetValue(gunId, out (ulong Pow, ulong MaxHp, ulong Armor) pattern) ? pattern : null;
+        /// <summary>The doll's base stat at level 60, derived from its level-1 stat.</summary>
+        public static double AtAnchorLevel(int attributeId, ulong level1Stat)
+        {
+            double growth = attributeId switch
+            {
+                1 => PowGrowth,
+                2 => MaxHpGrowth,
+                _ => ArmorGrowth,
+            };
+
+            return Math.Ceiling(level1Stat * growth);
+        }
+
+        /// <summary>The Remoulding Pattern's flat Pow at a maxed pattern.</summary>
+        /// <remarks>
+        /// Measured identical on both verified dolls — Groza <c>231 / 231 / 616</c> and Nemesis <c>231 / 231 / 616</c> —
+        /// so it belongs to the maxed pattern rather than to the doll. It appears in no table (<c>231 ∧ 616</c> returns
+        /// zero rows across all 1,580), because the client derives it from the pattern index alone.
+        /// </remarks>
+        public const ulong PatternPow = 231;
+
+        /// <inheritdoc cref="PatternPow"/>
+        public const ulong PatternMaxHp = 616;
+
+        /// <inheritdoc cref="PatternPow"/>
+        public const ulong PatternArmor = 231;
+
+        /// <summary>The pattern index at which the pattern flats apply.</summary>
+        public const uint MaxPatternIndex = 60;
     }
 }

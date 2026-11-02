@@ -330,11 +330,22 @@ namespace NTRSimulator.GameServer.Handlers
             // of its own — Groza's four tiers sum to 77 / 306 / 113, which is exactly what the panel prints.
             (ulong Pow, ulong MaxHp, ulong Armor) love = LoveFlats(gun);
 
+            // P402: the pattern flats belong to a MAXED pattern (RemouldIdx 60), not to the doll — both verified dolls
+            // print 231 / 231 / 616 and one of them carries no plugins at all.
+            (ulong Pow, ulong MaxHp, ulong Armor) pattern = gun.RemouldIdx >= GunBaseStats.MaxPatternIndex
+                ? (GunBaseStats.PatternPow, GunBaseStats.PatternMaxHp, GunBaseStats.PatternArmor)
+                : (0UL, 0UL, 0UL);
+
             Dictionary<int, ulong> percents = [];
             foreach (int attributeId in PercentAttributes)
             {
+                // P402: the helix's 12 % global only applies to a doll that actually has an active helix. Nemesis
+                // (1008, empty TalentTree) prints Attack/Defense/Health Boost of 5 % — Covenant alone — while Groza
+                // (complete helix) prints 17 / 17 / 27. Adding it unconditionally inflated every doll by 12 %.
+                ulong helixGlobal = gun.TalentTree.Count > 0 ? HelixGlobalPercent : 0UL;
+
                 percents[attributeId] = PercentBaseline
-                    + HelixGlobalPercent
+                    + helixGlobal
                     + keyBonuses.GetValueOrDefault(attributeId)
                     + attributeId switch
                     {
@@ -351,25 +362,13 @@ namespace NTRSimulator.GameServer.Handlers
 
                 if (attributeId is 1 or 2 or 4)
                 {
-                    // P398: the doll's own base block is data, not `level-1 × curve`. When an anchor is recorded we
-                    // scale THAT (by the same curve ratio, so other levels stay consistent); otherwise fall back to
-                    // the level-1 row. See GunBaseStats for why no table carries these numbers.
-                    double scaled;
-                    (ulong Pow, ulong MaxHp, ulong Armor)? anchor = GunBaseStats.AtAnchor(gunId);
+                    // P402: the base block is `level-1 stat × growth[stat]` (GunBaseStats), then scaled by the level
+                    // curve's RATIO so any level stays consistent. This replaces both the bare `level-1 × curve`
+                    // (which was ~25 % low at 60) and the single-doll anchor.
+                    double atAnchor = GunBaseStats.AtAnchorLevel(attributeId, value);
+                    double ratio = levelFactor / LevelFactor(GunBaseStats.AnchorLevel);
 
-                    if (anchor is { } baseBlock)
-                    {
-                        ulong atAnchor = attributeId switch { 1 => baseBlock.Pow, 2 => baseBlock.MaxHp, _ => baseBlock.Armor };
-                        double ratio = levelFactor / LevelFactor(GunBaseStats.AnchorLevel);
-
-                        scaled = Math.Ceiling(atAnchor * ratio);
-                    }
-                    else
-                    {
-                        scaled = Math.Ceiling(value * levelFactor);
-                    }
-
-                    (ulong Pow, ulong MaxHp, ulong Armor) pattern = GunBaseStats.PatternAtAnchor(gunId) ?? (0, 0, 0);
+                    double scaled = Math.Ceiling(atAnchor * ratio);
 
                     scaled += attributeId switch
                     {
@@ -420,7 +419,7 @@ namespace NTRSimulator.GameServer.Handlers
                 uid, gunId, gun.Level,
                 finalValues.GetValueOrDefault(1), finalValues.GetValueOrDefault(2), finalValues.GetValueOrDefault(4),
                 finalValues.GetValueOrDefault(29), finalValues.GetValueOrDefault(30), finalValues.GetValueOrDefault(33),
-                helix.Pow, love.Pow, GunBaseStats.PatternAtAnchor(gunId)?.Pow ?? 0, WeaponAttack(uid, gunId),
+                helix.Pow, love.Pow, pattern.Pow, WeaponAttack(uid, gunId),
                 string.Join(" ", finalValues.OrderBy(pair => pair.Key).Select(pair => $"{pair.Key}:{pair.Value}")));
 
             return Concat(entries.ToArray());

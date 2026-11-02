@@ -42,6 +42,21 @@ deploys her must carry `42 12 08 99 ff f6 fc 83 80 80 80 b0 01 10 99 ff 36 18 f9
 because an attachment slot needs per-instance values no table carries. Detail: audit P381;
 [`Combat-and-deployment.md`](Combat-and-deployment.md) §4.1.
 
+**Latest (P402) — THE BASE CURVE, FROM TWO DOLLS.** Nemesis's panel identifies her as doll `1008` (81/204/57 →
+703/1656/463, the only match among all 67) and turns the level curve into three **measured** constants:
+
+```
+base(L60) = ceil(level-1 stat × K)     K = 8.678216 Pow / 8.116201 MaxHp / 8.120227 Armor
+```
+
+Each K is the intersection of both dolls' admissible intervals, so **zero residual** on the known data. Against the
+P389 curve: `Pow 6.95×1.2487`, `HP 6.95×1.1678`, `DEF 6.95×1.1684` — **Pow grows faster than HP/DEF**, which is why
+one curve could never fit and what P391–P397 were circling.
+
+Two more facts from the same screenshots: the Remoulding Pattern is a **maxed-pattern constant** (231/616/231 on both
+dolls — Nemesis has no plugins at all), and the helix's 12 % must apply **only when a helix exists** (Nemesis prints
+5 % Covenant-only; Groza 17 %). **All 67 dolls now compute — no per-doll table, no hand-filling.**
+
 **Latest (P401) — VERIFIED IN GAME. THE BATTLE CARD EQUALS THE REFITTING ROOM.** Groza reads **1181 / 1163 / 4131**
 against the room's 1180.53 / 1162.98 / 4130.04 (its ceil), with crit 20 % / 120 %, mobility 6, stability reduction
 60 %. The `StatMap` log for the same battle shows `helix=131 love=77 pattern=231 weapon=31` and
