@@ -15,9 +15,9 @@ both copies are kept, because both were written.
 | [`03-phases-100-149.md`](03-phases-100-149.md) | 100–149 | 42 |
 | [`04-phases-150-199.md`](04-phases-150-199.md) | 150–176 | 23 |
 | [`05-phases-200-240.md`](05-phases-200-240.md) | 205–240 | 24 |
-| [`06-phases-241-332.md`](06-phases-241-332.md) | 241–382 | 134 |
+| [`06-phases-241-332.md`](06-phases-241-332.md) | 241–383 | 135 |
 
-Total: **308 chapter headings** across the six era files — 50 + 35 + 42 + 23 + 24 + 134, counted with `grep -cE '^#{1,2} Phase '`. Recounted 2026-11-02 at Phase 382.
+Total: **309 chapter headings** across the six era files — 50 + 35 + 42 + 23 + 24 + 135, counted with `grep -cE '^#{1,2} Phase '`. Recounted 2026-11-02 at Phase 383.
 `grep -cE '^#{1,2} Phase '` and recounted 2026-11-01 at Phase 373. The counts include the duplicate-numbered chapters (19,
 108, 110, 165), because both copies were written, which is why they exceed the number of distinct phase numbers. The `06`
 file mixes `#` and `##` chapter headings (everything from Phase 358 on is `#`), so a `^## (Phase|Phases)` count reads
@@ -357,6 +357,7 @@ file mixes `#` and `##` chapter headings (everything from Phase 358 on is `#`), 
 | **380** | **Combat blocker 1: the 3.0 camp record (13-entry `f30` with four attachment slots, `f41` gone, `f3` from `GunBirthPoints`) — and the stat source that does not exist, so the 27-entry `f22` was NOT faked; §7 same-day correction: the `f3` slice carried the separator colon and emptied the battle** | **7927** |
 | **381** | **Combat blocker 2: only one of the camp record's three equipment arrays can be honest — `f30.f8` universal keys wired from `PublicTalentSkillItems` (`{uid, keyId, dollId}`), while `f6`'s retail ids belong to no key family and `f9` needs per-instance values no table carries** | **8101** |
 | **382** | **Blocker 2: the battle panel reads `f22` verbatim while the refitting room computes its own numbers — the Common key's rows decode as `attr << 8 | level` and are applied to crit rate/crit damage (+0.5 % per level); attrs 29/30 are that key's other two rows and stay unapplied** | **8212** |
+| **383** | **Every `f22` id now has a name: `ClientInspect --consts` reads `ProtoObject.Property` (127 ids) out of the client's metadata — `29/30/33` are Pow %/MaxHp %/ShieldArmor %, `87-91` elemental mastery, `203-223` the doll's class block; `29/30/33` wired with their measured 50 baseline** | **8312** |
 *Every line number above was recomputed from the headings at Phase 380 (2026-11-02), in code:
 nine `06`-era rows had drifted by 4–8 lines and P372 by one. Re-run the same recompute after inserting a chapter —
 never hand-edit these numbers.*

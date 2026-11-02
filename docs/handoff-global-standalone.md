@@ -5,10 +5,10 @@
 > 2026-10-29). Claims below written before P241 remain *2.7-era* where they describe message shapes or in-game
 > behaviour; re-verify ids against the running build rather than trusting the phrasing.
 
-Last updated: 2026-11-02 (after Phase 382 — **combat blocker 2, second step**: the universal key's stats are now
-added to the camp record's `f22`, because the battle panel prints that map verbatim while the refitting room
-computes its own numbers. Blocker 1 landed in P380: `f30` is 13 sub-fields, `f41` gone, `f3` from
-`GunBirthPoints`, and the 27-entry stat map was **not** faked because its source does not exist. The combat hub is
+Last updated: 2026-11-02 (after Phase 383 — **every combat stat attribute is now named**: the client's own
+`ProtoObject.Property` enum (127 ids) reads out of metadata with `ClientInspect --consts`, and `29/30/33`
+(Pow %/MaxHp %/ShieldArmor %) are wired. P382 added the universal key's stats to `f22`; blocker 1 landed in P380
+with the camp record at 3.0's shape. The combat hub is
 [`Combat-and-deployment.md`](Combat-and-deployment.md) — read it first for anything in the battle path.
 Subsystem pages: [`remoulding.md`](remoulding.md), [`affinity.md`](affinity.md), [`dorm.md`](dorm.md),
 [`gacha-and-banners.md`](gacha-and-banners.md), [`key-evolution.md`](key-evolution.md)).
@@ -39,6 +39,14 @@ deploys her must carry `42 12 08 99 ff f6 fc 83 80 80 80 b0 01 10 99 ff 36 18 f9
 `f6` stays empty because retail's ids there (`985302`/`985101`/`995101`) are in **no** key family, and `f9`
 because an attachment slot needs per-instance values no table carries. Detail: audit P381;
 [`Combat-and-deployment.md`](Combat-and-deployment.md) §4.1.
+
+**Latest (P383): every `f22` attribute has a name.** `tools/ClientInspect` gained `--consts`, which prints a
+type's literal fields, and the client's `ProtoObject.Property` enum (127 ids) came out of metadata in one
+command — so `29/30/33` are `PowPercent` / `MaxHpPercent` / `ShieldArmorPercent`, `87–91` is elemental mastery,
+and the "one family per doll" block (`201–224`) is the doll's **class** block, not elements. `29/30/33` are now
+sent with their measured baseline of 50 (5.0 %), plus the key's rows. The open question this answers in game:
+**does the panel apply percentages, or print the flat stats alone?** Detail: audit P383;
+[`Combat-and-deployment.md`](Combat-and-deployment.md) §4.2.
 
 **Latest (P382): the key's stats now ride in `f22`.** Sending the key in `f30.f8` was necessary but not
 sufficient — with it present the battle panel still printed **120.0 %** crit damage while the refitting room

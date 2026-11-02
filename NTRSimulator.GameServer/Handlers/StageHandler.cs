@@ -344,8 +344,27 @@ namespace NTRSimulator.GameServer.Handlers
                 entries.Add(LenDelim(1, Concat(VarintField(1, (ulong)attributeId), VarintField(2, value))));
             }
 
+            // P383: the percentage attributes were missing from this map entirely. `ProtoObject.Property`
+            // names them — 29 PowPercent, 30 MaxHpPercent, 33 ShieldArmorPercent — and retail sends all three on
+            // every unit. 50 = 5.0 % is the value on all six unequipped captured units, and a universal key's
+            // rows add to 29/30 (which is why the class is named `KeyPercentBonuses`).
+            foreach (int attributeId in PercentAttributes)
+            {
+                ulong value = PercentBaseline + keyBonuses.GetValueOrDefault(attributeId);
+                entries.Add(LenDelim(1, Concat(VarintField(1, (ulong)attributeId), VarintField(2, value))));
+            }
+
             return Concat(entries.ToArray());
         }
+
+        /// <summary>The percentage attributes this map carries, by their `ProtoObject.Property` ids.</summary>
+        private static readonly int[] PercentAttributes = [29, 30, 33];
+
+        /// <summary>
+        /// Baseline for those percentages: 50 = 5.0 %, the value on every unequipped captured unit
+        /// (`steam3.0-5388-lowlevel-battle` units 0-4). A doll's equipment is added on top.
+        /// </summary>
+        private const ulong PercentBaseline = 50;
 
         /// <summary>
         /// The universal/common keys' chosen stat rows, in the units f22 uses (tenths of a percent).
@@ -362,10 +381,10 @@ namespace NTRSimulator.GameServer.Handlers
         /// the operator reports the refitting room showing for this key.
         /// </para>
         /// <para>
-        /// Only the percentage attributes this server emits are applied: **9 (crit rate)** and
-        /// **10 (critical damage)**. The same key's other two rows target attributes 29 and 30, which are not in
-        /// <see cref="StatFields"/> at all — their base values are unidentified, so those rows are left alone
-        /// rather than guessed.
+        /// Only the percentage attributes are applied: **9 (crit rate)**, **10 (critical damage)**,
+        /// **29 (Pow %)**, **30 (MaxHp %)** and **33 (ShieldArmor %)** — every one of them named by the client's
+        /// own `ProtoObject.Property` enum (P383, read with `ClientInspect --consts`). A key row can target any
+        /// of the other 122 ids, but this map only carries those five plus the flat stats from `PropertyData`.
         /// </para>
         /// </remarks>
         private static Dictionary<int, ulong> KeyPercentBonuses(GunEntity gun)
@@ -386,7 +405,7 @@ namespace NTRSimulator.GameServer.Handlers
                     int attributeId = word >> 8;
                     int rowLevel = word & 0xFF;
 
-                    if (rowLevel == 0 || attributeId is not (9 or 10)) continue;
+                    if (rowLevel == 0 || attributeId is not (9 or 10 or 29 or 30 or 33)) continue;
 
                     bonuses[attributeId] = bonuses.GetValueOrDefault(attributeId) + (ulong)(rowLevel * 5);
                 }

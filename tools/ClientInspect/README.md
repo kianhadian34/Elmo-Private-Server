@@ -44,6 +44,12 @@ Metadata is **not** protected — type names, member names, field/method/propert
 plain. `--sig` therefore works even where every body is unreadable, which is enough to find a class by the types it
 holds or passes (e.g. a UI class whose fields are `List<SomeTableRow>`).
 
+`--consts <type>` prints a type's **literal fields** as `value  name`. This is how the game's stat enum was read
+(P383): `ProtoObject.Property` holds 127 `*FieldNumber` constants whose values are the `f22` attribute ids, so
+`--consts "ProtoObject.Property"` yields the complete `Pow = 1 / MaxHp = 2 / … / PowPercent = 29 / …` map. Constant
+rows survive in metadata even when every method body is packed, which makes a type full of literals the one thing
+this client will always tell you.
+
 The one thing metadata cannot do is say *which* class contains a given instruction, because that requires reading
 bodies. Anything below 「which method decides X?」 needs runtime instrumentation.
 

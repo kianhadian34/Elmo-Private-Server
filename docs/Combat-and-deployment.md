@@ -170,31 +170,39 @@ entries are not the same thing as none.
 
 ### 4.2 `f22` — the stat map, 26–27 entries
 
-Attribute ids observed across five low-level units and four level-60 units `[VERIFIED-EXTERNAL]`:
+Attribute ids observed across five low-level units and four level-60 units `[VERIFIED-EXTERNAL]`, and **every one
+of them is now named** by the client's own `ProtoObject.Property` enum (127 ids, read with
+`ClientInspect --consts`, P383):
 
 ```
-1, 2, 4, 6, 8, 9, 10, 15, 24, 29, 30, 33, 55, 56, 57, 71, 77, 87, 88, 89, 90, 91, 301
- + one per-doll elemental family: 203/211/219 · 205/213/221 · 207/215/223
+1, 2, 4, 6, 8, 9, 10, 15, 24, 29, 30, 33, 55, 56, 57, 71, 77, 87..91, 301
+ + one per-class family: 201/209/217 Guard · 203/211/219 Scout · 205/213/221 Assist · 207/215/223 Suppress
  + 314 on one doll only
 ```
 
-| Group | Values | Reading |
+| Group | Values | Ids |
 |---|---|---|
-| `6, 8, 9, 10, 15, 24, 55, 56, 57, 71, 77` | match `PropertyData` **exactly** | mapped, proven |
-| `1, 2, 4` (Pow / MaxHp / ShieldArmor) | **5–7× the doll's `PropertyData` row** | **unexplained — see §6** |
-| `29, 30, 33` | 50 in **every** sample | constant, meaning unknown |
-| `87, 88, 89, 90, 91, 301` | 300 in **every** sample | constant, meaning unknown |
-| `203…223` family | varies per doll | per-doll, unattributed |
-| `314` | 6 on one doll | per-doll, unattributed |
+| flat stats matching `PropertyData` **exactly** | `6, 8, 9, 10, 15, 24, 55, 56, 57, 71, 77` | mapped, proven |
+| `1, 2, 4` | Pow / MaxHp / ShieldArmor — **5–7× the doll's `PropertyData` row** | mapped, **scale unexplained — see §6** |
+| `29, 30, 33` | `PowPercent` · `MaxHpPercent` · `ShieldArmorPercent` — 50 = 5.0 % | **wired in P383** (baseline 50 + key rows) |
+| `87–91`, `301` | `DevelopPropertyMastery{Fire,Electric,Ice,Poison,Water}` · `MasteryAllElement` — 300 each | named, not yet sent |
+| `201…224` | per-class Pow / MaxHp / ShieldArmor — `Guard 201/209/217`, `Scout 203/211/219`, `Assist 205/213/221`, `Suppress 207/215/223`, each with a `1` variant | named; per-doll values, source not identified |
+| `225–227` | `AllAddPow` / `AllAddMaxHp` / `AllAddShieldArmor` | not seen in the captures |
+| `314` | `MaxSpecialEnergy` — one doll only | named |
+
+**Correction to the earlier reading of this table:** `203/211/219` etc. are **not** an elemental family — they
+are the doll's **class** block, which is why each doll carries exactly one of the four.
 
 ### 4.3 `f23` — a mirror of four stats, in a second id namespace
 
 Present on **every** retail unit, 26 bytes, 4 entries — serialised as a map, so entry **order varies**
 between units: `{101, 102, 103, 105}` with values that equal `f22`'s `{2, 6, 8, …}` for the same doll.
-`Property` enum: `Hp = 101`, `Ap = 102`, `WillValue = 103` `[VERIFIED-EXTERNAL]` audit `01:418`.
+`ProtoObject.InheritProperty` names all four `[VERIFIED-EXTERNAL]` (P383): `Hp = 101`, `Ap = 102`,
+`WillValue = 103`, `ShieldHp = 104`, `Potential = 105` — so `105` is **Potential**, not an unknown.
 
 The emulator sends `f23` **empty**, and that is measured-safe (dolls deploy and display) but it is not what
-retail sends. Filling it needs `105` attributed first — do not guess it.
+retail sends. The ids are now attributable, so filling it is a decode-and-write job rather than a guess — but
+its `Potential` entry needs a value source before it can be written.
 
 ### 4.4 `f24` — the unit index, and `f3`
 
@@ -229,7 +237,7 @@ to break a spawn.
 | `f30.f11` | f1 score, f2 weapon, f3, f6, **4× f8** | f1 = 1, f2 weapon, f3, f6, 4× f8 | only the score differs |
 | `f62` | = `f30.f11.f1`, a per-doll score | `1`, from the same constant | open (§6) |
 | `f41` | **removed in 3.0** | removed | **fixed in P380** |
-| `f22` | 26–27 entries | **14** | open (§6) |
+| `f22` | 26–27 entries | **17** — the 14 flat stats plus `29/30/33` | improved in P383, still short |
 | `f23` | 4 entries | empty | open |
 | `f52`, `f59`, `f60` | only when keys / affinity key are equipped | always `[0]` | blocker 2 |
 | `f51` | conditional (helix mask) | absent | blocker 2 |
@@ -344,12 +352,14 @@ carry `ccc = 7` overall.
 1. **The 3.0 stat scale is unknown.** Three searches negative (§6). Next action: capture one retail doll at
    **two levels** and diff `f22` for attributes 1/2/4 — that gives the per-level increment directly. The
    account needed is a Haoplay retail account that can level a doll.
-2. **13 unattributed `f22` ids.** Next action: attribute `105` (the `f23` mirror), then read the client's
-   `Property` enum for 29/30/33/87–91/301 — 101 of the ids are already enumerated in
-   `audit/01:415-422`, so extend that list rather than guessing.
+2. **The 13 extra ids are named (P383), not all applied.** `29/30/33` are wired; elemental mastery `87–91`/`301`
+   (constant 300) and the per-class block `201–224` are named but unsent. Next action for the class block: find
+   which table carries a per-doll `ScoutPow`/`AssistPow`-style value — `GunData` and the preset group are the
+   candidates.
 3. **`f62` / `f30.f11.f1`** is a computed per-doll score. Next action: find the formula or accept `1`
    (current, never observed to matter).
-4. **`f23`** is sent empty. Safe, not retail. Blocked on item 2.
+4. **`f23`** is sent empty. Its four ids are now named (`InheritProperty` 101/102/103/105), so the blocker is
+   no longer identification — it is a value source for `Potential` (105).
 5. **`f30.f8` is wired (P381); `f6` and `f9` are not.** `f6`'s retail ids are in no key family, so there is
    nothing to project. An attachment slot needs per-instance values (`f1` slot id, `f3`, `f4`, `f5`, `f7`) that
    no table row carries — next action: decode `f9` against a capture where the *same* attachment is equipped
@@ -404,6 +414,7 @@ carry `ccc = 7` overall.
 | **P380 correction** | `f3` sliced with a leading separator colon (`:(0.0, 90.0, 0.0)`, 17 B) — the client accepted it and spawned **no dolls**; slice fixed, plus a guard that rejects a malformed position | regression found in game, fixed same day |
 | **P381** | `f30.f8` filled from the doll's universal/common key ring (`{uid, keyId, dollId}`); `f6`/`f9` left empty with the reason recorded; the four key families mapped (`TalentKeyData.f2`) | structural, prediction stated before the test |
 | **P382** | the key's `KeyStates` rows decoded (`attr << 8 \| level`) and applied to crit rate / crit damage in `f22`, because the battle panel prints the map verbatim | **verified in game — 125.0 % crit damage, `f22 = 1250`** |
+| **P383** | `ClientInspect --consts` reads the client's `ProtoObject.Property` enum (127 ids) — every `f22` id is now named; `29/30/33` (Pow %, MaxHp %, ShieldArmor %) wired with their measured 50 baseline | payload pending; panel test in flight |
 
 ---
 

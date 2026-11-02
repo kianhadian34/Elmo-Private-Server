@@ -48,6 +48,7 @@ public static class Program
         string? dumpType = null;
         bool xorProbe = false;
         List<string> signatureTypes = [];
+        string? constsType = null;
 
         for (int i = 0; i < args.Length; i++)
         {
@@ -61,6 +62,7 @@ public static class Program
                 case "--dump-type" when i + 1 < args.Length: dumpType = args[++i]; break;
                 case "--xor-probe": xorProbe = true; break;
                 case "--sig" when i + 1 < args.Length: signatureTypes.Add(args[++i]); break;
+                case "--consts" when i + 1 < args.Length: constsType = args[++i]; break;
                 case "-h":
                 case "--help":
                     PrintUsage();
@@ -72,7 +74,7 @@ public static class Program
             }
         }
 
-        if (assemblyPath is null || (!xorProbe && dumpType is null && signatureTypes.Count == 0 && wantedTypes.Count == 0 && wantedStrings.Count == 0 && wantedInts.Count == 0))
+        if (assemblyPath is null || (!xorProbe && dumpType is null && constsType is null && signatureTypes.Count == 0 && wantedTypes.Count == 0 && wantedStrings.Count == 0 && wantedInts.Count == 0))
         {
             PrintUsage();
             return 2;
@@ -94,6 +96,12 @@ public static class Program
         using PEReader pe = new(stream);
 
         MetadataReader md = pe.GetMetadataReader();
+
+        if (constsType is not null)
+        {
+            DumpConstants(md, constsType);
+            return 0;
+        }
 
         if (dumpType is not null)
         {
@@ -446,6 +454,74 @@ public static class Program
     }
 
     /// <summary>
+    /// Prints every literal field of a type as `value  name`, sorted by value.
+    /// </summary>
+    /// <remarks>
+    /// Added in P383 for the client's `Property` type: it holds 103 `*FieldNumber` constants whose **values**
+    /// are the f22 attribute ids (`PowFieldNumber = 1`, `MaxHpFieldNumber = 2`, …). Nothing else in the tool
+    /// could read them — `--dump-type` prints method bodies, and the names alone do not carry the numbers.
+    /// </remarks>
+    private static void DumpConstants(MetadataReader md, string typeFilter)
+    {
+        int matched = 0;
+
+        foreach (TypeDefinitionHandle typeHandle in md.TypeDefinitions)
+        {
+            string typeName = FullName(md, typeHandle);
+
+            if (!typeName.Contains(typeFilter, StringComparison.Ordinal)) continue;
+
+            TypeDefinition type = md.GetTypeDefinition(typeHandle);
+            List<(string Name, long Value)> rows = [];
+
+            foreach (FieldDefinitionHandle fieldHandle in type.GetFields())
+            {
+                FieldDefinition field = md.GetFieldDefinition(fieldHandle);
+                ConstantHandle constantHandle = field.GetDefaultValue();
+
+                if (constantHandle.IsNil) continue;
+
+                rows.Add((md.GetString(field.Name), ReadConstant(md, md.GetConstant(constantHandle))));
+            }
+
+            if (rows.Count == 0) continue;
+
+            matched++;
+            Console.WriteLine($"== {typeName}  ({rows.Count} literal field(s))");
+
+            foreach ((string name, long value) in rows.OrderBy(row => row.Value).ThenBy(row => row.Name))
+            {
+                Console.WriteLine($"   {value,6}  {name}");
+            }
+
+            Console.WriteLine();
+        }
+
+        if (matched == 0)
+        {
+            Console.WriteLine($"(no type matching '{typeFilter}' declares literal fields)");
+        }
+    }
+
+    private static long ReadConstant(MetadataReader md, Constant constant)
+    {
+        BlobReader reader = md.GetBlobReader(constant.Value);
+
+        return constant.TypeCode switch
+        {
+            ConstantTypeCode.SByte => reader.ReadSByte(),
+            ConstantTypeCode.Byte => reader.ReadByte(),
+            ConstantTypeCode.Int16 => reader.ReadInt16(),
+            ConstantTypeCode.UInt16 => reader.ReadUInt16(),
+            ConstantTypeCode.Int32 => reader.ReadInt32(),
+            ConstantTypeCode.UInt32 => reader.ReadUInt32(),
+            ConstantTypeCode.Int64 => reader.ReadInt64(),
+            ConstantTypeCode.UInt64 => (long)reader.ReadUInt64(),
+            _ => 0,
+        };
+    }
+
+    /// <summary>
     /// Prints the first bytes of every method body of one type, so a packed/encrypted body is obvious: real IL
     /// starts with a small opcode (0x00..0x2A, 0x72 for ldstr, 0x28 for call) and follows a readable pattern,
     /// while an encrypted body looks like noise.
@@ -729,6 +805,7 @@ public static class Program
               --dump-type <name>  print the raw bytes of every method body of one type
               --xor-probe         find the single-byte XOR key the client masks method bodies with
               --sig <name>        find types whose fields/methods/properties mention a type (works on packed bodies)
+              --consts <name>     print every literal field of a matching type as `value  name`
             """);
     }
 
