@@ -178,6 +178,14 @@ retail sends. Filling it needs `105` attributed first — do not guess it.
 captured units against stage `80970`'s own f3 string: point `1310742` → `(0.0, 90.0, 0.0)`, `1638420` and
 `1441812` → `(0.0, 0.0, 0.0)`. `[VERIFIED-EXTERNAL]`
 
+> **`f3` is the one field that empties a battle while being accepted on the wire.** The table entry reads
+> `1310745:(0.0, 90.0, 0.0)::false`, so the index of `(` sits *after* the separator `:`. Slicing from
+> `open - 1` prepends the colon and sends `:(0.0, 90.0, 0.0)` — 17 bytes where retail sends 16. The client
+> **takes the message** (one `CS_StageInto`, no retries, no exception anywhere) and then places nothing: the
+> battle loads with no dolls, exactly the P162 symptom. Found in P380's first build by decoding our own
+> `StageInto raw:` hex against the fixture; fixed the same day. Do not slice a table string to build this
+> field — assert the result starts with `(` and ends with `)` before it reaches the wire.
+
 `f24` is **not** array order. In the level-60 capture it reads 1,2,3,4 in array order; in the low-level
 capture the same array reads 3,4,5,2,1. It does not match the point's index in `GunBirthPoints` either
 (those would be 2,4,6,7,8). `[UNKNOWN]` — the emulator writes array order and that has never been observed
@@ -317,6 +325,9 @@ carry `ccc = 7` overall.
 - Hand-editing `protos/GF2_deobfuscated.proto` with `GoogIeProtobufOverwriteProtos=true`.
 - Adding `f11 auto` / `f21 formation_id` to a manual fight — P273 recommended it, P274 disproved it.
 - Populating `f23` from a guess, or adding `f22` attributes whose values cannot be sourced.
+- **Building the unit's `f3` position by slicing the `GunBirthPoints` entry.** The colon is the trap: a
+  17-byte `:(0.0, 90.0, 0.0)` is accepted on the wire and spawns nothing (P380's first build). It cannot be
+  caught by "did the client retry" — it never retries.
 - Searching the client tables for a stored per-level combat curve: the rows exist
   (`PropertyData` `1101<level>`) but they are not the battle values.
 
@@ -335,6 +346,7 @@ carry `ccc = 7` overall.
 | P286–P305 | stage-record persistence, objective bitmask, first-clear rewards | in game |
 | P326–P340 | Target Study ladder and drops, `CS_Raid` | in game |
 | **P380** | `f30` rebuilt to the 3.0 shape, `f41` removed, `f62` = `f11.f1`, `f3` from `GunBirthPoints`; `gf2cap dump --raw` added | **`f30` 46/47 bytes identical to retail**; wire unverified |
+| **P380 correction** | `f3` sliced with a leading separator colon (`:(0.0, 90.0, 0.0)`, 17 B) — the client accepted it and spawned **no dolls**; slice fixed, plus a guard that rejects a malformed position | regression found in game, fixed same day |
 
 ---
 

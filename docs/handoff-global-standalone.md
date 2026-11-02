@@ -40,6 +40,14 @@ the doll's `PropertyData` row — **no row in 150,483 `PropertyData` rows carrie
 **Do not widen `StatFields` to 27 by filling constants.** The 12 constant-looking ids
 (`29/30/33` = 50, `87–91`/`301` = 300) are observed, not understood; they were deliberately left out.
 
+> **Correction, same day (P380 §7).** The first build of this phase stopped the dolls deploying. The unit's
+> `f3` position was sliced from one character too early and went out as `:(0.0, 90.0, 0.0)` (17 B where retail
+> sends 16). The client **accepted** the message — one request, one reply, **no retries, no exception** — and
+> placed nothing. That is a **third rejection mode**: parse failure retries, an unresolved instance reference
+> hangs, and this one is silent. Only a **value-level** diff of our own `StageInto raw:` hex against a fixture
+> catches it, so run one for every change in this path. Fixed, plus a guard that refuses a coordinate which
+> does not start with `(` and end with `)`.
+
 ## Resume here — 2026-11-02 (P380, combat blocker 1)
 
 **Read order for this workstream:** this block → [`Combat-and-deployment.md`](Combat-and-deployment.md) →

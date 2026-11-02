@@ -537,9 +537,23 @@ namespace NTRSimulator.GameServer.Handlers
 
                 int open = entry.IndexOf('(', colon + 1);
                 int close = open > 0 ? entry.IndexOf(')', open + 1) : -1;
+
+                // `open` already points AT the '('. Slicing from `open - 1` includes the separator colon and
+                // sends `:(0.0, 90.0, 0.0)` — 17 bytes where retail sends 16 — which the client accepts as a
+                // message but cannot place a unit with, so the battle loads with no dolls (P380 regression,
+                // caught by decoding our own `StageInto raw:` against the fixture).
                 string coordinate = open > 0 && close > open
-                    ? entry[(open - 1)..(close + 1)]   // include the parentheses, as retail sends them
+                    ? entry[open..(close + 1)]
                     : "(0.0, 0.0, 0.0)";
+
+                // Never let a malformed position reach the wire: the client parses this string to place the
+                // unit, and a bad one fails silently — the whole camp simply does not spawn.
+                if (coordinate.Length < 2 || coordinate[0] != '(' || coordinate[^1] != ')')
+                {
+                    Serilog.Log.Warning("GunBirthPoints: unparsable coordinate '{Entry}' for point {Point}; using origin",
+                        entry, point);
+                    coordinate = "(0.0, 0.0, 0.0)";
+                }
 
                 points.Add((point, coordinate));
             }

@@ -354,7 +354,8 @@ file mixes `#` and `##` chapter headings (everything from Phase 358 on is `#`), 
 | **377** | **Universal key evolution: the `locked` word is three 16-bit row states — store and echo, never parse; verified in game across a relog** | **7740** |
 | **378** | **Growth Data flowers: real retail capture (430 entries, 375 variants, 2-3 rolls) and the tile number is an attribute total, not a rarity — 4-rated set ships, verified in game** | **7820** |
 | **379** | **Banners: patch the client's windows (a floor, not an offset), then dedupe reruns on `f30`/`f29` — 8 live to 194, then 90 — verified in game; chapter backfilled at P380** | **7891** |
-| **380** | **Combat blocker 1: the 3.0 camp record (13-entry `f30` with four attachment slots, `f41` gone, `f3` from `GunBirthPoints`) — and the stat source that does not exist, so the 27-entry `f22` was NOT faked** | **7927** |
+| **380** | **Combat blocker 1: the 3.0 camp record (13-entry `f30` with four attachment slots, `f41` gone, `f3` from `GunBirthPoints`) — and the stat source that does not exist, so the 27-entry `f22` was NOT faked; §7 same-day correction: the `f3` slice carried the separator colon and emptied the battle** | **7927** |
+
 *Every line number above was recomputed from the headings at Phase 380 (2026-11-02), in code:
 nine `06`-era rows had drifted by 4–8 lines and P372 by one. Re-run the same recompute after inserting a chapter —
 never hand-edit these numbers.*
