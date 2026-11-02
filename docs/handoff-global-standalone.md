@@ -42,6 +42,12 @@ deploys her must carry `42 12 08 99 ff f6 fc 83 80 80 80 b0 01 10 99 ff 36 18 f9
 because an attachment slot needs per-instance values no table carries. Detail: audit P381;
 [`Combat-and-deployment.md`](Combat-and-deployment.md) §4.1.
 
+**Latest (P393): the percentages are sourced and exact — 17 % / 17 % / 27 %.** The operator's in-game Boost panels
+decompose to `Neural Helix 12 % + Covenant 5 %` on Attack and Defense, `Neural Helix 22 % + Covenant 5 %` on Health.
+The helix's own node rows already carry the extra +10 % MaxHp, and `PercentBaseline = 50` is the Covenant line — so a
+single new constant, `HelixGlobalPercent = 120`, reproduces all three totals exactly. Card → **694 / 2598 / 667**.
+The percentage half of the model is now exact; only the flats (affinity, remolding pattern, dispatch) remain.
+
 **Latest (P392): the stat map is multiplicative** — `ceil((base × curve + flats) × (1 + Σ%))`, per the operator. A
 contribution's percentage comes from **every** system, not only its own — which is why 131 of helix flat prints as
 252.08 and 430.9 of Basic Doll prints as 539. Solving the panel gives **99.1 % / 102.0 % / 104.2 %** for ATK/HP/DEF,

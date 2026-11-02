@@ -15,9 +15,9 @@ both copies are kept, because both were written.
 | [`03-phases-100-149.md`](03-phases-100-149.md) | 100–149 | 42 |
 | [`04-phases-150-199.md`](04-phases-150-199.md) | 150–176 | 23 |
 | [`05-phases-200-240.md`](05-phases-200-240.md) | 205–240 | 24 |
-| [`06-phases-241-332.md`](06-phases-241-332.md) | 241–392 | 144 |
+| [`06-phases-241-332.md`](06-phases-241-332.md) | 241–393 | 145 |
 
-Total: **318 chapter headings** across the six era files — 50 + 35 + 42 + 23 + 24 + 144, counted with `grep -cE '^#{1,2} Phase '`. Recounted 2026-11-02 at Phase 392.
+Total: **319 chapter headings** across the six era files — 50 + 35 + 42 + 23 + 24 + 145, counted with `grep -cE '^#{1,2} Phase '`. Recounted 2026-11-02 at Phase 393.
 `grep -cE '^#{1,2} Phase '` and recounted 2026-11-01 at Phase 373. The counts include the duplicate-numbered chapters (19,
 108, 110, 165), because both copies were written, which is why they exceed the number of distinct phase numbers. The `06`
 file mixes `#` and `##` chapter headings (everything from Phase 358 on is `#`), so a `^## (Phase|Phases)` count reads
@@ -367,6 +367,7 @@ file mixes `#` and `##` chapter headings (everything from Phase 358 on is `#`), 
 | **390** | **The curve is wired.** `LevelFactor()` reads `PropertyData[100000 + level]` and `BuildStatMap` scales attrs 1/2/4 with it, replacing the invented 5%-per-level formula: Groza 276/964/269 -> ~462/1696/473. The 1.17 residual is deliberately NOT baked in, because folding the helix's 1.12 x 1.05 into the doll's own line double-counts once the helix is projected as its own term. Build 0 errors, server 7001 up, client relaunched.** | **8921** |
 | **391** | **Helix flats projected.** Tree id = `SquadTalentGunData.SquadTalentTreeId` (Groza 1005, NOT her GunId); each stat node owns `PropertyData[8000000 + treeId*100 + nodeIndex]`, six per tree. Groza sums 131 Pow / 349 MaxHp / 97 Armor with +10% MaxHp; wired into f22 as additions on attrs 1/2/4 and 29/30/33. The panel's helix line for the SAME nodes reads 252.08/1064.44/216.28 — ratios 1.92/3.05/2.23, so the client scales per stat, not globally, and the scale is still unmodelled.** | **8974** |
 | **392** | **The stat map is multiplicative**, per the operator: `ceil((base*curve + flats) x (1 + SUM%))`. A contribution's percentage comes from EVERY system, not only its own -- which is why 131 of helix flat prints as 252.08 and 430.9 of Basic Doll prints as 539. Solving the panel for P gives 99.1% / 102.0% / 104.2% (ATK/HP/DEF), one consistent ~2.0x that the additive reading never produced. Wired. The missing ~90% must come from affinity, covenant, pattern, weapon sub-stats and dispatch as PERCENTAGES, not flats -- which is why adding flats one by one never converged.** | **9048** |
+| **393** | **The percentages are sourced and EXACT.** The operator's in-game Boost panels: Attack 17% = Helix 12% + Covenant 5%; Defense 17% = same; Health 27% = Helix 22% + Covenant 5%. The helix node rows already carry the extra +10% MaxHp, and PercentBaseline=50 IS the Covenant line -- so a single new constant, HelixGlobalPercent=120, reproduces all three totals to the hundredth. Card -> 694/2598/667. The percentage half of the model is now exact; only the flats (affinity, pattern, dispatch) remain.** | **9116** |
 *Every line number above was recomputed from the headings at Phase 380 (2026-11-02), in code:
 nine `06`-era rows had drifted by 4–8 lines and P372 by one. Re-run the same recompute after inserting a chapter —
 never hand-edit these numbers.*

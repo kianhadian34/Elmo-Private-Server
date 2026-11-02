@@ -329,6 +329,7 @@ namespace NTRSimulator.GameServer.Handlers
             foreach (int attributeId in PercentAttributes)
             {
                 percents[attributeId] = PercentBaseline
+                    + HelixGlobalPercent
                     + keyBonuses.GetValueOrDefault(attributeId)
                     + attributeId switch
                     {
@@ -371,24 +372,14 @@ namespace NTRSimulator.GameServer.Handlers
 
             // P383: the percentage attributes were missing from this map entirely. `ProtoObject.Property`
             // names them — 29 PowPercent, 30 MaxHpPercent, 33 ShieldArmorPercent — and retail sends all three on
-            // every unit. 50 = 5.0 % is the value on all six unequipped captured units, and a universal key's
-            // rows add to 29/30 (which is why the class is named `KeyPercentBonuses`).
+            // every unit. They now carry the same accumulated total that was applied above: Covenant 5 % + the
+            // helix's global 12 % + the helix node percentages (+10 % MaxHp), i.e. 17 / 27 / 17 %.
             //
-            // **Sent for parity only — P385 measured that the unit card does not apply them.** With
-            // `29:50 30:50 33:50` provably in the payload, the card still printed Attack 276 / HP 964 /
-            // Defence 269, i.e. attrs 1/2/4 verbatim. Do not expect a change here to move a displayed stat:
-            // anything that must show on the card has to be written into 1/2/4 directly.
+            // **The card does not read these — P385 measured attrs 1/2/4 printed verbatim with 29/30/33 present.**
+            // They are sent so the payload matches retail's shape; the applied value lives in 1/2/4.
             foreach (int attributeId in PercentAttributes)
             {
-                ulong value = PercentBaseline + keyBonuses.GetValueOrDefault(attributeId);
-
-                value += attributeId switch
-                {
-                    29 => helix.PowPct,
-                    30 => helix.MaxHpPct,
-                    33 => helix.ArmorPct,
-                    _ => 0UL,
-                };
+                ulong value = percents[attributeId];
 
                 entries.Add(LenDelim(1, Concat(VarintField(1, (ulong)attributeId), VarintField(2, value))));
             }
@@ -401,9 +392,31 @@ namespace NTRSimulator.GameServer.Handlers
 
         /// <summary>
         /// Baseline for those percentages: 50 = 5.0 %, the value on every unequipped captured unit
-        /// (`steam3.0-5388-lowlevel-battle` units 0-4). A doll's equipment is added on top.
+        /// (`steam3.0-5388-lowlevel-battle` units 0-4). It is the **Covenant** contribution — the operator's
+        /// "Attack/Defense/Health Boost" panels list `Covenant: 5.00 %` on all three.
         /// </summary>
         private const ulong PercentBaseline = 50;
+
+        /// <summary>
+        /// The Neural Helix's own global percentage: 120 = 12.0 % on Pow, MaxHp and ShieldArmor alike.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// Sourced from the operator's in-game "Attack Boost" / "Defense Boost" / "Health Boost" panels, which
+        /// decompose each total into exactly two lines:
+        /// </para>
+        /// <list type="bullet">
+        /// <item>Attack Boost 17.00 % = Neural Helix 12.00 % + Covenant 5.00 %</item>
+        /// <item>Defense Boost 17.00 % = Neural Helix 12.00 % + Covenant 5.00 %</item>
+        /// <item>Health Boost 27.00 % = Neural Helix 22.00 % + Covenant 5.00 %</item>
+        /// </list>
+        /// <para>
+        /// The helix's own six node rows carry `MaxHpPercent` 100 (+10 %), which is the difference between the HP
+        /// line's 22 % and the 12 % the other two get: 12 % global + 10 % from nodes = 22 %. Nothing else is needed
+        /// to reproduce all three totals.
+        /// </para>
+        /// </remarks>
+        private const ulong HelixGlobalPercent = 120;
 
         /// <summary>
         /// The universal/common keys' chosen stat rows, in the units f22 uses (tenths of a percent).
