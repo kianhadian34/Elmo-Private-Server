@@ -42,6 +42,15 @@ deploys her must carry `42 12 08 99 ff f6 fc 83 80 80 80 b0 01 10 99 ff 36 18 f9
 because an attachment slot needs per-instance values no table carries. Detail: audit P381;
 [`Combat-and-deployment.md`](Combat-and-deployment.md) §4.1.
 
+**Latest (P400) — THE HELIX INDEX BUG, found from the log and fixed.** A `StatMap` log line now prints the `f22` actually
+sent; in a live battle the card read **1367 / 1378 / 4165** while the log showed `helix=290 %HP=320` — both impossible
+under the table sums of 131 and 270. Cause: `HelixBonuses` keyed each node's `PropertyData` row with `PointId % 1000`,
+the index **within its group** (1..3), not the node's place in the tree. Tree `1005` has eight nodes with index 1 and
+three each with 2 and 3, so eight collapsed onto row `8100501` and three each onto `8100502`/`8100503` — Pow 290 not
+131, MaxHpPercent 150 not 100, and rows `8100504`–`06` never reached. The buggy mapping reproduces the log's numbers
+exactly. Fixed to the node's **ordinal** sorted by point id — the same ordering `DollTalentMask` uses. Card →
+**1181 / 4131 / 1163**, %HP → 270.
+
 **Latest (P398) — THE CHAIN CLOSES.** The Unit Information panel shows 539 / 1981 / 553 is Groza's **base stat block**,
 not a derived value. All **1,572 tables** were scanned: no row contains that triple, and no row contains the pattern's
 231 with 616 — **both are client-computed**. They are now recorded as per-doll data in

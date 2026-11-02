@@ -316,6 +316,7 @@ namespace NTRSimulator.GameServer.Handlers
             double levelFactor = LevelFactor(gun.Level);
 
             List<byte[]> entries = [];
+            Dictionary<int, ulong> finalValues = [];
             Dictionary<int, ulong> keyBonuses = KeyPercentBonuses(gun);
 
             // P392: every contribution is multiplied by the percentage total before it is added — the panel's
@@ -392,6 +393,7 @@ namespace NTRSimulator.GameServer.Handlers
                     value += keyBonus;
                 }
 
+                finalValues[attributeId] = value;
                 entries.Add(LenDelim(1, Concat(VarintField(1, (ulong)attributeId), VarintField(2, value))));
             }
 
@@ -406,8 +408,20 @@ namespace NTRSimulator.GameServer.Handlers
             {
                 ulong value = percents[attributeId];
 
+                finalValues[attributeId] = value;
                 entries.Add(LenDelim(1, Concat(VarintField(1, (ulong)attributeId), VarintField(2, value))));
             }
+
+            // P399: print the map as sent, so a displayed stat can be compared against the payload instead of being
+            // inferred from the handler's arithmetic. This is what settled the P398 gap.
+            Log.Information(
+                "StatMap uid={Uid} gun={GunId} L{Level}: ATK={Atk} HP={Hp} DEF={Def} %ATK={PAtk} %HP={PHp} %DEF={PDef} " +
+                "helix={HPow} love={LPow} pattern={PPow} weapon={Weapon} map=[{Map}]",
+                uid, gunId, gun.Level,
+                finalValues.GetValueOrDefault(1), finalValues.GetValueOrDefault(2), finalValues.GetValueOrDefault(4),
+                finalValues.GetValueOrDefault(29), finalValues.GetValueOrDefault(30), finalValues.GetValueOrDefault(33),
+                helix.Pow, love.Pow, GunBaseStats.PatternAtAnchor(gunId)?.Pow ?? 0, WeaponAttack(uid, gunId),
+                string.Join(" ", finalValues.OrderBy(pair => pair.Key).Select(pair => $"{pair.Key}:{pair.Value}")));
 
             return Concat(entries.ToArray());
         }
@@ -543,13 +557,27 @@ namespace NTRSimulator.GameServer.Handlers
 
             ulong pow = 0, maxHp = 0, armor = 0, powPct = 0, maxHpPct = 0, armorPct = 0;
 
-            foreach (SquadTalentGroupData node in tableService.GetTable<SquadTalentGroupData>()
-                .Where(row => row.SquadTalentTreeGroup / 1000 == talentGun.SquadTalentTreeId))
+            // P400: the property row is keyed by the node's ORDINAL in the tree (sorted by point id), which is the
+            // same ordering `DollTalentMask` uses for the activation bits — NOT by `PointId % 1000`.
+            //
+            // `PointId % 1000` is the node's index WITHIN its group (1..3), so every node sharing that index collapsed
+            // onto one property row and was counted again: Groza's tree 1005 has eight nodes with index 1, three with
+            // index 2 and three with index 3, which summed Helix Pow to 290 instead of 131 and MaxHpPercent to 150
+            // instead of 100 — inflating the card to 1367/1378/4165. Verified from the `StatMap` log, which printed
+            // exactly those two numbers.
+            List<SquadTalentGroupData> tree = tableService.GetTable<SquadTalentGroupData>()
+                .Where(row => row.SquadTalentTreeGroup / 1000 == talentGun.SquadTalentTreeId)
+                .OrderBy(row => row.PointId)
+                .ToList();
+
+            for (int ordinal = 0; ordinal < tree.Count; ordinal++)
             {
+                SquadTalentGroupData node = tree[ordinal];
+
                 // Only an activated node contributes; the tree map holds node -> level, 0 meaning inactive.
                 if (!gun.TalentTree.TryGetValue((ulong)node.PointId, out uint level) || level == 0) continue;
 
-                ulong propertyId = 8_000_000UL + (talentGun.SquadTalentTreeId * 100UL) + ((ulong)node.PointId % 1000UL);
+                ulong propertyId = 8_000_000UL + (talentGun.SquadTalentTreeId * 100UL) + (ulong)(ordinal + 1);
 
                 PropertyData? row = tableService.GetTable<PropertyData>().FirstOrDefault(candidate => candidate.Id == propertyId);
 
