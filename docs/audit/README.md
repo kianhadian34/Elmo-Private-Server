@@ -15,9 +15,9 @@ both copies are kept, because both were written.
 | [`03-phases-100-149.md`](03-phases-100-149.md) | 100–149 | 42 |
 | [`04-phases-150-199.md`](04-phases-150-199.md) | 150–176 | 23 |
 | [`05-phases-200-240.md`](05-phases-200-240.md) | 205–240 | 24 |
-| [`06-phases-241-332.md`](06-phases-241-332.md) | 241–396 | 148 |
+| [`06-phases-241-332.md`](06-phases-241-332.md) | 241–397 | 149 |
 
-Total: **322 chapter headings** across the six era files — 50 + 35 + 42 + 23 + 24 + 148, counted with `grep -cE '^#{1,2} Phase '`. Recounted 2026-11-02 at Phase 396.
+Total: **323 chapter headings** across the six era files — 50 + 35 + 42 + 23 + 24 + 149, counted with `grep -cE '^#{1,2} Phase '`. Recounted 2026-11-02 at Phase 397.
 `grep -cE '^#{1,2} Phase '` and recounted 2026-11-01 at Phase 373. The counts include the duplicate-numbered chapters (19,
 108, 110, 165), because both copies were written, which is why they exceed the number of distinct phase numbers. The `06`
 file mixes `#` and `##` chapter headings (everything from Phase 358 on is `#`), so a `^## (Phase|Phases)` count reads
@@ -371,6 +371,7 @@ file mixes `#` and `##` chapter headings (everything from Phase 358 on is `#`), 
 | **394** | **Affinity projected, and EXACT.** `LovePropertyGroupData[GunId]` row ids are themselves PropertyData ids (`6551<gunId><tier>`); Groza's four tiers give Pow 15+27+35=77, MaxHp 86+98+122=306, Armor 34+79=113 -- precisely her panel's Affinity line, with no scale applied. Note the tier count is per doll (4 rows) not the affinity level (9), so love 9 and love 4 pay the same. Dispatch is EXCLUDED by instruction: not implemented here, so it must not contribute. Card -> 784/2986/800. Remaining: covenant flat, remolding pattern.** | **9180** |
 | **395** | **Covenant is a percentage, not a flat.** Each panel total divided by its own multiplier gives a pre-% sum (1009.00 / 3252.00 / 994.00), and the Covenant line is EXACTLY 0.0500 of it on all three stats. It is self-referential -- the sum already contains it -- so the other terms divide by (1 - 0.05) rather than adding a 5% line beside them. Card -> 826/3143/842. This also exposes the last gap: ATK's pre-sum needs ~339 more than our flats supply, and Health's ~901, both LARGER than the pattern's displayed 231/616 -- so the pattern line, like the helix line, is displayed after the multiplier. That per-line display scaling is the final unknown.** | **9242** |
 | **396** | **THE MODEL IS FULLY RECONCILED.** Read the panel as the formula's OUTPUT: Initial (the Basic Doll line, used RAW) + Flat (weapon+helix+affinity+pattern, RAW) times (1 + 17/27/17%) gives 1180.53 / 4130.04 / 1162.98 -- three for three, exact, no residual. The helix line is flat PLUS its % share: ATK 131 + 12% of 1009 = 252.08; DEF 97 + 12% of 994 = 216.28; HP 349 + 22% of 3252 = 1064.44. Covenant's 50.45/162.60/49.70 is 5% of the pre-% sum. This RETRACTS P395's covenant divisor -- the 5% was always inside Sigma -- and the divisor is removed from code. Single remaining error: our Initial is 431 (62 x 6.95), the game's is 539.** | **9298** |
+| **397** | **The Initial is NOT in the grade ladder.** Groza's Grade is 0, so gunGradeData[101701] has no property ref at all; grades 2-7 point at ids absent from PropertyData (only f5=101705021 resolves, 315/371/111, a grade bonus). LevelPropertyData groups 101701-101709 run 80 levels and give 1924-2050 Pow / 4540-4782 HP / 1362-1435 Armor at L60 -- an order of magnitude off 539/1981/553. Also killed a tempting coincidence: 539 = 430.9 + 12% of 900.9 holds for ATK but gives 2051.8 for HP (vs 1981) and 582.2 for DEF (vs 553). Next: GunPresetGroupProperty*, or the Initial is client-computed from GunData the server already sends.** | **9355** |
 *Every line number above was recomputed from the headings at Phase 380 (2026-11-02), in code:
 nine `06`-era rows had drifted by 4–8 lines and P372 by one. Re-run the same recompute after inserting a chapter —
 never hand-edit these numbers.*
