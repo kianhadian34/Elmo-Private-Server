@@ -278,17 +278,31 @@ it with `PropertyData[group × 1000 + level]` and P387 **reverted that**: the op
 shows the doll's own "Basic Doll" share at level 60 is 539 / 553 / 1981, and that table row (2726 / 745 / 8284)
 matches nothing on the panel.
 
-**The real model, from the game's own breakdown** `[VERIFIED-EXTERNAL]` — the refitting room is **additive**:
+**The real model, from the game's own breakdown** `[VERIFIED-EXTERNAL]` — the panel is **additive over sources**, and
+each source carries its own percentage:
 
-| | Basic Doll | Weapon | Neural Helix | Affinity | Covenant | Remolding Pattern | total |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| Attack | 539.00 | 31.00 | 252.08 | 77.00 | 50.45 | 231.00 | **1180.53** |
-| Defense | 553.00 | — | 216.28 | 113.00 | 49.70 | 231.00 | **1162.98** |
-| Health | 1981.00 | — | 1064.44 | 306.00 | 162.60 | 616.00 | **4130.04** |
+| | Basic Doll | Weapon | Neural Helix | Affinity | Covenant | Remolding Pattern | exact | ceil (attr 1/2/4) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Attack | 539.00 | 31.00 | 252.08 | 77.00 | 50.45 | 231.00 | 1180.53 | **1181** |
+| Defense | 553.00 | — | 216.28 | 113.00 | 49.70 | 231.00 | 1162.98 | **1163** |
+| Health | 1981.00 | — | 1064.44 | 306.00 | 162.60 | 616.00 | 4130.04 | **4131** |
 
-"Basic Doll" grows with level by a factor of **≈ 8.1** at level 60 (539/62, 553/68, 1981/244) against 1 at level 1;
-our old curve gives 3.95 and the emulator sends no system terms at all, which is why a battle reads 276 where the
-room reads 1180.
+The game's header row agrees (`1181 / 4131 / 1163`). We send **276 / 964 / 269** — five of the six terms are absent.
+
+**Confirmed against the operator's DPS simulator** (`C:\Personal Programs\Girls Frontline 2 Simulation`, read-only,
+P388), which models the same game and validates its model in game:
+
+- `finalStat(base, flat, pct) = ceil((base + flat) × (1 + pct))` — `src/engine/stats.ts`, the single final-stat point.
+- the panel sums a **flat bucket per source** (`computePanel`, `src/engine/state.ts:209-230`): weapon, dispatch,
+  remolder, neural helix, affinity, attachments, cooking — plus percentage buckets.
+- a source's line on the panel may already be **post-percentage**: Vector's helix reads 432.73 but her node flats are
+  **183 / 319 / 100** with `atkPct 5 %` / `hpPct 5 %`, and the universal **`NEURAL_HELIX_GLOBAL_PCT = 0.12`** is a
+  global constant that must not be written into a doll (it double-counts).
+- "Basic Doll" is **per-doll level-N data**; the simulator stores the level-60 value (Vector 748 / 1819 / 569) and
+  does **not** model the growth curve.
+
+The only missing piece is that growth: Groza's Basic Doll is 539 / 553 / 1981 at level 60, and one `View Details`
+panel on a level-1 doll gives the other end of the curve.
 
 ### A record slot feeds the map — but the card only prints some of it
 
@@ -412,11 +426,11 @@ carry `ccc = 7` overall.
    level 60: 539 / 553 / 1981 from a 62 / 68 / 244 base, i.e. **≈ 8.1×**, where the emulator assumes 3.95×. Next
    action: one `View Details` panel on a **level-1** doll (1025 or 1026) gives `factor(1)` and fixes the curve's
    shape.
-2. **The five system terms are absent from `f22` entirely.** The refitting room adds Weapon + Neural Helix +
-   Affinity + Covenant + Remolding Pattern on top of Basic Doll, and the client prints each contribution
-   (Attack: 31 / 252.08 / 77 / 50.45 / 231 for a level-60 Groza). Each is readable today — helix mask and node
-   table, affinity level, covenant flag, pattern `idx`/`core_level`, weapon row — so this is projection work, not
-   decoding.
+2. **The five system terms are absent from `f22` entirely**, and each carries **its own percentage** before the sum
+   (P388). The operator's simulator names the buckets: weapon, dispatch, remolder, neural helix, affinity,
+   attachments, cooking — with the helix's own `atkPct/hpPct` and the universal `NEURAL_HELIX_GLOBAL_PCT = 0.12`
+   applied per source, never to the finished total. All of them are readable here (helix mask + node table, affinity
+   level, covenant flag, pattern `idx`/`core_level`, weapon row, dispatch by class), so this is projection work.
 3. **`f62` / `f30.f11.f1`** is a computed per-doll score. Next action: find the formula or accept `1`
    (current, never observed to matter).
 4. **`f23`** is sent empty. Its four ids are now named (`InheritProperty` 101/102/103/105), so the blocker is
@@ -480,6 +494,7 @@ carry `ccc = 7` overall.
 | **P385** | controlled capture: `29:50 30:50 33:50` provably in the payload, card still printed 276 / 964 / 269 — **the card displays attrs 1/2/4 and does not apply the percentages**; CE tracks the doll record, the card tracks `f22` | **verified in game + payload** |
 | **P386** | the per-level stat ladder found (`GunPresetGroupPropertyByGroupIdData` → `PropertyData[group × 1000 + level]`, 74 groups × 60 levels); base switched off the level-1 row and the invented 5 %-per-level curve removed | **reverted in P387** |
 | **P387** | **retraction:** the operator's `View Details` panel decomposes Attack/Defense/Health **additively** (Basic Doll + Weapon + Helix + Affinity + Covenant + Pattern) and shows Basic Doll = 539/553/1981 at level 60 — the P386 row matches nothing, so it was reverted; "Basic Doll" grows ≈ 8.1× from level 1, not the 3.95× we assume | **verified in game (operator panel)** |
+| **P388** | the operator's DPS simulator supplies the model the panel implements: `ceil((base + flat) × (1 + pct))` at one final-stat point, a **flat bucket per source**, percentages applied **per source** (helix `+12 %` global and `+5 %` nodes), and "Basic Doll" as per-doll level-N data — the simulator stores the level-60 value and does not model the growth | **read-only review; model validated in that project** |
 
 ---
 

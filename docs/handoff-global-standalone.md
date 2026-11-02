@@ -5,11 +5,12 @@
 > 2026-10-29). Claims below written before P241 remain *2.7-era* where they describe message shapes or in-game
 > behaviour; re-verify ids against the running build rather than trusting the phrasing.
 
-Last updated: 2026-11-02 (after Phase 387 — **P386 reverted**: the per-level table row it used is another entity's
-block. The operator's `View Details` panel shows the stats are built **additively** — Basic Doll + Weapon + Helix +
-Affinity + Covenant + Pattern — with Basic Doll ≈ 8.1× the level-1 row at level 60 and the five system terms absent
-from `f22` entirely. P385 proved the unit card prints attrs 1/2/4 verbatim; P384 supplied the stat formula, P383
-named all 127 attributes, P382 wired the universal key, and blocker 1 landed in P380. The combat hub is
+Last updated: 2026-11-02 (after Phase 388 — **the stat model is settled** by the operator's own DPS simulator
+(`C:\Personal Programs\Girls Frontline 2 Simulation`, read-only): `ceil((base + flat) × (1 + pct))` at one final-stat
+point, a **flat bucket per source**, percentages applied **per source** (helix `+12 %` global, `+5 %` nodes), "Basic
+Doll" as per-doll level-N data. **Target for Groza's `f22` 1/2/4: 1181 / 4131 / 1163**; we send 276 / 964 / 269.
+P387 reverted P386 (its table row is another entity's block); P385 proved the unit card prints attrs 1/2/4 verbatim;
+P383 named all 127 attributes, P382 wired the universal key, and blocker 1 landed in P380. The combat hub is
 [`Combat-and-deployment.md`](Combat-and-deployment.md) — read it first for anything in the battle path.
 Subsystem pages: [`remoulding.md`](remoulding.md), [`affinity.md`](affinity.md), [`dorm.md`](dorm.md),
 [`gacha-and-banners.md`](gacha-and-banners.md), [`key-evolution.md`](key-evolution.md)).
@@ -40,6 +41,15 @@ deploys her must carry `42 12 08 99 ff f6 fc 83 80 80 80 b0 01 10 99 ff 36 18 f9
 `f6` stays empty because retail's ids there (`985302`/`985101`/`995101`) are in **no** key family, and `f9`
 because an attachment slot needs per-instance values no table carries. Detail: audit P381;
 [`Combat-and-deployment.md`](Combat-and-deployment.md) §4.1.
+
+**Latest (P388): the stat model, from the operator's DPS simulator.** `C:\Personal Programs\Girls Frontline 2
+Simulation` (read-only) implements the same game's stats and validates them in game: `finalStat = ceil((base + flat)
+× (1 + pct))` at **one** final-stat point, a **flat bucket per source** (weapon, dispatch, remolder, neural helix,
+affinity, attachments, cooking), and the percentage applied **per source** — including the universal helix
+`NEURAL_HELIX_GLOBAL_PCT = 0.12` and per-doll `atkPct/hpPct 5 %`, which must never be folded into the total. "Basic
+Doll" there is per-doll level-N data (Vector 748/1819/569 at 60); the simulator does **not** model the growth curve,
+so that remains our single unknown. **Target for Groza's `f22` 1/2/4: 1181 / 4131 / 1163** (we send 276 / 964 / 269).
+Detail: audit P388; [`Combat-and-deployment.md`](Combat-and-deployment.md) §6.
 
 **Latest (P387): retraction of P386, and the real stat model.** The operator's `View Details` panel decomposes each
 stat **additively** — Basic Doll + Weapon + Neural Helix + Affinity + Covenant + Remolding Pattern — and sums
