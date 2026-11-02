@@ -42,7 +42,23 @@ deploys her must carry `42 12 08 99 ff f6 fc 83 80 80 80 b0 01 10 99 ff 36 18 f9
 because an attachment slot needs per-instance values no table carries. Detail: audit P381;
 [`Combat-and-deployment.md`](Combat-and-deployment.md) §4.1.
 
-**Latest (P403) — POW'S GROWTH DEPENDS ON RARITY; HP AND DEF DO NOT.** Phaetusa is doll `1060` (**5★**, L1
+**Latest (P404) — THE PER-DOLL ATTACK GROWTH IS `f7`, A TABLE FIELD — NOT RARITY.** The doll's `PropertyData` row
+carries a growth tier in **field 7** (six values across the roster: 400/500/600/700/800/900). Groza 600 → 539,
+Nemesis 400 → 703, Phaetusa 900 → 802. Solving `ceil(stat × (base + perTier × f7))` over all three returns `perTier`
+**non-zero for Pow** but **exactly zero for MaxHp and ShieldArmor** — which is why ATK was the only stat whose growth
+looked per-doll. Rarity (`GunData` f15) and `f7` are **independent**: both rarities span 400–900, so P403's
+two-constant rarity split was sampling luck and is **withdrawn**.
+
+```
+ATK60 = ceil(Pow × (8.641310 + 7.83e-05 × f7))
+HP60  = ceil(MaxHp × 8.116201)      DEF60 = ceil(ShieldArmor × 8.120227)
+```
+
+All three verified dolls still exact. **Open:** three dolls bound but do not pin `perTier` (feasible
+`5.51e-05 … 1.014e-04`, worth ≤2 points). Decisive test: a **tier-400** doll such as `1034` or `1070` — this model says
+**841–842**, a rarity split says **846**.
+
+**Latest (P403) — superseded by P404.** Phaetusa is doll `1060` (**5★**, L1
 92/245/65) with a base block of 802/1989/528. Her **HP 1989 ✓** and **DEF 528 ✓** fall exactly inside the 4★
 intervals, but **Pow 802 is unreachable** — the 4★ Pow interval caps at 8.679 (→ 799) while she needs
 `(8.706522, 8.717391]`. Disjoint intervals ⇒ **rarity splits Pow only**. `GunData` field 15 is the discriminator

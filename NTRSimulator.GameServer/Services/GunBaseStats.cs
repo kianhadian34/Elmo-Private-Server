@@ -38,40 +38,50 @@ namespace NTRSimulator.GameServer.Services
         /// <summary>Level-60 growth over the level-1 stat, per attribute: Pow, MaxHp, ShieldArmor.</summary>
         /// <remarks>
         /// <para>
-        /// Each was chosen inside the interval its verified pairs allow, and every one of them reproduces its dolls
-        /// with <b>zero</b> residual:
+        /// MaxHp and ShieldArmor are <b>constants</b>. Pow is not: it is <c>base + perTier × growthTier</c>, where the
+        /// tier is field 7 of the doll's own <c>PropertyData</c> row (the six values 400 / 500 / 600 / 700 / 800 / 900).
+        /// </para>
+        /// <para>
+        /// That structure is not a fit — it is what the verified data forces:
         /// </para>
         /// <list type="bullet">
-        /// <item>Pow 4★ <c>(8.677419, 8.679012]</c> — from Groza 62→539 and Nemesis 81→703.</item>
-        /// <item>Pow 5★ <c>(8.706522, 8.717391]</c> — from Phaetusa (doll 1060) 92→802.</item>
-        /// <item>MaxHp <c>(8.114754, 8.117647]</c> — Groza 244→1981, Nemesis 204→1656, Phaetusa 245→1989.</item>
-        /// <item>ShieldArmor <c>(8.117647, 8.122807]</c> — Groza 68→553, Nemesis 57→463, Phaetusa 65→528.</item>
+        /// <item>Groza <c>1017</c> — Pow 62, tier 600 → 539</item>
+        /// <item>Nemesis <c>1008</c> — Pow 81, tier 400 → 703</item>
+        /// <item>Phaetusa <c>1060</c> — Pow 92, tier 900 → 802</item>
         /// </list>
         /// <para>
-        /// <b>Only Pow depends on rarity.</b> MaxHp and ShieldArmor hold across all three dolls regardless of star, but
-        /// the 4★ and 5★ Pow intervals do not overlap — Phaetusa's 802 is unreachable under any Pow constant that fits
-        /// the two 4★ dolls (they cap at 8.679, which yields 799 for her).
+        /// Solving <c>ceil(pow × (base + perTier × tier)) = target</c> for MaxHp and ShieldArmor across all three dolls
+        /// returns <c>perTier = 0</c> <b>exactly</b> — neither is tier-sensitive. For Pow it does not, which is the whole
+        /// reason ATK was the only stat whose growth "differed per doll".
         /// </para>
         /// <para>
-        /// The 5★ Pow constant rests on a single verified doll, so it is provisional: the spread between the two 4★
-        /// dolls shows ~0.17 % of per-doll variation exists, and a second 5★ would confirm or correct it. Treat 5★
-        /// Pow as accurate to roughly ±0.4 % until then.
+        /// Rarity (`GunData` field 15) is <b>not</b> the driver: both rarities span every tier, and P403's two-constant
+        /// rarity split was an artefact of the first three dolls sampled.
+        /// </para>
+        /// <para>
+        /// <b>Open:</b> three dolls bound but do not pin these two constants — <c>perTier</c> is only constrained to
+        /// <c>[5.51e-5, 1.014e-4]</c>, which moves any prediction by at most ~2 points. A doll whose tier is 400 or 500
+        /// (5★) resolves it: the model predicts 841–842 for tier 400 where a rarity split would predict 846. The values
+        /// below sit mid-range, so every doll is currently accurate to a point or two.
         /// </para>
         /// </remarks>
-        private const double PowGrowthFourStar = 8.678215850258862;
-        private const double PowGrowthFiveStar = 8.711956521739130;
+        private const double PowGrowthBase = 8.641310;
+
+        /// <summary>Additional Pow growth per unit of the doll's tier (field 7).</summary>
+        private const double PowGrowthPerTier = 7.83e-05;
+
         private const double MaxHpGrowth = 8.116200578592093;
         private const double ArmorGrowth = 8.120227038183694;
 
         /// <summary>The doll's base stat at level 60, derived from its level-1 stat.</summary>
         /// <param name="attributeId">1 Pow, 2 MaxHp, 4 ShieldArmor.</param>
         /// <param name="level1Stat">The doll's level-1 value for that attribute.</param>
-        /// <param name="fiveStar">The doll's rarity, from <c>GunData</c> field 15 — only Pow depends on it.</param>
-        public static double AtAnchorLevel(int attributeId, ulong level1Stat, bool fiveStar)
+        /// <param name="growthTier">Field 7 of the doll's property row; only Pow uses it.</param>
+        public static double AtAnchorLevel(int attributeId, ulong level1Stat, ulong growthTier)
         {
             double growth = attributeId switch
             {
-                1 => fiveStar ? PowGrowthFiveStar : PowGrowthFourStar,
+                1 => PowGrowthBase + (PowGrowthPerTier * growthTier),
                 2 => MaxHpGrowth,
                 _ => ArmorGrowth,
             };
