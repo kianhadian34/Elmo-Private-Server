@@ -42,6 +42,12 @@ deploys her must carry `42 12 08 99 ff f6 fc 83 80 80 80 b0 01 10 99 ff 36 18 f9
 because an attachment slot needs per-instance values no table carries. Detail: audit P381;
 [`Combat-and-deployment.md`](Combat-and-deployment.md) §4.1.
 
+**Latest (P394): affinity projected and exact.** `LovePropertyGroupData[GunId]` row ids are themselves `PropertyData`
+ids (`6551<gunId><tier>`); Groza's four tiers sum to **77 Pow / 306 MaxHp / 113 Armor** — precisely her panel's
+"Affinity" line, no scale applied. Note the tier count is **per doll** (4 rows), not the affinity level (9), so love 9
+and love 4 pay the same. **Dispatch is excluded by instruction** — not implemented here, so it must not contribute.
+Card → **784 / 2986 / 800**. Remaining: the covenant flat and the remolding pattern.
+
 **Latest (P393): the percentages are sourced and exact — 17 % / 17 % / 27 %.** The operator's in-game Boost panels
 decompose to `Neural Helix 12 % + Covenant 5 %` on Attack and Defense, `Neural Helix 22 % + Covenant 5 %` on Health.
 The helix's own node rows already carry the extra +10 % MaxHp, and `PercentBaseline = 50` is the Covenant line — so a

@@ -325,6 +325,10 @@ namespace NTRSimulator.GameServer.Handlers
             // with pct accumulated from every percentage source, not carried as a separate additive line.
             (ulong Pow, ulong MaxHp, ulong Armor, ulong PowPct, ulong MaxHpPct, ulong ArmorPct) helix = HelixBonuses(gun);
 
+            // P394: Affinity contributes flat Pow / MaxHp / ShieldArmor and, unlike the helix, carries no percentage
+            // of its own — Groza's four tiers sum to 77 / 306 / 113, which is exactly what the panel prints.
+            (ulong Pow, ulong MaxHp, ulong Armor) love = LoveFlats(gun);
+
             Dictionary<int, ulong> percents = [];
             foreach (int attributeId in PercentAttributes)
             {
@@ -350,9 +354,9 @@ namespace NTRSimulator.GameServer.Handlers
 
                     scaled += attributeId switch
                     {
-                        1 => WeaponAttack(uid, gunId) + helix.Pow,
-                        2 => helix.MaxHp,
-                        4 => helix.Armor,
+                        1 => WeaponAttack(uid, gunId) + helix.Pow + love.Pow,
+                        2 => helix.MaxHp + love.MaxHp,
+                        4 => helix.Armor + love.Armor,
                         _ => 0UL,
                     };
 
@@ -541,6 +545,41 @@ namespace NTRSimulator.GameServer.Handlers
             }
 
             return (pow, maxHp, armor, powPct, maxHpPct, armorPct);
+        }
+
+        /// <summary>
+        /// Flat stats from the doll's Affinity (love) level.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// `LovePropertyGroupData` holds one row per doll per affinity tier, keyed `6551&lt;gunId&gt;&lt;tier&gt;`; the row's
+        /// id is itself a `PropertyData` id whose fields 2/3/5 are Pow / MaxHp / ShieldArmor. Rows at or below the
+        /// doll's current `LoveLevel` count.
+        /// </para>
+        /// <para>
+        /// Verified against the operator's panel: Groza's four tiers sum to **77 Pow / 306 MaxHp / 113 ShieldArmor**,
+        /// which is exactly the "Affinity" line the refitting room prints.
+        /// </para>
+        /// </remarks>
+        private (ulong Pow, ulong MaxHp, ulong Armor) LoveFlats(GunEntity gun)
+        {
+            ulong pow = 0, maxHp = 0, armor = 0;
+
+            foreach (LovePropertyGroupData tier in tableService.GetTable<LovePropertyGroupData>()
+                .Where(row => row.GunId == gun.GunId))
+            {
+                PropertyData? row = tableService.GetTable<PropertyData>().FirstOrDefault(candidate => candidate.Id == tier.Id);
+
+                if (row is null) continue;
+
+                Dictionary<int, ulong> fields = ReadVarintFields(row.ToByteArray());
+
+                pow += fields.GetValueOrDefault(2);
+                maxHp += fields.GetValueOrDefault(3);
+                armor += fields.GetValueOrDefault(5);
+            }
+
+            return (pow, maxHp, armor);
         }
 
         /// <summary>
