@@ -113,8 +113,11 @@ namespace NTRSimulator.GameServer.Services
                 PublicTalentSkillItemsUid = [0, 0, 0],
                 TalentTree = [],
                 GunTalentConsume = [],
-                LoveLevel = 1,
-                LoveExp = 0,
+                // NTR override: retail starts a doll at affinity 1 / 0 exp. This server caps every doll at level 9
+                // (stored at its floor, 41 500) — see `Services/AffinityDefaults`, which also grants the doll's
+                // Affinity Key. Do not "restore retail parity" here without reading that class.
+                LoveLevel = AffinityDefaults.Level,
+                LoveExp = AffinityDefaults.FloorExp,
                 TimeCreated = DateTime.UtcNow,
             };
         }

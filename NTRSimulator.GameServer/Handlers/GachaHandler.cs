@@ -577,6 +577,10 @@ namespace NTRSimulator.GameServer.Handlers
 
             SC_CountSection unlockMap = DollUnlockSections.BuildAchievementSection(ownedGuns, tableService);
 
+            // A doll drawn mid-session brings her Affinity Key with her, and the belt only refreshes when this list is
+            // pushed — the client asks for it once per connection (11137). Same class of bug as the stale roster.
+            SC_PublicTalentSkillItems keyList = PublicTalentHandler.Build(inventoryService, tableService, uid);
+
             SC_GunWeapons weaponsMsg = new SC_GunWeapons();
             foreach (WeaponEntity weapon in inventoryService.GetPlayerInventory<WeaponEntity>(uid))
             {
@@ -600,7 +604,7 @@ namespace NTRSimulator.GameServer.Handlers
             List<IMessage> reply =
             [
                 .. pendingWeaponDrops.Select(d => (IMessage)new SC_NewGunWeapon { Weapon = d.Weapon.ToProtoWeapon() }),
-                roster, gunSetting, unlockMap, weaponsMsg, itemsMsg, cumulative
+                roster, gunSetting, unlockMap, keyList, weaponsMsg, itemsMsg, cumulative
             ];
             connection.SendAutoEncrypted(reply.ToArray());
 
@@ -639,6 +643,9 @@ namespace NTRSimulator.GameServer.Handlers
 
             gunService.AddGun(uid, gun);
             owned.Add(itemId);
+
+            // The doll is created at the affinity cap, so her Affinity Key is already listable — the key list is
+            // rebuilt and pushed in the draw bundle below (see `keyList`).
 
             // Owning a doll does not imply owning its outfit. Costumes are separate rows, and with
             // none present the client renders the doll's default outfit as LOCKED and, for dolls it

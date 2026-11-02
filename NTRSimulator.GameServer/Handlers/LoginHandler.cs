@@ -839,6 +839,9 @@ namespace NTRSimulator.GameServer.Handlers
                 // existed converges on its next login instead of carrying empty key lists.
                 if (TalentKeyClaims.Apply(tableService, gun)) db.SaveChanges();
 
+                // NTR override: every doll sits at the affinity cap. See `AffinityDefaults`.
+                if (AffinityDefaults.Apply(gun)) db.SaveChanges();
+
                 roster.Guns.Add(gun.ToProtoGunCharacter(tableService));
             }
             connection.Send(roster);

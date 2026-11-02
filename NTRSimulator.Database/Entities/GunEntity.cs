@@ -63,6 +63,20 @@ namespace NTRSimulator.Database.Entities
 
         public long LoveExp { get; set; }
 
+        /// <summary>
+        /// The Affinity Key installed in the doll's affinity ring (`TalentKeyData` type 4), 0 when the ring is empty.
+        /// </summary>
+        /// <remarks>
+        /// The affinity ring is its own slot: `CS_GunLoveTalentSkillItemBelong` (11193) installs into it and its reply
+        /// carries `GunAndSkills` + a `PublicSkillItem`, i.e. the same shape as the Common ring but a different message.
+        /// It cannot share `PublicTalentSkillItems` — that array is the Common ring the client renders separately, and
+        /// mixing the two put an affinity key in a Common slot.
+        /// </remarks>
+        public uint LoveTalentSkillItem { get; set; }
+
+        /// <summary>Instance id of the installed Affinity Key, echoed back so the key list can mark it bound.</summary>
+        public ulong LoveTalentSkillItemUid { get; set; }
+
         public DateTime TimeCreated { get; set; }
 
         [JsonIgnore]

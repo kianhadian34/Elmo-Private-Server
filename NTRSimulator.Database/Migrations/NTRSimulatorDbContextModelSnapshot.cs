@@ -267,6 +267,12 @@ namespace NTRSimulator.Database.Migrations
                         .HasColumnType("bigint")
                         .HasDefaultValue(1L);
 
+                    b.Property<long>("LoveTalentSkillItem")
+                        .HasColumnType("bigint");
+
+                    b.Property<decimal>("LoveTalentSkillItemUid")
+                        .HasColumnType("numeric(20,0)");
+
                     b.Property<long>("Preset")
                         .HasColumnType("bigint");
 

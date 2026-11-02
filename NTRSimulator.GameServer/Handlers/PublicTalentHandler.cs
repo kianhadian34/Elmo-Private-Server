@@ -104,6 +104,31 @@ namespace NTRSimulator.GameServer.Handlers
                 }
             }
 
+            // Pass 3: the doll-bound Affinity Key (`TalentKeyData` type 4, id = 910000 + dollId).
+            //
+            // It is a UNIVERSAL key the player owns account-wide and equips on the doll whose affinity earned it —
+            // the affinity panel already prints it as "Claimed" at level 5, so the belt has to list it as owned and
+            // unbound (GunId 0) or the claim points at nothing. Installing it stays the player's action, like every
+            // other key. See `AffinityDefaults`, which also caps every doll at level 9 (NTR override).
+            // 3a. INSTALLED affinity keys first. The ring accepts any affinity key on any doll, so an installed key can
+            // belong to a different doll than the one wearing it; the bound entry must win over the owned one, and
+            // `Add` keeps the first entry per stcId.
+            foreach (GunEntity gun in dolls)
+            {
+                if (gun.LoveTalentSkillItem == 0) continue;
+
+                Add(gun.LoveTalentSkillItem, gun.LoveTalentSkillItemUid, gun.GunId);
+            }
+
+            // 3b. Owned but not installed — unbound, so the player can put it into any doll's affinity ring.
+            foreach (GunEntity gun in dolls)
+            {
+                uint ownedKey = AffinityDefaults.KeyId(tableService, gun.GunId, gun.LoveLevel);
+                if (ownedKey == 0) continue;
+
+                Add(ownedKey, TalentKeyClaims.InstanceId(gun.GunId, ownedKey, 0xC000000000000000UL), 0);
+            }
+
             return reply;
         }
     }

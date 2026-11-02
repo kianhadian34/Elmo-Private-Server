@@ -1513,6 +1513,125 @@ namespace NTRSimulator.GameServer.Handlers
             connection.Send(reply);
         }
 
+        /// <summary>
+        /// Installs or removes the doll's Affinity Key (`TalentKeyData` type 4) in her affinity ring.
+        /// </summary>
+        /// <remarks>
+        /// `CS_GunLoveTalentSkillItemBelong` (**11193**) is its own message — not the Common ring's 11141 and not the
+        /// Fixed ring's 11139 — so the generated base threw `NotImplementedException` and the client spun. Live
+        /// evidence, first install attempt on Groza: `{ gunId 1017, publicTalentSkillItemUid 13835058056349476521 }`,
+        /// i.e. key `911017`, with no slot field (the affinity ring is a single slot).
+        /// <para>
+        /// The reply mirrors the Common ring's shape (`GunAndSkills` + `PublicSkillItem`) because the client repaints
+        /// the ring from the doll record and the belt from the key list — both are pushed, or the install looks
+        /// accepted while the screen and the store room keep saying "not equipped".
+        /// </para>
+        /// </remarks>
+        public override void HandleGunLoveTalentSkillItemBelong(CS_GunLoveTalentSkillItemBelong request, Connection connection)
+        {
+            if (connection.Account is null) return;
+
+            uint uid = connection.Account.Uid;
+            uint keyId = (uint)(request.PublicTalentSkillItemUid & 0xFFFFF);
+
+            GunEntity? gun = db.Guns.FirstOrDefault(entity =>
+                entity.GunId == request.GunId && entity.Account.Uid == uid);
+
+            if (gun is null)
+            {
+                Log.Warning("GunLoveTalentSkillItemBelong: uid {Uid} has no doll {Gun}", uid, request.GunId);
+                connection.Send(new SC_GunLoveTalentSkillItemBelong { Gun1 = new GunAndSkills { GunId = request.GunId } });
+                return;
+            }
+
+            if (request.PublicTalentSkillItemUid == 0)
+            {
+                Log.Information("GunLoveTalentSkillItemBelong: doll {Gun} affinity ring cleared (was key {Key})",
+                    gun.GunId, gun.LoveTalentSkillItem);
+
+                gun.LoveTalentSkillItem = 0;
+                gun.LoveTalentSkillItemUid = 0;
+                db.SaveChanges();
+
+                ReplyLoveKey(connection, gun, 0, 0);
+                return;
+            }
+
+            uint expected = AffinityDefaults.KeyId(tableService, gun.GunId, gun.LoveLevel);
+            bool isAffinityKey = tableService.GetTable<TalentKeyData>()
+                .Any(row => row.TalentKeyId == keyId && row.TalentKeyType == 4);
+
+            if (!isAffinityKey)
+            {
+                Log.Warning(
+                    "GunLoveTalentSkillItemBelong refused: key {Key} (uid {Uid}) is not an affinity key (doll {Gun} owns {Expected})",
+                    keyId, request.PublicTalentSkillItemUid, gun.GunId, expected);
+
+                ReplyLoveKey(connection, gun, 0, 0);
+                return;
+            }
+
+            // ANY affinity key fits ANY doll's ring — the client offers every one of them, and the doll's own key only
+            // carries extra bonuses on her ("provides additional bonuses when equipped by Phaetusa"). Refusing a
+            // foreign key is what made "Replacement successful" leave the old key in place: the client sent
+            // `{ gunId 1017, uid … }` for key 911078 (Faelynn's) and got an empty reply back.
+            //
+            // One instance sits in one ring: installing a key another doll holds MOVES it, exactly like the Common
+            // ring (P263), so the previous holder is cleared and reported in `Gun2`.
+            GunEntity? previous = db.Guns.FirstOrDefault(entity =>
+                entity.Account.Uid == uid && entity.GunId != gun.GunId && entity.LoveTalentSkillItem == keyId);
+
+            if (previous is not null)
+            {
+                Log.Information("GunLoveTalentSkillItemBelong: key {Key} moved from doll {From} to doll {To}",
+                    keyId, previous.GunId, gun.GunId);
+
+                previous.LoveTalentSkillItem = 0;
+                previous.LoveTalentSkillItemUid = 0;
+            }
+
+            gun.LoveTalentSkillItem = keyId;
+            gun.LoveTalentSkillItemUid = request.PublicTalentSkillItemUid;
+            db.SaveChanges();
+
+            Log.Information("GunLoveTalentSkillItemBelong: doll {Gun} affinity ring -> key {Key} (uid {Uid})",
+                gun.GunId, keyId, request.PublicTalentSkillItemUid);
+
+            ReplyLoveKey(connection, gun, keyId, request.PublicTalentSkillItemUid, previous);
+        }
+
+        /// <summary>Pushes the repaint the affinity ring needs, then answers 11193.</summary>
+        /// <param name="previous">The doll that held the key until this request; reported in `Gun2` so her ring repaints too.</param>
+        private void ReplyLoveKey(Connection connection, GunEntity gun, uint keyId, ulong keyUid, GunEntity? previous = null)
+        {
+            PushRoster(connection);
+            PushKeyList(connection);
+
+            SC_GunLoveTalentSkillItemBelong reply = new()
+            {
+                Gun1 = new GunAndSkills { GunId = gun.GunId },
+            };
+
+            if (previous is not null)
+            {
+                reply.Gun2 = new GunAndSkills { GunId = previous.GunId };
+            }
+
+            if (keyId != 0)
+            {
+                reply.Public1 = new PublicSkillItem
+                {
+                    Id = keyUid,
+                    StcId = keyId,
+                    GunId = gun.GunId,
+                    Locked = 0,
+                };
+            }
+
+            connection.Send(reply);
+        }
+
+        /// <summary>
         /// Installs or removes a public talent skill item (Common / Expansion Key) in the doll's Key Regulation ring.
         /// </summary>
         /// <remarks>

@@ -1,0 +1,151 @@
+# Affinity — gifts, levels, rewards and the Affinity Key
+
+Everything this server does for a doll's **affinity** (the operator's word; the proto calls it `love`), what the client
+actually sends, which tables decide each number, and what is still unmodelled. Written 2026-11-02 (Phase 374), after
+the whole chain was made to work in game: gift → exp → level → stat rewards → level item bundles → **Affinity Key** →
+install / switch / uninstall in the Key Regulation ring.
+
+> **Status 2026-11-02: working end to end, verified in game.** `CS_LoveSendGift` (21801) is handled, the exp curve and
+> the level bundles come from the client's own tables, the Affinity Key is in the account key list and can be installed
+> on any doll, moved between dolls and uninstalled. **Every doll is created at affinity level 9 (the cap) — an
+> deliberate override of retail, marked in `Services/AffinityDefaults.cs`.** Nothing is committed to retail parity on
+> the Covenant, the direct-upgrade message or the reward-claim messages (§7).
+
+Read [`dorm.md`](dorm.md) for the room itself (messages, poses, outfits); this page is the affinity subsystem only.
+
+---
+
+## 1. What the system is
+
+| fact | value |
+|---|---|
+| stored per doll | `Guns.LoveLevel` (1…9) and `Guns.LoveExp` (`long`) |
+| projected to the client | `Gun.love` (`LoungeChatMessage`) — `f1 KFIAKLNJHMB` = level, `f2 ABOJJOJODME` = exp (int64), `f4 APPPIAJDHLD` bool, `f5 PCPEAMOJPCF` int64 |
+| raised by | dorm gifts (`CS_LoveSendGift`), one message, item → exp |
+| levels | 9 (`LoveConfigData.f1`), Covenant FX from level 5 (`LoveLevelData.f9/f10 = FX_Love_Vow`) |
+| rewards per level | stat bonuses (L2-L5) and an item bundle (L2/3/4/5/8/9) — §4 |
+| the key | a doll-bound **universal** key (`TalentKeyData` type 4, `910000 + dollId`) — §5 |
+
+---
+
+## 2. Message surface
+
+| id | message | status |
+|---:|---|---|
+| **21801 → 21802** | `CS/SC_LoveSendGift { gun_id, map<itemId,count> }` → `{ gun_id, JLHFICPMAEI, FDKIHAPHHPD, int64 JKGBIKEDACK }` | **implemented** (`LoveHandler`), verified in game |
+| **11193 → 11194** | `CS/SC_GunLoveTalentSkillItemBelong { gun_id, slot, public_talent_skill_item_uid }` | **implemented** (`GunHandler`), verified in game — install / switch / uninstall of the Affinity Key |
+| **11137 → 11138** | `CS/SC_PublicTalentSkillItems` | implemented — the account key list; the Affinity Key is listed here (§5) |
+| 21805 | `SC_LoveLevelUpdate` | **not sent.** The roster push carries the new level; no capture shows retail sending it |
+| 21803/21804 | `CS/SC_LoveSendEventGift { gun_id }` | not implemented (event gifts; no observed traffic) |
+| 21806/21807 | `CS/SC_LoveVow { gun_id }` | not implemented — the Covenant at level 5 |
+| 21808/21809 | `CS/SC_LoveUpgradeDirectly { gun_id }` | not implemented — buying a level outright |
+| 29050 / 29052 | `CS_LobbyClaimSingleLove` / `ClaimAllLove` | not implemented — the per-level reward *claim* path (see §7) |
+
+The dorm's own `MsgCsDorm*` block is unrelated: `CS_DormSetLove` (11628) is a bare `gun_id` and this client never sends
+it (it does not raise affinity).
+
+---
+
+## 3. The tables (all from the client, `Resources/Tables/`)
+
+| table | meaning | numbers measured |
+|---|---|---|
+| `LoveGiftData` | `itemId → exp` (f1 = item, f2 = quality, f3 = exp) | quality 5 = **100**, 4 = 60, 3 = 40; 44 gift items; `300005` Next-Gen Memory Stick = 100 |
+| `LoveLevelData` | the curve; f1 = level, f2 = **cumulative exp to leave that level** | 840, 2 800, 6 720, 12 600, 13 300, 14 700, 17 500, 41 500; level 9 has no next requirement |
+| `LoveLevelData.f7` (`GPPLKONHPAM`) | **the level's item bundle**, `map<itemId,count>` | L2 item 8 Access Key ×1 · L3 item 12 Access Permission ×1 · L4 131002 Precision Boost Chip · L5 item 12 ×2 · L8 item 1 Collapse Piece ×300 · L9 310002 ×1 |
+| `LovePropertyGroupByGunIdData` | doll → 4 property rows | Phaetusa `1060 → [65510601, 65510602, 65510603, 65510604]` = L2…L5 |
+| `PropertyData` | the stat bonuses behind those ids | `f2 = Attack`, `f3 = Health`, `f5 = Defense`; 1060 = `23/86`, `98/32`, `40/76`, `52/122` — matches the panel exactly |
+| `LoveConfigData` | cap and misc | `f1 = 9` |
+| `TalentKeyData` | keys; **type 4 = Affinity Key**, `field 15 = doll id` | `910000 + dollId` (`911017` Groza, `911060` Phaetusa); 65 rows |
+
+**The panel's arithmetic** (measured, §6): it prints `exp − need(level−1)` over `need(level) − need(level−1)`. That is
+why a doll stored at level 2 with exp 60 rendered **`-780/1960`** — `LoveExp` is cumulative and must never sit below the
+floor of the level it belongs to.
+
+---
+
+## 4. What the server does
+
+`Services/AffinityDefaults.cs` — **NTR overrides retail** (documented in-source; do not "restore parity" without
+reading it):
+
+| rule | value |
+|---|---|
+| starting level | **9** at doll creation and reconciled at every login |
+| starting exp | **41 500** = `need(8)`, the floor of level 9, so the bar reads 0 |
+| why | the operator asked for every doll to be at the cap so the rewards and key are testable without a grind |
+
+`Handlers/LoveHandler.cs` — the gift:
+
+1. validates the doll is owned and every id is a gift in `LoveGiftData`, refusing **with a reply** (never silence);
+2. charges the stacks through its own `DbContext`, removes rows at zero, reports `SC_UpdateItem`;
+3. `LoveExp += Σ(count × giftExp)`, then the level is the highest tier whose requirement the running total reached;
+4. on a level-up, exp is set to the new level's **floor** — a level's bar starts at 0 (operator's rule; retail is not
+   measurable here, no capture carries 21802);
+5. pays every crossed level's `GPPLKONHPAM` bundle, creating rows with the item's real `Type`;
+6. replies `SC_LoveSendGift { gun_id, JLHFICPMAEI = level, FDKIHAPHHPD = 0, JKGBIKEDACK = exp }`, then pushes
+   `SC_UpdateItem`s and the **roster** (the panel renders `Gun.love`, so a live gift must re-send it).
+
+**Field semantics, measured, not inferred:** `JLHFICPMAEI` is the **level** (sending 900 exp there painted a `090`
+badge on a level-2 doll); `JKGBIKEDACK` is the exp total. `FDKIHAPHHPD` is the same field name as `LoungeChatMessage.f3`
+— a third per-doll value this server does not model — and is sent as absent.
+
+---
+
+## 5. The Affinity Key
+
+| step | mechanism |
+|---|---|
+| ownership | `TalentKeyData` row with `TalentKeyType = 4`, id `910000 + dollId`, listed in `SC_PublicTalentSkillItems` for every doll at level ≥ 5 — **unbound** (`gunId` 0) while not installed |
+| install / switch / uninstall | `CS_GunLoveTalentSkillItemBelong` (11193); uid 0 = uninstall. **Any affinity key fits any doll's ring** — the doll's own key only adds extra bonuses on her |
+| move | one instance lives in one ring: installing a key another doll holds clears the previous holder and reports it in `Gun2` |
+| persistence | `Guns.LoveTalentSkillItem` (`bigint`) + `LoveTalentSkillItemUid` (`numeric(20,0)`), migration `20261102050532_AddGunLoveTalentSkillItem` |
+| the doll record | `Gun.f59 INKGHGACOKA` = key id, `Gun.f60 HMKBFECHGJD` = instance id — **this is what paints the ring**; retail doll 1048 carries `911048` there, dolls without a key carry `[0]` |
+
+---
+
+## 6. Defects found while building this (each measured)
+
+| # | symptom | cause | evidence |
+|---:|---|---|---|
+| 1 | Gift button spun for ever | no handler for 21801 | `WRN No handler for MsgCsLoveSendGift`; request `{gunId 1060, {300005: 9}}` |
+| 2 | badge painted **090** | the gained exp was sent in the **level** field | `SC_LoveSendGift { JLHFICPMAEI: 900 }` on a level-2 doll |
+| 3 | bar read **`-780/1960`** | exp is cumulative, the handler had subtracted the level requirement | `60 − 840` over `2 800 − 840` |
+| 4 | bar showed **60/1960** right after a level-up | overflow carried into the new level | operator: "I have not gifted her during level 2" — rule changed to start each level at 0 |
+| 5 | no level rewards | nothing paid `LoveLevelData.f7` | inventory had no Access Permission / Precision Boost Chip |
+| 6 | Affinity Key absent from the belt although the panel said **Claimed** | it was granted as an **item** (type 31) — keys are not bag items | `SC_PublicTalentSkillItems` had no 911xxx entry |
+| 7 | key installed, ring stayed empty | the ring renders `Gun.f59/f60`, which were hardcoded to `[0]` | retail `steam6` 1048: `f59 = 911048` |
+| 8 | "Replacement successful" but the key did not change | the handler refused a **foreign** affinity key | `WRN … key 911078 (Faelynn's) is not doll 1017's affinity key` |
+
+---
+
+## 7. Open, and deliberately not modelled
+
+- **Covenant** (`CS_LoveVow` 21806/21807): the panel offers it at level 5; no handler, and `LoungeChatMessage.f4/f5`
+  (a bool and an int64, likely the vow flag and its timestamp) are not written. Retail's completed doll has `f4 = 1`.
+- **Direct upgrade** (`CS_LoveUpgradeDirectly` 21808/9) and **event gifts** (21803/4): routed, unimplemented.
+- **Reward claims** (29050/29052): the panel shows each level's bundle as unlocked; this server pays the bundle on the
+  level-up itself. Whether retail pays on level-up or on a claim has never been captured — if a claim message appears
+  in a retail capture, the bundle has to move to it.
+- **`SC_LoveLevelUpdate` (21805)**: never sent by us, never observed. The roster push is what repaints.
+- **The bar at level 9**: `LoveLevelData` has no next requirement, so the client may render a strange band. Not read
+  back yet.
+- **Stats are client-side**: the doll record has no stat vector (`curr_property` exists only on `DarkZonePlayer`), so the
+  affinity bonuses are derived by the client from `LovePropertyGroupByGunIdData → PropertyData` using `Gun.love`. The
+  refitting room shows them; the battle camp stats (`StageHandler`'s f22 map) do **not** include them.
+
+---
+
+## 8. Evidence index
+
+| artefact | what it shows |
+|---|---|
+| live log 2026-11-02 (`scratch/p373/*.log`) | the gift request/reply, the level/exp after each gift, the 11193 install/refusal/move, the key list |
+| `tools/captures/steam6.pcap` (`SC_Guns`) | retail doll 1048: `f50 love {9, 41500}`, `f52 = 921048`, `f59 = 911048` + uid |
+| `LoveLevelData` / `LoveGiftData` / `PropertyData` via `tools/ntrtables` | the curve, the exp per gift, the stat rows |
+| operator, in game | stats appear; the key lists, installs, switches and uninstalls; the panel's `-780/1960` and `60/1960` |
+| audit P374 | the phase record |
+
+Tools for the next session: `python tools/ntrtables/ntrtables.py show bin/Debug/net8.0/Resources/Tables/LoveLevelData.bytes --id 5 --deep`,
+`python tools/ntrlog/ntrlog.py server <log>` (unanswered `CS_*`), and the live server log for `LoveSendGift:` /
+`GunLoveTalentSkillItemBelong:` lines.

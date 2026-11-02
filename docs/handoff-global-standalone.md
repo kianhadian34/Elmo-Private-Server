@@ -5,13 +5,43 @@
 > 2026-10-29). Claims below written before P241 remain *2.7-era* where they describe message shapes or in-game
 > behaviour; re-verify ids against the running build rather than trusting the phrasing.
 
-Last updated: 2026-11-01 (after Phase 373 — **the dorm pose gate is closed**: every pose on every doll renders unlocked,
-verified in game. P371's T-pose fix and P372's locked-costume fix stand as recorded; the dorm hub is
-[`dorm.md`](dorm.md); P369's calibration record follows below).
+Last updated: 2026-11-02 (after Phase 374 — **the dorm's affinity system works**: gifts raise the level, levels pay
+their stats and item bundles, every doll is created at level 9 by design, and the doll's Affinity Key installs, switches
+and uninstalls in the Key Regulation ring. P373 closed the dorm pose gate; the dorm hub is [`dorm.md`](dorm.md), the
+affinity subsystem is [`affinity.md`](affinity.md)).
 **`docs/target-study-rewards.md`** — read it before touching anything in the Supply/Target Study path.
 **`docs/dorm.md`** — read it before touching anything in the dormitory.
 
-## CURRENT WORKSTREAM — Dorms (2026-11-01, P373: the pose gate is CLOSED)
+## CURRENT WORKSTREAM — Affinity (2026-11-02, P374: gifts, rewards and the Affinity Key work)
+
+**Latest: P374.** The dorm's affinity chain is implemented end to end and verified in game. Subsystem page:
+[`affinity.md`](affinity.md); phase chapter: audit P374.
+
+**The messages:** `CS_LoveSendGift` (21801 → 21802) was unhandled — that is what made the Gift button spin.
+`CS_GunLoveTalentSkillItemBelong` (11193 → 11194) is the **affinity ring's own** install message, separate from the
+Common ring's 11141 and the Fixed ring's 11139. The account key list is `SC_PublicTalentSkillItems` (11138).
+
+**The numbers are the client's tables, not constants:** `LoveGiftData` (100 exp for a quality-5 gift), `LoveLevelData`
+(cumulative **840 · 2 800 · 6 720 · 12 600 · 13 300 · 14 700 · 17 500 · 41 500**, cap 9), `LoveLevelData.f7` (the per-level
+item bundle), `LovePropertyGroupByGunIdData → PropertyData` (stats: Attack f2, Health f3, Defense f5 — the refitting
+room derives them; the server never sends a stat vector), `TalentKeyData` type 4 (the Affinity Key, `910000 + dollId`).
+
+**NTR override, deliberate:** every doll is created at **level 9** (`LoveExp = 41 500`) and reconciled at login —
+`Services/AffinityDefaults.cs`, marked in-source. Retail starts at level 1.
+
+**Field facts, measured:** `SC_LoveSendGift.JLHFICPMAEI` is the **level** (sending exp there painted a `090` badge);
+`JKGBIKEDACK` is the exp total; `LoveExp` is **cumulative** and the panel prints `exp − need(level−1)` over
+`need(level) − need(level−1)`, so a level's bar starts at its floor; `Gun.f59/f60` (`INKGHGACOKA`/`HMKBFECHGJD`) are the
+affinity ring's id/uid — hardcoded to `[0]` before P374, which is why an installed key painted nothing.
+
+**Schema:** `Guns.LoveTalentSkillItem` (`bigint`) + `LoveTalentSkillItemUid` (`numeric(20,0)`), migration
+`20261102050532_AddGunLoveTalentSkillItem`; backup + restore proof in `artifacts/backups/pre-affinity-key.dump` (ignored).
+
+**Not modelled:** Covenant (`CS_LoveVow` 21806/7), direct upgrade (21808/9), event gifts (21803/4) and the reward-claim
+messages (29050/29052); `SC_LoveLevelUpdate` (21805) is never sent; the bar at level 9 has not been read back; and the
+affinity **battle** stats are not in the camp unit's f22 map.
+
+## CONTINUE HERE — 2026-11-01 (P373: the pose gate is CLOSED)
 
 **Latest: P373.** The dorm has no behavioural gate left. The operator confirms **every pose on every doll is unlocked**
 — on an account whose nine dolls are all **level 1** (`Guns`: `Level 1`, `GunClass 1`, `LoveLevel 1`, read-only SQL).
@@ -1303,6 +1333,12 @@ _Full detail: `docs/neural-helix.md` §12 (status banner) and §13; audit Phase 
    (11164), decompose (11167), lock (11169), batch lock (11173), lock plan get/set/del (11175/11177/11179), batch belong
    (11181), core level-up (11158) and core belong (11160) — plus `GunTransform` (11197). Every one of those clicks hangs the
    client. `398052` is a display hint, not the unlock key.
+14. **Affinity — implemented in P374, with the family incomplete.** Gifts (21801), the level/exp model, the per-level
+   item bundles, the level-9 override and the **Affinity Key** ring (11193) all work and are verified in game; the
+   subsystem page is [`affinity.md`](affinity.md). Still open there: the Covenant (`CS_LoveVow` 21806/7), the
+   direct-upgrade message (21808/9), event gifts (21803/4) and the reward-claim path (29050/29052); the bar at level 9
+   has not been read back; and the affinity **battle** stats are not in the camp unit's f22 map (the refitting-room
+   numbers are client-derived).
 
 ## Dead ends — do not retry
 

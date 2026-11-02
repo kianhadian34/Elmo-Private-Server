@@ -57,8 +57,13 @@ public static class ProtoExtensions
         // Peak slot in the Key Regulation ring never rendered anything.
         proto.NJKHKDCNJPK.Add(TalentKeyClaims.PeakKey(tables, gun) ?? 0);
 
-        proto.INKGHGACOKA.Add(0);
-        proto.HMKBFECHGJD.Add(0);
+        // Fields 59/60 are the doll's AFFINITY ring: `INKGHGACOKA` holds the `TalentKeyData` type-4 key id and
+        // `HMKBFECHGJD` its instance id, exactly the id/uid pair 43/45 use for the Common ring. Measured from retail
+        // (`steam6`, doll 1048): `f59 = 911048` (= 910000 + 1048) with a 9-byte uid, and `[0]`/`[0]` on dolls that have
+        // none — which is why these were hardcoded to zero and why the affinity slot never rendered after a
+        // successful install. The same doll's `f50 love` is `{ f1 = 9, f2 = 41500 }`.
+        proto.INKGHGACOKA.Add(gun.LoveTalentSkillItem);
+        proto.HMKBFECHGJD.Add(gun.LoveTalentSkillItemUid);
 
         // Two fields carry Neural Helix state and they do different jobs in the client:
         //   * field 51 `DKKBDFJPOOA` PAINTS the tree (which nodes look active),
