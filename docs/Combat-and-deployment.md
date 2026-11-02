@@ -266,7 +266,8 @@ A key's stored state (`Guns.KeyStates`, one 64-bit word per instance) is three 1
 | `0x1D0A` | 29 | 10 | not in `StatFields` — unapplied |
 
 Each level of an array row is 0.5 %, and `f22` stores tenths of a percent (`1200 = 120.0 %`), so the increment
-is `level × 5`. `[INFERRED]` — confirmed when the panel prints 125.0 %.
+is `level × 5`. `[VERIFIED-EXTERNAL]` — the battle panel prints **125.0 %** with `f22 = 1250` on the wire
+(2026-11-02).
 
 The 5 %-per-level curve was derived from a 2.7 client (`Soppo L1 97 → L2 102`; retail Groza L8 `330 HP`
 against base `244`, i.e. ×1.35) and **it does not describe 3.0**:
@@ -402,7 +403,7 @@ carry `ccc = 7` overall.
 | **P380** | `f30` rebuilt to the 3.0 shape, `f41` removed, `f62` = `f11.f1`, `f3` from `GunBirthPoints`; `gf2cap dump --raw` added | **`f30` 46/47 bytes identical to retail**; wire unverified |
 | **P380 correction** | `f3` sliced with a leading separator colon (`:(0.0, 90.0, 0.0)`, 17 B) — the client accepted it and spawned **no dolls**; slice fixed, plus a guard that rejects a malformed position | regression found in game, fixed same day |
 | **P381** | `f30.f8` filled from the doll's universal/common key ring (`{uid, keyId, dollId}`); `f6`/`f9` left empty with the reason recorded; the four key families mapped (`TalentKeyData.f2`) | structural, prediction stated before the test |
-| **P382** | the key's `KeyStates` rows decoded (`attr << 8 \| level`) and applied to crit rate / crit damage in `f22`, because the battle panel prints the map verbatim | payload verified; in-game pending |
+| **P382** | the key's `KeyStates` rows decoded (`attr << 8 \| level`) and applied to crit rate / crit damage in `f22`, because the battle panel prints the map verbatim | **verified in game — 125.0 % crit damage, `f22 = 1250`** |
 
 ---
 

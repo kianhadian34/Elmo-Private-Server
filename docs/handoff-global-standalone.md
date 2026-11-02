@@ -46,7 +46,8 @@ showed **125.0 %**, because the room computes its own numbers and the **battle p
 `Guns.KeyStates` word is three 16-bit rows of `attributeId << 8 | level` (`0x1D0A0A0A1E0A` = attr 30/10/29,
 level 10 each), each level worth 0.5 %, so Groza's level-10 Critical Damage row is `+50` → `1250`. Applied for
 crit rate (9) and crit damage (10); attrs 29/30 are that key's other two rows and are **not** in `StatFields`,
-so they stay unapplied. Detail: audit P382; [`Combat-and-deployment.md`](Combat-and-deployment.md) §6.
+so they stay unapplied. **Verified in game 2026-11-02: the panel prints 125.0 % with `f22 = 1250` on the wire**
+and Crit Rate unchanged at 20.0 %. Detail: audit P382; [`Combat-and-deployment.md`](Combat-and-deployment.md) §6.
 
 **What P380 measured, in one line each:** `f30` carries `f5`=36 and `f10`=`ef028f02` as constants on 11/11
 retail units; four `f9` attachment slots exist only from 3.0; `f62` = `f30.f11.f1` in 17/17 and is a
