@@ -363,6 +363,12 @@ namespace NTRSimulator.GameServer.Handlers
                     int percentId = attributeId switch { 1 => 29, 2 => 30, _ => 33 };
                     double percent = percents[percentId] / 1000.0;
 
+                    // P395: the Covenant line is 5 % of the PRE-percentage total, and that total already contains it
+                    // (panel: 50.45 / 162.60 / 49.70 against pre-% sums of 1009.00 / 3252.00 / 994.00 — exactly
+                    // 0.0500 on all three). So it divides out of the other terms rather than being added beside them:
+                    //     total = (sum of the other flats / (1 - covenant)) * (1 + percent)
+                    scaled /= 1.0 - (CovenantPercent / 1000.0);
+
                     value = (ulong)Math.Ceiling(scaled * (1.0 + percent));
                 }
                 else if (keyBonuses.TryGetValue(attributeId, out ulong keyBonus))
@@ -421,6 +427,17 @@ namespace NTRSimulator.GameServer.Handlers
         /// </para>
         /// </remarks>
         private const ulong HelixGlobalPercent = 120;
+
+        /// <summary>
+        /// The Covenant contribution: 50 = 5.0 %, and it is <b>percent of the pre-percentage total</b>, not a flat.
+        /// </summary>
+        /// <remarks>
+        /// The operator's panel puts the Covenant line at 50.45 / 162.60 / 49.70 for Attack / Health / Defense, and
+        /// dividing each panel total by its own percentage gives 1009.00 / 3252.00 / 994.00 — covenant is exactly
+        /// 5.00 % of each. Because that pre-percentage total already contains it, the other terms are divided by
+        /// <c>1 - 0.05</c> rather than having 5 % added beside them.
+        /// </remarks>
+        private const ulong CovenantPercent = 50;
 
         /// <summary>
         /// The universal/common keys' chosen stat rows, in the units f22 uses (tenths of a percent).

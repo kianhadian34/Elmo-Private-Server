@@ -15,9 +15,9 @@ both copies are kept, because both were written.
 | [`03-phases-100-149.md`](03-phases-100-149.md) | 100–149 | 42 |
 | [`04-phases-150-199.md`](04-phases-150-199.md) | 150–176 | 23 |
 | [`05-phases-200-240.md`](05-phases-200-240.md) | 205–240 | 24 |
-| [`06-phases-241-332.md`](06-phases-241-332.md) | 241–394 | 146 |
+| [`06-phases-241-332.md`](06-phases-241-332.md) | 241–395 | 147 |
 
-Total: **320 chapter headings** across the six era files — 50 + 35 + 42 + 23 + 24 + 146, counted with `grep -cE '^#{1,2} Phase '`. Recounted 2026-11-02 at Phase 394.
+Total: **321 chapter headings** across the six era files — 50 + 35 + 42 + 23 + 24 + 147, counted with `grep -cE '^#{1,2} Phase '`. Recounted 2026-11-02 at Phase 395.
 `grep -cE '^#{1,2} Phase '` and recounted 2026-11-01 at Phase 373. The counts include the duplicate-numbered chapters (19,
 108, 110, 165), because both copies were written, which is why they exceed the number of distinct phase numbers. The `06`
 file mixes `#` and `##` chapter headings (everything from Phase 358 on is `#`), so a `^## (Phase|Phases)` count reads
@@ -369,6 +369,7 @@ file mixes `#` and `##` chapter headings (everything from Phase 358 on is `#`), 
 | **392** | **The stat map is multiplicative**, per the operator: `ceil((base*curve + flats) x (1 + SUM%))`. A contribution's percentage comes from EVERY system, not only its own -- which is why 131 of helix flat prints as 252.08 and 430.9 of Basic Doll prints as 539. Solving the panel for P gives 99.1% / 102.0% / 104.2% (ATK/HP/DEF), one consistent ~2.0x that the additive reading never produced. Wired. The missing ~90% must come from affinity, covenant, pattern, weapon sub-stats and dispatch as PERCENTAGES, not flats -- which is why adding flats one by one never converged.** | **9048** |
 | **393** | **The percentages are sourced and EXACT.** The operator's in-game Boost panels: Attack 17% = Helix 12% + Covenant 5%; Defense 17% = same; Health 27% = Helix 22% + Covenant 5%. The helix node rows already carry the extra +10% MaxHp, and PercentBaseline=50 IS the Covenant line -- so a single new constant, HelixGlobalPercent=120, reproduces all three totals to the hundredth. Card -> 694/2598/667. The percentage half of the model is now exact; only the flats (affinity, pattern, dispatch) remain.** | **9116** |
 | **394** | **Affinity projected, and EXACT.** `LovePropertyGroupData[GunId]` row ids are themselves PropertyData ids (`6551<gunId><tier>`); Groza's four tiers give Pow 15+27+35=77, MaxHp 86+98+122=306, Armor 34+79=113 -- precisely her panel's Affinity line, with no scale applied. Note the tier count is per doll (4 rows) not the affinity level (9), so love 9 and love 4 pay the same. Dispatch is EXCLUDED by instruction: not implemented here, so it must not contribute. Card -> 784/2986/800. Remaining: covenant flat, remolding pattern.** | **9180** |
+| **395** | **Covenant is a percentage, not a flat.** Each panel total divided by its own multiplier gives a pre-% sum (1009.00 / 3252.00 / 994.00), and the Covenant line is EXACTLY 0.0500 of it on all three stats. It is self-referential -- the sum already contains it -- so the other terms divide by (1 - 0.05) rather than adding a 5% line beside them. Card -> 826/3143/842. This also exposes the last gap: ATK's pre-sum needs ~339 more than our flats supply, and Health's ~901, both LARGER than the pattern's displayed 231/616 -- so the pattern line, like the helix line, is displayed after the multiplier. That per-line display scaling is the final unknown.** | **9242** |
 *Every line number above was recomputed from the headings at Phase 380 (2026-11-02), in code:
 nine `06`-era rows had drifted by 4–8 lines and P372 by one. Re-run the same recompute after inserting a chapter —
 never hand-edit these numbers.*

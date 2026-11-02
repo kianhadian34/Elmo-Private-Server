@@ -42,6 +42,13 @@ deploys her must carry `42 12 08 99 ff f6 fc 83 80 80 80 b0 01 10 99 ff 36 18 f9
 because an attachment slot needs per-instance values no table carries. Detail: audit P381;
 [`Combat-and-deployment.md`](Combat-and-deployment.md) §4.1.
 
+**Latest (P395): Covenant is a percentage, not a flat.** Each panel total divided by its own multiplier gives a
+pre-% sum (1009.00 / 3252.00 / 994.00), and the Covenant line is **exactly 0.0500** of it on all three stats — so it
+is self-referential and divides out (`/ (1 − 0.05)`) rather than adding a 5 % line. Card → **826 / 3143 / 842**. This
+also exposes the last gap: the pre-% sums need ~339 more ATK and ~901 more HP than our flats supply, both **larger**
+than the pattern's displayed 231/616 — so the pattern line is displayed after the multiplier too, like the helix.
+That per-line display scaling is the final unknown.
+
 **Latest (P394): affinity projected and exact.** `LovePropertyGroupData[GunId]` row ids are themselves `PropertyData`
 ids (`6551<gunId><tier>`); Groza's four tiers sum to **77 Pow / 306 MaxHp / 113 Armor** — precisely her panel's
 "Affinity" line, no scale applied. Note the tier count is **per doll** (4 rows), not the affinity level (9), so love 9
