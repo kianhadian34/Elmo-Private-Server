@@ -5,11 +5,11 @@
 > 2026-10-29). Claims below written before P241 remain *2.7-era* where they describe message shapes or in-game
 > behaviour; re-verify ids against the running build rather than trusting the phrasing.
 
-Last updated: 2026-11-02 (after Phase 383 — **every combat stat attribute is now named**: the client's own
-`ProtoObject.Property` enum (127 ids) reads out of metadata with `ClientInspect --consts`, and `29/30/33`
-(Pow %/MaxHp %/ShieldArmor %) are wired. P382 added the universal key's stats to `f22`; blocker 1 landed in P380
-with the camp record at 3.0's shape. The combat hub is
-[`Combat-and-deployment.md`](Combat-and-deployment.md) — read it first for anything in the battle path.
+Last updated: 2026-11-02 (after Phase 384 — **the stat formula**: `(Initial + Flat) × (1 + %)`, rounded up, which
+maps onto the attribute ids P383 named. `f22` carries components and the panel computes; the flat scale steps ~7×
+to ~46× at level 60 and `%ATK` is gear-derived, both recorded as the next open items. P383 named every attribute,
+P382 wired the universal key's stats, and blocker 1 landed in P380 with the camp record at 3.0's shape. The combat
+hub is [`Combat-and-deployment.md`](Combat-and-deployment.md) — read it first for anything in the battle path.
 Subsystem pages: [`remoulding.md`](remoulding.md), [`affinity.md`](affinity.md), [`dorm.md`](dorm.md),
 [`gacha-and-banners.md`](gacha-and-banners.md), [`key-evolution.md`](key-evolution.md)).
 **`docs/target-study-rewards.md`** — read it before touching anything in the Supply/Target Study path.
@@ -39,6 +39,14 @@ deploys her must carry `42 12 08 99 ff f6 fc 83 80 80 80 b0 01 10 99 ff 36 18 f9
 `f6` stays empty because retail's ids there (`985302`/`985101`/`995101`) are in **no** key family, and `f9`
 because an attachment slot needs per-instance values no table carries. Detail: audit P381;
 [`Combat-and-deployment.md`](Combat-and-deployment.md) §4.1.
+
+**Latest (P384): the stat formula, from the operator.** `ATK/HP/DEF = (Initial + Flat) × (1 + %)`, rounded up —
+which maps straight onto P383's ids: Initial `1/2/4`, Flat `225/226/227`, % `29/30/33`. So `f22` carries
+**components** and the panel computes; "the panel prints the map verbatim" was wrong and is corrected in the hub
+page. Two gaps fall out of the captured data: the flat scale steps from 5.5–7.1× `PropertyData` at level ≤20 to
+**42–47×** at level 60 (the `GunClass` ladder is the candidate), and `%ATK` is **gear-derived** — retail level-60
+dolls carry 79–96 % against our 5 % baseline, so the baseline describes an unequipped doll only. Detail: audit
+P384; [`Combat-and-deployment.md`](Combat-and-deployment.md) §6.
 
 **Latest (P383): every `f22` attribute has a name.** `tools/ClientInspect` gained `--consts`, which prints a
 type's literal fields, and the client's `ProtoObject.Property` enum (127 ids) came out of metadata in one

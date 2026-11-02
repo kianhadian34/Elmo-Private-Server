@@ -248,21 +248,39 @@ to break a spawn.
 
 ## 6. The stat map: what is proven and what is not
 
-`BuildStatMap` (`StageHandler.cs:294-345`) emits 14 attribute pairs from
+**The game's own formula** `[VERIFIED-EXTERNAL]` — the operator supplied it from the game (2026-11-02):
+
+```
+ATK = (InitialATK + FlatATK) × (1 + %ATK)
+HP  = (InitialHP  + FlatHP)  × (1 + %HP)
+DEF = (InitialDEF + FlatDEF) × (1 + %DEF)      — rounded up
+```
+
+| Term | Attribute | Id |
+|---|---|---|
+| Initial | `Pow` / `MaxHp` / `ShieldArmor` | **1 / 2 / 4** |
+| Flat | `AllAddPow` / `AllAddMaxHp` / `AllAddShieldArmor` | **225 / 226 / 227** |
+| % | `PowPercent` / `MaxHpPercent` / `ShieldArmorPercent` | **29 / 30 / 33** |
+
+So `f22` carries **components**, and the panel computes the display from them. Nothing here is a passthrough —
+P382's "prints `f22` verbatim" was a misreading of the crit-damage case, where `CritMult` is itself the final
+percentage and the computation is the identity.
+
+`BuildStatMap` (`StageHandler.cs:294-345`) therefore emits components from
 `GunData.f40 → PropertyData`, then:
 
 - `ceil(base × (1 + 0.05 × (level − 1)))` on **Pow / MaxHp / ShieldArmor** only,
 - plus `WeaponAttack` on Pow (`:347`),
 - plus the **universal key's percentage rows** on crit rate (9) and crit damage (10), since P382 — see below.
 
-### Key stats are added here, not derived by the client
+### A record slot feeds a computation, not a display
 
-The refitting room computes a doll's stats itself, so it showed **125.0 %** crit damage for a doll whose key was
-equipped. The **battle panel prints `f22` verbatim** and showed **120.0 %** while that same key was already in
-`f30.f8`. Both are consistent with P206 ("the client displays what the server sends") — the room computes, the
-battle displays.
+The refitting room calculated **125.0 %** crit damage while the battle panel showed **120.0 %** for a doll whose key
+was already in `f30.f8` — and the key's stat only appeared once the server added it to `f22`. So the panel
+**computes** (by the formula above) but it computes **only from `f22`**: a system absent from the map contributes
+zero, however loudly its id appears in the record.
 
-So a per-doll system needs **two** things: the id in the camp record, *and* its numbers in `f22`.
+So a per-doll system needs **two** things: the id in the camp record, *and* its components in `f22`.
 
 A key's stored state (`Guns.KeyStates`, one 64-bit word per instance) is three 16-bit rows of
 `attributeId << 8 | level`. Groza's key reads `0x1D0A0A0A1E0A`:
@@ -284,6 +302,18 @@ against base `244`, i.e. ×1.35) and **it does not describe 3.0**:
 |---|---|---|---|---|
 | 1009 | 1 | 59 / 220 / 62 | **354 / 1169 / 426** | 59 / 220 / 62 |
 | 1001 | 6 | 71 / 172 / 57 | **446 / 1057 / 396** | 89 / 215 / 71 |
+
+Adding the level-60 units turns that into a ratio table, and the shape of the problem shows up `[VERIFIED-EXTERNAL]`:
+
+| Level band | Retail `InitialATK` ÷ `PropertyData.Pow` | Retail `%ATK` (29) |
+|---|---|---|
+| 1 – 20 | **5.5 – 7.1×** | 50 (5.0 %) |
+| 60 | **42 – 47×** | **792 – 959 (79 – 96 %)** |
+
+No smooth level curve takes a doll from ~7× at level 20 to ~46× at level 60 — the `GunClass` ladder (cap
+20/30/40/50/60) is the obvious candidate for that step. And the percentage is **gear-derived**: every level-60
+captured doll carries 79–96 % `%ATK`, so the emulator's 5 % baseline describes an *unequipped* doll and nothing
+more.
 
 Three searches, all negative `[VERIFIED-REPO]`:
 
@@ -349,9 +379,10 @@ carry `ccc = 7` overall.
 
 ## 9. Open items
 
-1. **The 3.0 stat scale is unknown.** Three searches negative (§6). Next action: capture one retail doll at
-   **two levels** and diff `f22` for attributes 1/2/4 — that gives the per-level increment directly. The
-   account needed is a Haoplay retail account that can level a doll.
+1. **The 3.0 flat scale is unknown, and the class ladder is the lead.** Retail's `InitialATK` is 5.5–7.1× the
+   `PropertyData` value up to level 20 and **42–47×** at level 60 — a step no smooth level curve produces. Next
+   action: a retail doll at **level 30–40** brackets the step, and says whether it is one `GunClass` multiplier or a
+   ladder.
 2. **The 13 extra ids are named (P383), not all applied.** `29/30/33` are wired; elemental mastery `87–91`/`301`
    (constant 300) and the per-class block `201–224` are named but unsent. Next action for the class block: find
    which table carries a per-doll `ScoutPow`/`AssistPow`-style value — `GunData` and the preset group are the
@@ -413,8 +444,9 @@ carry `ccc = 7` overall.
 | **P380** | `f30` rebuilt to the 3.0 shape, `f41` removed, `f62` = `f11.f1`, `f3` from `GunBirthPoints`; `gf2cap dump --raw` added | **`f30` 46/47 bytes identical to retail**; wire unverified |
 | **P380 correction** | `f3` sliced with a leading separator colon (`:(0.0, 90.0, 0.0)`, 17 B) — the client accepted it and spawned **no dolls**; slice fixed, plus a guard that rejects a malformed position | regression found in game, fixed same day |
 | **P381** | `f30.f8` filled from the doll's universal/common key ring (`{uid, keyId, dollId}`); `f6`/`f9` left empty with the reason recorded; the four key families mapped (`TalentKeyData.f2`) | structural, prediction stated before the test |
-| **P382** | the key's `KeyStates` rows decoded (`attr << 8 \| level`) and applied to crit rate / crit damage in `f22`, because the battle panel prints the map verbatim | **verified in game — 125.0 % crit damage, `f22 = 1250`** |
+| **P382** | the key's `KeyStates` rows decoded (`attr << 8 \| level`) and applied to crit rate / crit damage in `f22`, because the panel computes from the map and the key was contributing nothing | **verified in game — 125.0 % crit damage, `f22 = 1250`** |
 | **P383** | `ClientInspect --consts` reads the client's `ProtoObject.Property` enum (127 ids) — every `f22` id is now named; `29/30/33` (Pow %, MaxHp %, ShieldArmor %) wired with their measured 50 baseline | payload pending; panel test in flight |
+| **P384** | the game's stat formula `(Initial + Flat) × (1 + %)`, supplied by the operator, maps onto ids `1/2/4` + `225/226/227` + `29/30/33`; the ratio table shows a class-cap step in the flat scale and gear-derived percentages | analysis only — no code change |
 
 ---
 
