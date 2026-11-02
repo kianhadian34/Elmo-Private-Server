@@ -42,6 +42,14 @@ deploys her must carry `42 12 08 99 ff f6 fc 83 80 80 80 b0 01 10 99 ff 36 18 f9
 because an attachment slot needs per-instance values no table carries. Detail: audit P381;
 [`Combat-and-deployment.md`](Combat-and-deployment.md) §4.1.
 
+**Latest (P389): the level curve was in our own tables.** `GunLevelExpData` (60 rows) carries a `PropertyId` =
+`100000 + level`, and that `PropertyData` row holds the multiplier **per-mille in `f2`/`f3`/`f5` only** — Pow, MaxHp
+and ShieldArmor — running **1000 at level 1 → 6950 at level 60**. `LevelPropertyData` never references the family, so
+searching by table name never found it. Our old curve (3.95× at level 60) is wrong by 3×; the table says **6.95×**,
+on the same three attributes the old code scaled. Residual on "Basic Doll" is 1.25× (ATK) and 1.17× (HP/DEF), and
+1.17 is within 0.5 % of the helix's `1.12 × 1.05` — i.e. the panel line is probably post-percentage. Detail: audit
+P389; [`Combat-and-deployment.md`](Combat-and-deployment.md) §6.
+
 **Latest (P388): the stat model, from the operator's DPS simulator.** `C:\Personal Programs\Girls Frontline 2
 Simulation` (read-only) implements the same game's stats and validates them in game: `finalStat = ceil((base + flat)
 × (1 + pct))` at **one** final-stat point, a **flat bucket per source** (weapon, dispatch, remolder, neural helix,

@@ -289,6 +289,12 @@ each source carries its own percentage:
 
 The game's header row agrees (`1181 / 4131 / 1163`). We send **276 / 964 / 269** — five of the six terms are absent.
 
+**The level curve is in our own tables** (P389): `GunLevelExpData` carries a `PropertyId` = `100000 + level`, and that
+`PropertyData` row holds the per-mille multiplier in **`f2`/`f3`/`f5` only** — Pow, MaxHp, ShieldArmor — running
+**1000 at level 1 → 6950 at level 60**. `LevelPropertyData` never references that family; the exp table is the only
+join, which is why table-name searches missed it for so long. Our old curve was 3.95× at level 60; the table says
+**6.95×**, and it scales the same three attributes.
+
 **Confirmed against the operator's DPS simulator** (`C:\Personal Programs\Girls Frontline 2 Simulation`, read-only,
 P388), which models the same game and validates its model in game:
 
@@ -422,10 +428,12 @@ carry `ccc = 7` overall.
 
 ## 9. Open items
 
-1. **"Basic Doll" growth — the one number still missing.** The operator's panel gives the doll's own share at
-   level 60: 539 / 553 / 1981 from a 62 / 68 / 244 base, i.e. **≈ 8.1×**, where the emulator assumes 3.95×. Next
-   action: one `View Details` panel on a **level-1** doll (1025 or 1026) gives `factor(1)` and fixes the curve's
-   shape.
+1. **"Basic Doll" — the curve is found, the last factor is not.** `PropertyData[100000 + level]` (reached from
+   `GunLevelExpData.PropertyId`) gives Pow/MaxHp/ShieldArmor a per-mille multiplier of **1000 → 6950** from level 1
+   to 60, so the missing growth was in our own tables all along (P389). It reproduces 430.9 / 1695.8 / 472.6 for
+   Groza, against the panel's 539 / 553 / 1981 — a residual of **1.25× (ATK)** and **1.17× (HP/DEF)**, and 1.17 is
+   within 0.5 % of the helix's `1.12 × 1.05`. Next action: confirm that "Basic Doll" is itself post-percentage by
+   removing one helix node and re-reading the panel.
 2. **The five system terms are absent from `f22` entirely**, and each carries **its own percentage** before the sum
    (P388). The operator's simulator names the buckets: weapon, dispatch, remolder, neural helix, affinity,
    attachments, cooking — with the helix's own `atkPct/hpPct` and the universal `NEURAL_HELIX_GLOBAL_PCT = 0.12`
@@ -495,6 +503,7 @@ carry `ccc = 7` overall.
 | **P386** | the per-level stat ladder found (`GunPresetGroupPropertyByGroupIdData` → `PropertyData[group × 1000 + level]`, 74 groups × 60 levels); base switched off the level-1 row and the invented 5 %-per-level curve removed | **reverted in P387** |
 | **P387** | **retraction:** the operator's `View Details` panel decomposes Attack/Defense/Health **additively** (Basic Doll + Weapon + Helix + Affinity + Covenant + Pattern) and shows Basic Doll = 539/553/1981 at level 60 — the P386 row matches nothing, so it was reverted; "Basic Doll" grows ≈ 8.1× from level 1, not the 3.95× we assume | **verified in game (operator panel)** |
 | **P388** | the operator's DPS simulator supplies the model the panel implements: `ceil((base + flat) × (1 + pct))` at one final-stat point, a **flat bucket per source**, percentages applied **per source** (helix `+12 %` global and `+5 %` nodes), and "Basic Doll" as per-doll level-N data — the simulator stores the level-60 value and does not model the growth | **read-only review; model validated in that project** |
+| **P389** | **the level curve was in our own tables**: `GunLevelExpData.PropertyId = 100000 + level` → `PropertyData[f2/f3/f5]` = per-mille **1000 → 6950** (L1 → L60) for Pow/MaxHp/ShieldArmor only; the old 3.95× curve is wrong by 3× | reading verified against the tables |
 
 ---
 
