@@ -42,6 +42,11 @@ deploys her must carry `42 12 08 99 ff f6 fc 83 80 80 80 b0 01 10 99 ff 36 18 f9
 because an attachment slot needs per-instance values no table carries. Detail: audit P381;
 [`Combat-and-deployment.md`](Combat-and-deployment.md) §4.1.
 
+**Latest (P390): the level curve is wired.** `LevelFactor()` in `StageHandler.cs` reads `PropertyData[100000 + level]`
+and `BuildStatMap` scales attrs 1/2/4 with it — Groza's battle card should now read **≈ 462 / 1696 / 473** instead of
+276 / 964 / 269. Build 0 errors, server on 7001, client relaunched; **the card has not been re-read in game yet.** The
+≈1.17 residual is deliberately not baked in — it would double-count the helix once that term is projected.
+
 **Latest (P389): the level curve was in our own tables.** `GunLevelExpData` (60 rows) carries a `PropertyId` =
 `100000 + level`, and that `PropertyData` row holds the multiplier **per-mille in `f2`/`f3`/`f5` only** — Pow, MaxHp
 and ShieldArmor — running **1000 at level 1 → 6950 at level 60**. `LevelPropertyData` never references the family, so

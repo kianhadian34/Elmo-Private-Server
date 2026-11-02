@@ -298,7 +298,6 @@ namespace NTRSimulator.GameServer.Handlers
         private byte[] BuildStatMap(uint uid, GunEntity gun)
         {
             uint gunId = gun.GunId;
-            int gunLevel = gun.Level;
             GunData? gunRow = tableService.GetTable<GunData>().FirstOrDefault(row => row.Id == gunId);
             if (gunRow is null) return [];
 
@@ -310,13 +309,11 @@ namespace NTRSimulator.GameServer.Handlers
 
             Dictionary<int, ulong> values = ReadVarintFields(propertyRow.ToByteArray());
 
-            // Level scaling, derived from the client's own level-up preview (Soppo 1 -> 2: 97/240/62 ->
-            // 102/252/66) and confirmed against a retail level-8 capture (Groza 330 HP / 92 armour):
-            //     stat = ceil(base * (1 + 0.05 * (level - 1)))
-            // Only the three stats that actually move with level are scaled; MaxAp, Crit, CritMult and the rest
-            // are level-independent (verified against the same captures).
-            int level = Math.Max(gunLevel, 1);
-            double levelFactor = 1.0 + (0.05 * (level - 1));
+            // Level scaling comes from the game's own table (P389): `GunLevelExpData.PropertyId` is
+            // `100000 + level`, and that `PropertyData` row carries the per-mille multiplier in f2/f3/f5 —
+            // Pow, MaxHp, ShieldArmor only — running 1000 at level 1 to 6950 at level 60.
+            // Before this the code used an invented `1 + 0.05 * (level - 1)` = 3.95x, which is 3x too small.
+            double levelFactor = LevelFactor(gun.Level);
 
             List<byte[]> entries = [];
             Dictionary<int, ulong> keyBonuses = KeyPercentBonuses(gun);
@@ -417,6 +414,28 @@ namespace NTRSimulator.GameServer.Handlers
             }
 
             return bonuses;
+        }
+
+        /// <summary>
+        /// The game's own level multiplier for the three stats that scale with level.
+        /// </summary>
+        /// <remarks>
+        /// `GunLevelExpData.PropertyId` = `100000 + level`; that `PropertyData` row carries the multiplier as a
+        /// per-mille value in `f2`/`f3`/`f5` (Pow / MaxHp / ShieldArmor — identical in all three), 1000 at level 1
+        /// and 6950 at level 60. Every other field of the row is 1000, i.e. unscaled. `LevelPropertyData` does not
+        /// reference this family at all, which is why the curve was invisible to table-name searches for so long.
+        /// </remarks>
+        private double LevelFactor(int level)
+        {
+            ulong rowId = 100_000UL + (ulong)Math.Clamp(level, 1, 60);
+            PropertyData? curveRow = tableService.GetTable<PropertyData>().FirstOrDefault(row => row.Id == rowId);
+            if (curveRow is null) return 1.0;
+
+            return ReadVarintFields(curveRow.ToByteArray()) is var fields
+                && fields.TryGetValue(2, out ulong perMille)
+                && perMille > 0
+                ? perMille / 1000.0
+                : 1.0;
         }
 
         /// <summary>

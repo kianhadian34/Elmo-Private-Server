@@ -15,9 +15,9 @@ both copies are kept, because both were written.
 | [`03-phases-100-149.md`](03-phases-100-149.md) | 100–149 | 42 |
 | [`04-phases-150-199.md`](04-phases-150-199.md) | 150–176 | 23 |
 | [`05-phases-200-240.md`](05-phases-200-240.md) | 205–240 | 24 |
-| [`06-phases-241-332.md`](06-phases-241-332.md) | 241–389 | 141 |
+| [`06-phases-241-332.md`](06-phases-241-332.md) | 241–390 | 142 |
 
-Total: **315 chapter headings** across the six era files — 50 + 35 + 42 + 23 + 24 + 141, counted with `grep -cE '^#{1,2} Phase '`. Recounted 2026-11-02 at Phase 389.
+Total: **316 chapter headings** across the six era files — 50 + 35 + 42 + 23 + 24 + 142, counted with `grep -cE '^#{1,2} Phase '`. Recounted 2026-11-02 at Phase 390.
 `grep -cE '^#{1,2} Phase '` and recounted 2026-11-01 at Phase 373. The counts include the duplicate-numbered chapters (19,
 108, 110, 165), because both copies were written, which is why they exceed the number of distinct phase numbers. The `06`
 file mixes `#` and `##` chapter headings (everything from Phase 358 on is `#`), so a `^## (Phase|Phases)` count reads
@@ -364,6 +364,7 @@ file mixes `#` and `##` chapter headings (everything from Phase 358 on is `#`), 
 | **387** | **Retraction of P386. The operator's `View Details` panel decomposes Attack/Defense/Health ADDITIVELY — Basic Doll + Weapon + Neural Helix + Affinity + Covenant + Remolding Pattern — and Basic Doll at level 60 is 539/553/1981, so the P386 table row (2726/745/8284) is some other entity's block. Reverted. Basic Doll grows ~8.1x from the level-1 row, not the 3.95x the emulator assumes; the five system terms are absent from f22 entirely** | **8663** |
 | **388** | **The stat model from the operator's DPS simulator (read-only): `ceil((base + flat) x (1 + pct))` at ONE final-stat point, a flat bucket per source (weapon/dispatch/remolder/helix/affinity/attachments/cooking), percentages applied PER SOURCE (helix +12% global + 5% nodes), and Basic Doll as per-doll level-N data the simulator sources externally — so the growth curve stays the single unknown. Target for Groza: 1181 / 4131 / 1163** | **8743** |
 | **389** | **The level curve was in our own tables all along: `GunLevelExpData.PropertyId = 100000 + level` -> `PropertyData`, whose f2/f3/f5 (Pow/MaxHp/ShieldArmor ONLY) carry a per-mille multiplier of 1000 at L1 to 6950 at L60. `LevelPropertyData` never references that family, which is why table-name searches missed it. The old 3.95x curve is wrong by 3x. Residual on Basic Doll: 1.25x ATK / 1.17x HP-DEF, and 1.17 is within 0.5% of the helix's 1.12 x 1.05** | **8859** |
+| **390** | **The curve is wired.** `LevelFactor()` reads `PropertyData[100000 + level]` and `BuildStatMap` scales attrs 1/2/4 with it, replacing the invented 5%-per-level formula: Groza 276/964/269 -> ~462/1696/473. The 1.17 residual is deliberately NOT baked in, because folding the helix's 1.12 x 1.05 into the doll's own line double-counts once the helix is projected as its own term. Build 0 errors, server 7001 up, client relaunched.** | **8921** |
 *Every line number above was recomputed from the headings at Phase 380 (2026-11-02), in code:
 nine `06`-era rows had drifted by 4–8 lines and P372 by one. Re-run the same recompute after inserting a chapter —
 never hand-edit these numbers.*
