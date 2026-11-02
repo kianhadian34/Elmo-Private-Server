@@ -42,6 +42,20 @@ deploys her must carry `42 12 08 99 ff f6 fc 83 80 80 80 b0 01 10 99 ff 36 18 f9
 because an attachment slot needs per-instance values no table carries. Detail: audit P381;
 [`Combat-and-deployment.md`](Combat-and-deployment.md) §4.1.
 
+**Latest (P401) — VERIFIED IN GAME. THE BATTLE CARD EQUALS THE REFITTING ROOM.** Groza reads **1181 / 1163 / 4131**
+against the room's 1180.53 / 1162.98 / 4130.04 (its ceil), with crit 20 % / 120 %, mobility 6, stability reduction
+60 %. The `StatMap` log for the same battle shows `helix=131 love=77 pattern=231 weapon=31` and
+`%ATK=170 %HP=270 %DEF=170` — every term the reconciled one. **The combat-stats blocker is closed for a fully-equipped
+level-60 doll.**
+
+```
+Initial 539/1981/553  +  weapon 31  +  helix 131/349/97  +  love 77/306/113  +  pattern 231/616/231
+  = 1009 / 3252 / 994   x (1 + 17/27/17 %)   = 1180.53 / 4130.04 / 1162.98   ->  1181 / 4131 / 1163
+```
+
+Remaining scope: base-block and pattern anchors exist for **one doll only** — others still use `level-1 × curve`,
+~25 % low on Attack at 60. Dispatch stays excluded by instruction.
+
 **Latest (P400) — THE HELIX INDEX BUG, found from the log and fixed.** A `StatMap` log line now prints the `f22` actually
 sent; in a live battle the card read **1367 / 1378 / 4165** while the log showed `helix=290 %HP=320` — both impossible
 under the table sums of 131 and 270. Cause: `HelixBonuses` keyed each node's `PropertyData` row with `PointId % 1000`,
