@@ -163,6 +163,10 @@ The ring on the doll's hand renders as well (operator, 2026-11-02).
 - **Stats are client-side**: the doll record has no stat vector (`curr_property` exists only on `DarkZonePlayer`), so the
   affinity bonuses are derived by the client from `LovePropertyGroupByGunIdData → PropertyData` using `Gun.love`. The
   refitting room shows them; the battle camp stats (`StageHandler`'s f22 map) do **not** include them.
+- **Battle wiring is deferred by decision, not overlooked.** The operator's plan is to wire every per-doll system into
+  combat in one pass **at the very end** (weapons, helix, keys, affinity, covenant together), so nothing is being pushed
+  into the camp unit while subsystems are still moving. Do not "fix" the gap in a subsystem phase; it is a scope
+  decision recorded in the handoff.
 
 ---
 

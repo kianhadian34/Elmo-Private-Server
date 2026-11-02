@@ -25,10 +25,14 @@ endowment is applied, and the ring renders on the doll's hand. Detail: [`affinit
 | the date | `StaticConfig.ServerTimeUnix` (the advertised clock), never `UtcNow` |
 | in game | Groza: 62.00 + 167.12 + **77.00 Affinity** + 31.00 + 13.54 + **15.05 Covenant** = **365.71**; hand ring renders |
 
-**Open on this path:** the 5 % base is a client formula (`15.05` = 5 % of `301.0`, not of the 350.66 subtotal); and
-neither the affinity nor the covenant bonuses reach **combat** — `StageHandler.BuildStatMap` builds the camp unit's `f22`
-from `GunData.f40 → PropertyData` alone. Direct upgrade (21808/9), event gifts (21803/4), reward claims (29050/29052) and
-`SC_LoveLevelUpdate` (21805) stay unimplemented.
+**Open on this path:** the 5 % base is a client formula (`15.05` = 5 % of `301.0`, not of the 350.66 subtotal). Direct
+upgrade (21808/9), event gifts (21803/4), reward claims (29050/29052) and `SC_LoveLevelUpdate` (21805) stay unimplemented.
+
+> **Battle is OUT OF SCOPE by decision (2026-11-02).** Nothing is wired into combat yet, and that is intentional: the
+> operator's plan is to connect every per-doll system — weapons, helix, keys, affinity, covenant — to the camp unit in
+> one pass **as the last step**. `StageHandler.BuildStatMap` therefore still uses `GunData.f40 → PropertyData` alone, and
+> the refitting room's numbers will disagree with a battle until that step. Do not treat it as a bug and do not
+> "fix" it inside a subsystem phase.
 
 ## CONTINUE HERE — 2026-11-02 (P374: gifts, rewards and the Affinity Key work)
 
