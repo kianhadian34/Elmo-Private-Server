@@ -4,10 +4,13 @@ Everything this server does for the dormitory, what the client actually asks for
 what is still unproven. Written 2026-11-01 (Phase 370) as the dorm hub; `docs/refitting-room.md` keeps the wider
 Refitting-Room inventory and links here for anything dorm-specific.
 
-> **Status 2026-11-01: material inventory complete, behaviour partly verified.** Room entry works and every owned doll
-> has a dorm record on the wire. The **pose gate has its candidate mechanism on the wire but has not been read back in
-> game since P365**, and **affinity is display-only** (`LoveLevel` is written once, at doll creation, and never raised
-> again). Two dorm messages have no handler; this client does not send either of them in a normal dorm visit.
+> **Status 2026-11-01 (P373): the pose gate is CLOSED — every pose on every owned doll renders unlocked.** Room entry
+> works and every owned doll has a dorm record on the wire; the `SC_CountSection` achievement map satisfies the pose
+> conditions on an account whose dolls are all **level 1** (operator, in game — `dorm.md` §5). No behavioural gate is
+> left in the dorm. What remains is unpersisted or canned state: **affinity is display-only** (`LoveLevel` is written
+> once, at doll creation, and never raised again), the displayed doll and the dorm outfit are not persisted, and room
+> skins are a five-entry literal. Two dorm messages have no handler; this client does not send either of them in a normal
+> dorm visit.
 
 **Read this before touching the dorm.** The subsystem is small — six routed messages — but three separate earlier
 conclusions about it were wrong, and each one is recorded below with the evidence that replaced it. In particular the
@@ -47,7 +50,7 @@ Ids computed from `MsgId.cs` (never quote one without recomputing: the enum auto
 | 10931 → 10932 | `CS/SC_GetDormFormationInfo` | yes | `DormHandler.HandleGetDormFormationInfo` | **VERIFIED shape** — zero-length reply, as retail | yes, once per session |
 | 11620 → 11621 | `CS/SC_DormSkinChange` `{gun_id, costume_id}` | yes | `DormHandler.HandleDormSkinChange` | **ECHO ONLY** — nothing persisted | **no** |
 | 11624 → 11625 | `CS/SC_DormGetCharacterReward` `{id}` | yes | — | **MISSING** (base throws; silence = spinner) | **no** |
-| 11626 → 11627 | `CS/SC_DormInfo` | yes | `DormHandler.HandleDormInfo` | **VERIFIED wire shape**, in-game effect unrecorded | yes, once per session |
+| 11626 → 11627 | `CS/SC_DormInfo` | yes | `DormHandler.HandleDormInfo` | **VERIFIED** — wire shape and in-game effect (poses unlock with it live, P373) | yes, once per session |
 | 11628 → 11629 | `CS/SC_DormSetLove` `{gun_id}` | yes | — | **MISSING** | **no** |
 | 11630 → 11631 | `CS/SC_EnterDorm` `{gun_id}` | yes | `DormHandler.HandleEnterDorm` | **VERIFIED** — bare echo, as retail | yes, every room change |
 
@@ -111,7 +114,7 @@ All under `NTRSimulator/bin/Debug/net8.0/Resources/Tables/` (root set, not per l
 
 ---
 
-## 5. The pose gate — candidate mechanism on the wire, not read back since P365
+## 5. The pose gate — CLOSED in game (P373): every pose renders unlocked
 
 A pose the account has not "unlocked" renders padlocked with a printed requirement ("Doll reaches level 20"). The
 requirement is **not** a level comparison; it is the hint printed for an id missing from the client's unlock map.
@@ -125,6 +128,7 @@ requirement is **not** a level comparison; it is the hint printed for an id miss
 | P234 | the player-counter family was eliminated two ways (including retail's own counter copied verbatim) |
 | P238 | **the per-doll unlock gate is `SC_CountSection` type `Achievement` → `rewards: map<uint32,bool>`**; presence of an id makes the entity's unlock entries exist. Adding the Helix condition ids unlocked a node — verified in game |
 | P365 | one builder (`DollUnlockSections.BuildAchievementSection`) is shared by login, the counter reply, the admin command and a gacha draw; a doll obtained mid-session gets her entries in the same reply — verified in game for Helix nodes |
+| **P373** | **every pose renders unlocked on an account whose nine dolls are all level 1** — presence in the map is the whole condition; no level field, counter value or `SC_DormInfo` variant is involved (operator, in game) |
 
 ### What the server sends today
 
@@ -136,22 +140,36 @@ requirement is **not** a level comparison; it is the hint printed for an id miss
 3. every **Helix condition id** from `SquadTalentGroupData.UnlockCondition`;
 4. the Pattern Remoulder hint `398052` (sent `true`).
 
-Verified on the wire (2026-11-01 live session): Groza's two pose conditions `410171` and `410172`, and her dorm id
-`44001`, are present in the login `SC_CountSection` (six sends, five carrying them). So the **input P238 proved for
-Helix is now also being sent for dorm poses**.
+Verified on the wire (2026-11-01 live session): the login `SC_CountSection` arrives as **six sections**, and the
+`Achievement` one carries **84 keys** — Groza's two pose conditions `410171`/`410172` and her dorm id `44001` among them,
+alongside every other owned doll's entries. So the **input P238 proved for Helix is sent for dorm poses too**, and since
+P373 it is confirmed to *satisfy* them.
 
-### What is not known
+### Verified in game (P373, 2026-11-01)
 
-Whether those ids **paint the poses unlocked**. The last in-game observation of poses predates P238's map (P232: level
-60, still locked). `docs/refitting-room.md`'s "needs a retail capture" note is stale — the mechanism is identified; what
-is missing is one look at the screen.
+**Every pose on every owned doll renders unlocked.** The confirmation is the one this section asked for, and it lands on
+the account's own state:
 
-**Exact next action:** log in, open a doll's dorm, and read the pose list. If Deep Sleep / Observing / Pondering are
-unlocked, this phase is closed and `docs/refitting-room.md` row 6 and handoff open issue 12 both get a dated
-verification line. If they are still locked, the next single-variable test is the **`SC_DormInfo` payload** (§3): our
-reply is 213 B of per-doll state, while both 3.0 retail captures we hold answered `CS_DormInfo` with **0 bytes** — the
-populated shape has never been tested on this client build (P237 marked it unverified). Do that as one change, not
-alongside anything else.
+| fact | value | source |
+|---|---|---|
+| poses in game | all unlocked, every doll | operator |
+| dolls / their level | **9** (`1008, 1017, 1025, 1026, 1029, 1043, 1060, 1073, 1078`) — **all level 1**, class 1, affinity 1 | read-only SQL |
+| pose rows for those dolls / with `unlockType` | **48 / 27** (18 distinct condition ids — tier 1 covers two rows per doll) | `DormFormationData` |
+| login `SC_CountSection` → `Achievement` | **84 keys**: 9/9 dorm ids, **18/18 pose condition ids**, 56 Helix ids, `398052` (the only `true`) | live server log |
+
+A level-1 doll cannot satisfy a level-20 comparison, so the printed requirement was never a comparison — it is the hint
+for an absent id, which is what P234 read out of the tables and P238 proved on a Helix node. The earlier "level 60 still
+locked" observation (P232) is explained by timing: her ids were not in the map yet.
+
+**Consequences, recorded so they are not re-litigated:**
+
+- The **counters** remain display data — they still carry the pose ids and they are still **not** the gate
+  (`player-counters.md` §5.7). This phase is not evidence for re-opening that family.
+- **P237's "the populated `SC_DormInfo` may unlock the poses" is closed by absence**, and the single-variable test P370
+  proposed (serve `SC_DormInfo` empty) is **moot**: the populated 213 B reply has been live throughout, so the variable
+  that changed is the map, not the dorm payload. Do not run that A/B.
+- Nothing here needed a table edit, and none was made (P231's black screen still stands as the reason not to try).
+
 
 ---
 
@@ -229,11 +247,11 @@ ids, it has no message in this build and the feature is client-side only.
 | our `SC_DormInfo` carries every owned doll + costume | **verified on the wire** | 213 B live reply, 2026-11-01 |
 | our `SC_GetDormFormationInfo` is zero-length | **verified on the wire** | matches retail's 0-byte reply in the 3.0 capture |
 | `CS_EnterDorm` is a bare echo | **verified in game** | doors open for owned dolls (P231); 5 echoes in the live session |
-| the pose unlock ids are in the login map | **verified on the wire** | `410171`/`410172`/`44001` in `MsgScCountSection`, 2026-11-01 |
+| the pose unlock ids are in the login map | **verified on the wire** | 84-key `Achievement` section, 2026-11-01 |
 | a combat-suit costume breaks the dorm model | **verified in the client's own log and in game** | `Timeline Model: , Clip: c__Bedroom_0N_Idle` + `LoadAsset Failed: …/Player///…` for every `Type 1` costume; after P371 the same log has **0** empty-model lines and **0** failed player-asset loads, and the operator confirms every model animates |
 | the dorm now receives a casual outfit per doll | **verified on the wire** | `SC_DormInfo` 2026-11-01 20:42: all nine owned dolls `Type 2` (P371) |
-| poses paint unlocked | **UNVERIFIED** | last read predates the map (P232) — §5 |
-| `SC_DormInfo` unlocks the poses | **UNVERIFIED** | P237's own note; never tested on 3.0 |
+| poses paint unlocked | **verified in game** | every pose unlocked on every doll, all nine dolls **level 1** (P373) |
+| `SC_DormInfo` unlocks the poses | **not tested, and no longer needed** | the populated reply has been live since P237 and the poses are unlocked with it (P373); the empty-reply A/B is moot |
 | dorm outfit change persists | **not implemented** | `DormSkinChange` echo only |
 | affinity grows | **not implemented** | no writer |
 | room scene mapping | **CANNED** | five hardcoded costumes, fallback 273 |
@@ -242,8 +260,10 @@ ids, it has no message in this build and the feature is client-side only.
 
 ## 10. Open, with the exact next action
 
-1. **Pose gate** — read it in game (§5). One look settles six phases. If locked, the single-variable follow-up is the
-   `SC_DormInfo` payload, not the counters (already eliminated) and not a table edit (P231's black screen).
+1. ~~**Pose gate**~~ — **CLOSED in game (P373, 2026-11-01): every pose renders unlocked on every doll, on an account
+   whose dolls are all level 1.** Presence in the `SC_CountSection` achievement map is the whole condition (§5). Do not
+   re-open the counter family (eliminated twice) or run the `SC_DormInfo` empty-reply A/B (moot — the populated reply is
+   what has been live all along).
 2. **Displayed doll** — no persistence. Needs a capture/click of 11628 before modelling it (§6).
 3. **Dorm outfit change** — renderability is fixed (P371: the handler now sends a casual outfit). Persistence is not:
    `HandleDormSkinChange` only echoes, and a dorm outfit is a **different** value from `Guns.CostumeId` (battle), so it
@@ -269,6 +289,8 @@ ids, it has no message in this build and the feature is client-side only.
 | Read the level off any doll field | level 1, 20 and 60 all locked (P232) |
 | Add handlers for 11600/11602/11604/11606/11608/11610/11612/11614/11616 | no proto message exists in this build; nothing can be sent |
 | Send the equipped **battle** costume in `SC_DormInfo` | combat suits (`ClothesData.Type == 1`) have no dorm timeline; the client logs `Timeline Model: ,` and the doll T-poses — fixed in P371 |
+| Re-test the pose gate, or hunt a level field / counter value for it | **closed in P373**: every pose is unlocked on dolls that are **level 1**; presence in the `SC_CountSection` achievement map is the whole condition |
+| Serve `SC_DormInfo` empty "to unlock the poses" | the populated 213 B reply has been live since P237 and every pose is unlocked with it (P373) — there is no variable left in that A/B |
 | Gate the dorm costume on `ClothesData.f7 == f8`, or on the 6-hex `f6` field | both look plausible and both are wrong: `f7 == f8` predicts Groza broken (she renders), and `f6` is the outfit's `Color`, not an asset hash. The discriminator is `Type` (P371) |
 
 ---
@@ -280,13 +302,14 @@ ids, it has no message in this build and the feature is client-side only.
 | `tools/captures/steam6.pcap` | populated account: `SC_DormInfo` 215 B — per-doll map, displayed doll, costume→scene |
 | `tools/captures/retail6.pcap` | empty account: `SC_DormInfo` `0a 00`, formation info zero-length |
 | `tools/captures/steam3.0-5388-cafe-dorm.pcap` | 3.0 retail: `CS_DormInfo` → **0-byte** reply; formation info 0 bytes; 45 ids, 100 % coverage |
-| live server log 2026-11-01 | our 213 B `SC_DormInfo`, 5 × `EnterDorm` echo, pose ids in `SC_CountSection` |
+| live server log 2026-11-01 (`p372-server.log`) | 213 B `SC_DormInfo`, 9 × `EnterDorm` echo, and the 84-key `CountSection` achievement map — 9 dorm ids + 18 pose ids |
 | `docs/audit/05-phases-200-240.md` P231, P232, P234, P237, P238 | the four earlier conclusions and their evidence |
-| `docs/audit/06-phases-241-332.md` P365 | the shared unlock builder and the mid-session push |
+| `docs/audit/06-phases-241-332.md` P365, P373 | the shared unlock builder; then the pose gate closed in game |
+| operator, in game 2026-11-01 | **every pose unlocked on every doll**, on an account whose nine dolls are all level 1 (P373) |
 | `docs/player-counters.md` §5.7 | why the counter family is not the gate |
 | `docs/instant-dorm-lobby-packet-order.md` | **provenance unknown** — predates the Haoplay/Darkwinter split; do not cite until re-derived |
 
 Tools for the next session: `python tools/replay/replay.py list <capture>` (which dorm exchanges a capture holds),
-`python tools/ntrtables/ntrtables.py show DormFormationData --id <doll*100+pose> --deep` (pose row and its condition),
+`python tools/ntrtables/ntrtables.py show bin/Debug/net8.0/Resources/Tables/DormFormationData.bytes --id <doll*100+pose> --deep` (pose row and its condition; the argument is a **file path**, never a table name),
 `python tools/ntrlog/ntrlog.py server <log>` (is a dorm click unanswered?), `python tools/capture/capture.py mark "dorm"`
 (arm a dorm capture properly).

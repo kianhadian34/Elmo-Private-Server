@@ -5,13 +5,39 @@
 > 2026-10-29). Claims below written before P241 remain *2.7-era* where they describe message shapes or in-game
 > behaviour; re-verify ids against the running build rather than trusting the phrasing.
 
-Last updated: 2026-11-01 (after Phase 372 — dorm T-poses (P371) and the locked-costume regression (P372) are both fixed
-and **verified in game** by the operator. Phase 370's dorm hub is [`dorm.md`](dorm.md); P369's calibration record follows
-below).
+Last updated: 2026-11-01 (after Phase 373 — **the dorm pose gate is closed**: every pose on every doll renders unlocked,
+verified in game. P371's T-pose fix and P372's locked-costume fix stand as recorded; the dorm hub is
+[`dorm.md`](dorm.md); P369's calibration record follows below).
 **`docs/target-study-rewards.md`** — read it before touching anything in the Supply/Target Study path.
 **`docs/dorm.md`** — read it before touching anything in the dormitory.
 
-## CURRENT WORKSTREAM — Dorms (2026-11-01, P371 + P372 verified in game)
+## CURRENT WORKSTREAM — Dorms (2026-11-01, P373: the pose gate is CLOSED)
+
+**Latest: P373.** The dorm has no behavioural gate left. The operator confirms **every pose on every doll is unlocked**
+— on an account whose nine dolls are all **level 1** (`Guns`: `Level 1`, `GunClass 1`, `LoveLevel 1`, read-only SQL).
+So the printed "Doll reaches level 20" was the hint for an absent id, never a comparison: presence in `SC_CountSection`
+type `Achievement` → `rewards` is the whole condition, exactly as P238 measured on a Helix node.
+
+**Wire evidence, same session** (live server log; the scratch path is pruned, but every number here is re-derivable from
+any login): the login `SC_CountSection` arrives as six sections; the `Achievement` one carries **84 keys** — **9/9** dorm
+ids, **18/18** pose condition ids (`DormFormationData.f14` for the nine owned dolls), 56 Helix ids and the `398052` hint
+(the only `true`). `DormFormationData`: 48 pose rows across those dolls, **27** gated, 18 distinct ids. `SC_DormInfo`
+213 B, `EnterDorm` 9/9 answered, 0 `Handler … failed`.
+
+**What this closes, and what not to retry:** the counter family stays display data (`player-counters.md` §5.7); P237's
+"the populated `SC_DormInfo` may unlock the poses" is closed by absence; P370's proposed empty-`SC_DormInfo` A/B is
+**moot**, because the populated reply has been live all along. **No code changed in P373 — documents only.**
+
+**Still open on the dorm, all non-gate:** displayed doll has no persistence (11628 unimplemented, client never sends it),
+a dorm outfit change is an echo (11620), room skins are a five-entry literal + `273` fallback, affinity is display-only,
+`CS_DormGetCharacterReward` (11624) has no handler, and `DormGeneralData` (31 dolls) is not consulted.
+
+**Documentation defects fixed in this pass:** `docs/dorm.md` §12's `ntrtables` example passed a table **name** (the tool
+takes a file path — verified failing); `docs/README.md` and `docs/audit/README.md` disagreed on the `06` era's range and
+chapter count (now 241–373 / 125, recounted); eight `06`-era index line numbers had drifted by 4–8 lines and P372's by
+one — **all** recomputed from the headings in code.
+
+## CONTINUE HERE — 2026-11-01 (P371 + P372 verified in game)
 
 **Latest: P372.** Opening **Change Outfit** showed every costume padlocked — not a dorm regression. `CS_Index` made
 `IndexHandler.HandleIndex` throw `Key already exists in map` at `IndexHandler.cs:653` (`Indices[21].Details.Add(...)` on a
@@ -1256,16 +1282,19 @@ _Full detail: `docs/neural-helix.md` §12 (status banner) and §13; audit Phase 
    every `Gun` construction site sends it. The evidence needed a decoder fix first: the body length is
    XOR-masked, and the old decoder skipped every message ≥ 256 bytes, `SC_Guns` included. Record:
    `docs/neural-helix.md` §7.
-12. **Dorm poses still level-gated — OPEN.** `SC_DormInfo` now carries the real per-doll map, yet Deep Sleep /
-   Observing / Pondering stay padlocked on a level-60 doll. "Decorating" unlocking was the *wear this skin*
-   condition, so it is **not** evidence that the level gate moved. The counter family is eliminated as the gate
-   (`docs/player-counters.md` §5.7) — do not re-open it. Tracked with the rest of the Refitting Room inventory in
-   [`refitting-room.md`](refitting-room.md) §3.
+12. **Dorm poses — CLOSED in game (P373, 2026-11-01).** *(Was: "still level-gated — OPEN".)* `SC_DormInfo` now
+   carries the real per-doll map, yet Deep Sleep / Observing / Pondering stay padlocked on a level-60 doll. "Decorating"
+   unlocking was the *wear this skin* condition, so it is **not** evidence that the level gate moved. The counter family
+   is eliminated as the gate (`docs/player-counters.md` §5.7) — do not re-open it. Tracked with the rest of the
+   Refitting Room inventory in [`refitting-room.md`](refitting-room.md) §3.
    **Correction (2026-11-01, P370).** The gate is identified: `SC_CountSection` type `Achievement` → `rewards` (P238),
    and `DollUnlockSections` has added every owned doll's dorm id **and** every `DormFormationData.unlockType` id since
-   P365 — verified on the wire today (`410171`/`410172`/`44001` in the login reply). What is missing is one read of the
-   pose list in game; the last observation predates the map. Full inventory and the exact next action:
-   [`dorm.md`](dorm.md) §5.
+   P365 — verified on the wire (`410171`/`410172`/`44001` in the login reply).
+   **Closure (2026-11-01, P373).** The missing read happened and the poses are **unlocked**: every pose on every doll,
+   on an account whose nine dolls are all **level 1**. The login `Achievement` section carries **84 keys** — 9/9 dorm
+   ids, 18/18 pose condition ids, 56 Helix ids, `398052` — so presence alone satisfies the condition and the printed
+   level was only the hint for an absent id. Counters stay eliminated, and the empty-`SC_DormInfo` A/B P370 proposed is
+   **moot** (the populated reply was live throughout). No code changed. Record: [`dorm.md`](dorm.md) §5 and audit P373.
 13. **Pattern Remoulder (Refitting Room) — OPEN, and now measured.** The slot reads "Level 55" above the doll's level, so
    the panel's own lock is still unexplained. What the server does today, from
    [`refitting-room.md`](refitting-room.md) §1.6: `CS_GunRemouldingPlugins` (11162) answers **41 plugins hardcoded from a

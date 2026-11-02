@@ -147,7 +147,7 @@ rather than a hang (`DGBJPKONJHD(UInt16, IMessage)` in the stack is the packet d
 | 3 | Weapons | dismantle / break / evolution / polarization / compose all silent | 11024, 11029, 11033, 11034, 11036/11038, 11040 unimplemented |
 | 4 | Pattern Remoulder | 41 unowned plugins, every action hangs | 41 hardcoded entries + 12 unimplemented messages (§1.6) |
 | 5 | Neural Helix | `GunSpTalentLvUp` (11187) and `PublicTalentItemLevelUp` (11191) hang | unimplemented. The `#-02` Common Key node itself is no longer open — fixed in P366 |
-| 6 | Dolls | dorm poses stay padlocked above their printed level | the gate is **`SC_CountSection` type Achievement → rewards** (`docs/dorm.md` §5); the pose condition ids have been on the wire since P365 and **have not been read back in game since** — the counter family remains eliminated (`docs/player-counters.md` §5.7) |
+| 6 | Dolls | ~~dorm poses stay padlocked above their printed level~~ **CLOSED in P373** | the gate was **`SC_CountSection` type Achievement → rewards** (`docs/dorm.md` §5). Every pose now renders unlocked on an account whose dolls are all **level 1** (operator, 2026-11-01); the printed level was only the hint for an absent id. The counter family stays eliminated (`docs/player-counters.md` §5.7) |
 
 ---
 
@@ -155,7 +155,7 @@ rather than a hang (`DGBJPKONJHD(UInt16, IMessage)` in the stack is the packet d
 
 **Verified** in game by the operator at some point in the record: roster, levelling, expansion, Helix activation + relog
 restore, key installation/uninstallation (three rings), weapon level-up, attachment list, padlock toggle, Lock Plan
-(catalogue, rules, switch), Target Study drops in all four categories.
+(catalogue, rules, switch), Target Study drops in all four categories, **every dorm pose (P373)**.
 
 **Inventory claims on this page** (which ids have a handler) are **verified from the source**, not by clicking: they come from
 `grep -r "override void Handle<Name>" NTRSimulator.GameServer/Handlers`, and the ids from

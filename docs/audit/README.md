@@ -10,18 +10,18 @@ both copies are kept, because both were written.
 
 | File | Phases | Chapters |
 |---|---|---:|
-| [`01-phases-002-049.md`](01-phases-002-049.md) | 2–49 | 49 |
-| [`02-phases-050-099.md`](02-phases-050-099.md) | 50–99 | 32 |
+| [`01-phases-002-049.md`](01-phases-002-049.md) | 2–49 | 50 |
+| [`02-phases-050-099.md`](02-phases-050-099.md) | 50–99 | 35 |
 | [`03-phases-100-149.md`](03-phases-100-149.md) | 100–149 | 42 |
 | [`04-phases-150-199.md`](04-phases-150-199.md) | 150–176 | 23 |
 | [`05-phases-200-240.md`](05-phases-200-240.md) | 205–240 | 24 |
-| [`06-phases-241-332.md`](06-phases-241-332.md) | 241–368 | 120 |
+| [`06-phases-241-332.md`](06-phases-241-332.md) | 241–373 | 125 |
 
-Total: **290 chapter headings** across the six era files — 49 + 32 + 42 + 23 + 24 + 120, counted with
-`grep -cE '^#{1,2} Phase '`. The `06` file mixes `#` and `##` chapter headings (everything from Phase 356 on is
-`#`), so a `^## (Phase|Phases)` count reads 110 there and understates the total by ten. The `06` file is named `241-332` because it kept growing past its original
-300 ceiling; the earlier "193 / 194 / 201 chapters" figures were inflated by a `06` row that claimed 23–24
-chapters while the file held 17.
+Total: **299 chapter headings** across the six era files — 50 + 35 + 42 + 23 + 24 + 125, counted with
+`grep -cE '^#{1,2} Phase '` and recounted 2026-11-01 at Phase 373. The counts include the duplicate-numbered chapters (19,
+108, 110, 165), because both copies were written, which is why they exceed the number of distinct phase numbers. The `06`
+file mixes `#` and `##` chapter headings (everything from Phase 358 on is `#`), so a `^## (Phase|Phases)` count reads
+110 there and understates the total. It is named `241-332` because it kept growing past its original 300 ceiling.
 
 ## 01-phases-002-049.md
 
@@ -326,13 +326,13 @@ chapters while the file held 17.
 | 349 | The attribute count is fixed per definition, not drawn — muzzles always roll four | 5820 |
 | 350 | Muzzles locked by a Burn plan: a family's secondary slot carries no set effect at all | 5868 |
 | 351 | Drops draw their set effect per drop, spanning powers 1–16 — **WITHDRAWN by 360** | 5911 |
-| 352 | The Lock Plan set list is inventory-derived on this client build, not a server bug | 5948 |
-| 353 | Reverted: the suit plan decides the set effect again (P351's per-drop draw removed) | 5985 |
-| 354 | Placeholder plan rows rejected — an empty attribute list crashes the client's handler | 6009 |
-| 355 | Row 0 is the "No Set Effects" plan row — 17 rows, and its absence crashed the dialog | 6043 |
-| 356 | The Lock Plan set list — mechanism measured; the seed was tried and reverted (broken tiles) | 6076 |
-| 357 | Card list keyed on the powers the bag covers — **our build; "retail covers 1–16" withdrawn by 361** | 6117 |
-| 358 | Attachment catalogue in the Lock Plan dialog — UNSOLVED at the time; see 361 for the defect | 6159 |
+| 352 | The Lock Plan set list is inventory-derived on this client build, not a server bug | 5952 |
+| 353 | Reverted: the suit plan decides the set effect again (P351's per-drop draw removed) | 5989 |
+| 354 | Placeholder plan rows rejected — an empty attribute list crashes the client's handler | 6014 |
+| 355 | Row 0 is the "No Set Effects" plan row — 17 rows, and its absence crashed the dialog | 6048 |
+| 356 | The Lock Plan set list — mechanism measured; the seed was tried and reverted (broken tiles) | 6081 |
+| 357 | Card list keyed on the powers the bag covers — **our build; "retail covers 1–16" withdrawn by 361** | 6123 |
+| 358 | Attachment catalogue in the Lock Plan dialog — UNSOLVED at the time; see 361 for the defect | 6167 |
 | 359 | The Lock Plan list is a login-time snapshot of the bag's powers — **our build only, NOT retail** (see 361) | 6331 |
 | **360** | **Correction: the "per-drop set effect" was a duplicate announcement — 351 WITHDRAWN** | **6404** |
 | **361** | **The catalogue defect restated: retail shows every card at count 0 — RESOLVED in 362** | **6472** |
@@ -346,7 +346,8 @@ chapters while the file held 17.
 | **369** | **Calibration: one multiplier per base-roll word — a muzzle's fourth stat moves too; the four-row Extreme screen sends key 3 (verified in game)** | **7100** |
 | **370** | **Dormitory hub written (`docs/dorm.md`): six routed messages, four handlers, the pose gate's input on the wire and unread, affinity display-only** | **7189** |
 | **371** | **Dorm T-poses fixed: the server was sending the battle costume; the dorm needs the casual outfit (`ClothesData.Type == 2`) — verified in game** | **7266** |
-| **372** | **Every outfit locked: `SC_Index` died on a duplicate attachment id (`MapField.Add`) — all index loops are set semantics now; verified in game** | **7354** |
+| **372** | **Every outfit locked: `SC_Index` died on a duplicate attachment id (`MapField.Add`) — all index loops are set semantics now; verified in game** | **7353** |
+| **373** | **Dorm poses: every pose renders unlocked on a level-1 account — the achievement map is the gate, verified in game** | **7423** |
 
-*Line numbers verified 2026-10-29. The six anchors for 250–262 previously read 6–10, which pointed into Phase
-241; the Phase 263 row added by `44760bc` also carried `6` and is now `940`.*
+*Every line number above was recomputed from the headings at Phase 373 (2026-11-01), in code:
+eight `06`-era rows had drifted by 4–8 lines and P372 by 1. Re-run the same recompute after inserting a chapter — never hand-edit these numbers.*
