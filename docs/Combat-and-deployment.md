@@ -240,11 +240,33 @@ to break a spawn.
 
 ## 6. The stat map: what is proven and what is not
 
-`BuildStatMap` (`StageHandler.cs:296-338`) emits 14 attribute pairs from
+`BuildStatMap` (`StageHandler.cs:294-345`) emits 14 attribute pairs from
 `GunData.f40 → PropertyData`, then:
 
 - `ceil(base × (1 + 0.05 × (level − 1)))` on **Pow / MaxHp / ShieldArmor** only,
-- plus `WeaponAttack` on Pow (`:347`).
+- plus `WeaponAttack` on Pow (`:347`),
+- plus the **universal key's percentage rows** on crit rate (9) and crit damage (10), since P382 — see below.
+
+### Key stats are added here, not derived by the client
+
+The refitting room computes a doll's stats itself, so it showed **125.0 %** crit damage for a doll whose key was
+equipped. The **battle panel prints `f22` verbatim** and showed **120.0 %** while that same key was already in
+`f30.f8`. Both are consistent with P206 ("the client displays what the server sends") — the room computes, the
+battle displays.
+
+So a per-doll system needs **two** things: the id in the camp record, *and* its numbers in `f22`.
+
+A key's stored state (`Guns.KeyStates`, one 64-bit word per instance) is three 16-bit rows of
+`attributeId << 8 | level`. Groza's key reads `0x1D0A0A0A1E0A`:
+
+| Word | Attr | Level | Meaning |
+|---|---:|---:|---|
+| `0x1E0A` | 30 | 10 | not in `StatFields` — unapplied |
+| `0x0A0A` | **10** | 10 | **Critical Damage** → `+10 × 5 = +50` → 125.0 % |
+| `0x1D0A` | 29 | 10 | not in `StatFields` — unapplied |
+
+Each level of an array row is 0.5 %, and `f22` stores tenths of a percent (`1200 = 120.0 %`), so the increment
+is `level × 5`. `[INFERRED]` — confirmed when the panel prints 125.0 %.
 
 The 5 %-per-level curve was derived from a 2.7 client (`Soppo L1 97 → L2 102`; retail Groza L8 `330 HP`
 against base `244`, i.e. ×1.35) and **it does not describe 3.0**:
@@ -380,6 +402,7 @@ carry `ccc = 7` overall.
 | **P380** | `f30` rebuilt to the 3.0 shape, `f41` removed, `f62` = `f11.f1`, `f3` from `GunBirthPoints`; `gf2cap dump --raw` added | **`f30` 46/47 bytes identical to retail**; wire unverified |
 | **P380 correction** | `f3` sliced with a leading separator colon (`:(0.0, 90.0, 0.0)`, 17 B) — the client accepted it and spawned **no dolls**; slice fixed, plus a guard that rejects a malformed position | regression found in game, fixed same day |
 | **P381** | `f30.f8` filled from the doll's universal/common key ring (`{uid, keyId, dollId}`); `f6`/`f9` left empty with the reason recorded; the four key families mapped (`TalentKeyData.f2`) | structural, prediction stated before the test |
+| **P382** | the key's `KeyStates` rows decoded (`attr << 8 \| level`) and applied to crit rate / crit damage in `f22`, because the battle panel prints the map verbatim | payload verified; in-game pending |
 
 ---
 

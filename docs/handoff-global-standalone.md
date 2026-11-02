@@ -1,14 +1,14 @@
-# Handoff — Global standalone client (`3.0.5400.15024.28917.3300`)
+﻿# Handoff — Global standalone client (`3.0.5400.15024.28917.3300`)
 
 > **Migration status.** The installed Darkwinter client is `3.0.5400`; login is verified on it (P241) and the
 > server's root table set is now **byte-identical to that client's** (all 1,572 files match, md5, re-checked
 > 2026-10-29). Claims below written before P241 remain *2.7-era* where they describe message shapes or in-game
 > behaviour; re-verify ids against the running build rather than trusting the phrasing.
 
-Last updated: 2026-11-02 (after Phase 381 — **combat blocker 2 started**: the camp record's universal-key ring
-(`f30.f8`) is now filled from the account, while `f6` and `f9` stay empty with measured reasons. Blocker 1 landed
-in P380: `f30` is 13 sub-fields, `f41` gone, `f3` from `GunBirthPoints`, and the 27-entry stat map was **not**
-faked because its source does not exist. The combat hub is
+Last updated: 2026-11-02 (after Phase 382 — **combat blocker 2, second step**: the universal key's stats are now
+added to the camp record's `f22`, because the battle panel prints that map verbatim while the refitting room
+computes its own numbers. Blocker 1 landed in P380: `f30` is 13 sub-fields, `f41` gone, `f3` from
+`GunBirthPoints`, and the 27-entry stat map was **not** faked because its source does not exist. The combat hub is
 [`Combat-and-deployment.md`](Combat-and-deployment.md) — read it first for anything in the battle path.
 Subsystem pages: [`remoulding.md`](remoulding.md), [`affinity.md`](affinity.md), [`dorm.md`](dorm.md),
 [`gacha-and-banners.md`](gacha-and-banners.md), [`key-evolution.md`](key-evolution.md)).
@@ -24,7 +24,7 @@ phase: audit P380.
 | Blocker | State |
 |---|---|
 | 1. Camp record is 2.7-shaped | **landed** — `f30` is 13 sub-fields, `f41` removed, `f62` = `f30.f11.f1`, `f3` from the stage table |
-| 2. Per-doll systems → the camp record | **started (P381)** — `f30.f8` universal keys are wired from `PublicTalentSkillItems`; `f6` (retail ids in no key family) and `f9` (per-instance values unsourced) stay empty; `f22` bonuses still have no source |
+| 2. Per-doll systems → the camp record | **in progress** — P381 put the universal key in `f30.f8`; P382 decoded the key's `KeyStates` rows (`attr << 8 \| level`) and added its crit rate / crit damage to `f22`, because **the battle panel prints `f22` verbatim** while the refitting room computes its own numbers. Attachments (`f9`), fixed keys (`f6`), helix, affinity and Covenant still need their `f22` attribute ids identified |
 | 3. `LECCHKLIOOK` declares no fields, so the unit is hand-assembled | open, low risk |
 | 4. 5 stage messages + the whole 20701–20713 battle channel unhandled | open; not needed for PvE |
 | 5. `ChapterHandler` is a hardcoded literal; `DifficultyInfo` empty | open, cosmetic |
@@ -39,6 +39,14 @@ deploys her must carry `42 12 08 99 ff f6 fc 83 80 80 80 b0 01 10 99 ff 36 18 f9
 `f6` stays empty because retail's ids there (`985302`/`985101`/`995101`) are in **no** key family, and `f9`
 because an attachment slot needs per-instance values no table carries. Detail: audit P381;
 [`Combat-and-deployment.md`](Combat-and-deployment.md) §4.1.
+
+**Latest (P382): the key's stats now ride in `f22`.** Sending the key in `f30.f8` was necessary but not
+sufficient — with it present the battle panel still printed **120.0 %** crit damage while the refitting room
+showed **125.0 %**, because the room computes its own numbers and the **battle prints `f22` verbatim**. A key's
+`Guns.KeyStates` word is three 16-bit rows of `attributeId << 8 | level` (`0x1D0A0A0A1E0A` = attr 30/10/29,
+level 10 each), each level worth 0.5 %, so Groza's level-10 Critical Damage row is `+50` → `1250`. Applied for
+crit rate (9) and crit damage (10); attrs 29/30 are that key's other two rows and are **not** in `StatFields`,
+so they stay unapplied. Detail: audit P382; [`Combat-and-deployment.md`](Combat-and-deployment.md) §6.
 
 **What P380 measured, in one line each:** `f30` carries `f5`=36 and `f10`=`ef028f02` as constants on 11/11
 retail units; four `f9` attachment slots exist only from 3.0; `f62` = `f30.f11.f1` in 17/17 and is a

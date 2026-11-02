@@ -104,9 +104,9 @@ namespace NTRSimulator.GameServer.Handlers
             Dictionary<uint, byte[]> recordTails = deployed
                 .Where(entry => gunsById.ContainsKey(entry.Gun))
                 .ToDictionary(entry => entry.Gun, entry => BuildRecordTail(connection.Account!.Uid, gunsById[entry.Gun]));
-            Dictionary<uint, byte[]> statMaps = deployed.ToDictionary(
-                entry => entry.Gun,
-                entry => BuildStatMap(connection.Account.Uid, entry.Gun, gunsById.TryGetValue(entry.Gun, out GunEntity? entity) ? entity.Level : 1));
+            Dictionary<uint, byte[]> statMaps = deployed
+                .Where(entry => gunsById.ContainsKey(entry.Gun))
+                .ToDictionary(entry => entry.Gun, entry => BuildStatMap(connection.Account.Uid, gunsById[entry.Gun]));
             Dictionary<uint, string> pointCoords = BirthPointCoordinates(battle.StageId);
             SendStageIntoRaw(connection, requestSequence, stage, deployed, request, statMaps, recordTails, pointCoords, ownedGuns);
         }
@@ -294,10 +294,11 @@ namespace NTRSimulator.GameServer.Handlers
         /// <summary>
         /// Builds the camp unit's f22 stat map for a doll from the client's own tables:
         /// GunData (field 40 = property id) -> PropertyData row -> attribute id/value pairs.
-        /// Values are the row's, which are the level-1 stats - every doll on this account is level 1.
         /// </summary>
-        private byte[] BuildStatMap(uint uid, uint gunId, int gunLevel)
+        private byte[] BuildStatMap(uint uid, GunEntity gun)
         {
+            uint gunId = gun.GunId;
+            int gunLevel = gun.Level;
             GunData? gunRow = tableService.GetTable<GunData>().FirstOrDefault(row => row.Id == gunId);
             if (gunRow is null) return [];
 
@@ -318,6 +319,7 @@ namespace NTRSimulator.GameServer.Handlers
             double levelFactor = 1.0 + (0.05 * (level - 1));
 
             List<byte[]> entries = [];
+            Dictionary<int, ulong> keyBonuses = KeyPercentBonuses(gun);
             foreach ((int attributeId, int propertyField) in StatFields)
             {
                 if (!values.TryGetValue(propertyField, out ulong value) || value == 0) continue;
@@ -334,10 +336,63 @@ namespace NTRSimulator.GameServer.Handlers
                     value += WeaponAttack(uid, gunId);
                 }
 
+                // P382: a universal key's chosen rows are stat percentages, and the battle panel reads f22
+                // verbatim — with the key present in f30.f8 it still printed 120.0% crit damage against the
+                // refitting room's 125%, so the bonus has to ride in the map.
+                if (keyBonuses.TryGetValue(attributeId, out ulong keyBonus)) value += keyBonus;
+
                 entries.Add(LenDelim(1, Concat(VarintField(1, (ulong)attributeId), VarintField(2, value))));
             }
 
             return Concat(entries.ToArray());
+        }
+
+        /// <summary>
+        /// The universal/common keys' chosen stat rows, in the units f22 uses (tenths of a percent).
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// A key's instance state is one 64-bit word in <c>Guns.KeyStates</c>, keyed by the key's instance uid.
+        /// It holds three 16-bit rows, each <c>attributeId &lt;&lt; 8 | level</c>. Decoded from this account's
+        /// Groza key, <c>0x1D0A0A0A1E0A</c> = attr 30 level 10 · attr 10 level 10 · attr 29 level 10.
+        /// </para>
+        /// <para>
+        /// Each level of an array row is 0.5%, i.e. **5 units** where f22 stores tenths of a percent
+        /// (1200 = 120.0%), so a level-10 Critical Damage row is +50 and renders 125.0% — which is the value
+        /// the operator reports the refitting room showing for this key.
+        /// </para>
+        /// <para>
+        /// Only the percentage attributes this server emits are applied: **9 (crit rate)** and
+        /// **10 (critical damage)**. The same key's other two rows target attributes 29 and 30, which are not in
+        /// <see cref="StatFields"/> at all — their base values are unidentified, so those rows are left alone
+        /// rather than guessed.
+        /// </para>
+        /// </remarks>
+        private static Dictionary<int, ulong> KeyPercentBonuses(GunEntity gun)
+        {
+            Dictionary<int, ulong> bonuses = [];
+
+            for (int slot = 0; slot < gun.PublicTalentSkillItems.Length; slot++)
+            {
+                uint keyId = gun.PublicTalentSkillItems[slot];
+                if (keyId == 0 || slot >= gun.PublicTalentSkillItemsUid.Length) continue;
+
+                ulong keyUid = gun.PublicTalentSkillItemsUid[slot];
+                if (keyUid == 0 || !gun.KeyStates.TryGetValue(keyUid, out ulong state)) continue;
+
+                for (int row = 0; row < 3; row++)
+                {
+                    int word = (int)((state >> (row * 16)) & 0xFFFF);
+                    int attributeId = word >> 8;
+                    int rowLevel = word & 0xFF;
+
+                    if (rowLevel == 0 || attributeId is not (9 or 10)) continue;
+
+                    bonuses[attributeId] = bonuses.GetValueOrDefault(attributeId) + (ulong)(rowLevel * 5);
+                }
+            }
+
+            return bonuses;
         }
 
         /// <summary>
