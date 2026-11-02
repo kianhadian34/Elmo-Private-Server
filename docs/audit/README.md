@@ -352,7 +352,8 @@ file mixes `#` and `##` chapter headings (everything from Phase 358 on is `#`), 
 | **375** | **The Covenant: level 5 + the ring item — 5 % endowment and the hand ring, verified in game** | **7575** |
 | **376** | **Remoulding Pattern: the gate was `grass_group`, slots are 1-based, and the reply is echo-only — verified in game + retail capture; §6 same-day correction reverted the roster push that broke doll expansion** | **7636** |
 | **377** | **Universal key evolution: the `locked` word is three 16-bit row states — store and echo, never parse; verified in game across a relog** | **7740** |
+| **378** | **Growth Data flowers: real retail capture (430 entries, 375 variants, 2-3 rolls) and the tile number is an attribute total, not a rarity — 4-rated set ships, verified in game** | **7820** |
 
-*Every line number above was recomputed from the headings at Phase 377 (2026-11-02), in code:
+*Every line number above was recomputed from the headings at Phase 378 (2026-11-02), in code:
 nine `06`-era rows had drifted by 4–8 lines and P372 by one. Re-run the same recompute after inserting a chapter —
 never hand-edit these numbers.*

@@ -59,15 +59,30 @@ Remove All cleared the database while the screen stayed full).
 
 ## 3. A plugin is a rolled instance, not a definition
 
-`GunRemouldingPlugin { id, stc_id, ACEIFDEGLMH (two rolled ids), gun_id, MDFIDAFPBJN }`. The two values in
-`ACEIFDEGLMH` differ between copies of the same `stc_id` — the capture holds `983101` three times with three different
-pairs. Filling them with `PluginData`'s definition ids (`f7`/`f8`) made every entry render as **corrupt**, which is how
-this was found.
+`GunRemouldingPlugin { id, stc_id, ACEIFDEGLMH (2 or 3 rolled ids), gun_id, MDFIDAFPBJN }`. Filling `ACEIFDEGLMH` with
+`PluginData`'s definition ids (`f7`/`f8`) made every entry render as **corrupt**, which is how this was found: those are
+five-digit definition ids, while an instance id is seven digits.
 
-Those definitions are real, though: `PluginData` (128 rows) ∩ `ItemData` `f6 = 99` is the Growth Data set. This build
-ships **no roll table**, so the inventory the panel lists is the captured instance list (41 copies, verbatim) held in
-`RemouldingDefaults.Inventory` — account-independent, and labelled as such in source. It becomes derived when a roll
-table or a richer capture arrives.
+**The inventory is a real capture** (P378): `tools/captures/steam3.0-5388-growth-data.pcap`, 430 entries in nine
+50-entry pages, 375 distinct variants, **220 of them rolling three stats**. `RemouldingDefaults.Captured` holds all 375
+verbatim; `Expand` filters on `FlowerStar` and replicates the survivors 8×.
+
+### The number on a tile is a stat total, not a rarity
+
+The roll id is `slot · attribute · 0 · a · b · 0 · level` — the **second digit is the attribute**, the **last is the
+level**. The tile prints the total level of each attribute it rolled, measured on five live tiles:
+
+| stc id | stats | tile |
+|---|---|---:|
+| `995130` | Lv.3 + Lv.3, one attribute | 6 |
+| `984301` | Lv.2 + Lv.2, one attribute | 4 |
+| `984101` | Lv.2 blue, Lv.1 + Lv.1 red | 2 · 2 |
+
+`ItemData.f9` and `PluginData.f5` are both **falsified** as the source — four flowers with identical values print
+different numbers depending only on their rolls. Also note the **`98x` family is the unidentified set**
+(`mouldingPattern_Data_Unknown_Guard_N`); the real items are `99x` (`mouldingPattern_Data_Guard_03_4`).
+
+Shipped: `FlowerStar = 4` → 80 variants → 640 copies, verified on the wire and in game (P378).
 
 ---
 

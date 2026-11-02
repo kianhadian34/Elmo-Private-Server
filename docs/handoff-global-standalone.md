@@ -12,7 +12,14 @@ and repaint immediately, and a retail capture proved the reply is echo-only with
 **`docs/target-study-rewards.md`** — read it before touching anything in the Supply/Target Study path.
 **`docs/dorm.md`** — read it before touching anything in the dormitory.
 
-## CURRENT WORKSTREAM — Universal key evolution (2026-11-02, P377: verified in game, survives a relog)
+## CURRENT WORKSTREAM — Growth Data flowers + universal key evolution (2026-11-02, P378/P377 verified in game)
+
+**Latest: P378 — the flowers are real now.** A live retail capture (430 entries → 375 variants) replaced the synthetic
+set; the tile number is an **attribute stat total**, not a rarity (`ItemData.f9` and `PluginData.f5` both falsified);
+`FlowerStar = 4` ships 80 variants × 8 = 640, confirmed in game. Detail: [`remoulding.md`](remoulding.md) §3, capture
+`tools/captures/steam3.0-5388-growth-data.pcap`, phase audit P378.
+
+## Universal key evolution (2026-11-02, P377: verified in game, survives a relog)
 
 **Latest: P377.** The Common Key evolve page works end to end. Detail: [`key-evolution.md`](key-evolution.md); phase:
 audit P377. Superseded workstream below is P376 (Remoulding Pattern), still current for that room.
