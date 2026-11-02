@@ -62,6 +62,7 @@ namespace NTRSimulator.Database.Core
                 e.Property(g => g.PrivateTalentSkillItems).HasDefaultValue(new uint[] { 0, 0, 0 });
                 e.Property(g => g.PublicTalentSkillItems).HasDefaultValue(new uint[] { 0, 0, 0 });
                 e.Property(g => g.PublicTalentSkillItemsUid).HasColumnType("numeric(20,0)[]").HasDefaultValue(new ulong[] { 0, 0, 0 });
+                e.Property(g => g.RemouldPluginUids).HasColumnType("numeric(20,0)[]").HasDefaultValue(new ulong[] { 0, 0, 0, 0, 0, 0 });
                 ConfigureJsonDictionary(e.Property(g => g.TalentTree));
                 ConfigureJsonDictionary(e.Property(g => g.GunTalentConsume));
             });

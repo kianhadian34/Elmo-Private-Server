@@ -103,21 +103,23 @@ Drops and the reward chain: [`target-study-rewards.md`](target-study-rewards.md)
 
 | id | message | handler | status |
 |---:|---|---|---|
-| 11162 → 11163 | `CS/SC_GunRemouldingPlugins` | `GunHandler.HandleGunRemouldingPlugins` (`:618`) | **CANNED** — **41** plugins hardcoded from a capture, every `GunId = 0`, no persistence |
+| 11162 → 11163 | `CS/SC_GunRemouldingPlugins` | `GunHandler.HandleGunRemouldingPlugins` | **VERIFIED** (P376) — the account's captured Growth Data instances, `gunId` set on installed copies |
 | 11171 → 11172 | `CS/SC_GetGunRemouldingPluginLockPlan` | `GunHandler.HandleGetGunRemouldingPluginLockPlan` (`:1190`) | **PLACEHOLDER** — `DJNPEOFHKHD = { COFDFFJMNMA = false }`, no rows |
-| 11158 | `CS_GunRemouldingCoreLvUp` | — | **MISSING** |
-| 11160 | `CS_GunRemouldingCoreBelong` | — | **MISSING** |
-| 11164 | `CS_GunRemouldingPluginBelong` (**install a plugin**) | — | **MISSING** |
+| 11158 → 11159 | `CS_GunRemouldingCoreLvUp` (**Max Level**) | `GunHandler.HandleGunRemouldingCoreLvUp` | **VERIFIED** (P376) — clamped to the caps, never lowered, **uncharged** (the payload carries no price) |
+| 11160 → 11161 | `CS_GunRemouldingCoreBelong` | — | **MISSING** |
+| 11164 → 11165 | `CS_GunRemouldingPluginBelong` (**install / swap / uninstall a plugin**) | `GunHandler.HandleGunRemouldingPluginBelong` | **VERIFIED** (P376) — `slot` is **1…6** on the wire, one copy in one slot across dolls |
 | 11167 | `CS_GunRemouldingPluginDecompose` | — | **MISSING** |
 | 11169 | `CS_GunRemouldingPluginLockUnlock` | — | **MISSING** |
 | 11173 | `CS_GunRemouldingPluginBatchLockUnlock` | — | **MISSING** |
 | 11175 | `CS_GunRemouldingPluginLockPlan` | — | **MISSING** |
 | 11177 / 11179 | `CS_GunRemouldingPlugin{Set,Del}LockPlan` | — | **MISSING** |
-| 11181 | `CS_GunRemouldingPluginBatchBelong` | — | **MISSING** |
+| 11181 → 11182 | `CS_GunRemouldingPluginBatchBelong` (**Remove All / Quick Equip**) | `GunHandler.HandleGunRemouldingPluginBatchBelong` | **VERIFIED** (P376) — empty uid list clears, populated fills from slot 1 |
 | 11197 | `CS_GunTransform` | — | **MISSING** |
 
-**Consequence:** the panel lists 41 plugins that the account does not own and cannot persist, and every action inside it
-(install, lock, decompose, core level-up) hangs the client. The earlier note that retail "sends no core state at login"
+**Consequence (updated P376):** the pattern slot unlocks (its gate was the doll record's `grass_group`, not a level), the
+panel lists the account's Growth Data instances, and install / swap / uninstall / Remove All / Quick Equip all work and
+repaint. What still hangs the client: core belong (11160), decompose (11167), the lock pair (11169/11173), the lock plan
+(11171 placeholder, 11175/11177/11179) and `GunTransform` (11197). Detail: [`remoulding.md`](remoulding.md). The earlier note that retail "sends no core state at login"
 (P-2xx) is consistent with 11160 being the only core message and never being sent by us.
 
 ---

@@ -61,6 +61,29 @@ public static class ProtoExtensions
         // Peak slot in the Key Regulation ring never rendered anything.
         proto.NJKHKDCNJPK.Add(TalentKeyClaims.PeakKey(tables, gun) ?? 0);
 
+        // Field 55 (`grass_group`) is the doll's REMOULDING PATTERN state — `{ idx, plugin_uids, core_level }`.
+        // Retail sends it on every levelled doll (`steam6`: 1048 → idx 60, 6 plugin uids, core_level 19; 1049 → idx 30
+        // and nothing else). With NO `grass_group` the client prints "Unlocks after reaching Level 55" on a level-60
+        // doll and the whole feature reads as level-gated — that hint is `HintData[398052]`, a static Growth Data
+        // string, not a comparison. `idx` is the PATTERN level, not the doll's. See `RemouldingDefaults`.
+        GrassGroup pattern = new()
+        {
+            Idx = gun.RemouldIdx,
+            CoreLevel = gun.RemouldCoreLevel,
+        };
+
+        // All six slots are sent positionally WHILE any is filled, so `{0,uid,uid2,0,0,0}` keeps its indices.
+        // When the ring is EMPTY the list is omitted entirely: an all-zero repeated field is indistinguishable from
+        // "no data" to this client, which then keeps drawing the previous ring — that is why Remove All cleared the
+        // database and the panel stayed full while Quick Equip repainted instantly.
+        if (gun.RemouldPluginUids.Any(pluginUid => pluginUid != 0))
+        {
+            foreach (ulong pluginUid in gun.RemouldPluginUids)
+                pattern.PluginUids.Add(pluginUid);
+        }
+
+        proto.GrassGroup.Add(pattern);
+
         // Fields 59/60 are the doll's AFFINITY ring: `INKGHGACOKA` holds the `TalentKeyData` type-4 key id and
         // `HMKBFECHGJD` its instance id, exactly the id/uid pair 43/45 use for the Common ring. Measured from retail
         // (`steam6`, doll 1048): `f59 = 911048` (= 910000 + 1048) with a 9-byte uid, and `[0]`/`[0]` on dolls that have

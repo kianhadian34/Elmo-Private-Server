@@ -125,6 +125,10 @@ namespace NTRSimulator.GameServer.Services
             // are present from the moment the doll exists (see `AffinityDefaults.ApplyCovenant`).
             AffinityDefaults.ApplyCovenant(gun);
 
+            // ...and part three: the Remoulding Pattern is capped, because the client gates the whole slot on
+            // `grass_group` existing (`RemouldingDefaults`).
+            RemouldingDefaults.Apply(gun);
+
             return gun;
         }
 

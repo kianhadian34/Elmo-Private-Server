@@ -5,14 +5,32 @@
 > 2026-10-29). Claims below written before P241 remain *2.7-era* where they describe message shapes or in-game
 > behaviour; re-verify ids against the running build rather than trusting the phrasing.
 
-Last updated: 2026-11-02 (after Phase 375 — **the Covenant works**: every doll is covenanted with the player alongside the
-level-9 cap, the Covenant Ring is granted, the 5 % endowment appears as its own line in the attribute breakdown
-(Groza `365.71` Attack = base 62 + Helix 167.12 + Affinity 77.00 + Weapon 31 + Key 13.54 + Covenant 15.05) and the ring
-renders on her hand. The affinity subsystem is [`affinity.md`](affinity.md); the dorm hub is [`dorm.md`](dorm.md)).
+Last updated: 2026-11-02 (after Phase 376 — **the Remoulding Pattern works**: the "Level 55" gate was the doll record's
+missing `grass_group` (`idx` is the pattern level, not the doll's), the six plugin slots equip/swap/Remove All/Quick Equip
+and repaint immediately, and a retail capture proved the reply is echo-only with 1-based slots. Subsystem page:
+[`remoulding.md`](remoulding.md); the affinity chain is [`affinity.md`](affinity.md); the dorm hub is [`dorm.md`](dorm.md)).
 **`docs/target-study-rewards.md`** — read it before touching anything in the Supply/Target Study path.
 **`docs/dorm.md`** — read it before touching anything in the dormitory.
 
-## CURRENT WORKSTREAM — Affinity & Covenant (2026-11-02, P375: the Covenant works)
+## CURRENT WORKSTREAM — Remoulding Pattern (2026-11-02, P376: verified in game + retail capture)
+
+**Latest: P376.** The pattern screen is real and responsive. Detail: [`remoulding.md`](remoulding.md); phase: audit P376.
+
+| piece | detail |
+|---|---|
+| the gate | **`Gun.f55 grass_group`** — absent, the panel prints `HintData[398052]`'s static "Unlocks after reaching Level 55". `idx` is the **pattern level**, not the doll's; `17002` (system unlock) and the doll's level were both already satisfied |
+| state | `Guns.RemouldIdx` 60 / `RemouldCoreLevel` 19 / `RemouldPluginUids[6]` (migration `20261102071548_AddGunRemoulding`), override marked in source |
+| slots | `slot` is **1…6 on the wire**; the repeated uid list is positional while filled and **omitted when the ring is empty** (six zeros read as "no data") |
+| inventory | 41 captured Growth Data instances with their per-instance rolled ids (`RemouldingDefaults.Inventory`) — a definition id in `ACEIFDEGLMH` renders as **corrupt** |
+| messages | `11162/11163` list, `11164/11165` single, `11181/11182` batch (empty = Remove All), `11158/11159` Max Level (uncharged) |
+| repaint | **echo only** — retail sends nothing after the reply; our extra roster/doll/list pushes re-rendered from cached data and made only the first action look right |
+| tutorial | group **9201** recorded and listed, so the page stops re-offering it |
+
+**Retail capture promoted:** `tools/captures/steam3.0-5388-remoulding.pcap` (12 messages, 8 ids, 100 %, 0 drops).
+
+**Still open:** `11160` core belong, `11167` decompose, `11169`/`11173` locks, `11171` lock plan (placeholder), `11175/11177/11179`, `11197` transform — each a spinner; and the Growth Data **cost** of a level is unwired (`11158` carries no price).
+
+## CONTINUE HERE — 2026-11-02 (P375: the Covenant works)
 
 **Latest: P375.** Every doll is covenanted with the player at creation and on every login, next to the level-9 cap. The
 panel's two requirements are satisfied (Covenant Ring `300001`, granted once per account; Affinity 9/5), the 5 %
@@ -1347,7 +1365,7 @@ _Full detail: `docs/neural-helix.md` §12 (status banner) and §13; audit Phase 
    ids, 18/18 pose condition ids, 56 Helix ids, `398052` — so presence alone satisfies the condition and the printed
    level was only the hint for an absent id. Counters stay eliminated, and the empty-`SC_DormInfo` A/B P370 proposed is
    **moot** (the populated reply was live throughout). No code changed. Record: [`dorm.md`](dorm.md) §5 and audit P373.
-13. **Pattern Remoulder (Refitting Room) — OPEN, and now measured.** The slot reads "Level 55" above the doll's level, so
+13. **Pattern Remoulder (Refitting Room) — CLOSED in P376 (2026-11-02).** *(Was: "OPEN, and now measured".)* The slot reads "Level 55" above the doll's level, so
    the panel's own lock is still unexplained. What the server does today, from
    [`refitting-room.md`](refitting-room.md) §1.6: `CS_GunRemouldingPlugins` (11162) answers **41 plugins hardcoded from a
    capture**, every `GunId = 0` and nothing persisted; `CS_GetGunRemouldingPluginLockPlan` (11171) answers a **placeholder**
@@ -1355,6 +1373,11 @@ _Full detail: `docs/neural-helix.md` §12 (status banner) and §13; audit Phase 
    (11164), decompose (11167), lock (11169), batch lock (11173), lock plan get/set/del (11175/11177/11179), batch belong
    (11181), core level-up (11158) and core belong (11160) — plus `GunTransform` (11197). Every one of those clicks hangs the
    client. `398052` is a display hint, not the unlock key.
+   **Closure (P376).** The gate was the doll record's missing **`grass_group`** (`Gun.f55`), not a level: the screen prints
+   `HintData[398052]`'s static text when the field is absent, and `idx` inside it is the *pattern* level. The panel now
+   lists the account's Growth Data, the six slots equip/swap/Remove All/Quick Equip, and each action repaints — because
+   the reply is **echo-only** (retail capture `steam3.0-5388-remoulding.pcap` proves nothing follows it). Subsystem page:
+   [`remoulding.md`](remoulding.md).
 14. **Affinity — implemented in P374/P375, with the family incomplete.** Gifts (21801), the level/exp model, the
    per-level item bundles, the level-9 override, the **Affinity Key** ring (11193) and the **Covenant** (21806, with its
    5 % endowment and hand ring) all work and are verified in game; the subsystem page is

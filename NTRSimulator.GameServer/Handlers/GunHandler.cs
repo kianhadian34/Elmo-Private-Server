@@ -229,6 +229,11 @@ namespace NTRSimulator.GameServer.Handlers
                 Level = (uint)gun.Level,
                 Exp = gun.Exp,
             });
+
+            // Panels other than the card read the CACHED doll record (`SC_Guns`), which was last sent at login. Without
+            // this push a doll levelled in-session still looks level 1 to the dorm panel, the key screens and the
+            // refitting-room slots — the same "state only arrives at login" defect as P365.
+            PushRoster(connection);
         }
 
         /// <summary>Highest level present in the client's own level table (60 in this build).</summary>
@@ -331,6 +336,9 @@ namespace NTRSimulator.GameServer.Handlers
 
             connection.Send(new SC_GunClassUpdate { GunId = gun.GunId, GunClass = gun.GunClass });
 
+            // The cap a slot checks comes from the cached record; an expansion that is not re-pushed leaves every
+            // record-reading screen on the old class (and therefore the old level cap).
+            PushRoster(connection);
         }
 
         /// <summary>
@@ -627,508 +635,253 @@ namespace NTRSimulator.GameServer.Handlers
         /// <summary>Level cap for an expansion tier: 20, 30, 40, 50, 60.</summary>
         private static uint LevelCapForClass(uint gunClass) => 20 + ((Math.Clamp(gunClass, 1, MaxGunClass) - 1) * 10);
 
+        /// <summary>
+        /// The account's Growth Data inventory — what the Remoulding Pattern panel lists in its six slots.
+        /// </summary>
+        /// <remarks>
+        /// This used to answer a **41-entry literal copied from a capture**, every entry `GunId = 0` and nothing
+        /// persisted, so the panel offered plugins the account did not own and could not install. It is now built from
+        /// the account's own `ItemData` type-99 rows (`PluginData`), with `GunId` set on a copy installed in a doll's
+        /// pattern slot. See `RemouldingDefaults`.
+        /// </remarks>
         public override void HandleGunRemouldingPlugins(CS_GunRemouldingPlugins request, Connection connection)
         {
-                connection.Send(4,
-                    new SC_GunRemouldingPlugins
+            if (connection.Account is null) return;
+
+            uint uid = connection.Account.Uid;
+
+            List<GunRemouldingPlugin> plugins =
+                RemouldingDefaults.BuildPlugins(inventoryService, tableService, uid);
+
+            Log.Information("GunRemouldingPlugins: uid {Uid} -> {Count} plugin(s), {Installed} installed",
+                uid, plugins.Count, plugins.Count(plugin => plugin.GunId != 0));
+
+            connection.Send(4, new SC_GunRemouldingPlugins { RemouldingPlugins = { plugins } });
+        }
+
+        /// <summary>
+        /// Installs or removes one Growth Data copy in a doll's Remoulding Pattern slot (`CS_GunRemouldingPluginBelong`,
+        /// 11164).
+        /// </summary>
+        /// <remarks>
+        /// `{ gun_id, slot, GIBKJMJPLGC }` where the uid identifies one owned copy (see
+        /// `RemouldingDefaults.InstanceUid`); uid 0 removes whatever sits in `slot`. One copy lives in one slot: a copy
+        /// installed elsewhere is cleared first, including on another doll, because the client keys the plugin by that
+        /// single instance id — the same rule the Common Key ring follows.
+        /// </remarks>
+        public override void HandleGunRemouldingPluginBelong(CS_GunRemouldingPluginBelong request, Connection connection)
+        {
+            if (connection.Account is null) return;
+
+            uint uid = connection.Account.Uid;
+
+            GunEntity? gun = db.Guns.FirstOrDefault(entity =>
+                entity.GunId == request.GunId && entity.Account.Uid == uid);
+
+            if (gun is null)
+            {
+                Log.Warning("GunRemouldingPluginBelong: uid {Uid} has no doll {Doll}", uid, request.GunId);
+                connection.Send(new SC_GunRemouldingPluginBelong { GunId = request.GunId, Slot = request.Slot });
+                return;
+            }
+
+            ulong pluginUid = request.GIBKJMJPLGC;
+
+            // The client numbers the six slots **1…6**, not 0…5: the 6th slot arrives as `slot 6`, and clamping that
+            // onto index 5 made slots 5 and 6 overwrite each other (live: `slot 5` install, then `slot 6` install and
+            // uninstall landed on the same element). Convert, then clamp; slot 0 is treated as the first slot.
+            int slot = request.Slot == 0
+                ? 0
+                : Math.Clamp((int)request.Slot - 1, 0, RemouldingDefaults.Slots - 1);
+
+            if (pluginUid != 0 && !RemouldingDefaults.OwnsPlugin(pluginUid))
+            {
+                Log.Warning("GunRemouldingPluginBelong refused: uid {Uid} does not own plugin instance {Plugin}",
+                    uid, pluginUid);
+
+                connection.Send(new SC_GunRemouldingPluginBelong { GunId = gun.GunId, Slot = request.Slot });
+                PushRoster(connection);
+                return;
+            }
+
+            // Clear that instance from every slot of every doll first: one copy, one slot.
+            foreach (GunEntity entity in db.Guns.Where(candidate => candidate.Account.Uid == uid).ToList())
+            {
+                ulong[] slots = (ulong[])entity.RemouldPluginUids.Clone();
+                bool changed = false;
+
+                for (int index = 0; index < slots.Length; index++)
+                {
+                    if (slots[index] == 0) continue;
+
+                    bool sameDoll = entity.GunId == gun.GunId;
+
+                    if (slots[index] == pluginUid || (sameDoll && index == slot))
                     {
-                        RemouldingPlugins =
-                        {
-                            new GunRemouldingPlugin
-                            {
-                                Id = 1835910277177040896UL,
-                                StcId = 983201,
-                                ACEIFDEGLMH =
-                                {
-                                    1200201,
-                                    2300501,
-                                },
-                                GunId = 0,
-                                MDFIDAFPBJN = false,
-                            },
-                            new GunRemouldingPlugin
-                            {
-                                Id = 1846099719155113984UL,
-                                StcId = 984102,
-                                ACEIFDEGLMH =
-                                {
-                                    1100302,
-                                    2100701,
-                                },
-                                GunId = 0,
-                                MDFIDAFPBJN = false,
-                            },
-                            new GunRemouldingPlugin
-                            {
-                                Id = 1843288636979699712UL,
-                                StcId = 983301,
-                                ACEIFDEGLMH =
-                                {
-                                    1300101,
-                                    2100201,
-                                },
-                                GunId = 0,
-                                MDFIDAFPBJN = false,
-                            },
-                            new GunRemouldingPlugin
-                            {
-                                Id = 1839071274439041024UL,
-                                StcId = 983101,
-                                ACEIFDEGLMH =
-                                {
-                                    1100201,
-                                    2100301,
-                                },
-                                GunId = 0,
-                                MDFIDAFPBJN = false,
-                            },
-                            new GunRemouldingPlugin
-                            {
-                                Id = 1829565371798020096UL,
-                                StcId = 984202,
-                                ACEIFDEGLMH =
-                                {
-                                    1200402,
-                                    2400701,
-                                },
-                                GunId = 0,
-                                MDFIDAFPBJN = false,
-                            },
-                            new GunRemouldingPlugin
-                            {
-                                Id = 1846544928750985216UL,
-                                StcId = 983101,
-                                ACEIFDEGLMH =
-                                {
-                                    1100401,
-                                    2300501,
-                                },
-                                GunId = 0,
-                                MDFIDAFPBJN = false,
-                            },
-                            new GunRemouldingPlugin
-                            {
-                                Id = 1845186142339620864UL,
-                                StcId = 984302,
-                                ACEIFDEGLMH =
-                                {
-                                    1300302,
-                                    2200201,
-                                },
-                                GunId = 0,
-                                MDFIDAFPBJN = false,
-                            },
-                            new GunRemouldingPlugin
-                            {
-                                Id = 1830929806184701952UL,
-                                StcId = 983101,
-                                ACEIFDEGLMH =
-                                {
-                                    1100301,
-                                    2400201,
-                                },
-                                GunId = 0,
-                                MDFIDAFPBJN = false,
-                            },
-                            new GunRemouldingPlugin
-                            {
-                                Id = 1832835441797128192UL,
-                                StcId = 983301,
-                                ACEIFDEGLMH =
-                                {
-                                    1300401,
-                                    2100701,
-                                },
-                                GunId = 0,
-                                MDFIDAFPBJN = false,
-                            },
-                            new GunRemouldingPlugin
-                            {
-                                Id = 1845005422894800896UL,
-                                StcId = 984302,
-                                ACEIFDEGLMH =
-                                {
-                                    1300402,
-                                    2300801,
-                                },
-                                GunId = 0,
-                                MDFIDAFPBJN = false,
-                            },
-                            new GunRemouldingPlugin
-                            {
-                                Id = 1858088292359102464UL,
-                                StcId = 983101,
-                                ACEIFDEGLMH =
-                                {
-                                    1100301,
-                                    2400101,
-                                },
-                                GunId = 0,
-                                MDFIDAFPBJN = false,
-                            },
-                            new GunRemouldingPlugin
-                            {
-                                Id = 1836550333413744640UL,
-                                StcId = 983401,
-                                ACEIFDEGLMH =
-                                {
-                                    1400101,
-                                    2300101,
-                                },
-                                GunId = 0,
-                                MDFIDAFPBJN = false,
-                            },
-                            new GunRemouldingPlugin
-                            {
-                                Id = 1841010189906501632UL,
-                                StcId = 984402,
-                                ACEIFDEGLMH =
-                                {
-                                    1400202,
-                                    2100201,
-                                },
-                                GunId = 0,
-                                MDFIDAFPBJN = false,
-                            },
-                            new GunRemouldingPlugin
-                            {
-                                Id = 1835280701670318080UL,
-                                StcId = 984202,
-                                ACEIFDEGLMH =
-                                {
-                                    1200302,
-                                    2200701,
-                                },
-                                GunId = 0,
-                                MDFIDAFPBJN = false,
-                            },
-                            new GunRemouldingPlugin
-                            {
-                                Id = 1838893343599255552UL,
-                                StcId = 984402,
-                                ACEIFDEGLMH =
-                                {
-                                    1400102,
-                                    2200301,
-                                },
-                                GunId = 0,
-                                MDFIDAFPBJN = false,
-                            },
-                            new GunRemouldingPlugin
-                            {
-                                Id = 1842370612705648640UL,
-                                StcId = 984402,
-                                ACEIFDEGLMH =
-                                {
-                                    1400102,
-                                    2100601,
-                                },
-                                GunId = 0,
-                                MDFIDAFPBJN = false,
-                            },
-                            new GunRemouldingPlugin
-                            {
-                                Id = 1857996740069711872UL,
-                                StcId = 983301,
-                                ACEIFDEGLMH =
-                                {
-                                    1300401,
-                                    2200801,
-                                },
-                                GunId = 0,
-                                MDFIDAFPBJN = false,
-                            },
-                            new GunRemouldingPlugin
-                            {
-                                Id = 1843288855838482432UL,
-                                StcId = 984402,
-                                ACEIFDEGLMH =
-                                {
-                                    1400302,
-                                    2200801,
-                                },
-                                GunId = 0,
-                                MDFIDAFPBJN = false,
-                            },
-                            new GunRemouldingPlugin
-                            {
-                                Id = 1834636826666622976UL,
-                                StcId = 983101,
-                                ACEIFDEGLMH =
-                                {
-                                    1100101,
-                                    2100801,
-                                },
-                                GunId = 0,
-                                MDFIDAFPBJN = false,
-                            },
-                            new GunRemouldingPlugin
-                            {
-                                Id = 1845459095485702144UL,
-                                StcId = 984202,
-                                ACEIFDEGLMH =
-                                {
-                                    1200202,
-                                    2400401,
-                                },
-                                GunId = 0,
-                                MDFIDAFPBJN = false,
-                            },
-                            new GunRemouldingPlugin
-                            {
-                                Id = 1840808736761864192UL,
-                                StcId = 983401,
-                                ACEIFDEGLMH =
-                                {
-                                    1400201,
-                                    2400201,
-                                },
-                                GunId = 0,
-                                MDFIDAFPBJN = false,
-                            },
-                            new GunRemouldingPlugin
-                            {
-                                Id = 1842370402064556032UL,
-                                StcId = 983101,
-                                ACEIFDEGLMH =
-                                {
-                                    1100101,
-                                    2200601,
-                                },
-                                GunId = 0,
-                                MDFIDAFPBJN = false,
-                            },
-                            new GunRemouldingPlugin
-                            {
-                                Id = 1830196550596321280UL,
-                                StcId = 983401,
-                                ACEIFDEGLMH =
-                                {
-                                    1400301,
-                                    2400401,
-                                },
-                                GunId = 0,
-                                MDFIDAFPBJN = false,
-                            },
-                            new GunRemouldingPlugin
-                            {
-                                Id = 1831464973352591360UL,
-                                StcId = 983401,
-                                ACEIFDEGLMH =
-                                {
-                                    1400401,
-                                    2300401,
-                                },
-                                GunId = 0,
-                                MDFIDAFPBJN = false,
-                            },
-                            new GunRemouldingPlugin
-                            {
-                                Id = 1842097119480012800UL,
-                                StcId = 985102,
-                                ACEIFDEGLMH =
-                                {
-                                    1100203,
-                                    2400101,
-                                    2101001,
-                                },
-                                GunId = 0,
-                                MDFIDAFPBJN = false,
-                            },
-                            new GunRemouldingPlugin
-                            {
-                                Id = 1827044870051618816UL,
-                                StcId = 984302,
-                                ACEIFDEGLMH =
-                                {
-                                    1300302,
-                                    2200101,
-                                },
-                                GunId = 0,
-                                MDFIDAFPBJN = false,
-                            },
-                            new GunRemouldingPlugin
-                            {
-                                Id = 1834013572877803520UL,
-                                StcId = 983101,
-                                ACEIFDEGLMH =
-                                {
-                                    1100201,
-                                    2200701,
-                                },
-                                GunId = 0,
-                                MDFIDAFPBJN = false,
-                            },
-                            new GunRemouldingPlugin
-                            {
-                                Id = 1856336655181438976UL,
-                                StcId = 983201,
-                                ACEIFDEGLMH =
-                                {
-                                    1200301,
-                                    2100301,
-                                },
-                                GunId = 0,
-                                MDFIDAFPBJN = false,
-                            },
-                            new GunRemouldingPlugin
-                            {
-                                Id = 1845640086511706112UL,
-                                StcId = 984302,
-                                ACEIFDEGLMH =
-                                {
-                                    1300302,
-                                    2300501,
-                                },
-                                GunId = 0,
-                                MDFIDAFPBJN = false,
-                            },
-                            new GunRemouldingPlugin
-                            {
-                                Id = 1828925846182715392UL,
-                                StcId = 985102,
-                                ACEIFDEGLMH =
-                                {
-                                    1100303,
-                                    2400202,
-                                },
-                                GunId = 0,
-                                MDFIDAFPBJN = true,
-                            },
-                            new GunRemouldingPlugin
-                            {
-                                Id = 1826204793002024960UL,
-                                StcId = 983401,
-                                ACEIFDEGLMH =
-                                {
-                                    1400301,
-                                    2400201,
-                                },
-                                GunId = 0,
-                                MDFIDAFPBJN = false,
-                            },
-                            new GunRemouldingPlugin
-                            {
-                                Id = 1826383457987616768UL,
-                                StcId = 983401,
-                                ACEIFDEGLMH =
-                                {
-                                    1400101,
-                                    2400201,
-                                },
-                                GunId = 0,
-                                MDFIDAFPBJN = false,
-                            },
-                            new GunRemouldingPlugin
-                            {
-                                Id = 1833379456729767936UL,
-                                StcId = 983201,
-                                ACEIFDEGLMH =
-                                {
-                                    1200301,
-                                    2200401,
-                                },
-                                GunId = 0,
-                                MDFIDAFPBJN = false,
-                            },
-                            new GunRemouldingPlugin
-                            {
-                                Id = 1844548013226221568UL,
-                                StcId = 984102,
-                                ACEIFDEGLMH =
-                                {
-                                    1100102,
-                                    2300101,
-                                },
-                                GunId = 0,
-                                MDFIDAFPBJN = false,
-                            },
-                            new GunRemouldingPlugin
-                            {
-                                Id = 1845818391211827200UL,
-                                StcId = 984202,
-                                ACEIFDEGLMH =
-                                {
-                                    1200302,
-                                    2200101,
-                                },
-                                GunId = 0,
-                                MDFIDAFPBJN = false,
-                            },
-                            new GunRemouldingPlugin
-                            {
-                                Id = 1839905421879435264UL,
-                                StcId = 984402,
-                                ACEIFDEGLMH =
-                                {
-                                    1400302,
-                                    2100401,
-                                },
-                                GunId = 0,
-                                MDFIDAFPBJN = false,
-                            },
-                            new GunRemouldingPlugin
-                            {
-                                Id = 1846545133357522944UL,
-                                StcId = 984302,
-                                ACEIFDEGLMH =
-                                {
-                                    1300302,
-                                    2400201,
-                                },
-                                GunId = 0,
-                                MDFIDAFPBJN = false,
-                            },
-                            new GunRemouldingPlugin
-                            {
-                                Id = 1832285033641041920UL,
-                                StcId = 983201,
-                                ACEIFDEGLMH =
-                                {
-                                    1200301,
-                                    2300501,
-                                },
-                                GunId = 0,
-                                MDFIDAFPBJN = false,
-                            },
-                            new GunRemouldingPlugin
-                            {
-                                Id = 1837905451422867456UL,
-                                StcId = 984302,
-                                ACEIFDEGLMH =
-                                {
-                                    1300202,
-                                    2100301,
-                                },
-                                GunId = 0,
-                                MDFIDAFPBJN = false,
-                            },
-                            new GunRemouldingPlugin
-                            {
-                                Id = 1827847029261361152UL,
-                                StcId = 983401,
-                                ACEIFDEGLMH =
-                                {
-                                    1400101,
-                                    2300701,
-                                },
-                                GunId = 0,
-                                MDFIDAFPBJN = false,
-                            },
-                            new GunRemouldingPlugin
-                            {
-                                Id = 1828489963575992320UL,
-                                StcId = 983301,
-                                ACEIFDEGLMH =
-                                {
-                                    1300101,
-                                    2200601,
-                                },
-                                GunId = 0,
-                                MDFIDAFPBJN = false,
-                            },
-                        },
-                    });
+                        slots[index] = 0;
+                        changed = true;
+                    }
+                }
+
+                if (changed) entity.RemouldPluginUids = slots;
+            }
+
+            ulong[] updated = (ulong[])gun.RemouldPluginUids.Clone();
+
+            if (pluginUid != 0) updated[slot] = pluginUid;
+
+            gun.RemouldPluginUids = updated;
+            db.SaveChanges();
+
+            Log.Information("GunRemouldingPluginBelong: doll {Doll} slot {Slot} -> {Plugin} (uid {Uid})",
+                gun.GunId, slot, pluginUid, uid);
+
+            connection.Send(new SC_GunRemouldingPluginBelong
+            {
+                GunId = gun.GunId,
+                Slot = request.Slot,
+                GIBKJMJPLGC = pluginUid,
+            });
+
+            // NOTHING follows the echo. Retail sends exactly `11165` back and its panel repaints (captured 2026-11-02,
+            // `remoulding-retail-2`: CS 11164 → SC 11165, no 11163, no SC_Guns, no SC_NewGun). Our extra roster and list
+            // pushes landed *after* the echo and re-rendered the ring from cached data — that is why only the first
+            // paint looked right and everything afterwards showed the old state until the page was reopened.
+        }
+
+        /// <summary>
+        /// The panel's **Remove All** and **Quick Equip** — `CS_GunRemouldingPluginBatchBelong` (11181).
+        /// </summary>
+        /// <remarks>
+        /// `{ gun_id, repeated plugin_uids }`. An EMPTY uid list is Remove All: the client sent `08 F9 07` (gun 1017,
+        /// no uids) and the button spun because this handler did not exist. A non-empty list equips those copies into
+        /// the first free slots. The reply carries the doll's resulting six slots positionally, the same shape
+        /// `grass_group.plugin_uids` uses, so the ring repaints from either message.
+        /// </remarks>
+        public override void HandleGunRemouldingPluginBatchBelong(
+            CS_GunRemouldingPluginBatchBelong request, Connection connection)
+        {
+            if (connection.Account is null) return;
+
+            uint uid = connection.Account.Uid;
+
+            GunEntity? gun = db.Guns.FirstOrDefault(entity =>
+                entity.GunId == request.GunId && entity.Account.Uid == uid);
+
+            if (gun is null)
+            {
+                Log.Warning("GunRemouldingPluginBatchBelong: uid {Uid} has no doll {Doll}", uid, request.GunId);
+                connection.Send(new SC_GunRemouldingPluginBatchBelong { GunId = request.GunId });
+                return;
+            }
+
+            ulong[] slots = new ulong[RemouldingDefaults.Slots];
+
+            if (request.PluginUids.Count > 0)
+            {
+                // Quick Equip: keep the order the client sent, skip anything the account does not own.
+                int next = 0;
+
+                foreach (ulong pluginUid in request.PluginUids)
+                {
+                    if (pluginUid == 0 || next >= slots.Length) continue;
+
+                    if (!RemouldingDefaults.OwnsPlugin(pluginUid))
+                    {
+                        Log.Warning("GunRemouldingPluginBatchBelong: skipping unowned plugin {Plugin}", pluginUid);
+                        continue;
+                    }
+
+                    slots[next++] = pluginUid;
+                }
+            }
+
+            // The batch replaces the ring outright, so no per-instance clearing is needed — but a copy held by another
+            // doll has to leave that doll's ring, or the same instance would render in two places.
+            foreach (GunEntity other in db.Guns.Where(candidate => candidate.Account.Uid == uid).ToList())
+            {
+                if (other.GunId == gun.GunId) continue;
+
+                ulong[] otherSlots = (ulong[])other.RemouldPluginUids.Clone();
+                bool changed = false;
+
+                for (int index = 0; index < otherSlots.Length; index++)
+                {
+                    if (otherSlots[index] == 0 || !slots.Contains(otherSlots[index])) continue;
+
+                    otherSlots[index] = 0;
+                    changed = true;
+                }
+
+                if (changed) other.RemouldPluginUids = otherSlots;
+            }
+
+            gun.RemouldPluginUids = slots;
+            db.SaveChanges();
+
+            Log.Information("GunRemouldingPluginBatchBelong: doll {Doll} {Mode}, slots [{Slots}]",
+                gun.GunId,
+                request.PluginUids.Count == 0 ? "Remove All" : $"Quick Equip ({request.PluginUids.Count})",
+                string.Join(",", slots));
+
+            SC_GunRemouldingPluginBatchBelong reply = new() { GunId = gun.GunId };
+
+            // Same rule as the doll record: a filled ring is sent positionally, an emptied one sends NO uids at all —
+            // six zeros reads as "no data" and the panel keeps the old ring.
+            if (slots.Any(slotUid => slotUid != 0))
+            {
+                foreach (ulong slotUid in slots)
+                    reply.PluginUids.Add(slotUid);
+            }
+
+            // Echo only, as retail does (CS 11181 → SC 11182, nothing else in the captured stream).
+            connection.Send(reply);
+        }
+
+        /// <summary>
+        /// Raises the Remoulding Pattern / core level (`CS_GunRemouldingCoreLvUp`, 11158) — the panel's **Max Level**.
+        /// </summary>
+        /// <remarks>
+        /// The request carries the target `{ core_level, idx, gun_id }`; the server clamps both to the caps it knows and
+        /// never lowers a stored value, so a stale client cannot roll the pattern back. **Nothing is charged:** the
+        /// Growth Data cost of a level is not in the payload (no item ids, no count), so the purchase is logged and the
+        /// price stays unwired rather than guessed — the same call made for Extreme Calibration.
+        /// </remarks>
+        public override void HandleGunRemouldingCoreLvUp(CS_GunRemouldingCoreLvUp request, Connection connection)
+        {
+            if (connection.Account is null) return;
+
+            uint uid = connection.Account.Uid;
+
+            GunEntity? gun = db.Guns.FirstOrDefault(entity =>
+                entity.GunId == request.GunId && entity.Account.Uid == uid);
+
+            if (gun is null)
+            {
+                Log.Warning("GunRemouldingCoreLvUp: uid {Uid} has no doll {Doll}", uid, request.GunId);
+                connection.Send(new SC_GunRemouldingCoreLvUp { GunId = request.GunId });
+                return;
+            }
+
+            uint pattern = Math.Clamp(request.Idx, 0u, RemouldingDefaults.PatternLevel);
+            uint core = Math.Clamp(request.CoreLevel, 0u, RemouldingDefaults.CoreLevel);
+
+            gun.RemouldIdx = Math.Max(gun.RemouldIdx, pattern);
+            gun.RemouldCoreLevel = Math.Max(gun.RemouldCoreLevel, core);
+            db.SaveChanges();
+
+            Log.Information(
+                "GunRemouldingCoreLvUp: doll {Doll} pattern {Idx} core {Core} (requested {ReqIdx}/{ReqCore}; not charged)",
+                gun.GunId, gun.RemouldIdx, gun.RemouldCoreLevel, request.Idx, request.CoreLevel);
+
+            connection.Send(new SC_GunRemouldingCoreLvUp
+            {
+                GunId = gun.GunId,
+                Idx = gun.RemouldIdx,
+                CoreLevel = gun.RemouldCoreLevel,
+            });
+
+            // Echo only — same rule as the plugin messages (retail captured sending nothing after the reply).
         }
 
         public override void HandleGunCostume(CS_GunCostume request, Connection connection)

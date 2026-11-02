@@ -303,6 +303,18 @@ namespace NTRSimulator.Database.Migrations
                         .HasColumnType("numeric(20,0)[]")
                         .HasDefaultValue(new[] { 0m, 0m, 0m });
 
+                    b.Property<long>("RemouldCoreLevel")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("RemouldIdx")
+                        .HasColumnType("bigint");
+
+                    b.Property<decimal[]>("RemouldPluginUids")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("numeric(20,0)[]")
+                        .HasDefaultValue(new[] { 0m, 0m, 0m, 0m, 0m, 0m });
+
                     b.Property<long>("TalentResetNum")
                         .HasColumnType("bigint");
 

@@ -5,9 +5,62 @@ namespace NTRSimulator.GameServer.Handlers
 {
     public sealed class TutorialHandler : TutorialHandlerBase
     {
+        /// <summary>Tutorial groups reported as finished — the capture's list plus the Remoulding Pattern (9201).</summary>
+        private static readonly HashSet<uint> FinishedGroups = BuildFinishedGroups();
+
+        private static HashSet<uint> BuildFinishedGroups()
+        {
+            HashSet<uint> groups = [102, 201, 202, 203, 301, 302, 303, 599, 901, 902, 903, 1301, 1601, 1602, 2001, 2002, 5101];
+
+            for (uint id = 501; id <= 506; id++) groups.Add(id);
+            for (uint id = 1501; id <= 1504; id++) groups.Add(id);
+            for (uint id = 1511; id <= 1520; id++) groups.Add(id);
+            for (uint id = 1701; id <= 1703; id++) groups.Add(id);
+            for (uint id = 1711; id <= 1720; id++) groups.Add(id);
+            for (uint id = 1801; id <= 1803; id++) groups.Add(id);
+            for (uint id = 1901; id <= 1903; id++) groups.Add(id);
+            for (uint id = 1911; id <= 1920; id++) groups.Add(id);
+            for (uint id = 5001; id <= 5004; id++) groups.Add(id);
+
+            // P376: the Remoulding Pattern's system tutorial — the one that re-opened on every visit.
+            groups.Add(9201);
+
+            return groups;
+        }
+
+        /// <summary>
+        /// Acknowledges the client's "this system's tutorial is finished" message.
+        /// </summary>
+        /// <remarks>
+        /// This override used to be an EMPTY METHOD, so opening a system for the first time — the Remoulding Pattern is
+        /// the case that surfaced it — ended in a spinner: the client sends `CS_TutorialFinish` (11402) and waits for
+        /// `SC_TutorialFinish` (11403) before it lets the screen finish loading. Nothing else in that screen was
+        /// missing: the panel had already asked for and received its plugin list.
+        /// <para>
+        /// The reply is singular while the request carries `repeated group_ids`, so one answer is sent per id; a request
+        /// with no ids still gets one reply so the client is never left waiting. The group is also recorded in
+        /// `Finished`, which is what `CS_TutorialInfo` replays on the next login — otherwise the tutorial is offered
+        /// again every session.
+        /// </para>
+        /// </remarks>
         public override void HandleTutorialFinish(CS_TutorialFinish request, Connection connection)
         {
-            
+            foreach (uint groupId in request.GroupIds)
+                FinishedGroups.Add(groupId);
+
+            Serilog.Log.Information("TutorialFinish: type {Type} group(s) [{Groups}] (now {Total} known finished)",
+                request.TutorialType, string.Join(",", request.GroupIds), FinishedGroups.Count);
+
+            if (request.GroupIds.Count == 0)
+            {
+                connection.Send(new SC_TutorialFinish { GroupId = 0, TutorialType = request.TutorialType });
+                return;
+            }
+
+            foreach (uint groupId in request.GroupIds)
+            {
+                connection.Send(new SC_TutorialFinish { GroupId = groupId, TutorialType = request.TutorialType });
+            }
         }
 
         public override void HandleTutorialInfo(CS_TutorialInfo request, Connection connection)
@@ -96,6 +149,9 @@ namespace NTRSimulator.GameServer.Handlers
                         { 5003u, true },
                         { 5004u, true },
                         { 5101u, true },
+                        // P376: the Remoulding Pattern's system tutorial. It was answered but never listed, so the
+                        // client re-offered it on every visit to that page.
+                        { 9201u, true },
                     },
                 },
             });

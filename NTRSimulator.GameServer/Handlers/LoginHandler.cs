@@ -23,6 +23,16 @@ namespace NTRSimulator.GameServer.Handlers
         ) : LoginHandlerBase
     {
         /// <summary>
+        /// The Commander (account) level advertised to the client — `PlayerLevelData` has rows 1…60.
+        /// </summary>
+        /// <remarks>
+        /// Sent twice on purpose: `User.level` inside `SC_Login` is the profile value, while feature gates read
+        /// `SC_LevelUp` (10101). They must agree, or the profile shows one level and every "requires Commander
+        /// Level N" check evaluates another.
+        /// </remarks>
+        private const uint CommanderLevel = 60;
+
+        /// <summary>
         /// Materials a fresh account needs to actually use the systems we implement: the neural-expansion
         /// Stock Boost Bars (T1-T7, item 8328-8334) and Analysis Blueprints (8301, the weapon level-up cost).
         /// Counts are deliberately generous - this is a private server, not an economy.
@@ -765,6 +775,13 @@ namespace NTRSimulator.GameServer.Handlers
                 scDarkZoneStep1RoomBasicInfo,
                 scHotfixNoticeSync);
 
+            // The COMMANDER level. `User.level` in SC_Login is the profile value; the level the client actually gates
+            // features on — events ("Commander Level 15"), the Remoulding Pattern slot, other unlock checks — comes
+            // from `SC_LevelUp` (10101), which is a server PUSH with no request behind it (`MSG_SC_LevelUp` is the only
+            // id in that family). This server never sent it, so every "requires Commander Level N" test ran against
+            // the client's default while the account read 60 everywhere else.
+            connection.Send(new SC_LevelUp { Level = CommanderLevel, Exp = 0 });
+
             // The Procurement rail is built from the client's own GachaTypeListData -- ten type rows, one
             // marked 不显示, so nine cards appear regardless of what the server sends. SC_GachaList is the
             // only server-side message that names banners at all, and the client never requests it, so it
@@ -844,6 +861,9 @@ namespace NTRSimulator.GameServer.Handlers
 
                 // ...and is covenanted with the player, which is what paints her hand ring and enables the 5 % endowment.
                 if (AffinityDefaults.ApplyCovenant(gun)) db.SaveChanges();
+
+                // ...and her Remoulding Pattern is capped (the client gates the slot on `grass_group` existing).
+                if (RemouldingDefaults.Apply(gun)) db.SaveChanges();
 
                 roster.Guns.Add(gun.ToProtoGunCharacter(tableService));
             }

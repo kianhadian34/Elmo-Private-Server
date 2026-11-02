@@ -34,6 +34,7 @@ Consequences:
 | **work on the Refitting Room — dolls, weapons, attachments, keys, the Pattern Remoulder** | [`refitting-room.md`](refitting-room.md) — the panel-by-panel inventory: what is implemented, what is only canned, and which message ids are missing (they hang the client) |
 | **work on the Dormitory — rooms, poses, outfits, affinity** | [`dorm.md`](dorm.md) — the dorm hub: the six routed messages, the pose gate (**closed in game, P373**), the displayed doll, room skins, and affinity → [`affinity.md`](affinity.md) |
 | **work on a doll's affinity — gifts, levels, rewards, the Affinity Key** | [`affinity.md`](affinity.md) — the gift message, the exp curve, the per-level stat/item rewards, the **level-9 override**, and the key's install/switch/uninstall |
+| **work on the Remoulding Pattern (Growth Data)** | [`remoulding.md`](remoulding.md) — why the slot printed "Level 55", the `grass_group` model, the six 1-based slots, the captured plugin instances and the echo-only reply rule |
 | **take the server to a newly patched client** | [`client-migration.md`](client-migration.md) — ordered playbook (2.7 → 3.0) |
 | know which dolls are released vs shipped-but-future | [`doll-release-order.md`](doll-release-order.md) |
 | know the current state of the Neural Helix, including what is broken | [`neural-helix.md`](neural-helix.md) |
@@ -78,7 +79,7 @@ split by era and indexed per chapter:
 | [`audit/03-phases-100-149.md`](audit/03-phases-100-149.md) | 100–149 | 42 |
 | [`audit/04-phases-150-199.md`](audit/04-phases-150-199.md) | 150–176 | 23 |
 | [`audit/05-phases-200-240.md`](audit/05-phases-200-240.md) | 205–240 | 24 |
-| [`audit/06-phases-241-332.md`](audit/06-phases-241-332.md) | 241–375 | 127 |
+| [`audit/06-phases-241-332.md`](audit/06-phases-241-332.md) | 241–376 | 128 |
 
 The split was verified lossless — 15,855 non-blank lines, 0 missing, 0 extra, original order preserved.
 Phase numbers have gaps (74 numbers were never used); those phases were never written.

@@ -86,6 +86,25 @@ namespace NTRSimulator.Database.Entities
         /// <summary>When the Covenant was formed — `Gun.love.f5` (`PCPEAMOJPCF`), and what `SC_LoveVow` echoes.</summary>
         public long CovenantTime { get; set; }
 
+        /// <summary>
+        /// Remoulding Pattern level — `grass_group.idx` (0…60), raised with Growth Data (`ItemData` type 99).
+        /// </summary>
+        /// <remarks>
+        /// The client gates the whole Remoulding Pattern slot on this field's presence: with no `grass_group` at all it
+        /// prints "Unlocks after reaching Level 55" on a level-60 doll, which is what P376 chased for a session. The
+        /// pattern level is NOT the doll's combat level.
+        /// </remarks>
+        public uint RemouldIdx { get; set; }
+
+        /// <summary>Remoulding core level — `grass_group.core_level` (retail's maxed doll carries 19).</summary>
+        public uint RemouldCoreLevel { get; set; }
+
+        /// <summary>
+        /// Instance uids of the six installed Growth Data plugins — `grass_group.plugin_uids`.
+        /// </summary>
+        /// <remarks>Slot index is positional: one uid per slot, 0 = empty. Stored as a Postgres `numeric(20,0)[]`.</remarks>
+        public ulong[] RemouldPluginUids { get; set; } = [0, 0, 0, 0, 0, 0];
+
         public DateTime TimeCreated { get; set; }
 
         [JsonIgnore]

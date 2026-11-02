@@ -15,9 +15,9 @@ both copies are kept, because both were written.
 | [`03-phases-100-149.md`](03-phases-100-149.md) | 100–149 | 42 |
 | [`04-phases-150-199.md`](04-phases-150-199.md) | 150–176 | 23 |
 | [`05-phases-200-240.md`](05-phases-200-240.md) | 205–240 | 24 |
-| [`06-phases-241-332.md`](06-phases-241-332.md) | 241–375 | 127 |
+| [`06-phases-241-332.md`](06-phases-241-332.md) | 241–376 | 128 |
 
-Total: **301 chapter headings** across the six era files — 50 + 35 + 42 + 23 + 24 + 127, counted with `grep -cE '^#{1,2} Phase '`. Recounted 2026-11-02 at Phase 375.
+Total: **302 chapter headings** across the six era files — 50 + 35 + 42 + 23 + 24 + 128, counted with `grep -cE '^#{1,2} Phase '`. Recounted 2026-11-02 at Phase 376.
 `grep -cE '^#{1,2} Phase '` and recounted 2026-11-01 at Phase 373. The counts include the duplicate-numbered chapters (19,
 108, 110, 165), because both copies were written, which is why they exceed the number of distinct phase numbers. The `06`
 file mixes `#` and `##` chapter headings (everything from Phase 358 on is `#`), so a `^## (Phase|Phases)` count reads
@@ -350,6 +350,7 @@ file mixes `#` and `##` chapter headings (everything from Phase 358 on is `#`), 
 | **373** | **Dorm poses: every pose renders unlocked on a level-1 account — the achievement map is the gate, verified in game** | **7423** |
 | **374** | **Affinity: gifts, levels, rewards and the Affinity Key ring — eight defects fixed, level 9 by design, verified in game** | **7498** |
 | **375** | **The Covenant: level 5 + the ring item — 5 % endowment and the hand ring, verified in game** | **7575** |
+| **376** | **Remoulding Pattern: the gate was `grass_group`, slots are 1-based, and the reply is echo-only — verified in game + retail capture** | **7636** |
 
 *Every line number above was recomputed from the headings at Phase 374 (2026-11-02), in code:
 nine `06`-era rows had drifted by 4–8 lines and P372 by one. Re-run the same recompute after inserting a chapter —
