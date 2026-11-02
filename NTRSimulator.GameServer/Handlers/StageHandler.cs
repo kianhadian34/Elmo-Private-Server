@@ -348,6 +348,11 @@ namespace NTRSimulator.GameServer.Handlers
             // names them — 29 PowPercent, 30 MaxHpPercent, 33 ShieldArmorPercent — and retail sends all three on
             // every unit. 50 = 5.0 % is the value on all six unequipped captured units, and a universal key's
             // rows add to 29/30 (which is why the class is named `KeyPercentBonuses`).
+            //
+            // **Sent for parity only — P385 measured that the unit card does not apply them.** With
+            // `29:50 30:50 33:50` provably in the payload, the card still printed Attack 276 / HP 964 /
+            // Defence 269, i.e. attrs 1/2/4 verbatim. Do not expect a change here to move a displayed stat:
+            // anything that must show on the card has to be written into 1/2/4 directly.
             foreach (int attributeId in PercentAttributes)
             {
                 ulong value = PercentBaseline + keyBonuses.GetValueOrDefault(attributeId);

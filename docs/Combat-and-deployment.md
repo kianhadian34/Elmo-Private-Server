@@ -237,7 +237,7 @@ to break a spawn.
 | `f30.f11` | f1 score, f2 weapon, f3, f6, **4× f8** | f1 = 1, f2 weapon, f3, f6, 4× f8 | only the score differs |
 | `f62` | = `f30.f11.f1`, a per-doll score | `1`, from the same constant | open (§6) |
 | `f41` | **removed in 3.0** | removed | **fixed in P380** |
-| `f22` | 26–27 entries | **17** — the 14 flat stats plus `29/30/33` | improved in P383, still short |
+| `f22` | 26–27 entries | **17** — 14 flat stats plus `29/30/33`, which the card ignores | P383 added the three; P385 proved them inert on the card |
 | `f23` | 4 entries | empty | open |
 | `f52`, `f59`, `f60` | only when keys / affinity key are equipped | always `[0]` | blocker 2 |
 | `f51` | conditional (helix mask) | absent | blocker 2 |
@@ -262,9 +262,10 @@ DEF = (InitialDEF + FlatDEF) × (1 + %DEF)      — rounded up
 | Flat | `AllAddPow` / `AllAddMaxHp` / `AllAddShieldArmor` | **225 / 226 / 227** |
 | % | `PowPercent` / `MaxHpPercent` / `ShieldArmorPercent` | **29 / 30 / 33** |
 
-So `f22` carries **components**, and the panel computes the display from them. Nothing here is a passthrough —
-P382's "prints `f22` verbatim" was a misreading of the crit-damage case, where `CritMult` is itself the final
-percentage and the computation is the identity.
+The formula is the game's aggregate rule, but **the unit card does not evaluate it over the map**: P385 measured
+that the card prints attrs 1/2/4 verbatim and ignores `29/30/33` entirely (see below). Treat the formula as the
+*accounting* model — what the numbers mean, and how a screen would derive them — and the card as a display of
+specific attributes.
 
 `BuildStatMap` (`StageHandler.cs:294-345`) therefore emits components from
 `GunData.f40 → PropertyData`, then:
@@ -273,14 +274,25 @@ percentage and the computation is the identity.
 - plus `WeaponAttack` on Pow (`:347`),
 - plus the **universal key's percentage rows** on crit rate (9) and crit damage (10), since P382 — see below.
 
-### A record slot feeds a computation, not a display
+### A record slot feeds the map — but the card only prints some of it
 
 The refitting room calculated **125.0 %** crit damage while the battle panel showed **120.0 %** for a doll whose key
-was already in `f30.f8` — and the key's stat only appeared once the server added it to `f22`. So the panel
-**computes** (by the formula above) but it computes **only from `f22`**: a system absent from the map contributes
-zero, however loudly its id appears in the record.
+was already in `f30.f8` — and the key's stat only appeared once the server added it to `f22`. A system absent from
+the map contributes nothing, however loudly its id appears in the record.
 
-So a per-doll system needs **two** things: the id in the camp record, *and* its components in `f22`.
+**But the card does not apply the formula to the whole map.** P385 measured it: with `29:50 30:50 33:50` provably in
+the payload, the card still printed Attack 276 / HP 964 / Defence 269 — attrs 1/2/4 verbatim, with the percentages
+ignored. So the numbers on the card are the ones written into the attributes it names, and `PowPercent` (29) is not
+consulted for the display.
+
+| Attribute | Card shows it | Notes |
+|---|---|---|
+| 1 / 2 / 4 | **yes**, verbatim | the only way to move Attack / HP / Defence on the card |
+| 9 / 10 | yes, as percentages | `Crit` / `CritMult`, already in display units |
+| 29 / 30 / 33 | **no** | sent for parity; effect inside the battle simulation not established |
+
+So a per-doll system needs **two** things — the id in the camp record *and* its contribution in `f22` — and for
+Attack / HP / Defence that contribution has to be the **final number in 1/2/4**, not a percentage beside it.
 
 A key's stored state (`Guns.KeyStates`, one 64-bit word per instance) is three 16-bit rows of
 `attributeId << 8 | level`. Groza's key reads `0x1D0A0A0A1E0A`:
@@ -379,14 +391,14 @@ carry `ccc = 7` overall.
 
 ## 9. Open items
 
-1. **The 3.0 flat scale is unknown, and the class ladder is the lead.** Retail's `InitialATK` is 5.5–7.1× the
-   `PropertyData` value up to level 20 and **42–47×** at level 60 — a step no smooth level curve produces. Next
-   action: a retail doll at **level 30–40** brackets the step, and says whether it is one `GunClass` multiplier or a
-   ladder.
-2. **The 13 extra ids are named (P383), not all applied.** `29/30/33` are wired; elemental mastery `87–91`/`301`
-   (constant 300) and the per-class block `201–224` are named but unsent. Next action for the class block: find
-   which table carries a per-doll `ScoutPow`/`AssistPow`-style value — `GunData` and the preset group are the
-   candidates.
+1. **The flat scale — now the only thing that can move the card.** Retail's `InitialATK` is 5.5–7.1× the
+   `PropertyData` value up to level 20 and **42–47×** at level 60; ours is ~4×. Since P385 showed the card prints
+   attrs 1/2/4 verbatim, matching retail means computing the final number. Next action: a retail doll at
+   **level 30–40** brackets the step and says whether it is one `GunClass` multiplier or a ladder.
+2. **The 13 extra ids are named (P383), and `29/30/33` are inert on the card (P385).** Elemental mastery
+   `87–91`/`301` (constant 300) and the per-class block `201–224` are named but unsent — and the class block is now
+   the prime suspect for where the card's `%` actually lives, since we send none of it. Next action: find which
+   table carries a per-doll `ScoutPow`/`AssistPow`-style value — `GunData` and the preset group are the candidates.
 3. **`f62` / `f30.f11.f1`** is a computed per-doll score. Next action: find the formula or accept `1`
    (current, never observed to matter).
 4. **`f23`** is sent empty. Its four ids are now named (`InheritProperty` 101/102/103/105), so the blocker is
@@ -447,6 +459,7 @@ carry `ccc = 7` overall.
 | **P382** | the key's `KeyStates` rows decoded (`attr << 8 \| level`) and applied to crit rate / crit damage in `f22`, because the panel computes from the map and the key was contributing nothing | **verified in game — 125.0 % crit damage, `f22 = 1250`** |
 | **P383** | `ClientInspect --consts` reads the client's `ProtoObject.Property` enum (127 ids) — every `f22` id is now named; `29/30/33` (Pow %, MaxHp %, ShieldArmor %) wired with their measured 50 baseline | payload pending; panel test in flight |
 | **P384** | the game's stat formula `(Initial + Flat) × (1 + %)`, supplied by the operator, maps onto ids `1/2/4` + `225/226/227` + `29/30/33`; the ratio table shows a class-cap step in the flat scale and gear-derived percentages | analysis only — no code change |
+| **P385** | controlled capture: `29:50 30:50 33:50` provably in the payload, card still printed 276 / 964 / 269 — **the card displays attrs 1/2/4 and does not apply the percentages**; CE tracks the doll record, the card tracks `f22` | **verified in game + payload** |
 
 ---
 

@@ -5,11 +5,12 @@
 > 2026-10-29). Claims below written before P241 remain *2.7-era* where they describe message shapes or in-game
 > behaviour; re-verify ids against the running build rather than trusting the phrasing.
 
-Last updated: 2026-11-02 (after Phase 384 — **the stat formula**: `(Initial + Flat) × (1 + %)`, rounded up, which
-maps onto the attribute ids P383 named. `f22` carries components and the panel computes; the flat scale steps ~7×
-to ~46× at level 60 and `%ATK` is gear-derived, both recorded as the next open items. P383 named every attribute,
-P382 wired the universal key's stats, and blocker 1 landed in P380 with the camp record at 3.0's shape. The combat
-hub is [`Combat-and-deployment.md`](Combat-and-deployment.md) — read it first for anything in the battle path.
+Last updated: 2026-11-02 (after Phase 385 — **the unit card displays `f22` attrs 1/2/4 verbatim and does not apply
+`PowPercent`/`MaxHpPercent`/`ShieldArmorPercent`**, proven with the percentages in the payload; Combat Effectiveness
+tracks the doll record while the card tracks `f22`. So the flat scale is the whole remaining visible gap. P384
+supplied the game's `(Initial + Flat) × (1 + %)` formula, P383 named all 127 stat attributes, P382 wired the
+universal key's stats, and blocker 1 landed in P380 with the camp record at 3.0's shape. The combat hub is
+[`Combat-and-deployment.md`](Combat-and-deployment.md) — read it first for anything in the battle path.
 Subsystem pages: [`remoulding.md`](remoulding.md), [`affinity.md`](affinity.md), [`dorm.md`](dorm.md),
 [`gacha-and-banners.md`](gacha-and-banners.md), [`key-evolution.md`](key-evolution.md)).
 **`docs/target-study-rewards.md`** — read it before touching anything in the Supply/Target Study path.
@@ -39,6 +40,14 @@ deploys her must carry `42 12 08 99 ff f6 fc 83 80 80 80 b0 01 10 99 ff 36 18 f9
 `f6` stays empty because retail's ids there (`985302`/`985101`/`995101`) are in **no** key family, and `f9`
 because an attachment slot needs per-instance values no table carries. Detail: audit P381;
 [`Combat-and-deployment.md`](Combat-and-deployment.md) §4.1.
+
+**Latest (P385): the card prints the attribute, it does not apply the percentage.** With `29:50 30:50 33:50`
+provably in the payload, Groza's card still printed Attack 276 / HP 964 / Defence 269 — attrs `1/2/4` verbatim. So
+P383's game-code change is **inert on the card**, and the same `level × 5` arithmetic only worked for crit damage
+because it landed on attr 10, which the card does print. Combat Effectiveness moves with the doll record
+(7455 with the key, 6947 without) while the card does not — two different sources. **Consequence: to move
+Attack/HP/Defence the final numbers must be written into `1/2/4`**, which makes the flat scale the whole remaining
+gap. Detail: audit P385; [`Combat-and-deployment.md`](Combat-and-deployment.md) §6.
 
 **Latest (P384): the stat formula, from the operator.** `ATK/HP/DEF = (Initial + Flat) × (1 + %)`, rounded up —
 which maps straight onto P383's ids: Initial `1/2/4`, Flat `225/226/227`, % `29/30/33`. So `f22` carries
