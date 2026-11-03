@@ -1015,7 +1015,7 @@ namespace NTRSimulator.GameServer.Handlers
                     // both taken from the save row. One build answers it.
                     VarintField(3, (ulong)Math.Max(weapon?.Level ?? 1, 1)),
                     VarintField(6, (ulong)Math.Max(weapon?.BreakTimes ?? 1, 1)),
-                    LenDelim(8, []), LenDelim(8, []), LenDelim(8, []), LenDelim(8, []))));
+                    BuildAttachmentMirror(uid, weapon))));
 
             // P417: the helix activation mask, packed repeated uint32 — retail sends `ff 7f` (16383) for a doll with a
             // complete tree and omits the field entirely when nothing is activated.
@@ -1067,6 +1067,46 @@ namespace NTRSimulator.GameServer.Handlers
             }
 
             return Concat(slots.ToArray());
+        }
+
+        /// <summary>
+        /// `f30.f11.f8` — the per-slot attachment mirror inside the weapon block.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// **Shape measured against retail (P437):** for a weapon with four attachments, `f11.f8` carries four entries,
+        /// each `{f1 = the same id that `f9`'s slot carries}` — `882 / 1485 / 524 / 1565` in the captured record, i.e. the
+        /// attachment **instance** ids, slot for slot. This server sent four **empty** entries, which is the one
+        /// structural difference left in the attachment framing (the `f9` slots otherwise match: definition at `f2`, roll
+        /// at `f3`, `f6 = 1`).
+        /// </para>
+        /// <para>
+        /// The values are not invented: they are the ids already sent in `f9.f1`, so the mirror costs nothing to fill.
+        /// Whether the client uses it to look up per-slot **effects** is the open question this probe answers — P437
+        /// established that weapon traits and attachment set bonuses are rendered but never applied to damage, and this
+        /// mirror is the only association between a slot and its instance in the record.
+        /// </para>
+        /// </remarks>
+        private byte[] BuildAttachmentMirror(uint uid, WeaponEntity? weapon)
+        {
+            if (weapon?.EquippedModIds is not { Length: > 0 } equipped) return Concat(
+                LenDelim(8, []), LenDelim(8, []), LenDelim(8, []), LenDelim(8, []));
+
+            Dictionary<uint, WeaponModEntity> owned = inventoryService
+                .GetPlayerInventory<WeaponModEntity>(uid)
+                .ToDictionary(mod => mod.Id);
+
+            List<byte[]> entries = [];
+
+            foreach (uint modId in equipped)
+            {
+                if (modId == 0 || !owned.ContainsKey(modId)) continue;
+                entries.Add(LenDelim(8, VarintField(1, modId)));
+            }
+
+            return entries.Count > 0
+                ? Concat(entries.ToArray())
+                : Concat(LenDelim(8, []), LenDelim(8, []), LenDelim(8, []), LenDelim(8, []));
         }
 
         /// <summary>
