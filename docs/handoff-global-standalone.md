@@ -9,9 +9,10 @@ Last updated: 2026-11-03 (after Phase 429). **Combat & deployment now has its ow
 [`handoff-combat-and-deployment.md`](handoff-combat-and-deployment.md) — read that first for anything in the battle
 path.** Headline: the doll stat formula is finished and verified end to end (`ceil(level-1 stat × curve(level)/1000 +
 Σ Neural Expansion grants)`, then `× (1 + Σ%)`), proven **11 for 11 / 33 of 33 exact** on a pre-registered ladder across
-levels 1–60 and all five expansion classes; the three fitted growth constants are deleted. **Attachments can now be
-equipped** — `11068 CS_GunWeaponModBelong` is implemented and persists into `Weapons.EquippedModIds` (P429); what remains
-is the attachment **stat path** and then `f30.f9`. Dispatch is parked by the operator.
+levels 1–60 and all five expansion classes; the three fitted growth constants are deleted. **Attachments can be
+equipped, survive a relog and now change the refitting room's stats** (P429/P430 — the room's numbers are the *client*
+computing over our instance record, so there is no server-side stat table to find); what remains is `f30.f9` in the
+battle record, where the room is the oracle. Dispatch is parked by the operator.
 
 Earlier note (Phase 388 — **the stat model is settled** by the operator's own DPS simulator
 (`C:\Personal Programs\Girls Frontline 2 Simulation`, read-only): `ceil((base + flat) × (1 + pct))` at one final-stat

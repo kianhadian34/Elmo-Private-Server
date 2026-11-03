@@ -5,7 +5,7 @@ the phase-by-phase history is [`audit/`](audit/README.md). This page is what a n
 
 | | |
 |---|---|
-| **State as of** | Phase 429, branch `main`, working tree clean |
+| **State as of** | Phase 430, branch `main`, working tree clean |
 | **Running build** | P429 (`11068` equip + `11056` red-dot clear). `dotnet build NTRSimulator.sln` → **0 errors** |
 | **Server** | up, `GameServer listening on port 7001`, 0 errors; launched with `scripts\run-server-global-3.0.cmd` |
 | **Client** | Darkwinter standalone, launched with `scripts\launch-client.cmd`; connected to 7001 |
@@ -25,8 +25,9 @@ the phase-by-phase history is [`audit/`](audit/README.md). This page is what a n
 | Common / Universal keys (crit, crit dmg, %) | **works** | key evolution is account state, `PublicTalentKeys` |
 | Remoulding Pattern flats | **works** | constant 231/231/616 at `RemouldIdx >= 60` |
 | Covenant 5 % | **works** | `PercentBaseline = 50` per-mille |
-| Attachments — **equip** (`11068`) | **works** | realised into `Weapons.EquippedModIds` by a live click (P429); P429 §5 has the log + row |
-| Attachments in battle (`f30.f9`) | **not sent** | four empty slots; now has a real source, still blocked on the stat path — see §5 |
+| Attachments — **equip** (`11068`) | **works** | realised into `Weapons.EquippedModIds`; **survives relog** (the worn state rides `GunWeaponLite.WeaponMods` in `SC_GunWeapons`, `ProtoExtensions.cs:150`); P429/P430 | 
+| Attachments — **their stats, in the room** | **works, client-computed** | the panel moves with an equipped attachment and `BuildStatMap` has no attachment term — the client derives it from the instance record (P430) |
+| Attachments in battle (`f30.f9`) | **not sent** | four empty slots; the room is now the oracle for what the number should be — see §5 |
 | Fixed keys (`f30.f6`) | **open** | retail ids are a 98xxxx/99xxxx family; ours are 92xxxx |
 | Dispatch Room | **parked by the operator** | system not implemented; panel shows 16/16/48 we do not send |
 | Battle channel 20701–20713 | **open** | only needed for server-validated battles |
@@ -95,17 +96,20 @@ Credentials are in `NTRSimulator/appsettings.json`.
 
 ## 5. Open items, in the order they should be attacked
 
-**1. Attachments — equip is DONE (P429); `f9` and the stat path are next.**
-The shape is decoded (`f9` = `{f1 slotId, f2 modId, f3 uid, f4, f6, f7 uid}`; `f2` = `WeaponModData.Id`; `f30.f11.f8`
-mirrors the four `f1`s). `11068` now answers, persists into `Weapons.EquippedModIds` and echoes, so a weapon can wear an
-attachment (verified on the wire and in the save, P429 §5). The stat path is still unsourced: all 27 `Mod*` tables were
-scanned for a `PropertyData` reference and only the 7-row packaging table qualifies, so the stat is derived, not stored.
+**1. Attachments — equip and the room's stats are DONE (P429/P430); `f9` in battle is next.**
+Equip answers (11068 → `Weapons.EquippedModIds`), survives a relog (the worn state rides `GunWeaponLite.WeaponMods` in the
+login `SC_GunWeapons`), and the **refitting room already shows the attachment's contribution** — the client computes it
+from the instance record we send, because `BuildStatMap` has no attachment term at all. So the server needs no
+per-attachment stat table, and **the room is now the oracle** for what a battle record must print.
 
-Remaining, in order: **confirm the tile shows as worn in game** (if it does not, the next input is one targeted
-`SC_GunWeapons` push — not a bundle); then the controlled pair — same doll, `View Details` with none, with one, and with
-it removed — which gives the stat delta and the ruler for whether an attachment adds one flat or touches several stats;
-only then emit `f9`. Do not emit an `f9` slot before the stat path is sourced: a definition-only slot is a guess, and
-this record is the one that emptied the battlefield in P380.
+Remaining, in one experiment (P430 §3): emit `f30.f9` for **one doll, one slot**, carrying only sourced fields —
+`f2` = that definition's `WeaponModData.Id`, `f3` = the instance `Uid`, `f6` = 1 — and omit `f1`, `f4`, `f7` rather than
+guess, then compare the battle unit card against the room.
+- card matches the room → `f9` is the worn-instance carrier and the attachment stat path closes with **no formula**;
+- card stays base → the stat must be added to `f22` server-side, measured from the room's own delta (0 → 1 → 0).
+
+Both outcomes are informative, which is new: every earlier `f9` attempt had a silent failure mode. Do not add `f1`/`f4`/`f7`
+until the first result is read — this is still the record whose wrong byte emptied the battlefield in P380.
 
 **2. Fixed keys — `f30.f6`, six slots, sent empty.** Retail's ids there (`985302/985101/995101`) belong to no
 `TalentKeyData` family; ours are `92xxxx`. Needs one capture tying an equipped fixed key to a table row. Do **not** write
