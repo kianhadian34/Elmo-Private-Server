@@ -223,6 +223,85 @@ namespace NTRSimulator.GameServer.Services
         public static ulong InstanceId(uint gunId, uint keyId, ulong high) =>
             high | ((ulong)gunId << 20) | (keyId & 0xFFFFFUL);
 
+        /// <summary>
+        /// The doll-independent identity of a key instance, used to store its evolution state.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// A key's wire instance id embeds the doll that holds it (<see cref="InstanceId"/>), because that id is what
+        /// routes a level-up request back to a gun. But the key itself is an account-level item — the player moves it
+        /// between dolls — so its <b>evolution must not live under the doll-scoped id</b>. Storing it there is the bug
+        /// this replaces: evolving a key on doll A then installing it on doll B minted a fresh id, and the state read
+        /// back as zero, resetting the key to default.
+        /// </para>
+        /// <para>
+        /// Clearing bits 20-51 removes the doll id and leaves <c>high | keyId</c>, which is stable across dolls. The
+        /// high half (0xB0.. Common, 0xB1.. Expansion) keeps the two families apart.
+        /// </para>
+        /// </remarks>
+        public static ulong StateId(ulong instanceId) => instanceId & ~((ulong)0xFFFFFFFFUL << 20);
+
+        /// <summary>
+        /// The wire instance id a key's stored state should be read from and written to.
+        /// </summary>
+        public static ulong StateIdOf(uint gunId, uint keyId, ulong high) => StateId(InstanceId(gunId, keyId, high));
+
+        /// <summary>
+        /// Moves a key's stored evolution from whichever doll last held it onto <paramref name="target"/>.
+        /// </summary>
+        /// <param name="guns">Every doll on the account.</param>
+        /// <param name="target">The doll the key is being installed on.</param>
+        /// <param name="instanceId">The instance id the client used for the install.</param>
+        /// <param name="keyId">The key being installed.</param>
+        /// <returns><c>true</c> when any doll's record changed and needs saving.</returns>
+        /// <remarks>
+        /// The source doll is found by matching the canonical state id, or the wire id that doll would have minted for
+        /// the same key — which is the pre-fix way the state was stored, so existing saves migrate on first install
+        /// rather than losing what the player already paid for.
+        /// </remarks>
+        public static bool TransferState(List<GunEntity> guns, GunEntity target, ulong instanceId, uint keyId)
+        {
+            ulong stateId = StateId(instanceId);
+
+            if (target.KeyStates.ContainsKey(stateId)) return false;
+
+            foreach (GunEntity gun in guns)
+            {
+                if (ReferenceEquals(gun, target)) continue;
+
+                ulong legacyId = InstanceId(gun.GunId, keyId, 0);
+
+                ulong found = 0;
+                bool has = false;
+
+                if (gun.KeyStates.TryGetValue(stateId, out ulong canonical) && canonical != 0)
+                {
+                    found = canonical;
+                    has = true;
+                }
+                else if (gun.KeyStates.TryGetValue(legacyId, out ulong legacy) && legacy != 0)
+                {
+                    found = legacy;
+                    has = true;
+                }
+
+                if (!has) continue;
+
+                Dictionary<ulong, ulong> moved = new(target.KeyStates) { [stateId] = found };
+                target.KeyStates = moved;
+
+                // The old holder no longer owns the key, so drop its copy and any legacy id it still carries.
+                Dictionary<ulong, ulong> cleared = new(gun.KeyStates);
+                cleared.Remove(stateId);
+                cleared.Remove(legacyId);
+
+                gun.KeyStates = cleared;
+                return true;
+            }
+
+            return false;
+        }
+
         private static bool KeyExists(ITableService tables, uint keyId, uint keyType) =>
             tables.GetTable<TalentKeyData>().Any(row => row.TalentKeyId == keyId && row.TalentKeyType == keyType);
     }

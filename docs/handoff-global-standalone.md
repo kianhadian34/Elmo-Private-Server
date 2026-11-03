@@ -42,6 +42,14 @@ deploys her must carry `42 12 08 99 ff f6 fc 83 80 80 80 b0 01 10 99 ff 36 18 f9
 because an attachment slot needs per-instance values no table carries. Detail: audit P381;
 [`Combat-and-deployment.md`](Combat-and-deployment.md) §4.1.
 
+**Latest (P410) — BUG FIX: a universal key's evolution follows the KEY, not the doll.** Reported: evolve a Common Key,
+move it to another doll, upgrades drop. `TalentKeyClaims.InstanceId` packs the **doll id** into bits 20–51 (needed to
+route `CS_PublicTalentItemLevelUp`) and `GunEntity.KeyStates` was keyed by that doll-scoped id — so the same key on
+another doll minted a different id and read back 0. **Wire id unchanged**; new `StateId()` clears bits 20–51 leaving
+`high | keyId`, stable across dolls. Level-up writes canonical (dropping the legacy copy), `State()` and
+`KeyPercentBonuses` read canonical with a doll-scoped fallback so existing saves migrate, and `TransferState()` moves the
+evolution onto the new doll on install.
+
 **Latest (P409) — OPERATOR CONFIRMED: combat and refitting room agree. Combat-stats workstream CLOSED.** The chain is
 computed entirely from tables — no per-doll data, no hand-filled table — so the whole roster and any doll added in a
 future patch are covered by the same three expressions. ATK base is accurate to **±1** (the `pow`-rounding floor of

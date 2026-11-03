@@ -1412,6 +1412,10 @@ namespace NTRSimulator.GameServer.Handlers
 
                     if (gun is null || keyId == 0) continue;
 
+                    // P410: a key's evolution belongs to the KEY, not to the doll it happened to sit on. Carry it over
+                    // before the install is recorded, so a key moved to another doll keeps every upgrade.
+                    if (request.Locked) TalentKeyClaims.TransferState(guns, gun, instanceId, keyId);
+
                     int slot = Array.IndexOf(gun.PublicTalentSkillItems, request.Locked ? 0u : keyId);
 
                     if (request.Locked && slot < 0)

@@ -137,8 +137,19 @@ namespace NTRSimulator.GameServer.Handlers
         }
 
         /// <summary>The opaque evolution word stored for a key instance, 0 when it has never been evolved.</summary>
-        private static ulong State(GunEntity gun, ulong instanceId) =>
-            instanceId != 0 && gun.KeyStates.TryGetValue(instanceId, out ulong state) ? state : 0;
+        private static ulong State(GunEntity gun, ulong instanceId)
+        {
+            if (instanceId == 0) return 0;
+
+            // The canonical id is doll-independent, so a key keeps its evolution when the player moves it.
+            if (gun.KeyStates.TryGetValue(TalentKeyClaims.StateId(instanceId), out ulong canonical) && canonical != 0)
+            {
+                return canonical;
+            }
+
+            // Pre-fix saves kept the state under the doll-scoped id; still read it so nothing is lost.
+            return gun.KeyStates.TryGetValue(instanceId, out ulong legacy) ? legacy : 0;
+        }
 
         /// <summary>
         /// Universal-key evolution — `CS_PublicTalentItemLevelUp` (11191) → 11192.
@@ -175,10 +186,19 @@ namespace NTRSimulator.GameServer.Handlers
             }
 
             // A JSON-mapped dictionary must be REASSIGNED, not mutated, or EF writes no UPDATE.
+            //
+            // P410: the state is stored under the DOLL-INDEPENDENT id, not `instanceId`. The wire id embeds the doll
+            // that holds the key, so writing it there stranded the evolution on that doll: moving the key to another
+            // doll minted a new id and the panel showed the key at default.
+            ulong stateId = TalentKeyClaims.StateId(instanceId);
+
             Dictionary<ulong, ulong> states = new(gun.KeyStates)
             {
-                [instanceId] = request.Locked,
+                [stateId] = request.Locked,
             };
+
+            // Drop any pre-fix doll-scoped copy so it cannot shadow the canonical value later.
+            states.Remove(instanceId);
 
             gun.KeyStates = states;
             db.SaveChanges();
