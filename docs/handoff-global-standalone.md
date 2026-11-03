@@ -5,12 +5,13 @@
 > 2026-10-29). Claims below written before P241 remain *2.7-era* where they describe message shapes or in-game
 > behaviour; re-verify ids against the running build rather than trusting the phrasing.
 
-Last updated: 2026-11-03 (after Phase 428). **Combat & deployment now has its own one-page resume document:
+Last updated: 2026-11-03 (after Phase 429). **Combat & deployment now has its own one-page resume document:
 [`handoff-combat-and-deployment.md`](handoff-combat-and-deployment.md) — read that first for anything in the battle
 path.** Headline: the doll stat formula is finished and verified end to end (`ceil(level-1 stat × curve(level)/1000 +
 Σ Neural Expansion grants)`, then `× (1 + Σ%)`), proven **11 for 11 / 33 of 33 exact** on a pre-registered ladder across
-levels 1–60 and all five expansion classes; the three fitted growth constants are deleted. Attachments are **blocked**
-at `11068 CS_GunWeaponModBelong` (no handler → cannot equip → no `f9`, no delta). Dispatch is parked by the operator.
+levels 1–60 and all five expansion classes; the three fitted growth constants are deleted. **Attachments can now be
+equipped** — `11068 CS_GunWeaponModBelong` is implemented and persists into `Weapons.EquippedModIds` (P429); what remains
+is the attachment **stat path** and then `f30.f9`. Dispatch is parked by the operator.
 
 Earlier note (Phase 388 — **the stat model is settled** by the operator's own DPS simulator
 (`C:\Personal Programs\Girls Frontline 2 Simulation`, read-only): `ceil((base + flat) × (1 + pct))` at one final-stat

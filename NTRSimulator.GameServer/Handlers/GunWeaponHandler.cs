@@ -300,6 +300,151 @@ namespace NTRSimulator.GameServer.Handlers
             connection.Send(new SC_GunWeaponModLockUnlock { Id = request.Id, Locked = false });
         }
 
+        /// <summary>
+        /// Attachment slots on a weapon — retail 3.0's `f30.f9` carries exactly four (P427/P428).
+        /// </summary>
+        private const int AttachmentSlots = 4;
+
+        /// <summary>
+        /// `CS_GunWeaponModBelong` (11068) — equip / unequip an attachment on a weapon.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// **This was the equip blocker.** The generated base threw `NotImplementedException`, the dispatcher
+        /// swallowed it and sent nothing, and the button sat on its spinner for ever. It is also the only path that
+        /// fills `Weapons.EquippedModIds`, so nothing downstream — a doll actually wearing an attachment, `f30.f9`,
+        /// the attachment's contribution to the battle stat map — was reachable before it answered.
+        /// </para>
+        /// <para>
+        /// Request measured 2026-11-03 14:59:24 from our own client (Faye, fourth slot), 8 B:
+        /// `08 D8 10 10 04 18 C5 02` = `{ weaponId: 2136, slot: 4, weaponModId: 325 }`. Both ids are **row ids** and
+        /// were resolved against the database rather than assumed: `Weapons.Id = 2136` is the weapon on gun `1043`
+        /// (definition `10433`), `WeaponMods.Id = 325` is the instance with definition `110121353`. `slot` is
+        /// **1-based** (this client sent `4` for the fourth slot) — the same convention as the Remoulding Pattern's
+        /// six slots — and `weaponModId = 0` clears the slot.
+        /// </para>
+        /// <para>
+        /// The reply is retail's echo shape and **nothing else**: the same three fields back. The state handlers in
+        /// this family are echo-only (11164/11165, 11181/11182) and a state reply followed by a roster or list push
+        /// re-renders from cached data and breaks the second action of the session (P376). A refusal echoes the
+        /// slot's *current* contents rather than the request — silence is the spinner, and echoing the request would
+        /// claim an equip that did not happen.
+        /// </para>
+        /// <para>
+        /// Not yet verified: whether the client repaints the weapon's slot from this echo alone. If it keeps sending
+        /// 11068 without the panel changing, the next input is a targeted `SC_GunWeapons` push — one variable.
+        /// </para>
+        /// </remarks>
+        public override void HandleGunWeaponModBelong(CS_GunWeaponModBelong request, Connection connection)
+        {
+            if (connection.Account is null) return;
+
+            uint uid = connection.Account.Uid;
+
+            WeaponEntity? weapon = db.Weapons.FirstOrDefault(candidate =>
+                candidate.Id == request.WeaponId && candidate.Account.Uid == uid);
+
+            if (weapon is null)
+            {
+                Log.Warning("GunWeaponModBelong: uid {Uid} owns no weapon {Weapon}", uid, request.WeaponId);
+
+                connection.Send(new SC_GunWeaponModBelong { WeaponId = request.WeaponId, Slot = request.Slot });
+                return;
+            }
+
+            // Slot-indexed, zero-filled to the full width so `0` means "empty slot" rather than "absent element".
+            uint[] slots = (uint[])weapon.EquippedModIds.Clone();
+            if (slots.Length < AttachmentSlots) Array.Resize(ref slots, AttachmentSlots);
+
+            // 1-based on the wire; slot 0 is treated as the first slot, as the Remoulding Pattern's handler does.
+            int slot = request.Slot == 0 ? 0 : (int)request.Slot - 1;
+
+            if (slot < 0 || slot >= AttachmentSlots)
+            {
+                Log.Warning("GunWeaponModBelong refused: slot {Slot} is outside 1..{Count}", request.Slot, AttachmentSlots);
+
+                connection.Send(new SC_GunWeaponModBelong
+                {
+                    WeaponId = weapon.Id,
+                    Slot = request.Slot,
+                    WeaponModId = slots[Math.Clamp(slot, 0, AttachmentSlots - 1)],
+                });
+                return;
+            }
+
+            if (request.WeaponModId != 0)
+            {
+                WeaponModEntity? mod = db.WeaponMods.FirstOrDefault(candidate =>
+                    candidate.Id == request.WeaponModId && candidate.Account.Uid == uid);
+
+                if (mod is null)
+                {
+                    Log.Warning("GunWeaponModBelong refused: uid {Uid} owns no attachment {Mod}", uid, request.WeaponModId);
+
+                    connection.Send(new SC_GunWeaponModBelong
+                    {
+                        WeaponId = weapon.Id,
+                        Slot = request.Slot,
+                        WeaponModId = slots[slot],
+                    });
+                    return;
+                }
+
+                // One instance occupies one slot: clear it from every other element of every weapon first, including
+                // this weapon's own other slots (so this clone must be cleared as well, not just the tracked rows).
+                for (int index = 0; index < slots.Length; index++)
+                    if (slots[index] == request.WeaponModId) slots[index] = 0;
+
+                foreach (WeaponEntity other in db.Weapons.Where(candidate => candidate.Account.Uid == uid).ToList())
+                {
+                    if (other.Id == weapon.Id || !other.EquippedModIds.Contains(request.WeaponModId)) continue;
+
+                    uint[] cleared = (uint[])other.EquippedModIds.Clone();
+                    for (int index = 0; index < cleared.Length; index++)
+                        if (cleared[index] == request.WeaponModId) cleared[index] = 0;
+
+                    other.EquippedModIds = cleared;
+                }
+
+                slots[slot] = request.WeaponModId;
+            }
+            else
+            {
+                slots[slot] = 0;
+            }
+
+            weapon.EquippedModIds = slots;
+            db.SaveChanges();
+
+            Log.Information(
+                "GunWeaponModBelong: uid {Uid} weapon {Weapon} slot {Slot} -> attachment {Mod} ([{Slots}])",
+                uid, weapon.Id, request.Slot, slots[slot], string.Join(",", weapon.EquippedModIds));
+
+            connection.Send(new SC_GunWeaponModBelong
+            {
+                WeaponId = weapon.Id,
+                Slot = request.Slot,
+                WeaponModId = slots[slot],
+            });
+        }
+
+        /// <summary>
+        /// `CS_GunWeaponModRedDotClear` (11056) — clear the "new" dot on attachments.
+        /// </summary>
+        /// <remarks>
+        /// Fires right after an equip: 2026-11-03 15:04:43, six seconds after the first `11069`, the client sent
+        /// `0A 02 C5 02` = `{ EIONDNAHHFF: [325] }` — the attachment it had just equipped. It was unimplemented, so
+        /// every equip left a `NotImplementedException` in the log. Request and reply are the same shape
+        /// (`repeated uint32`), the same echo contract as the weapon-level 11042 above, so this echoes the ids.
+        /// </remarks>
+        public override void HandleGunWeaponModRedDotClear(CS_GunWeaponModRedDotClear request, Connection connection)
+        {
+            connection.Send(new SC_GunWeaponModRedDotClear
+            {
+                EIONDNAHHFF = { request.EIONDNAHHFF },
+            });
+        }
+
         public override void HandleGunWeaponSkinItems(CS_GunWeaponSkinItems request, Connection connection)
         {
             if (connection.Account == null)

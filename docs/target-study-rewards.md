@@ -3,11 +3,15 @@
 Everything the server does for **Supply → Targeted Study**, why each piece exists, and what is still unproven.
 Written 2026-10-30 after the feature was made to work end to end (audit Phases 317–326).
 
-> **Status 2026-11-01: functional and operator-confirmed** across all four categories (AR & SG, SMG & MG, RF & BLD, HG) and
+> **Status 2026-11-03: the drops half is functional and operator-confirmed** across all four categories (AR & SG, SMG & MG, RF & BLD, HG) and
 > all 32 missions, together with the attachment Lock Plan (drops, lock evaluation, plan editing, the seventeen-row catalogue)
 > and attachment calibration (P367/P369 — a muzzle's four stats all move).
-> "Working as intended until proven otherwise." The only open items are deliberate behaviour changes listed in §8 (the
+> "Working as intended until proven otherwise." The only open items in **this** document are deliberate behaviour changes listed in §8 (the
 > hardcoded ordinary item, and the unused tier-4 half of every drop package) — neither is a defect.
+>
+> **The equip half lives next door and is no longer blocked:** `11068 CS_GunWeaponModBelong` is implemented (P429) and an
+> equip persists into `Weapons.EquippedModIds`. What still gates the attachment's contribution to a battle is the
+> **stat path** — see [`handoff-combat-and-deployment.md`](handoff-combat-and-deployment.md) §5 item 1 and P427/P429.
 
 **Read this before touching the reward path.** The chain is four hops long and every hop was a separate wrong guess
 before it was decoded; the notes below say which hop each earlier mistake belonged to.

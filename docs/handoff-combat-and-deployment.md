@@ -5,8 +5,8 @@ the phase-by-phase history is [`audit/`](audit/README.md). This page is what a n
 
 | | |
 |---|---|
-| **State as of** | Phase 427 — `1e99547`, branch `main`, working tree clean |
-| **Running build** | P423 (`StageHandler` expansion grants). `dotnet build NTRSimulator.sln` → **0 errors** |
+| **State as of** | Phase 429, branch `main`, working tree clean |
+| **Running build** | P429 (`11068` equip + `11056` red-dot clear). `dotnet build NTRSimulator.sln` → **0 errors** |
 | **Server** | up, `GameServer listening on port 7001`, 0 errors; launched with `scripts\run-server-global-3.0.cmd` |
 | **Client** | Darkwinter standalone, launched with `scripts\launch-client.cmd`; connected to 7001 |
 | **Bottom line** | **Doll battle stats are done and verified end to end.** Deployment works. What remains is attachments, fixed keys and the battle channel. |
@@ -25,7 +25,8 @@ the phase-by-phase history is [`audit/`](audit/README.md). This page is what a n
 | Common / Universal keys (crit, crit dmg, %) | **works** | key evolution is account state, `PublicTalentKeys` |
 | Remoulding Pattern flats | **works** | constant 231/231/616 at `RemouldIdx >= 60` |
 | Covenant 5 % | **works** | `PercentBaseline = 50` per-mille |
-| Attachments (`f30.f9`) | **blocked** | the client cannot equip attachments yet — see §5 |
+| Attachments — **equip** (`11068`) | **works** | realised into `Weapons.EquippedModIds` by a live click (P429); P429 §5 has the log + row |
+| Attachments in battle (`f30.f9`) | **not sent** | four empty slots; now has a real source, still blocked on the stat path — see §5 |
 | Fixed keys (`f30.f6`) | **open** | retail ids are a 98xxxx/99xxxx family; ours are 92xxxx |
 | Dispatch Room | **parked by the operator** | system not implemented; panel shows 16/16/48 we do not send |
 | Battle channel 20701–20713 | **open** | only needed for server-validated battles |
@@ -94,21 +95,17 @@ Credentials are in `NTRSimulator/appsettings.json`.
 
 ## 5. Open items, in the order they should be attacked
 
-**1. Attachments — blocked at the EQUIP message, not at the data.**
+**1. Attachments — equip is DONE (P429); `f9` and the stat path are next.**
 The shape is decoded (`f9` = `{f1 slotId, f2 modId, f3 uid, f4, f6, f7 uid}`; `f2` = `WeaponModData.Id`; `f30.f11.f8`
-mirrors the four `f1`s). The stat path is unsourced: all 27 `Mod*` tables were scanned for a `PropertyData` reference and
-only the 7-row packaging table qualifies, so the stat is derived, not stored.
+mirrors the four `f1`s). `11068` now answers, persists into `Weapons.EquippedModIds` and echoes, so a weapon can wear an
+attachment (verified on the wire and in the save, P429 §5). The stat path is still unsourced: all 27 `Mod*` tables were
+scanned for a `PropertyData` reference and only the 7-row packaging table qualifies, so the stat is derived, not stored.
 
-**The concrete blocker is `11068 CS_GunWeaponModBelong` — equip / unequip an attachment — which has no handler**
-(`docs/refitting-room.md` §1.5 records it as MISSING). It spins for ever, it is the only path that fills
-`Weapons.EquippedModIds`, and the operator confirms attachments cannot be equipped in game. Everything downstream of it
-is unreachable: no equip → no `f9`, no f22 delta, no controlled pair.
-
-Order of work: **implement `11068` first** (inventory-side, see `refitting-room.md`), confirm a doll can wear one
-attachment, then take the controlled pair — same doll, `View Details` with none, with one, and with it removed — which
-gives the stat delta and the ruler for whether an attachment adds one flat or touches several stats. Do not emit an
-`f9` slot before the stat path is sourced; a definition-only slot is a guess, and this record is the one that emptied the
-battlefield in P380.
+Remaining, in order: **confirm the tile shows as worn in game** (if it does not, the next input is one targeted
+`SC_GunWeapons` push — not a bundle); then the controlled pair — same doll, `View Details` with none, with one, and with
+it removed — which gives the stat delta and the ruler for whether an attachment adds one flat or touches several stats;
+only then emit `f9`. Do not emit an `f9` slot before the stat path is sourced: a definition-only slot is a guess, and
+this record is the one that emptied the battlefield in P380.
 
 **2. Fixed keys — `f30.f6`, six slots, sent empty.** Retail's ids there (`985302/985101/995101`) belong to no
 `TalentKeyData` family; ours are `92xxxx`. Needs one capture tying an equipped fixed key to a table row. Do **not** write
