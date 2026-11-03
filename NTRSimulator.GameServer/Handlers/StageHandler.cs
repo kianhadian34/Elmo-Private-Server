@@ -343,7 +343,7 @@ namespace NTRSimulator.GameServer.Handlers
 
             // P405: the weapon carries its own attack percentage alongside its flat attack (field 29 of its property
             // row). Soppo's weapon gives +15 %, which is why her Attack Boost reads 20 % and not 5 %.
-            (ulong Attack, ulong PowPercent) weapon = WeaponContribution(uid, gunId);
+            (ulong Attack, ulong PowPercent, ulong CritMult) weapon = WeaponContribution(uid, gunId);
 
             // P433: the refitting room's own `View Details` breakdown names two sources this map never had.
             // **Dispatch Room** is a per-doll constant the panel prints as 16 attack / 48 HP / 16 defence, and with it
@@ -353,6 +353,10 @@ namespace NTRSimulator.GameServer.Handlers
             // 4 x 24 x 2.0 = 192 attack, which is the flat part of the panel's 242.54 line; the remaining ~50 is a
             // set/boost effect that is still unidentified and is recorded as open in P433, not guessed here.
             (ulong Pow, ulong MaxHp, ulong Armor) attachment = AttachmentFlats(uid, gun);
+
+            // P436: the attachment's percentage attributes — crit rate (9), crit damage (10) and the attack boost
+            // (29) that multiplies the attack base. All three are tenths of a percent, the same unit the map uses.
+            (ulong CritRate, ulong CritDamage, ulong AttackBoost) attachmentPct = AttachmentPercents(uid, gun);
 
             Dictionary<int, ulong> percents = [];
             foreach (int attributeId in PercentAttributes)
@@ -365,7 +369,7 @@ namespace NTRSimulator.GameServer.Handlers
                 percents[attributeId] = PercentBaseline
                     + helixGlobal
                     + keyBonuses.GetValueOrDefault(attributeId)
-                    + (attributeId == 29 ? weapon.PowPercent : 0UL)
+                    + (attributeId == 29 ? weapon.PowPercent + attachmentPct.AttackBoost : 0UL)
                     + attributeId switch
                     {
                         29 => helix.PowPct,
@@ -407,10 +411,16 @@ namespace NTRSimulator.GameServer.Handlers
                     // it once every line is read as the formula's output.
                     value = (ulong)Math.Ceiling(scaled * (1.0 + percent));
                 }
-                else if (keyBonuses.TryGetValue(attributeId, out ulong keyBonus))
+                else
                 {
-                    // Flat attributes that are not level-scaled (crit, armour pen, ...) still take the key's flat.
-                    value += keyBonus;
+                    // Flat attributes that are not level-scaled (crit, armour pen, ...) take the key's flat.
+                    if (keyBonuses.TryGetValue(attributeId, out ulong keyBonus)) value += keyBonus;
+
+                    // P436: crit rate and crit damage are equipment-wide totals, not per-source multipliers — the room's
+                    // panels read `Crit Rate: Basic Doll 30.00 % + Weapon Attachment 15.00 %` and
+                    // `Critical Damage: Basic Doll 120.00 % + Weapon 25.00 % + Weapon Attachment 15.00 %`.
+                    if (attributeId == 9) value += attachmentPct.CritRate;
+                    if (attributeId == 10) value += weapon.CritMult + attachmentPct.CritDamage;
                 }
 
                 finalValues[attributeId] = value;
@@ -436,11 +446,13 @@ namespace NTRSimulator.GameServer.Handlers
             // inferred from the handler's arithmetic. This is what settled the P398 gap.
             Log.Information(
                 "StatMap uid={Uid} gun={GunId} L{Level}: ATK={Atk} HP={Hp} DEF={Def} %ATK={PAtk} %HP={PHp} %DEF={PDef} " +
-                "helix={HPow} love={LPow} pattern={PPow} weapon={Weapon} attach={APow} dispatch={DPow} map=[{Map}]",
+                "helix={HPow} love={LPow} pattern={PPow} weapon={Weapon} attach={APow} dispatch={DPow} " +
+                "crit+={CritAdd} critdmg+={CritDmgAdd} boost+={BoostAdd} map=[{Map}]",
                 uid, gunId, gun.Level,
                 finalValues.GetValueOrDefault(1), finalValues.GetValueOrDefault(2), finalValues.GetValueOrDefault(4),
                 finalValues.GetValueOrDefault(29), finalValues.GetValueOrDefault(30), finalValues.GetValueOrDefault(33),
                 helix.Pow, love.Pow, pattern.Pow, weapon.Attack, attachment.Pow, DispatchFlats.Pow,
+                attachmentPct.CritRate, weapon.CritMult + attachmentPct.CritDamage, attachmentPct.AttackBoost,
                 string.Join(" ", finalValues.OrderBy(pair => pair.Key).Select(pair => $"{pair.Key}:{pair.Value}")));
 
             return (Concat(entries.ToArray()), finalValues);
@@ -756,26 +768,26 @@ namespace NTRSimulator.GameServer.Handlers
         /// shows (20 % total = weapon 15 % + covenant 5 %). Reading only field 2 left every weapon's percentage out of
         /// the sum, so a doll with a percentage weapon under-reported by it.
         /// </remarks>
-        private (ulong Attack, ulong PowPercent) WeaponContribution(uint uid, uint gunId)
+        private (ulong Attack, ulong PowPercent, ulong CritMult) WeaponContribution(uint uid, uint gunId)
         {
             try
             {
                 WeaponEntity? weapon = inventoryService.GetPlayerInventory<WeaponEntity>(uid)
                     .FirstOrDefault(candidate => candidate.GunId == gunId);
-                if (weapon is null) return (0, 0);
+                if (weapon is null) return (0, 0, 0);
 
                 GunWeaponData? weaponRow = tableService.GetTable<GunWeaponData>()
                     .FirstOrDefault(row => row.Id == weapon.WeaponId);
-                if (weaponRow is null) return (0, 0);
+                if (weaponRow is null) return (0, 0, 0);
 
-                if (!ReadVarintFields(weaponRow.ToByteArray()).TryGetValue(21, out ulong propertyId)) return (0, 0);
+                if (!ReadVarintFields(weaponRow.ToByteArray()).TryGetValue(21, out ulong propertyId)) return (0, 0, 0);
 
                 PropertyData? propertyRow = tableService.GetTable<PropertyData>()
                     .FirstOrDefault(row => row.Id == propertyId);
-                if (propertyRow is null) return (0, 0);
+                if (propertyRow is null) return (0, 0, 0);
 
                 Dictionary<int, ulong> fields = ReadVarintFields(propertyRow.ToByteArray());
-                if (!fields.TryGetValue(2, out ulong basePow)) return (0, 0);
+                if (!fields.TryGetValue(2, out ulong basePow)) return (0, 0, 0);
 
                 ulong multiplier = 1000;
                 PropertyData? multiplierRow = tableService.GetTable<PropertyData>()
@@ -788,12 +800,14 @@ namespace NTRSimulator.GameServer.Handlers
 
                 ulong attack = (ulong)Math.Ceiling(basePow * (double)multiplier / 1000.0);
 
-                return (attack, fields.GetValueOrDefault(29));
+                // P436: the weapon's own crit damage (`f10` = 250 on weapon 10433's property row) — the room's
+                // Critical Damage panel reads `Basic Doll 120.00 % + Weapon 25.00 % + Weapon Attachment 15.00 %`.
+                return (attack, fields.GetValueOrDefault(29), fields.GetValueOrDefault(10));
             }
             catch (Exception ex)
             {
                 Serilog.Log.Warning(ex, "WeaponContribution: could not resolve weapon attack for doll {Doll}", gunId);
-                return (0, 0);
+                return (0, 0, 0);
             }
         }
 
@@ -852,7 +866,11 @@ namespace NTRSimulator.GameServer.Handlers
 
                         ulong value = (ulong)(word & 0xFF);
                         ushort multiplier = (ushort)((mod.Field7 >> (16 * index)) & 0xFFFF);
-                        if (multiplier > 0) value = (ulong)Math.Ceiling(value * multiplier / 1000.0);
+
+                        // P436: calibration ADDS its percentage — the panel prints this muzzle's attack as +72 for a
+                        // roll of 24 at suit 2000, i.e. 24 × (1 + 2000/1000), not 24 × 2000/1000. The floor of 100 %
+                        // is the difference between 192 and 288 across four attachments, so it changes the total.
+                        if (multiplier > 0) value = (ulong)Math.Ceiling(value * (1.0 + multiplier / 1000.0));
 
                         switch (attributeId)
                         {
@@ -868,6 +886,73 @@ namespace NTRSimulator.GameServer.Handlers
             catch (Exception ex)
             {
                 Serilog.Log.Warning(ex, "AttachmentFlats: could not resolve worn attachments for doll {Doll}", gun.GunId);
+                return (0, 0, 0);
+            }
+        }
+
+        /// <summary>
+        /// The worn attachments' non-flat contribution — crit rate, crit damage and the attack boost.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// Measured from the attachment's own panel (P436): the muzzle reads **Attack +72, Crit Rate +15.0 %,
+        /// Critical Damage +15.0 %, Attack Boost +11.4 %** for roll words `24 / 50 / 50 / 38` at suit `2000`, which is
+        /// `value × (1 + suit/1000)` on every one of them (`24×3=72`, `50×3=150`, `38×3=114`). The attribute ids the
+        /// panel proves are **`1` Attack, `9` Crit Rate, `10` Crit Damage, `29` Attack Boost** — note `9`/`29` are the
+        /// other way round from P347's lock-plan reading, and the panel wins because it is the rendered result of known
+        /// values.
+        /// </para>
+        /// <para>
+        /// All three percentages are in **tenths of a percent**, like `f22`'s `9`/`10` and the `29/30/33` block, so the
+        /// numbers pass through unchanged. The attack boost is applied by the caller to the attack base (doll + weapon
+        /// + affinity + dispatch + pattern + attachment flats) *before* covenant, which reproduces the panel's
+        /// `1496 + 170.544 + 74.80 = 1741.34` to the decimal.
+        /// </para>
+        /// </remarks>
+        private (ulong CritRate, ulong CritDamage, ulong AttackBoost) AttachmentPercents(uint uid, GunEntity gun)
+        {
+            try
+            {
+                WeaponEntity? weapon = inventoryService.GetPlayerInventory<WeaponEntity>(uid)
+                    .FirstOrDefault(candidate => candidate.GunId == gun.GunId);
+                if (weapon?.EquippedModIds is not { Length: > 0 } equipped) return (0, 0, 0);
+
+                Dictionary<uint, WeaponModEntity> owned = inventoryService
+                    .GetPlayerInventory<WeaponModEntity>(uid)
+                    .ToDictionary(mod => mod.Id);
+
+                ulong critRate = 0, critDamage = 0, attackBoost = 0;
+
+                foreach (uint modId in equipped)
+                {
+                    if (modId == 0 || !owned.TryGetValue(modId, out WeaponModEntity? mod)) continue;
+
+                    for (int index = 0; index < 4; index++)
+                    {
+                        ushort word = (ushort)((mod.Uid >> (16 * index)) & 0xFFFF);
+                        if (word == 0) continue;
+
+                        int attributeId = word >> 8;
+                        if (attributeId is not (9 or 10 or 29)) continue;
+
+                        ulong value = (ulong)(word & 0xFF);
+                        ushort multiplier = (ushort)((mod.Field7 >> (16 * index)) & 0xFFFF);
+                        if (multiplier > 0) value = (ulong)Math.Ceiling(value * (1.0 + multiplier / 1000.0));
+
+                        switch (attributeId)
+                        {
+                            case 9: critRate += value; break;
+                            case 10: critDamage += value; break;
+                            case 29: attackBoost += value; break;
+                        }
+                    }
+                }
+
+                return (critRate, critDamage, attackBoost);
+            }
+            catch (Exception ex)
+            {
+                Serilog.Log.Warning(ex, "AttachmentPercents: could not resolve worn attachments for doll {Doll}", gun.GunId);
                 return (0, 0, 0);
             }
         }
