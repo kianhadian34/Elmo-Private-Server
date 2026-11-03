@@ -1226,6 +1226,14 @@ namespace NTRSimulator.GameServer.Handlers
                     int slot = Math.Clamp((int)request.Slot, 0, items.Length - 1);
                     items[slot] = keyId;
                     uids[slot] = request.PublicTalentSkillItemUid;
+
+                    // P413: the evolution belongs to the KEY, so bring it onto the doll that is about to hold it.
+                    // Without this the word stayed on the previous doll and the panel fell back to default.
+                    List<GunEntity> roster = db.Guns
+                        .Where(candidate => candidate.Account.Uid == connection.Account.Uid)
+                        .ToList();
+
+                    TalentKeyClaims.TransferState(roster, gun, request.PublicTalentSkillItemUid, keyId);
                 }
 
                 gun.PublicTalentSkillItems = items;
@@ -1255,7 +1263,10 @@ namespace NTRSimulator.GameServer.Handlers
                     Id = request.PublicTalentSkillItemUid,
                     StcId = keyId,
                     GunId = request.GunId,
-                    Locked = 0,
+
+                    // P413: this was hard-coded to 0, so every move told the client the key had never been evolved
+                    // and the panel repainted at default even though the word was stored. Report the real one.
+                    Locked = TalentKeyClaims.StateOn(gun, request.PublicTalentSkillItemUid),
                 },
             };
 

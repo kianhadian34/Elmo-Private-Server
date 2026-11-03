@@ -42,7 +42,15 @@ deploys her must carry `42 12 08 99 ff f6 fc 83 80 80 80 b0 01 10 99 ff 36 18 f9
 because an attachment slot needs per-instance values no table carries. Detail: audit P381;
 [`Combat-and-deployment.md`](Combat-and-deployment.md) §4.1.
 
-**Latest (P412) — BUG FIX third pass: the uid names the MINTING doll, not the holder.** The DB showed the *same* key id
+**Latest (P413) — THE ACTUAL BUG: the move reply hard-coded `Locked = 0`.** `HandleGunPublicTalentSkillItemBelong2`
+(`GunHandler.cs:1220`) **does exist** and performs the move correctly — P412's "no handler" claim came from a grep piped
+through `head -6` that truncated the handler off the list; compiling caught the duplicate (`CS0111`). The real defect is
+one literal in the reply: `Public1 = { …, Locked = 0 }`, so every move told the client the key had never been evolved and
+the panel repainted at default regardless of what the database held. Fixed to
+`Locked = TalentKeyClaims.StateOn(gun, uid)`, and `TransferState(roster, gun, …)` now runs before the slot is written so
+the word lands on the doll holding the key (keeping `KeyPercentBonuses` right in battle too).
+
+**Latest (P412) — BUG FIX third pass: the uid names the MINTING doll.** The DB showed the *same* key id
 with *different* values on two dolls — Groza `{…: 7690}` (partial, attr 30 only) and Soppo `{…: 9939041525258}` (full).
 `12682136551742619545` = `0xB00000003F9DBF99` decodes to **gunId 1017 / keyId 901017** *always*, because 901017 is Groza's
 own Common Key and the client re-sends that id wherever the key is installed. Level-ups routed to Groza while the panel
