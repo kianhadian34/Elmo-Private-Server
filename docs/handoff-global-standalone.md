@@ -42,6 +42,15 @@ deploys her must carry `42 12 08 99 ff f6 fc 83 80 80 80 b0 01 10 99 ff 36 18 f9
 because an attachment slot needs per-instance values no table carries. Detail: audit P381;
 [`Combat-and-deployment.md`](Combat-and-deployment.md) §4.1.
 
+**Latest (P406) — VERIFIED IN GAME.** Soppo's battle card reads **1502 / 881 / 3008** against her refitting room's
+1501.20 / 880.95 / 3007.20 — the exact P405 prediction — and the log for that battle reads
+`%ATK=200 helix=0 love=120 pattern=231 weapon=56`, i.e. **20 % = weapon 15 % + covenant 5 %**, the branch that was
+broken until P405. She is the first doll to exercise the weapon-percentage path.
+
+**Four dolls are now verified against their own panels**, covering helix and no-helix, 4★ and 5★, percentage and
+percentage-free weapons, and growth tiers 400 / 600 / 900 — **every branch of `BuildStatMap` has been exercised in a live
+battle**.
+
 **Latest (P405) — Soppo settles the tier question AND exposes a weapon bug.** Doll `1076`, L1 97/240/62, tier **600** —
 the **same tier as Groza but 5★ against her 4★** — and the two admit a **common** constant `(8.690722, 8.693548]`. Two
 dolls of different rarity sharing one tier **kills the rarity hypothesis**; `f7` survives, and its range halves again
