@@ -42,8 +42,19 @@ deploys her must carry `42 12 08 99 ff f6 fc 83 80 80 80 b0 01 10 99 ff 36 18 f9
 because an attachment slot needs per-instance values no table carries. Detail: audit P381;
 [`Combat-and-deployment.md`](Combat-and-deployment.md) §4.1.
 
-**Latest (P414) — THE ARCHITECTURAL FIX, identified by the operator: a key is an INVENTORY item, so its evolution
-belongs to the ACCOUNT, not the doll.** `GunEntity.KeyStates` stored an inventory item's state on a doll — the doll is a
+**Latest (P415) — REGRESSION FIX: the key-state import crashed the key list, so NO keys rendered.** `ImportFromGuns`
+asked EF per key with `FirstOrDefault`, and a query does not see `Add()`ed-but-unsaved entities — two dolls holding the
+same key produced two rows, and `SaveChanges` hit `23505 duplicate key … IX_PublicTalentKeys_AccountUid_KeyId`. Because
+it ran at the top of `CS_PublicTalentSkillItems`, the throw suppressed the whole reply: no Common Key, no Affinity Key.
+Fixed: the import tracks a `Dictionary<uint, PublicTalentKeyEntity>` seeded from the DB and updated as it adds, merging
+richest-value; the import **and** `Build`'s state load are wrapped in `try/catch` so nothing in the migration path can
+stop the list being served.
+
+**Data cost, stated plainly:** the original word `9939041525258` (attr 30/29/9) was destroyed by P413's stray-trim; only
+`7690` (Groza) and `11038217608714` (Welrod) survive, both key `901017`, and the import keeps the larger. The key must be
+evolved once more.
+
+**Latest (P414) — the architectural fix: key evolution is ACCOUNT state.** `GunEntity.KeyStates` stored an inventory item's state on a doll — the doll is a
 *location*, not an owner — and every bug in P410–P413 was compensation for that placement. New table
 **`PublicTalentKeys`** (`KeyId`, `State numeric(20,0)`, `AccountUid`, **unique on `(AccountUid, KeyId)`**), migration
 `20261103090702_AddPublicTalentKeyState` (applied at startup), and `PublicTalentKeyStore` with `Load`/`Get`/`Set` plus

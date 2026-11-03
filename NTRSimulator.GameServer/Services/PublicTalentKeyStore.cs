@@ -73,7 +73,13 @@ namespace NTRSimulator.GameServer.Services
         /// </remarks>
         public static bool ImportFromGuns(NTRSimulatorDbContext db, uint accountUid, IEnumerable<GunEntity> guns)
         {
-            Dictionary<uint, ulong> existing = Load(db, accountUid);
+            // Track the rows we hold in memory, not just what the database currently returns. A query does not see
+            // entities that were Add()ed but not yet saved, so asking the database per key produced a SECOND row for
+            // the same key and the unique index rejected the save — taking the whole key list down with it.
+            Dictionary<uint, PublicTalentKeyEntity> rows = db.PublicTalentKeys
+                .Where(row => EF.Property<uint>(row, "AccountUid") == accountUid)
+                .ToDictionary(row => row.KeyId);
+
             bool changed = false;
 
             foreach (GunEntity gun in guns)
@@ -85,23 +91,19 @@ namespace NTRSimulator.GameServer.Services
                     uint keyId = KeyIdOf(entry.Key);
                     if (keyId == 0) continue;
 
-                    if (existing.TryGetValue(keyId, out ulong known) && known >= entry.Value) continue;
+                    if (rows.TryGetValue(keyId, out PublicTalentKeyEntity? row))
+                    {
+                        if (row.State >= entry.Value) continue;
 
-                    existing[keyId] = entry.Value;
-
-                    PublicTalentKeyEntity? row = db.PublicTalentKeys
-                        .FirstOrDefault(candidate => candidate.KeyId == keyId &&
-                                                     EF.Property<uint>(candidate, "AccountUid") == accountUid);
-
-                    if (row is null)
+                        row.State = entry.Value;
+                    }
+                    else
                     {
                         row = new PublicTalentKeyEntity { KeyId = keyId, State = entry.Value };
                         db.Entry(row).Property("AccountUid").CurrentValue = accountUid;
                         db.PublicTalentKeys.Add(row);
-                    }
-                    else
-                    {
-                        row.State = entry.Value;
+
+                        rows[keyId] = row;
                     }
 
                     changed = true;

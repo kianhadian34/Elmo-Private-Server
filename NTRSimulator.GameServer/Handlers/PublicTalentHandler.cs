@@ -37,10 +37,19 @@ namespace NTRSimulator.GameServer.Handlers
             List<GunEntity> roster = inventoryService.GetPlayerInventory<GunEntity>(connection.Account.Uid).ToList();
 
             // P414: key evolution is ACCOUNT-scoped now. Carry anything still sitting on the dolls across once.
-            if (PublicTalentKeyStore.ImportFromGuns(db, connection.Account.Uid, roster))
+            // Guarded: the key list is what makes keys exist at all on screen, so a migration fault must never be able
+            // to take it down — that is exactly what a unique-index violation did once the import was added.
+            try
             {
-                Serilog.Log.Information(
-                    "PublicTalentSkillItems: imported key evolution from doll records into the account store");
+                if (PublicTalentKeyStore.ImportFromGuns(db, connection.Account.Uid, roster))
+                {
+                    Serilog.Log.Information(
+                        "PublicTalentSkillItems: imported key evolution from doll records into the account store");
+                }
+            }
+            catch (Exception ex)
+            {
+                Serilog.Log.Error(ex, "PublicTalentSkillItems: key-state import failed; serving the list anyway");
             }
 
             SC_PublicTalentSkillItems reply = Build(inventoryService, tableService, connection.Account.Uid, db);
@@ -70,9 +79,21 @@ namespace NTRSimulator.GameServer.Handlers
 
             // Key evolution is account-scoped — the key is an inventory item, not a doll's property. Falls back to the
             // per-doll dictionary only for callers with no database handle.
-            Dictionary<uint, ulong>? accountStates = db is null
-                ? null
-                : PublicTalentKeyStore.Load(db, accountUid);
+            Dictionary<uint, ulong>? accountStates = null;
+
+            if (db is not null)
+            {
+                try
+                {
+                    accountStates = PublicTalentKeyStore.Load(db, accountUid);
+                }
+                catch (Exception ex)
+                {
+                    // Never let the state store stop the list from being sent: without the list the client shows no
+                    // keys at all, which is far worse than showing them unevolved.
+                    Serilog.Log.Error(ex, "PublicTalentSkillItems: could not load key state; listing without it");
+                }
+            }
 
             ulong StateOf(ulong instanceId) => accountStates is null
                 ? 0
