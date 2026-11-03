@@ -353,6 +353,23 @@ calibrated instances is wrong even when the stats render.
   produced `[1300, 1200, 1500, 1400]`, Restore returned `[1000, 1700, 1500, 1100]`, and Extreme Calibration sent
   `{3:12, 0:10, 1:9, 2:7}` → `[2000, 2000, 2000, 2000]` — all four rows move.
 
+### The instance's stat contribution — decoded (P436)
+
+An attachment's contribution to the wearer is the instance record's own arithmetic, and the panel prints it per mod:
+
+```
+per roll word i:  value × (1 + suit[i]/1000)      // suit adds its percentage over a 100 % floor
+attr 1  → attack (flat)          attr 9  → crit rate  (tenths of a %, added to the doll's 30 %)
+attr 2  → health (flat)          attr 10 → crit damage (tenths, added to the doll's 120 %)
+attr 4  → defence (flat)         attr 29 → attack boost (tenths, multiplies the attack base)
+```
+
+Verified on a muzzle at suit `2000` (rolls `24 / 50 / 50 / 38` → `+72 attack / +15.0 % crit / +15.0 % crit dmg /
++11.4 % attack boost`), and the room's totals then reconcile exactly: `1496 + 170.544 + 74.80 = 1741.344`. **The battle
+card matches it** (`1742 / 929 / 2646 / 45.0 % / 160.0 %`) because the server writes these into `f22` — `f30.f9` carries
+no stats (P435). Note the id mapping here is the attachment's own: `9` = crit rate and `29` = attack boost, the reverse
+of the lock-plan reading in P347.
+
 ### Auto Mode is a raid (§10a)
 
 `CS_Raid { stc_stage_id, raid_times }` (10337) → `SC_Raid { drops, stc_stage_id, raid_times }` (10338). **No combat** —

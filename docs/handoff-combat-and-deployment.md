@@ -26,10 +26,10 @@ the phase-by-phase history is [`audit/`](audit/README.md). This page is what a n
 | Remoulding Pattern flats | **works** | constant 231/231/616 at `RemouldIdx >= 60` |
 | Covenant 5 % | **works** | `PercentBaseline = 50` per-mille |
 | Attachments — **equip** (`11068`) | **works** | realised into `Weapons.EquippedModIds`; **survives relog** (the worn state rides `GunWeaponLite.WeaponMods` in `SC_GunWeapons`, `ProtoExtensions.cs:150`); P429/P430 | 
-| Attachments — **their stats, in the room** | **works, client-computed** | the panel moves with an equipped attachment and `BuildStatMap` has no attachment term — the client derives it from the instance record (P430) |
-| Attachments in battle (`f30.f9`) | **probe running** | one slot filled from `Weapons.EquippedModIds` with the three sourced fields (`f2` definition, `f3` base roll, `f6` 1); four entries preserved. Prediction + abort condition in P431 §3, revert with `NTR_F9_ATTACHMENTS=0` |
+| Attachments — **stats, room and battle** | **works, verified** | computed server-side into `f22`: `value × (1 + suit/1000)` per roll word — attr `1` attack, `9` crit rate, `10` crit damage, `29` attack boost — plus the weapon's `f10` crit damage. Faye: room 1741.34 / 928.20 / 2646.00 / 45 % / 160 % vs card **1742 / 929 / 2646 / 45.0 % / 160.0 %** (P436) |
+| `f30.f9` in battle | **not a stat carrier** | carries `f1` instance, `f2` definition, `f3` roll, `f6 = 1`; sending them changed nothing (P435), so the block is not how the card gets attachment stats — the numbers live in `f22` |
 | Fixed keys (`f30.f6`) | **open** | retail ids are a 98xxxx/99xxxx family; ours are 92xxxx |
-| Dispatch Room | **parked by the operator** | system not implemented; panel shows 16/16/48 we do not send |
+| Dispatch Room | **constant sent, system parked** | the room's own 16 / 48 / 16 flat is now in `f22` (`DispatchFlats`); the dispatch *system* (assignments, the 16/16/48 panel) is not implemented and stays parked by the operator |
 | Battle channel 20701–20713 | **open** | only needed for server-validated battles |
 
 ---
@@ -49,8 +49,9 @@ Every input is a table read. **Nothing is fitted. Do not reintroduce a growth co
 | level-1 stat | `PropertyData[GunData.f40]` → `f2` Pow, `f3` MaxHp, `f5` ShieldArmor |
 | `curve(level)` | `PropertyData[100000 + level].f2` — per-mille, **1000 at L1 → 6950 at L60** |
 | expansion grants | `GunData.f35` (class group) → `GunClassData[group][class].PropertyId` → `PropertyData[f2,f3,f5]`, summed for classes 2..`Guns.GunClass`. Class 1 points at the sentinel `99999999` and grants nothing |
-| flats | weapon (flat + its own `f29` PowPercent) · helix · affinity · pattern · **not** dispatch |
-| `Σ%` | Covenant 5 % + helix global 12 % (only if the doll has an active helix) + helix node % + key % + weapon % |
+| flats | weapon (flat + its own `f29` PowPercent) · helix · affinity · pattern · **dispatch (16 / 48 / 16)** · **attachments** (`value × (1 + suit/1000)` per roll word, attrs 1/2/4) |
+| `Σ%` | Covenant 5 % + **attachment Attack Boost** (attr 29) + helix global 12 % (only if the doll has an active helix) + helix node % + key % + weapon % |
+| crit terms | `9` = crit rate: doll base + **attachment attr 9**; `10` = crit damage: doll base + **weapon `f10`** + **attachment attr 10** |
 
 Attribute ids: `1` Pow, `2` MaxHp, `4` ShieldArmor; percentages `29` PowPercent, `30` MaxHpPercent, `33` ShieldArmorPercent.
 The card prints `f22` attrs **1/2/4 verbatim** and ignores 29/30/33 — all percentage work must be done server-side.
@@ -96,20 +97,16 @@ Credentials are in `NTRSimulator/appsettings.json`.
 
 ## 5. Open items, in the order they should be attacked
 
-**1. Attachments — equip and the room's stats are DONE (P429/P430); `f9` in battle is next.**
-Equip answers (11068 → `Weapons.EquippedModIds`), survives a relog (the worn state rides `GunWeaponLite.WeaponMods` in the
-login `SC_GunWeapons`), and the **refitting room already shows the attachment's contribution** — the client computes it
-from the instance record we send, because `BuildStatMap` has no attachment term at all. So the server needs no
-per-attachment stat table, and **the room is now the oracle** for what a battle record must print.
+**1. Attachments — DONE and verified (P429–P436).** Equip via `11068`, worn state carried at login by
+`GunWeaponLite.WeaponMods`, and the **stat contribution computed server-side into `f22`**: each roll word is
+`value × (1 + suit/1000)` — attr `1` attack, `9` crit rate, `10` crit damage, `29` attack boost — plus the weapon's own
+`f10` crit damage and the Dispatch constant. Faye's card matches her room to the point: **1742 / 929 / 2646 / 45.0 % /
+160.0 %** against 1741.34 / 928.20 / 2646.00 / 45.00 % / 160.00 %. `f30.f9` is **not** how the card gets these numbers
+(P435 proved it by sending the instance id and changing nothing).
 
-Remaining, in one experiment (P430 §3): emit `f30.f9` for **one doll, one slot**, carrying only sourced fields —
-`f2` = that definition's `WeaponModData.Id`, `f3` = the instance `Uid`, `f6` = 1 — and omit `f1`, `f4`, `f7` rather than
-guess, then compare the battle unit card against the room.
-- card matches the room → `f9` is the worn-instance carrier and the attachment stat path closes with **no formula**;
-- card stays base → the stat must be added to `f22` server-side, measured from the room's own delta (0 → 1 → 0).
-
-Both outcomes are informative, which is new: every earlier `f9` attempt had a silent failure mode. Do not add `f1`/`f4`/`f7`
-until the first result is read — this is still the record whose wrong byte emptied the battlefield in P380.
+Remaining, in order: the four-attachment state (predicted as +288 attack / 60 % crit / 60 % crit damage from the roll
+maths, not yet read), unequip (`weapon_mod_id = 0`, never produced by the client), and `f9`'s `f4`/`f7` (unidentified,
+unused).
 
 **2. Fixed keys — `f30.f6`, six slots, sent empty.** Retail's ids there (`985302/985101/995101`) belong to no
 `TalentKeyData` family; ours are `92xxxx`. Needs one capture tying an equipped fixed key to a table row. Do **not** write
