@@ -439,13 +439,13 @@ carry `ccc = 7` overall.
 
 **Still open:**
 
-1. **ATK is over-reported for every doll below level 60** (P419), and the ±1 is a separate, smaller issue (P408).
-   Harpsy — doll `1032`, identified by crit 30 % / stability 8 / the exact HP-DEF ratio — read **318** from our model at
-   level 30 against her panel's **294**: **+8.2 %**. HP (`710` vs `706`) and DEF (`222` vs `220`) are within 1 %.
-   The implied factor per stat at level 30 is **one** number, ≈ 1.162, while at level 60 ATK is **1.249–1.254** and
-   HP/DEF **1.1682** — so HP/DEF are near-constant (anchor-and-scale works) and **ATK's factor rises with level**, which
-   our level-60 anchor cannot capture. Next action: **one level-1 doll panel** for `G_atk(1)` — ≈ 1.07 means linear,
-   ≈ 1.16 means a step, 1.0 means it engages later. Do not fit a curve from two points; that is what P386 did.
+1. **Every doll below level 60 has inflated stats** (P419, P420) — *not* just a ±1. Faye's level-1 panel (doll
+   `1043`, Basic Doll **84 / 198 / 65**) equals her `PropertyData` row **exactly**, so `G(1) = 1.0`; our model reads
+   **106 / 232 / 76** for her: **+26 % ATK, +17 % HP/DEF**. The defect is that `BuildStatMap` anchors at level 60 and
+   scales by the curve ratio, applying **G(60) at every level**. Measured `G`: **L1 = 1.000** (all stats), **L30 ≈ 1.162**
+   (all stats, Harpsy), **L60 ≈ 1.251 ATK / 1.1682 HP-DEF** (five dolls). HP/DEF saturate by L30; ATK is still climbing at
+   60. Next action: **two panels of one doll at level 10 and level 20** — five points per stat — so `G(L)` can be
+   interpolated honestly, or the real level curve identified. Do not fit it from three points; that is P386 again.
 2. **Dispatch is excluded by the operator's instruction** — not implemented in this server, so it must not contribute.
 3. **`f6` — six fixed-key slots — sent empty.** Retail's ids there are `985302 / 985101 / 995101` (a 98xxxx/99xxxx
    family); our fixed keys are 92xxxx (`Phaetusa 1060 → 921060`). The id space does not match, and `f6` sits in the camp
