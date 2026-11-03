@@ -1002,15 +1002,22 @@ namespace NTRSimulator.GameServer.Handlers
         /// </para>
         /// <para>
         /// `f2` = the **definition** (`WeaponModData.Id` = `WeaponModEntity.WeaponModId`), `f3` = the **base stat roll**
-        /// (`WeaponModEntity.Uid`, which `TargetStudyDropBuilder` fills with `roll.Locked`); `f6 = 1` on all four retail
-        /// slots. **`f3` is not a uid — that is a correction to P427/P429, proved by the census:** all four retail
-        /// `f9.f3` values (`730428737244503326`, `10045946797346`, `10110842044696`, `32014704511282`) appear in
-        /// `Data/base-rolls.json`, which is a census of retail's `locked` values. `f7` does **not** appear there and stays
-        /// omitted. In battle the card prints `f22` verbatim, so the question this answers is whether the client derives
-        /// the attachment's stats itself once it knows which definition and roll are worn — the refitting room already
-        /// does exactly that (P430).
+        /// (`WeaponModEntity.Uid`, which `TargetStudyDropBuilder` fills with `roll.Locked`), and — since P434 — `f1` =
+        /// the **attachment instance id** (`WeaponModEntity.Id`). **`f3` is not a uid — that is a correction to
+        /// P427/P429, proved by the census:** all four retail `f9.f3` values (`730428737244503326`, `10045946797346`,
+        /// `10110842044696`, `32014704511282`) appear in `Data/base-rolls.json`, which is a census of retail's `locked`
+        /// values. `f7` does **not** appear there and stays omitted.
         /// </para>
         /// <para>
+        /// **Why `f1` was added (P434):** retail's four captured slots carry `f1` = `882 / 1485 / 524 / 1565` — four
+        /// *different* small numbers for four different attachments, which is the shape of a per-instance id, not a
+        /// slot index. `GunWeaponData.f30` (`[2041, 1032, 9012, 11012]` for this weapon) was checked as the alternative
+        /// and does not match retail's values, so the family id is not `f1` either. Without `f1` the client holds a
+        /// definition and a roll but no instance, and the battle card's crit rate / crit damage / attack gain **nothing**
+        /// from a worn attachment (measured: room 45 % / 160 %, card 30 % / 120 % with one muzzle equipped).
+        /// </para>
+        /// <para>
+        /// **All filled slots are emitted since P434**, not just the first, so a four-attachment weapon announces four.
         /// Revert without a rebuild with `NTR_F9_ATTACHMENTS=0`, which restores the four empty slots byte for byte.
         /// </para>
         /// </remarks>
@@ -1021,28 +1028,33 @@ namespace NTRSimulator.GameServer.Handlers
             if (Environment.GetEnvironmentVariable("NTR_F9_ATTACHMENTS") == "0") return Concat(slots);
             if (weapon is null || weapon.EquippedModIds is not { Length: > 0 } equipped) return Concat(slots);
 
-            int filled = Array.FindIndex(equipped, id => id != 0);
-            if (filled < 0 || filled >= slots.Length) return Concat(slots);
+            Dictionary<uint, WeaponModEntity> owned = inventoryService
+                .GetPlayerInventory<WeaponModEntity>(uid)
+                .ToDictionary(mod => mod.Id);
 
-            WeaponModEntity? mod = inventoryService.GetPlayerInventory<WeaponModEntity>(uid)
-                .FirstOrDefault(candidate => candidate.Id == equipped[filled]);
+            List<string> announced = [];
 
-            if (mod is null)
+            for (int index = 0; index < slots.Length && index < equipped.Length; index++)
             {
-                Log.Warning("StageInto: attachment {Mod} on weapon {Weapon} has no inventory row — slots left empty",
-                    equipped[filled], weapon.Id);
+                uint modId = equipped[index];
+                if (modId == 0 || !owned.TryGetValue(modId, out WeaponModEntity? mod))
+                {
+                    if (modId != 0) Log.Warning("StageInto: slot {Slot} names attachment {Mod} that is not in the bag", index + 1, modId);
+                    continue;
+                }
 
-                return Concat(slots);
+                slots[index] = LenDelim(9, Concat(
+                    VarintField(1, mod.Id),
+                    VarintField(2, mod.WeaponModId),
+                    VarintField(3, mod.Uid),
+                    VarintField(6, 1)));
+
+                announced.Add($"slot{index + 1}:id{mod.Id}/{mod.WeaponModId}/roll{mod.Uid}");
             }
 
-            slots[filled] = LenDelim(9, Concat(
-                VarintField(2, mod.WeaponModId),
-                VarintField(3, mod.Uid),
-                VarintField(6, 1)));
-
-            Log.Information(
-                "StageInto: f9 probe — gun {Gun} weapon {Weapon} slot {Slot} -> definition {Definition}, uid {Uid}",
-                weapon.GunId, weapon.Id, filled + 1, mod.WeaponModId, mod.Uid);
+            if (announced.Count > 0)
+                Log.Information("StageInto: f9 attachments — gun {Gun} weapon {Weapon} [{Slots}]",
+                    weapon.GunId, weapon.Id, string.Join(" ", announced));
 
             return Concat(slots);
         }
