@@ -42,6 +42,19 @@ deploys her must carry `42 12 08 99 ff f6 fc 83 80 80 80 b0 01 10 99 ff 36 18 f9
 because an attachment slot needs per-instance values no table carries. Detail: audit P381;
 [`Combat-and-deployment.md`](Combat-and-deployment.md) §4.1.
 
+**Latest (P408) — THE CAUSE of the last point: the game multiplies a FRACTIONAL Pow we can't read.** With `K = 8.68`
+held fixed, solving for the `pow` each verified base actually needs gives offsets of **−0.07 / +0.04 / +0.18 / +0.34 /
++0.25** — every one inside ±0.5, the exact signature of a decimal rounded to an integer. Our tables are protobuf
+varints, so the fractional input is simply not there.
+
+Every family searched bottoms out at error **1**: single constant (4), `ceil`/`round`/`floor` of `pow × (a + b·tier)`
+(1), a three-parameter form (1), two-step rounding (**no solution**). It's structurally excluded too — within tier 600
+Welrod needs a *higher* multiplier than Soppo despite a *smaller* `pow`, so no monotone function of (pow, tier) fits
+regardless of parameter count.
+
+**Consequence: more dolls and the unmeasured tiers cannot help. Only the client binary can.** No code change — the
+constants are provably optimal for integer inputs.
+
 **Latest (P407) — Welrod sets the precision floor: ±1 point and no better.** Welrod = doll `1063`, tier **600** (no new
 tier), identified by **HP 3479.70 / DEF 973.35 exact**; her weapon `PropertyData[41175] = { Pow 45, PowPercent 150 }`
 confirms the weapon path a third time. But tier 600 now holds **three** dolls whose admissible constants are **disjoint**
