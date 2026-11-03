@@ -233,7 +233,7 @@ to break a spawn.
 | `f30` | **13** sub-fields (f5, 6×f6, 4×f9, f10, f11) | **13 — byte-identical to retail except `f11.f1`** | **fixed in P380** |
 | `f30.f8` (universal keys) | one entry per filled slot: `{uid, keyId, dollId}` | **filled from `PublicTalentSkillItems` + uids** | **wired in P381** |
 | `f30.f6` (fixed / expansion) | 6 slots, retail ids in no key family | empty | open — nothing to project |
-| `f30.f9` (attachments) | 4 slots `{f1 slotId, f2 modId, f3 uid, f4, f6, f7 uid}` | empty | open — shape decoded in P427; **`f2` = `WeaponModData.Id`**; stat path unsourced |
+| `f30.f9` (attachments) | 4 slots `{f1 slotId, f2 modId, f3 base roll, f4, f6, f7 uid}` | **one slot filled since P431** (first equipped slot only; `f2` definition, `f3` roll, `f6` 1) | probe running — `f2` = `WeaponModData.Id` (P427), **`f3` = the `locked` base roll, not a uid** (P431: all four retail values are in `Data/base-rolls.json`), `f7` in neither census nor schema so omitted; result pending one battle |
 | `f30.f11` | f1 score, f2 weapon, f3, f6, **4× f8** | f1 = 1, f2 weapon, f3, f6, 4× f8 | only the score differs |
 | `f62` | = `f30.f11.f1`, a per-doll score | `1`, from the same constant | open (§6) |
 | `f41` | **removed in 3.0** | removed | **fixed in P380** |

@@ -830,7 +830,7 @@ namespace NTRSimulator.GameServer.Handlers
                 LenDelim(6, []), LenDelim(6, []), LenDelim(6, []),
                 LenDelim(6, []), LenDelim(6, []), LenDelim(6, []),
                 BuildKeySlots(gun),
-                LenDelim(9, []), LenDelim(9, []), LenDelim(9, []), LenDelim(9, []),
+                BuildAttachmentSlots(uid, weapon),
                 LenDelim(10, [0xEF, 0x02, 0x8F, 0x02]),
                 LenDelim(11, Concat(
                     VarintField(1, DollScore),
@@ -889,6 +889,69 @@ namespace NTRSimulator.GameServer.Handlers
             }
 
             return Concat(slots.ToArray());
+        }
+
+        /// <summary>
+        /// Attachment slots on a weapon — `f30.f9`, exactly four entries, 3.0 only.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// **Probe: one doll, one slot (P431).** Retail's entry is `{f1 slotId, f2 definition, f3 uid, f4, f6 = 1, f7 uid}`
+        /// (P427). Only `f2`, `f3` and `f6` are sourced, so only those are written: `f1`, `f4` and `f7` are **omitted
+        /// rather than guessed**, which is the rule P428 set after a guessed byte in this record emptied the battlefield
+        /// in P380. `f30.f11.f8` — the mirror field — therefore stays empty too, because the mirror carries the `f1`
+        /// slot ids.
+        /// </para>
+        /// <para>
+        /// Placement is **by array position**: the one filled slot sits at its own index and the other three stay empty.
+        /// Retail sends four entries with four distinct `f1`s, so either the position or `f1` selects the slot; with `f1`
+        /// unknown, position is the only variable this probe can hold fixed.
+        /// </para>
+        /// <para>
+        /// `f2` = the **definition** (`WeaponModData.Id` = `WeaponModEntity.WeaponModId`), `f3` = the **base stat roll**
+        /// (`WeaponModEntity.Uid`, which `TargetStudyDropBuilder` fills with `roll.Locked`); `f6 = 1` on all four retail
+        /// slots. **`f3` is not a uid — that is a correction to P427/P429, proved by the census:** all four retail
+        /// `f9.f3` values (`730428737244503326`, `10045946797346`, `10110842044696`, `32014704511282`) appear in
+        /// `Data/base-rolls.json`, which is a census of retail's `locked` values. `f7` does **not** appear there and stays
+        /// omitted. In battle the card prints `f22` verbatim, so the question this answers is whether the client derives
+        /// the attachment's stats itself once it knows which definition and roll are worn — the refitting room already
+        /// does exactly that (P430).
+        /// </para>
+        /// <para>
+        /// Revert without a rebuild with `NTR_F9_ATTACHMENTS=0`, which restores the four empty slots byte for byte.
+        /// </para>
+        /// </remarks>
+        private byte[] BuildAttachmentSlots(uint uid, WeaponEntity? weapon)
+        {
+            byte[][] slots = [LenDelim(9, []), LenDelim(9, []), LenDelim(9, []), LenDelim(9, [])];
+
+            if (Environment.GetEnvironmentVariable("NTR_F9_ATTACHMENTS") == "0") return Concat(slots);
+            if (weapon is null || weapon.EquippedModIds is not { Length: > 0 } equipped) return Concat(slots);
+
+            int filled = Array.FindIndex(equipped, id => id != 0);
+            if (filled < 0 || filled >= slots.Length) return Concat(slots);
+
+            WeaponModEntity? mod = inventoryService.GetPlayerInventory<WeaponModEntity>(uid)
+                .FirstOrDefault(candidate => candidate.Id == equipped[filled]);
+
+            if (mod is null)
+            {
+                Log.Warning("StageInto: attachment {Mod} on weapon {Weapon} has no inventory row — slots left empty",
+                    equipped[filled], weapon.Id);
+
+                return Concat(slots);
+            }
+
+            slots[filled] = LenDelim(9, Concat(
+                VarintField(2, mod.WeaponModId),
+                VarintField(3, mod.Uid),
+                VarintField(6, 1)));
+
+            Log.Information(
+                "StageInto: f9 probe — gun {Gun} weapon {Weapon} slot {Slot} -> definition {Definition}, uid {Uid}",
+                weapon.GunId, weapon.Id, filled + 1, mod.WeaponModId, mod.Uid);
+
+            return Concat(slots);
         }
 
         private static byte[] Concat(params byte[][] parts)

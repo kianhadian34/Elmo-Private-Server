@@ -27,7 +27,7 @@ the phase-by-phase history is [`audit/`](audit/README.md). This page is what a n
 | Covenant 5 % | **works** | `PercentBaseline = 50` per-mille |
 | Attachments — **equip** (`11068`) | **works** | realised into `Weapons.EquippedModIds`; **survives relog** (the worn state rides `GunWeaponLite.WeaponMods` in `SC_GunWeapons`, `ProtoExtensions.cs:150`); P429/P430 | 
 | Attachments — **their stats, in the room** | **works, client-computed** | the panel moves with an equipped attachment and `BuildStatMap` has no attachment term — the client derives it from the instance record (P430) |
-| Attachments in battle (`f30.f9`) | **not sent** | four empty slots; the room is now the oracle for what the number should be — see §5 |
+| Attachments in battle (`f30.f9`) | **probe running** | one slot filled from `Weapons.EquippedModIds` with the three sourced fields (`f2` definition, `f3` base roll, `f6` 1); four entries preserved. Prediction + abort condition in P431 §3, revert with `NTR_F9_ATTACHMENTS=0` |
 | Fixed keys (`f30.f6`) | **open** | retail ids are a 98xxxx/99xxxx family; ours are 92xxxx |
 | Dispatch Room | **parked by the operator** | system not implemented; panel shows 16/16/48 we do not send |
 | Battle channel 20701–20713 | **open** | only needed for server-validated battles |
