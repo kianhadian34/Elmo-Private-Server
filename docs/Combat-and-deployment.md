@@ -428,32 +428,37 @@ carry `ccc = 7` overall.
 
 ## 9. Open items
 
-1. **"Basic Doll" — the curve is found, the last factor is not.** `PropertyData[100000 + level]` (reached from
-   `GunLevelExpData.PropertyId`) gives Pow/MaxHp/ShieldArmor a per-mille multiplier of **1000 → 6950** from level 1
-   to 60, so the missing growth was in our own tables all along (P389). It reproduces 430.9 / 1695.8 / 472.6 for
-   Groza, against the panel's 539 / 553 / 1981 — a residual of **1.25× (ATK)** and **1.17× (HP/DEF)**, and 1.17 is
-   within 0.5 % of the helix's `1.12 × 1.05`. Next action: confirm that "Basic Doll" is itself post-percentage by
-   removing one helix node and re-reading the panel.
-2. **The five system terms are absent from `f22` entirely**, and each carries **its own percentage** before the sum
-   (P388). The operator's simulator names the buckets: weapon, dispatch, remolder, neural helix, affinity,
-   attachments, cooking — with the helix's own `atkPct/hpPct` and the universal `NEURAL_HELIX_GLOBAL_PCT = 0.12`
-   applied per source, never to the finished total. All of them are readable here (helix mask + node table, affinity
-   level, covenant flag, pattern `idx`/`core_level`, weapon row, dispatch by class), so this is projection work.
-3. **`f62` / `f30.f11.f1`** is a computed per-doll score. Next action: find the formula or accept `1`
-   (current, never observed to matter).
-4. **`f23` — DONE in P416.** It was sent empty; it is now `{101: f22[2], 102: f22[6], 103: f22[8], 105: 3}` and our
-   encoding reproduces the retail capture **byte for byte**. `105 Potential` is an observed constant (3 on four units,
-   three dolls, three levels), not a derived value — if a doll ever shows a different Potential, that is where to look.
-5. **`f30.f8` is wired (P381); `f6` and `f9` are not.** `f6`'s retail ids are in no key family, so there is
-   nothing to project. An attachment slot needs per-instance values (`f1` slot id, `f3`, `f4`, `f5`, `f7`) that
-   no table row carries — next action: decode `f9` against a capture where the *same* attachment is equipped
-   on two dolls, so the per-instance fields can be separated from the definition's.
-6. **`f51`, `f52`, `f59`, `f60`** in the camp record — the helix mask and the affinity/peak rings. Same
-   blocker-2 family as `f8`, and the same rule: only emit them with a sourced value.
-7. **The 20701–20713 battle channel** has no handlers. Not needed for PvE; would be needed for any
-   server-validated battle.
-8. **5 stage messages unhandled** (§2.1). `10317 CS_StageOp` carries an `NBCOP` battle-op envelope, which
-   is the only *action* channel in the proto — worth a probe if a battle ever needs to report actions.
+**Closed since P389** (kept for the record of what was open):
+
+| was | closed by |
+|---|---|
+| "Basic Doll" curve unknown | **P389** curve found; **P402–P409** per-doll transform solved and verified in game |
+| the five system terms absent from `f22` | **P390–P406** — weapon (flat + %), helix, affinity, covenant and pattern all projected and verified |
+| `f23` sent empty | **P416** — now `{101: f22[2], 102: f22[6], 103: f22[8], 105: 3}`, byte-identical to retail |
+| `f51` (helix mask) absent | **P417** — packed varint from `DollTalentMask.Build`, omitted when nothing is activated |
+
+**Still open:**
+
+1. **ATK base is accurate to ±1 point, and that is the floor** (P408). The game multiplies a **fractional** `Pow`; our
+   tables are protobuf varints, so the decimal is absent. Every family searched (single constant, tier-linear with three
+   rounding modes, three-parameter, two-step) bottoms out at total error 1 across five verified dolls. **Only the client
+   binary can close it.** Do not spend more data on it.
+2. **Dispatch is excluded by the operator's instruction** — not implemented in this server, so it must not contribute.
+3. **`f6` — six fixed-key slots — sent empty.** Retail's ids there are `985302 / 985101 / 995101` (a 98xxxx/99xxxx
+   family); our fixed keys are 92xxxx (`Phaetusa 1060 → 921060`). The id space does not match, and `f6` sits in the camp
+   record beside `f3`, where one wrong byte emptied the battlefield (P380). Needs a capture tying an equipped fixed key
+   to a known `TalentKeyData` row.
+4. **`f9` — four attachment slots — sent empty.** Per-instance values (`f1` slot id, `f3`, `f4`, `f5`, `f7`) that no table
+   row carries. Next action: decode `f9` from a capture where the *same* attachment is equipped on two dolls.
+5. **`f52` / `f59` / `f60`** in the nested gun record. Decoded shapes only: `f52` = the Peak key id (`920000 + gunId`),
+   `f59` = an id not yet identified, `f60` = a key uid. None carry stats; all three are ring bookkeeping.
+6. **`f62` / `f30.f11.f1`** is a computed per-doll score. Next action: find the formula or accept `DollScore` (current,
+   never observed to matter).
+7. **The 20701–20713 battle channel** has no handlers. Not needed for PvE; would be needed for any server-validated battle.
+8. **5 stage messages unhandled** (§2.1). `10317 CS_StageOp` carries an `NBCOP` battle-op envelope, the only *action*
+   channel in the proto — worth a probe if a battle ever needs to report actions.
+9. **Fixed keys contribute nothing in battle** — `StageHandler` never reads `PrivateTalentSkillItems`. They work in the
+   refitting room only. Same id-space blocker as item 3.
 
 ---
 
