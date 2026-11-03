@@ -104,9 +104,12 @@ Credentials are in `NTRSimulator/appsettings.json`.
 160.0 %** against 1741.34 / 928.20 / 2646.00 / 45.00 % / 160.00 %. `f30.f9` is **not** how the card gets these numbers
 (P435 proved it by sending the instance id and changing nothing).
 
-Remaining, in order: the four-attachment state (predicted as +288 attack / 60 % crit / 60 % crit damage from the roll
-maths, not yet read), unequip (`weapon_mod_id = 0`, never produced by the client), and `f9`'s `f4`/`f7` (unidentified,
-unused).
+Remaining, in order: unequip (`weapon_mod_id = 0`, never produced by the client), `f9`'s `f4`/`f7` (unidentified,
+unused), and the **set-effect damage bonus** (`Burn Boost [3 items] … Burn damage +20 %`) — a damage modifier, not a
+stat, so no `f22` attribute carries it and it only matters for a server-validated battle.
+
+Both ends of the range are measured: one attachment reads `1742 / 929 / 2646 / 45.0 % / 160.0 %` and four read
+`2579 / 929 / 2646 / 90.0 % / 160.0 %`, each matching the room's unrounded totals (`1741.34`, `2578.27`).
 
 **2. Fixed keys — `f30.f6`, six slots, sent empty.** Retail's ids there (`985302/985101/995101`) belong to no
 `TalentKeyData` family; ours are `92xxxx`. Needs one capture tying an equipped fixed key to a table row. Do **not** write
