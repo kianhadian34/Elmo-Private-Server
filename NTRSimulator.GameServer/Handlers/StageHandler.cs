@@ -995,7 +995,19 @@ namespace NTRSimulator.GameServer.Handlers
             ulong weaponDefinition = 0;
             WeaponEntity? weapon = inventoryService.GetPlayerInventory<WeaponEntity>(uid)
                 .FirstOrDefault(candidate => candidate.GunId == gunId);
-            if (weapon is not null) weaponDefinition = weapon.WeaponId;
+            ulong weaponRarity = 0;
+            if (weapon is not null)
+            {
+                weaponDefinition = weapon.WeaponId;
+
+                GunWeaponData? weaponRow = tableService.GetTable<GunWeaponData>()
+                    .FirstOrDefault(row => row.Id == weapon.WeaponId);
+                if (weaponRow is not null &&
+                    ReadVarintFields(weaponRow.ToByteArray()).TryGetValue(11, out ulong rarity))
+                {
+                    weaponRarity = rarity;
+                }
+            }
 
             byte[] talents = Concat(
                 VarintField(5, 36),
@@ -1015,6 +1027,11 @@ namespace NTRSimulator.GameServer.Handlers
                     // both taken from the save row. One build answers it.
                     VarintField(3, (ulong)Math.Max(weapon?.Level ?? 1, 1)),
                     VarintField(6, (ulong)Math.Max(weapon?.BreakTimes ?? 1, 1)),
+                    // P439: retail's weapon block carries the weapon's RARITY here, and only for higher-grade weapons —
+                    // every captured tier-5 unit reads `f11.f7 = 5`, the one tier-3 unit omits the field entirely, and the
+                    // value equals `GunWeaponData.f11` (the `_3`/`_5` suffix in the weapon's own name). Our elite weapon
+                    // (10433, `Weapon_CZ75_5`) was sending neither, so the client had no grade for it at all.
+                    weaponRarity == 0 ? [] : VarintField(7, weaponRarity),
                     BuildAttachmentMirror(uid, weapon))));
 
             // P417: the helix activation mask, packed repeated uint32 — retail sends `ff 7f` (16383) for a doll with a
