@@ -42,6 +42,16 @@ deploys her must carry `42 12 08 99 ff f6 fc 83 80 80 80 b0 01 10 99 ff 36 18 f9
 because an attachment slot needs per-instance values no table carries. Detail: audit P381;
 [`Combat-and-deployment.md`](Combat-and-deployment.md) §4.1.
 
+**Latest (P407) — Welrod sets the precision floor: ±1 point and no better.** Welrod = doll `1063`, tier **600** (no new
+tier), identified by **HP 3479.70 / DEF 973.35 exact**; her weapon `PropertyData[41175] = { Pow 45, PowPercent 150 }`
+confirms the weapon path a third time. But tier 600 now holds **three** dolls whose admissible constants are **disjoint**
+— Groza (8.6774, 8.6935], Soppo (8.6907, 8.7010], Welrod (8.7013, 8.7143] — so **no** (base, perTier) pair fits all
+five. Brute force over the whole space bottoms out at total error **1**, which the code already achieves (Welrod −1,
+the rest exact); **constants left unchanged**.
+
+**Consequence:** measuring tiers 500/700/800 would **not** make the model exact — the residual is per-doll, not
+per-tier. That work is now optional rather than "the last gap".
+
 **Latest (P406) — VERIFIED IN GAME.** Soppo's battle card reads **1502 / 881 / 3008** against her refitting room's
 1501.20 / 880.95 / 3007.20 — the exact P405 prediction — and the log for that battle reads
 `%ATK=200 helix=0 love=120 pattern=231 weapon=56`, i.e. **20 % = weapon 15 % + covenant 5 %**, the branch that was
