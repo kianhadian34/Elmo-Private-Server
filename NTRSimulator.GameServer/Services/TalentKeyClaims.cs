@@ -263,43 +263,80 @@ namespace NTRSimulator.GameServer.Services
         {
             ulong stateId = StateId(instanceId);
 
-            if (target.KeyStates.ContainsKey(stateId)) return false;
+            if (target.KeyStates.TryGetValue(stateId, out ulong present) && present != 0) return false;
+
+            ulong high = instanceId & ~(((ulong)0xFFFFFFFF << 20) | 0xFFFFFUL);
+            ulong dollMask = (ulong)0xFFFFFFFF << 20;
 
             foreach (GunEntity gun in guns)
             {
                 if (ReferenceEquals(gun, target)) continue;
 
-                ulong legacyId = InstanceId(gun.GunId, keyId, 0);
-
-                ulong found = 0;
-                bool has = false;
-
-                if (gun.KeyStates.TryGetValue(stateId, out ulong canonical) && canonical != 0)
+                foreach (KeyValuePair<ulong, ulong> entry in gun.KeyStates.ToList())
                 {
-                    found = canonical;
-                    has = true;
+                    if (entry.Value == 0) continue;
+
+                    // Either already canonical, or a doll-scoped id for the SAME key in the same family — which is
+                    // how every save written before the canonical id existed is stored, whatever doll evolved it.
+                    bool canonical = (entry.Key & ~dollMask) == stateId;
+                    bool legacy = (entry.Key & 0xFFFFFUL) == ((ulong)keyId & 0xFFFFFUL)
+                                  && (entry.Key & high) == high;
+
+                    if (!canonical && !legacy) continue;
+
+                    target.KeyStates = new Dictionary<ulong, ulong>(target.KeyStates) { [stateId] = entry.Value };
+
+                    Dictionary<ulong, ulong> cleared = new(gun.KeyStates);
+                    cleared.Remove(entry.Key);
+
+                    gun.KeyStates = cleared;
+                    return true;
                 }
-                else if (gun.KeyStates.TryGetValue(legacyId, out ulong legacy) && legacy != 0)
-                {
-                    found = legacy;
-                    has = true;
-                }
-
-                if (!has) continue;
-
-                Dictionary<ulong, ulong> moved = new(target.KeyStates) { [stateId] = found };
-                target.KeyStates = moved;
-
-                // The old holder no longer owns the key, so drop its copy and any legacy id it still carries.
-                Dictionary<ulong, ulong> cleared = new(gun.KeyStates);
-                cleared.Remove(stateId);
-                cleared.Remove(legacyId);
-
-                gun.KeyStates = cleared;
-                return true;
             }
 
             return false;
+        }
+
+        /// <summary>
+        /// Moves every installed key's evolution onto the doll it is actually installed on.
+        /// </summary>
+        /// <remarks>
+        /// Runs on the key-list request, which the client makes on login, so a save left split by the old doll-scoped
+        /// storage heals itself instead of staying broken until the player reinstalls the key by hand.
+        /// </remarks>
+        public static bool HealInstalledKeyStates(List<GunEntity> guns)
+        {
+            bool changed = false;
+
+            foreach (GunEntity gun in guns)
+            {
+                for (int slot = 0; slot < gun.PublicTalentSkillItems.Length; slot++)
+                {
+                    uint keyId = gun.PublicTalentSkillItems[slot];
+
+                    if (keyId == 0 || slot >= gun.PublicTalentSkillItemsUid.Length) continue;
+
+                    ulong instanceId = gun.PublicTalentSkillItemsUid[slot];
+                    if (instanceId == 0) continue;
+
+                    if (StateOn(gun, instanceId) != 0) continue;
+
+                    if (TransferState(guns, gun, instanceId, keyId)) changed = true;
+                }
+            }
+
+            return changed;
+        }
+
+        /// <summary>The state for one key as recorded on a single doll, 0 when it holds none.</summary>
+        public static ulong StateOn(GunEntity gun, ulong instanceId)
+        {
+            if (instanceId == 0) return 0;
+
+            if (gun.KeyStates.TryGetValue(StateId(instanceId), out ulong canonical) && canonical != 0) return canonical;
+            if (gun.KeyStates.TryGetValue(instanceId, out ulong exact) && exact != 0) return exact;
+
+            return 0;
         }
 
         private static bool KeyExists(ITableService tables, uint keyId, uint keyType) =>

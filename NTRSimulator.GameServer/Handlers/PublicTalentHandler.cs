@@ -32,6 +32,19 @@ namespace NTRSimulator.GameServer.Handlers
         {
             if (connection.Account is null) return;
 
+            // Heal a split save before the list is built: a key installed on one doll while its evolution was still
+            // stored on the doll that evolved it used to render as "Unknown". Merges silently and saves once.
+            List<GunEntity> roster = inventoryService.GetPlayerInventory<GunEntity>(connection.Account.Uid).ToList();
+
+            if (TalentKeyClaims.HealInstalledKeyStates(roster))
+            {
+                db.SaveChanges();
+
+                Serilog.Log.Information(
+                    "PublicTalentSkillItems: healed {Count} key state(s) onto the dolls they are installed on",
+                    roster.Count);
+            }
+
             SC_PublicTalentSkillItems reply = Build(inventoryService, tableService, connection.Account.Uid);
 
             Serilog.Log.Information(

@@ -42,7 +42,18 @@ deploys her must carry `42 12 08 99 ff f6 fc 83 80 80 80 b0 01 10 99 ff 36 18 f9
 because an attachment slot needs per-instance values no table carries. Detail: audit P381;
 [`Combat-and-deployment.md`](Combat-and-deployment.md) §4.1.
 
-**Latest (P410) — BUG FIX: a universal key's evolution follows the KEY, not the doll.** Reported: evolve a Common Key,
+**Latest (P411) — BUG FIX second pass.** P410 didn't fix an already-broken save, and its migration had an id bug. The DB
+after the repro showed the key installed on **Soppo (1076)** while the evolution sat on **Groza (1017)**.
+`TransferState` searched for the legacy id with the high half **zeroed** (`0x000000003F9DBF99`) while the save carries
+`0xB00000003F9DBF99` — the `0xB0…` family marker must be preserved. It now takes the family from the incoming id and
+matches **canonical or legacy (same key id + family, any doll)**.
+
+`HealInstalledKeyStates` runs at the top of `HandlePublicTalentSkillItems` (fires on login) and moves every installed
+key's state onto the doll that holds it. Dry-run on the real values: Groza `{0xB00000003F9DBF99: 9939041525258}` →
+Soppo `{0xB0000000000DBF99: 9939041525258}`, rows attr 30/29/9 all level 10. Wire proof of the symptom: the post-move
+reply carried **no `locked` field** — exactly what renders as `3.0%` plus two `Unknown` rows.
+
+**Latest (P410) — a universal key's evolution follows the KEY, not the doll.** Reported: evolve a Common Key,
 move it to another doll, upgrades drop. `TalentKeyClaims.InstanceId` packs the **doll id** into bits 20–51 (needed to
 route `CS_PublicTalentItemLevelUp`) and `GunEntity.KeyStates` was keyed by that doll-scoped id — so the same key on
 another doll minted a different id and read back 0. **Wire id unchanged**; new `StateId()` clears bits 20–51 leaving
