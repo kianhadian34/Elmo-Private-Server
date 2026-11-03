@@ -104,7 +104,7 @@ namespace NTRSimulator.GameServer.Handlers
             Dictionary<uint, byte[]> recordTails = deployed
                 .Where(entry => gunsById.ContainsKey(entry.Gun))
                 .ToDictionary(entry => entry.Gun, entry => BuildRecordTail(connection.Account!.Uid, gunsById[entry.Gun]));
-            Dictionary<uint, byte[]> statMaps = deployed
+            Dictionary<uint, (byte[] Map, Dictionary<int, ulong> Values)> statMaps = deployed
                 .Where(entry => gunsById.ContainsKey(entry.Gun))
                 .ToDictionary(entry => entry.Gun, entry => BuildStatMap(connection.Account.Uid, gunsById[entry.Gun]));
             Dictionary<uint, string> pointCoords = BirthPointCoordinates(battle.StageId);
@@ -123,7 +123,7 @@ namespace NTRSimulator.GameServer.Handlers
         /// </remarks>
 
         /// <summary>Builds and sends <c>SC_StageInto</c> with the camps field spliced in by hand.</summary>
-        private static void SendStageIntoRaw(Connection connection, ushort requestSequence, StageBattle stage, List<(uint Point, uint Gun)> deployed, CS_StageInto request, Dictionary<uint, byte[]> statMaps, Dictionary<uint, byte[]> recordTails, Dictionary<uint, string> pointCoords, GunEntity[] ownedGuns)
+        private static void SendStageIntoRaw(Connection connection, ushort requestSequence, StageBattle stage, List<(uint Point, uint Gun)> deployed, CS_StageInto request, Dictionary<uint, (byte[] Map, Dictionary<int, ulong> Values)> statMaps, Dictionary<uint, byte[]> recordTails, Dictionary<uint, string> pointCoords, GunEntity[] ownedGuns)
         {
             byte[] stageBytes = stage.ToByteArray();
 
@@ -190,8 +190,8 @@ namespace NTRSimulator.GameServer.Handlers
                         pointCoords.TryGetValue(d.Point, out string? coordinate) ? coordinate : "(0.0, 0.0, 0.0)")),
                     LenDelim(11, skillBlock),
                     // Real per-doll stats from the client's own PropertyData table.
-                    LenDelim(22, statMaps.TryGetValue(unknown.GunId, out byte[]? stats) ? stats : []),
-                    LenDelim(23, []),
+                    LenDelim(22, statMaps.TryGetValue(unknown.GunId, out var stats) ? stats.Map : []),
+                    LenDelim(23, statMaps.TryGetValue(unknown.GunId, out var inherit) ? BuildInheritMap(inherit.Values) : []),
                     VarintField(24, (ulong)(deployed.IndexOf(d) + 1)));
 
                 return LenDelim(1, generated);
@@ -295,17 +295,17 @@ namespace NTRSimulator.GameServer.Handlers
         /// Builds the camp unit's f22 stat map for a doll from the client's own tables:
         /// GunData (field 40 = property id) -> PropertyData row -> attribute id/value pairs.
         /// </summary>
-        private byte[] BuildStatMap(uint uid, GunEntity gun)
+        private (byte[] Map, Dictionary<int, ulong> Values) BuildStatMap(uint uid, GunEntity gun)
         {
             uint gunId = gun.GunId;
             GunData? gunRow = tableService.GetTable<GunData>().FirstOrDefault(row => row.Id == gunId);
-            if (gunRow is null) return [];
+            if (gunRow is null) return ([], []);
 
-            if (!ReadVarintFields(gunRow.ToByteArray()).TryGetValue(40, out ulong propertyId)) return [];
+            if (!ReadVarintFields(gunRow.ToByteArray()).TryGetValue(40, out ulong propertyId)) return ([], []);
 
             PropertyData? propertyRow = tableService.GetTable<PropertyData>()
                 .FirstOrDefault(row => row.Id == propertyId);
-            if (propertyRow is null) return [];
+            if (propertyRow is null) return ([], []);
 
             Dictionary<int, ulong> values = ReadVarintFields(propertyRow.ToByteArray());
 
@@ -432,8 +432,36 @@ namespace NTRSimulator.GameServer.Handlers
                 helix.Pow, love.Pow, pattern.Pow, weapon.Attack,
                 string.Join(" ", finalValues.OrderBy(pair => pair.Key).Select(pair => $"{pair.Key}:{pair.Value}")));
 
-            return Concat(entries.ToArray());
+            return (Concat(entries.ToArray()), finalValues);
         }
+
+        /// <summary>
+        /// The camp unit's `f23` — a four-entry mirror of `f22` in the `ProtoObject.InheritProperty` namespace.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// Measured on **four retail units across three dolls** (dolls 1001 L6, 1035 L60, 1009 L3 twice): every mirrored
+        /// entry equals an `f22` value exactly —
+        /// </para>
+        /// <list type="bullet">
+        /// <item>`101 Hp` = `f22[2]` (MaxHp)</item>
+        /// <item>`102 Ap` = `f22[6]`</item>
+        /// <item>`103 WillValue` = `f22[8]`</item>
+        /// </list>
+        /// <para>
+        /// `105 Potential` has **no** `f22` counterpart; it reads **3 on all four captures**, so it is sent as that
+        /// observed constant rather than left out. Retail always sends all four entries, so this does too — the map is
+        /// absent-safe but not retail-shaped while empty.
+        /// </para>
+        /// </remarks>
+        private static byte[] BuildInheritMap(Dictionary<int, ulong> values) => Concat(
+            LenDelim(1, Concat(VarintField(1, 101), VarintField(2, values.GetValueOrDefault(2)))),
+            LenDelim(1, Concat(VarintField(1, 102), VarintField(2, values.GetValueOrDefault(6)))),
+            LenDelim(1, Concat(VarintField(1, 103), VarintField(2, values.GetValueOrDefault(8)))),
+            LenDelim(1, Concat(VarintField(1, 105), VarintField(2, PotentialValue))));
+
+        /// <summary>`105 Potential` — 3 on every retail unit captured (four units, three dolls, three levels).</summary>
+        private const ulong PotentialValue = 3;
 
         /// <summary>The percentage attributes this map carries, by their `ProtoObject.Property` ids.</summary>
         private static readonly int[] PercentAttributes = [29, 30, 33];

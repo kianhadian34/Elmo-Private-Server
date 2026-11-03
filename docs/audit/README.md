@@ -15,9 +15,9 @@ both copies are kept, because both were written.
 | [`03-phases-100-149.md`](03-phases-100-149.md) | 100–149 | 42 |
 | [`04-phases-150-199.md`](04-phases-150-199.md) | 150–176 | 23 |
 | [`05-phases-200-240.md`](05-phases-200-240.md) | 205–240 | 24 |
-| [`06-phases-241-332.md`](06-phases-241-332.md) | 241–415 | 166 |
+| [`06-phases-241-332.md`](06-phases-241-332.md) | 241–416 | 167 |
 
-Total: **340 chapter headings** across the six era files — 50 + 35 + 42 + 23 + 24 + 166, counted with `grep -cE '^#{1,2} Phase '`. Recounted 2026-11-02 at Phase 415.
+Total: **341 chapter headings** across the six era files — 50 + 35 + 42 + 23 + 24 + 167, counted with `grep -cE '^#{1,2} Phase '`. Recounted 2026-11-02 at Phase 416.
 `grep -cE '^#{1,2} Phase '` and recounted 2026-11-01 at Phase 373. The counts include the duplicate-numbered chapters (19,
 108, 110, 165), because both copies were written, which is why they exceed the number of distinct phase numbers. The `06`
 file mixes `#` and `##` chapter headings (everything from Phase 358 on is `#`), so a `^## (Phase|Phases)` count reads
@@ -229,6 +229,7 @@ file mixes `#` and `##` chapter headings (everything from Phase 358 on is `#`), 
 | **245** | Why Koleda empties the deploy list: a client-side `ArgumentOutOfRangeException`, not a data gap | **330** |
 | **246** | All banners live at once, deduplicated to one card per featured item | **414** |
 | **415** | **REGRESSION FIX: the key-state import crashed the key list, so NO keys rendered.** ImportFromGuns asked EF per key with FirstOrDefault, and a query does not see Add()ed-but-unsaved entities -- two dolls holding the same key produced two rows and SaveChanges hit 23505 duplicate key on IX_PublicTalentKeys_AccountUid_KeyId. Because it ran at the top of CS_PublicTalentSkillItems, the throw suppressed the whole reply: no Common Key, no Affinity Key. Fixed: the import tracks a Dictionary<uint, PublicTalentKeyEntity> seeded from the DB and updated as it adds, merging richest-value; the import AND Build's state load are wrapped in try/catch so nothing in the migration path can stop the list being served. DATA COST, stated plainly: the original word 9939041525258 (attr 30/29/9) was destroyed by P413's stray-trim; only 7690 (Groza) and 11038217608714 (Welrod) survive, both key 901017, and the import keeps the larger -- the key must be re-evolved once. | **10469** |
+| **416** | **`f23` is now retail-shaped -- and the bytes match exactly.** Decoded from four retail units / three dolls / three levels: f23 = {101: f22[2] MaxHp, 102: f22[6] Ap, 103: f22[8] WillValue, 105: 3 Potential} -- the mirror is exact and unconditional, and 105 reads 3 on all four. BuildStatMap now returns (Map, Values) so the caller reuses the numbers it already computed; BuildInheritMap emits f23; SendStageIntoRaw sends it instead of an empty LenDelim(23, []). Encoding doll 1035 reproduces the capture BYTE FOR BYTE (0a05086510cb23...), the strongest check available without a live capture. First combat/deployment work since P409; the old open item 4 is closed. | **10526** |
 | **247** | Weapon banners are a separate family and must be extended by `f4 == 4` | **456** |
 | **248** | Resetting the account to the starter account (snapshot, not an ad-hoc wipe) | **495** |
 | **249** | Neural Helix: the relog restore is field 51, and it was never being sent | **552** |

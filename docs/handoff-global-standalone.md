@@ -42,7 +42,14 @@ deploys her must carry `42 12 08 99 ff f6 fc 83 80 80 80 b0 01 10 99 ff 36 18 f9
 because an attachment slot needs per-instance values no table carries. Detail: audit P381;
 [`Combat-and-deployment.md`](Combat-and-deployment.md) §4.1.
 
-**Latest (P415) — REGRESSION FIX: the key-state import crashed the key list, so NO keys rendered.** `ImportFromGuns`
+**Latest (P416) — `f23` is now retail-shaped, and the bytes match exactly.** The camp unit's second stat map was sent
+empty. Decoded from four retail units across three dolls and three levels, it is an exact mirror of `f22`:
+`{101: f22[2] MaxHp, 102: f22[6] Ap, 103: f22[8] WillValue, 105: 3 Potential}` — unconditional, and `105` reads **3 on
+all four**. `BuildStatMap` now returns `(Map, Values)` so the caller reuses the numbers it already computed;
+`BuildInheritMap` emits `f23`; `SendStageIntoRaw` sends it. Encoding doll 1035 reproduces the capture **byte for byte**.
+First combat/deployment work since P409 — old open item 4 is closed.
+
+**Latest (P415) — REGRESSION FIX: the key-state import crashed the key list.** `ImportFromGuns`
 asked EF per key with `FirstOrDefault`, and a query does not see `Add()`ed-but-unsaved entities — two dolls holding the
 same key produced two rows, and `SaveChanges` hit `23505 duplicate key … IX_PublicTalentKeys_AccountUid_KeyId`. Because
 it ran at the top of `CS_PublicTalentSkillItems`, the throw suppressed the whole reply: no Common Key, no Affinity Key.
