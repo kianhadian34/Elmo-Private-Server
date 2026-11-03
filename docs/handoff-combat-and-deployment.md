@@ -29,6 +29,7 @@ the phase-by-phase history is [`audit/`](audit/README.md). This page is what a n
 | Attachments — **stats, room and battle** | **works, verified** | computed server-side into `f22`: `value × (1 + suit/1000)` per roll word — attr `1` attack, `9` crit rate, `10` crit damage, `29` attack boost — plus the weapon's `f10` crit damage. Faye: room 1741.34 / 928.20 / 2646.00 / 45 % / 160 % vs card **1742 / 929 / 2646 / 45.0 % / 160.0 %** (P436) |
 | `f30.f9` in battle | **not a stat carrier** | carries `f1` instance, `f2` definition, `f3` roll, `f6 = 1`; sending them changed nothing (P435), so the block is not how the card gets attachment stats — the numbers live in `f22` |
 | Fixed keys (`f30.f6`) | **open** | retail ids are a 98xxxx/99xxxx family; ours are 92xxxx |
+| Weapon effects / attachment set bonuses | **rendered, not applied** | `Vestal Suspire` (+10 % Physical, +10 % ≤3 tiles) and `Burn Boost` (+20 % Burn) show in the UI and change no damage — measured twice (1135 at both ranges, before and after the `f11.f8` mirror). Not carried by the camp record; the client never requests `11036`/`11038`. See P438 |
 | Dispatch Room | **constant sent, system parked** | the room's own 16 / 48 / 16 flat is now in `f22` (`DispatchFlats`); the dispatch *system* (assignments, the 16/16/48 panel) is not implemented and stays parked by the operator |
 | Battle channel 20701–20713 | **open** | only needed for server-validated battles |
 
