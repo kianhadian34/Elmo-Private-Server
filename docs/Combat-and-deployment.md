@@ -439,13 +439,13 @@ carry `ccc = 7` overall.
 
 **Still open:**
 
-1. **ATK base is accurate to ±1 point, and the model is missing a term** (P408, P418). The game multiplies a
-   **fractional** `Pow`, so the decimal is absent from our protobuf tables — but P418 found the larger issue: the doll's
-   growth is `curve(level) × G(level)`, with `G = 1` at levels 1–8 (proven by the L2 level-up preview and a retail L8
-   capture) and `G(60) ≈ 1.168` (HP/DEF) / `1.25` (ATK). **`G` is not any `LevelPropertyData` ladder** (all 1,887 groups
-   checked). Next action: one intermediate-level doll panel — at level 30 a `pow = 62` doll reads 189 if `G = 1` and 221
-   if `G` has already reached 1.168, so a single screenshot separates flat from continuous. Do not spend more data on
-   the last point until `G` is known.
+1. **ATK is over-reported for every doll below level 60** (P419), and the ±1 is a separate, smaller issue (P408).
+   Harpsy — doll `1032`, identified by crit 30 % / stability 8 / the exact HP-DEF ratio — read **318** from our model at
+   level 30 against her panel's **294**: **+8.2 %**. HP (`710` vs `706`) and DEF (`222` vs `220`) are within 1 %.
+   The implied factor per stat at level 30 is **one** number, ≈ 1.162, while at level 60 ATK is **1.249–1.254** and
+   HP/DEF **1.1682** — so HP/DEF are near-constant (anchor-and-scale works) and **ATK's factor rises with level**, which
+   our level-60 anchor cannot capture. Next action: **one level-1 doll panel** for `G_atk(1)` — ≈ 1.07 means linear,
+   ≈ 1.16 means a step, 1.0 means it engages later. Do not fit a curve from two points; that is what P386 did.
 2. **Dispatch is excluded by the operator's instruction** — not implemented in this server, so it must not contribute.
 3. **`f6` — six fixed-key slots — sent empty.** Retail's ids there are `985302 / 985101 / 995101` (a 98xxxx/99xxxx
    family); our fixed keys are 92xxxx (`Phaetusa 1060 → 921060`). The id space does not match, and `f6` sits in the camp
