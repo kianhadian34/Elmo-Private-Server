@@ -42,6 +42,13 @@ deploys her must carry `42 12 08 99 ff f6 fc 83 80 80 80 b0 01 10 99 ff 36 18 f9
 because an attachment slot needs per-instance values no table carries. Detail: audit P381;
 [`Combat-and-deployment.md`](Combat-and-deployment.md) §4.1.
 
+**Latest (P409) — OPERATOR CONFIRMED: combat and refitting room agree. Combat-stats workstream CLOSED.** The chain is
+computed entirely from tables — no per-doll data, no hand-filled table — so the whole roster and any doll added in a
+future patch are covered by the same three expressions. ATK base is accurate to **±1** (the `pow`-rounding floor of
+P408); MaxHp, ShieldArmor, weapon flat + %, helix, affinity, pattern and covenant are exact. Dispatch out of scope by
+instruction. Five dolls verified covering helix/no-helix, 4★/5★, %/no-% weapons and tiers 400/600/900 — **every branch
+of `BuildStatMap` exercised against real game data**.
+
 **Latest (P408) — THE CAUSE of the last point: the game multiplies a FRACTIONAL Pow we can't read.** With `K = 8.68`
 held fixed, solving for the `pow` each verified base actually needs gives offsets of **−0.07 / +0.04 / +0.18 / +0.34 /
 +0.25** — every one inside ±0.5, the exact signature of a decimal rounded to an integer. Our tables are protobuf
