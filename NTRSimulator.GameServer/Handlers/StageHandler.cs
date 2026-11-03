@@ -777,6 +777,10 @@ namespace NTRSimulator.GameServer.Handlers
                     VarintField(6, 1),
                     LenDelim(8, []), LenDelim(8, []), LenDelim(8, []), LenDelim(8, []))));
 
+            // P417: the helix activation mask, packed repeated uint32 — retail sends `ff 7f` (16383) for a doll with a
+            // complete tree and omits the field entirely when nothing is activated.
+            uint talentMask = DollTalentMask.Build(tableService, gun);
+
             return Concat(
                 LenDelim(30, talents),
                 VarintField(31, 1),
@@ -784,6 +788,7 @@ namespace NTRSimulator.GameServer.Handlers
                 LenDelim(43, [0, 0, 0]),
                 LenDelim(45, [0, 0, 0]),
                 LenDelim(50, [0x08, 0x01]),
+                talentMask == 0 ? [] : LenDelim(51, Varint(talentMask)),
                 LenDelim(52, [0]),
                 LenDelim(59, [0]),
                 LenDelim(60, [0]),
