@@ -439,16 +439,15 @@ carry `ccc = 7` overall.
 
 **Still open:**
 
-1. **The growth factor `G` engages above level 20, and we apply it at every level** (P419–P422) — *not* just a ±1.
-   Measured from panels: **G = 1 at levels 1, 10 and 20** (Faye, doll `1043` — at L20, *her cap*, the table curve gives
-   `84×2.15 = 180.60 → 181`, `198×2.15 = 425.70 → 426`, `65×2.15 = 139.75 → 140`, all ceil-exact, which also **refutes**
-   the ascension-cap theory of P421), then **L30 ≈ 1.162** (Harpsy, all three stats) and **L60 ≈ 1.251 ATK / 1.1682
-   HP-DEF** (five dolls). Our `BuildStatMap` anchors at level 60 and scales by the curve ratio, so it applies **G(60) at
-   every level** — Faye's level-20 panel is `181/426/140` and we would send **`227/498/164`** (**+25 %** on all three). The ladder
-   `PropertyData[100000+L]` (`f2`/`f3`/`f5`) runs **1→60 only**, holds **3050** at L30 where the panel needs **3545**, and
-   steps `3490 → 3600` at levels 34/35, so **no index offset** explains the gap either. Remaining candidates: a separate
-   per-level ladder that engages above level 20, or a per-ascension multiplier applied on ascending past 20. Next action:
-   the operator has identified a missing piece — get it from them before fitting anything.
+1. **CLOSED in P423 — Neural Expansion grants flat stats.** The operator identified the missing system: expanding a doll
+   (cap 20→30→40→50→60) adds a flat block as well as raising the cap. Source:
+   `GunData.f35 (class group) → GunClassData[group][class].PropertyId → PropertyData[f2 Pow, f3 MaxHp, f5 Armor]`,
+   summed over every class bought and added **after** the level multiplier. Verified exact on **19 figures across 7
+   dolls** at levels 1, 10, 20 and 60 — including level-1 dolls, which no earlier model got right. The three fitted
+   growth constants and the `f7` "attack growth tier" are **deleted**: the tier was a proxy for the grant sum, which is
+   also why ATK looked like it grew at a different rate per doll. Instrument: Faye's class-2 preview (`181→208`,
+   `426→469`, `140→154`) is the client's own retail formula, and `10003301 = (27, 43, 14)` is the only class-2 row in
+   all 68 groups that matches. `base = ceil(level-1 stat × curve(level)/1000 + Σ grants)`.
 2. **Dispatch is excluded by the operator's instruction** — not implemented in this server, so it must not contribute.
 3. **`f6` — six fixed-key slots — sent empty.** Retail's ids there are `985302 / 985101 / 995101` (a 98xxxx/99xxxx
    family); our fixed keys are 92xxxx (`Phaetusa 1060 → 921060`). The id space does not match, and `f6` sits in the camp

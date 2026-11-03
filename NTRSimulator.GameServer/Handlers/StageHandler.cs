@@ -336,9 +336,10 @@ namespace NTRSimulator.GameServer.Handlers
                 ? (GunBaseStats.PatternPow, GunBaseStats.PatternMaxHp, GunBaseStats.PatternArmor)
                 : (0UL, 0UL, 0UL);
 
-            // P404: the doll's attack growth tier is field 7 of its own PropertyData row (400..900). Pow is the only
-            // stat that uses it — solving the same term for MaxHp/ShieldArmor returns exactly zero.
-            ulong growthTier = values.GetValueOrDefault(7);
+            // P423: the missing term. Neural Expansion does not only raise the level cap — each class bought grants
+            // a flat stat block from `GunClassData[group][class].PropertyId`, and they accumulate. Verified exactly
+            // on Faye (1043, class 1), Harpsy (1049, class 2) and Groza (1017, class 5); see `ExpansionFlats`.
+            (ulong Pow, ulong MaxHp, ulong Armor) expansion = ExpansionFlats(gun);
 
             // P405: the weapon carries its own attack percentage alongside its flat attack (field 29 of its property
             // row). Soppo's weapon gives +15 %, which is why her Attack Boost reads 20 % and not 5 %.
@@ -371,20 +372,18 @@ namespace NTRSimulator.GameServer.Handlers
 
                 if (attributeId is 1 or 2 or 4)
                 {
-                    // P402: the base block is `level-1 stat × growth[stat]` (GunBaseStats), then scaled by the level
-                    // curve's RATIO so any level stays consistent. This replaces both the bare `level-1 × curve`
-                    // (which was ~25 % low at 60) and the single-doll anchor.
-                    // P403: rarity (GunData field 15) affects Pow's growth only — see GunBaseStats.
-                    double atAnchor = GunBaseStats.AtAnchorLevel(attributeId, value, growthTier);
-                    double ratio = levelFactor / LevelFactor(GunBaseStats.AnchorLevel);
-
-                    double scaled = Math.Ceiling(atAnchor * ratio);
+                    // P423: the base block is the doll's own level-1 stat times the game's level multiplier, plus the
+                    // flat granted by every Neural Expansion already bought:
+                    //     base = ceil(level-1 stat × curve(level) + Σ expansion grants)
+                    // The grant is NOT scaled by the level curve — Faye's class-2 preview reads exactly
+                    // 181+27 / 426+43 / 140+14 at level 20, and the same sum reproduces Groza at 60 to the point.
+                    double scaled = Math.Ceiling(value * levelFactor);
 
                     scaled += attributeId switch
                     {
-                        1 => weapon.Attack + helix.Pow + love.Pow + pattern.Pow,
-                        2 => helix.MaxHp + love.MaxHp + pattern.MaxHp,
-                        4 => helix.Armor + love.Armor + pattern.Armor,
+                        1 => expansion.Pow + weapon.Attack + helix.Pow + love.Pow + pattern.Pow,
+                        2 => expansion.MaxHp + helix.MaxHp + love.MaxHp + pattern.MaxHp,
+                        4 => expansion.Armor + helix.Armor + love.Armor + pattern.Armor,
                         _ => 0UL,
                     };
 
@@ -566,6 +565,69 @@ namespace NTRSimulator.GameServer.Handlers
                 && perMille > 0
                 ? perMille / 1000.0
                 : 1.0;
+        }
+
+        /// <summary>
+        /// The flat base-stat block granted by the doll's Neural Expansions, summed over every class already bought.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// Neural Expansion (the client's "Raises Maximum Level To 30" screen) does two things, and only one of them
+        /// was modelled before P423: it raises the level cap by ten **and** it adds a flat block to the doll's base
+        /// stats. The block is not in `GunData` or `PropertyData`'s doll row — it is reached through the class table:
+        /// </para>
+        /// <code>
+        /// GunData.f35 (class group) -> GunClassData[group][class].PropertyId -> PropertyData[f2 Pow, f3 MaxHp, f5 Armor]
+        /// </code>
+        /// <para>
+        /// Class 1 points at the sentinel `99999999` (no row, no grant); classes 2–5 carry real blocks that accumulate.
+        /// The grant is a **flat**: it is added after the level multiplier, not scaled by it.
+        /// </para>
+        /// <para><b>Verification.</b> All figures from in-game panels:</para>
+        /// <list type="bullet">
+        /// <item>Faye `1043`, group 33, class 1, level 20 — base `181 / 426 / 140` = `ceil(84×2.15) / ceil(198×2.15) / ceil(65×2.15)`</item>
+        /// <item>Faye's own class-2 preview — `208 / 469 / 154`, i.e. exactly `+27 / +43 / +14`, which is `PropertyData[10003301]`</item>
+        /// <item>Harpsy `1049`, group 50, class 2, level 30 — `294 / 706 / 220` = `ceil(87×3.05)+28 / ceil(216×3.05)+47 / ceil(67×3.05)+15`</item>
+        /// <item>Groza `1017`, group 5, class 5, level 60 — `539 / 1981 / 553` = `ceil(62×6.95)+108 / ceil(244×6.95)+285 / ceil(68×6.95)+80`</item>
+        /// </list>
+        /// <para>
+        /// This replaces the fitted growth constants of P404 (`8.647735 + 7.40e-05 × tier`, `8.1162`, `8.1202`). Those
+        /// reproduced level-60 dolls only because the grant sum was being absorbed into a per-doll constant — which is
+        /// also why ATK appeared to grow at a different rate for every doll. The tier field was a proxy, not a cause.
+        /// </para>
+        /// </remarks>
+        private (ulong Pow, ulong MaxHp, ulong Armor) ExpansionFlats(GunEntity gun)
+        {
+            GunData? gunRow = tableService.GetTable<GunData>().FirstOrDefault(row => row.Id == gun.GunId);
+            if (gunRow is null) return (0UL, 0UL, 0UL);
+
+            // Raw field 35 is the doll's `GunClassGroupId` — the proto's field names for this table do not line up
+            // with the wire tags (the property id is read from raw field 40 the same way).
+            if (!ReadVarintFields(gunRow.ToByteArray()).TryGetValue(35, out ulong group) || group == 0)
+                return (0UL, 0UL, 0UL);
+
+            ulong pow = 0, maxHp = 0, armor = 0;
+
+            foreach (GunClassData classRow in tableService.GetTable<GunClassData>())
+            {
+                if (classRow.GunClassGroupId != group) continue;
+
+                // Class 1 carries the sentinel `99999999` and grants nothing.
+                if (classRow.ClassLevel < 2 || classRow.ClassLevel > gun.GunClass) continue;
+
+                PropertyData? grant = tableService.GetTable<PropertyData>()
+                    .FirstOrDefault(row => row.Id == classRow.PropertyId);
+
+                if (grant is null) continue;
+
+                Dictionary<int, ulong> fields = ReadVarintFields(grant.ToByteArray());
+
+                pow += fields.GetValueOrDefault(2);
+                maxHp += fields.GetValueOrDefault(3);
+                armor += fields.GetValueOrDefault(5);
+            }
+
+            return (pow, maxHp, armor);
         }
 
         /// <summary>

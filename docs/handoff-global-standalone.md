@@ -137,6 +137,25 @@ the rest exact); **constants left unchanged**.
 **Consequence:** measuring tiers 500/700/800 would **not** make the model exact — the residual is per-doll, not
 per-tier. That work is now optional rather than "the last gap".
 
+**Latest (P423) — NEURAL EXPANSION IS THE MISSING TERM; THE FITTED CONSTANTS ARE GONE.** The operator named it: expanding
+a doll raises its level cap **and** grants a flat stat block. Source chain, all from the shipped tables —
+`GunData.f35` (class group) → `GunClassData[group][class].PropertyId` → `PropertyData[f2 Pow, f3 MaxHp, f5 Armor]` —
+summed over every class bought, added **after** the level multiplier:
+
+```
+base = ceil(level-1 stat × curve(level)/1000 + Σ grants[class 2..GunClass])     curve = PropertyData[100000+level].f2
+```
+
+Class 1 points at the sentinel `99999999` and grants nothing. **19 figures across 7 dolls are exact**: Faye `1043` at L1
+`84/198/65`, L10 `122/288/95`, L20 `181/426/140` and her own class-2 preview `208/469/154` (= `+27/+43/+14` =
+`PropertyData[10003301]`, the only class-2 row of 68 groups that matches); Harpsy **`1049`** at L30 class 2
+`294/706/220`; Groza at L60 class 5 `539/1981/553`; plus Nemesis `703`, Phaetusa `802`, Soppo `844`, Welrod `671`.
+
+`Services/GunBaseStats.cs` no longer carries any growth constant — `AtAnchorLevel`, `8.647735 + 7.40e-05×tier`, `8.1162`
+and `8.1202` are **deleted**. The `f7` "attack growth tier" was a **proxy** for the grant sum, which is why ATK looked
+like it grew at a different rate for every doll; the ±1 of P407–P418 was the same term rounded. `G(L)` from P418–P422
+does not exist.
+
 **Latest (P406) — VERIFIED IN GAME.** Soppo's battle card reads **1502 / 881 / 3008** against her refitting room's
 1501.20 / 880.95 / 3007.20 — the exact P405 prediction — and the log for that battle reads
 `%ATK=200 helix=0 love=120 pattern=231 weapon=56`, i.e. **20 % = weapon 15 % + covenant 5 %**, the branch that was
