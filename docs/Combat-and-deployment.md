@@ -458,8 +458,15 @@ carry `ccc = 7` overall.
    family); our fixed keys are 92xxxx (`Phaetusa 1060 → 921060`). The id space does not match, and `f6` sits in the camp
    record beside `f3`, where one wrong byte emptied the battlefield (P380). Needs a capture tying an equipped fixed key
    to a known `TalentKeyData` row.
-4. **`f9` — four attachment slots — sent empty.** Per-instance values (`f1` slot id, `f3`, `f4`, `f5`, `f7`) that no table
-   row carries. Next action: decode `f9` from a capture where the *same* attachment is equipped on two dolls.
+4. **`f9` — four attachment slots — sent empty, and BLOCKED upstream** (P427–P428). The shape is now decoded from a
+   retail fixture: each slot is `{f1 slotId, f2 modId, f3 uid, f4, f6, f7 uid}`, **`f2` = `WeaponModData.Id`** (4/4 ids
+   exist in the 782-row table and in no other `Mod*` field), `f1` is per-instance, `f3`/`f7` are 64-bit uid-scale, and
+   `f30.f11.f8` mirrors the four `f1` values. The **stat path is unsourced**: all 27 `Mod*` tables were scanned for a
+   `PropertyData` reference and only the 7-row `WeaponModPackageData` qualifies, so the attachment stat is derived
+   (base + rank + refine + calibration), not stored. **The real blocker is `11068 CS_GunWeaponModBelong`** — equip /
+   unequip — which has **no handler** (`refitting-room.md` §1.5, MISSING) and is the only path that fills
+   `Weapons.EquippedModIds`. With no equip possible in game there is no controlled pair and no `f22` delta to derive
+   from. Order: implement `11068`, confirm a doll can wear one attachment, then take the pair (none / one / removed).
 5. **`f52` / `f59` / `f60`** in the nested gun record. Decoded shapes only: `f52` = the Peak key id (`920000 + gunId`),
    `f59` = an id not yet identified, `f60` = a key uid. None carry stats; all three are ring bookkeeping.
 6. **`f62` / `f30.f11.f1`** is a computed per-doll score. Next action: find the formula or accept `DollScore` (current,

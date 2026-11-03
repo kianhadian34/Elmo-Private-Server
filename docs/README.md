@@ -31,7 +31,7 @@ Consequences:
 | If you want to… | Read |
 |---|---|
 | run the server and client, or see what currently works | [`handoff-global-standalone.md`](handoff-global-standalone.md) |
-| **work on Combat and deployment — stage messages, the camp unit, battle stats** | [`Combat-and-deployment.md`](Combat-and-deployment.md) — the message loop, the 3.0 camp record field by field, what is proven about the stat map and what has no source, and the deployment screen's client-side rules |
+| **work on Combat and deployment — stage messages, the camp unit, battle stats** | **[`handoff-combat-and-deployment.md`](handoff-combat-and-deployment.md) — read this first: one page, the verified stat formula, the code map, the open items in order, and the traps.** Then [`Combat-and-deployment.md`](Combat-and-deployment.md) for the message loop, the 3.0 camp record field by field, and the deployment screen's client-side rules |
 | **work on the Refitting Room — dolls, weapons, attachments, keys, the Pattern Remoulder** | [`refitting-room.md`](refitting-room.md) — the panel-by-panel inventory: what is implemented, what is only canned, and which message ids are missing (they hang the client) |
 | **work on the Dormitory — rooms, poses, outfits, affinity** | [`dorm.md`](dorm.md) — the dorm hub: the six routed messages, the pose gate (**closed in game, P373**), the displayed doll, room skins, and affinity → [`affinity.md`](affinity.md) |
 | **work on gacha banners — windows, reruns, the Procurement rail** | [`gacha-and-banners.md`](gacha-and-banners.md) — the client's banner table, what the server names, the window patch and the dedupe (**verified in game, P379**) |
