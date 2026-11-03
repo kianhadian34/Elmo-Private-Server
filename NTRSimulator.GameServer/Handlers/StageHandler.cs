@@ -340,6 +340,10 @@ namespace NTRSimulator.GameServer.Handlers
             // stat that uses it — solving the same term for MaxHp/ShieldArmor returns exactly zero.
             ulong growthTier = values.GetValueOrDefault(7);
 
+            // P405: the weapon carries its own attack percentage alongside its flat attack (field 29 of its property
+            // row). Soppo's weapon gives +15 %, which is why her Attack Boost reads 20 % and not 5 %.
+            (ulong Attack, ulong PowPercent) weapon = WeaponContribution(uid, gunId);
+
             Dictionary<int, ulong> percents = [];
             foreach (int attributeId in PercentAttributes)
             {
@@ -351,6 +355,7 @@ namespace NTRSimulator.GameServer.Handlers
                 percents[attributeId] = PercentBaseline
                     + helixGlobal
                     + keyBonuses.GetValueOrDefault(attributeId)
+                    + (attributeId == 29 ? weapon.PowPercent : 0UL)
                     + attributeId switch
                     {
                         29 => helix.PowPct,
@@ -377,7 +382,7 @@ namespace NTRSimulator.GameServer.Handlers
 
                     scaled += attributeId switch
                     {
-                        1 => WeaponAttack(uid, gunId) + helix.Pow + love.Pow + pattern.Pow,
+                        1 => weapon.Attack + helix.Pow + love.Pow + pattern.Pow,
                         2 => helix.MaxHp + love.MaxHp + pattern.MaxHp,
                         4 => helix.Armor + love.Armor + pattern.Armor,
                         _ => 0UL,
@@ -424,7 +429,7 @@ namespace NTRSimulator.GameServer.Handlers
                 uid, gunId, gun.Level,
                 finalValues.GetValueOrDefault(1), finalValues.GetValueOrDefault(2), finalValues.GetValueOrDefault(4),
                 finalValues.GetValueOrDefault(29), finalValues.GetValueOrDefault(30), finalValues.GetValueOrDefault(33),
-                helix.Pow, love.Pow, pattern.Pow, WeaponAttack(uid, gunId),
+                helix.Pow, love.Pow, pattern.Pow, weapon.Attack,
                 string.Join(" ", finalValues.OrderBy(pair => pair.Key).Select(pair => $"{pair.Key}:{pair.Value}")));
 
             return Concat(entries.ToArray());
@@ -636,31 +641,35 @@ namespace NTRSimulator.GameServer.Handlers
         }
 
         /// <summary>
-        /// Attack contributed by the doll's equipped weapon:
-        ///     ceil(weapon base Pow * level multiplier / 1000)
-        /// The multiplier table is shared by every weapon (PropertyData 30001..30060, one row per level), so only
-        /// the base differs per weapon - it comes from GunWeaponData.PropertyId (field 21) -> PropertyData.Pow.
-        /// Verified against the weapon level-up preview: base 56 gives 59/62/65/68 at levels 2-5.
+        /// Attack and attack-percentage contributed by the doll's equipped weapon.
         /// </summary>
-        private ulong WeaponAttack(uint uid, uint gunId)
+        /// <remarks>
+        /// The weapon's <c>PropertyData</c> row carries both: field 2 is its base Pow and field 29 is its
+        /// <c>PowPercent</c> in tenths of a percent. Soppo's weapon row `41196` reads <c>{ Pow: 56, PowPercent: 150 }</c>
+        /// — 56 flat attack and +15.0 % attack, which is exactly the "Weapon: 15.00 %" line her Attack Boost panel
+        /// shows (20 % total = weapon 15 % + covenant 5 %). Reading only field 2 left every weapon's percentage out of
+        /// the sum, so a doll with a percentage weapon under-reported by it.
+        /// </remarks>
+        private (ulong Attack, ulong PowPercent) WeaponContribution(uint uid, uint gunId)
         {
             try
             {
                 WeaponEntity? weapon = inventoryService.GetPlayerInventory<WeaponEntity>(uid)
                     .FirstOrDefault(candidate => candidate.GunId == gunId);
-                if (weapon is null) return 0;
+                if (weapon is null) return (0, 0);
 
                 GunWeaponData? weaponRow = tableService.GetTable<GunWeaponData>()
                     .FirstOrDefault(row => row.Id == weapon.WeaponId);
-                if (weaponRow is null) return 0;
+                if (weaponRow is null) return (0, 0);
 
-                if (!ReadVarintFields(weaponRow.ToByteArray()).TryGetValue(21, out ulong propertyId)) return 0;
+                if (!ReadVarintFields(weaponRow.ToByteArray()).TryGetValue(21, out ulong propertyId)) return (0, 0);
 
                 PropertyData? propertyRow = tableService.GetTable<PropertyData>()
                     .FirstOrDefault(row => row.Id == propertyId);
-                if (propertyRow is null) return 0;
+                if (propertyRow is null) return (0, 0);
 
-                if (!ReadVarintFields(propertyRow.ToByteArray()).TryGetValue(2, out ulong basePow)) return 0;
+                Dictionary<int, ulong> fields = ReadVarintFields(propertyRow.ToByteArray());
+                if (!fields.TryGetValue(2, out ulong basePow)) return (0, 0);
 
                 ulong multiplier = 1000;
                 PropertyData? multiplierRow = tableService.GetTable<PropertyData>()
@@ -671,12 +680,14 @@ namespace NTRSimulator.GameServer.Handlers
                     multiplier = found;
                 }
 
-                return (ulong)Math.Ceiling(basePow * (double)multiplier / 1000.0);
+                ulong attack = (ulong)Math.Ceiling(basePow * (double)multiplier / 1000.0);
+
+                return (attack, fields.GetValueOrDefault(29));
             }
             catch (Exception ex)
             {
-                Serilog.Log.Warning(ex, "WeaponAttack: could not resolve weapon attack for doll {Doll}", gunId);
-                return 0;
+                Serilog.Log.Warning(ex, "WeaponContribution: could not resolve weapon attack for doll {Doll}", gunId);
+                return (0, 0);
             }
         }
 

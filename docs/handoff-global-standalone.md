@@ -42,7 +42,18 @@ deploys her must carry `42 12 08 99 ff f6 fc 83 80 80 80 b0 01 10 99 ff 36 18 f9
 because an attachment slot needs per-instance values no table carries. Detail: audit P381;
 [`Combat-and-deployment.md`](Combat-and-deployment.md) §4.1.
 
-**Latest (P404) — THE PER-DOLL ATTACK GROWTH IS `f7`, A TABLE FIELD — NOT RARITY.** The doll's `PropertyData` row
+**Latest (P405) — Soppo settles the tier question AND exposes a weapon bug.** Doll `1076`, L1 97/240/62, tier **600** —
+the **same tier as Groza but 5★ against her 4★** — and the two admit a **common** constant `(8.690722, 8.693548]`. Two
+dolls of different rarity sharing one tier **kills the rarity hypothesis**; `f7` survives, and its range halves again
+(`5.51e-5…1.014e-4 → 5.90e-5…8.85e-5`; constants now base **8.647735**, perTier **7.40e-05**).
+
+Her Boost panel also read **20 % = Weapon 15 % + Covenant 5 %**, and `PropertyData[41196] = { Pow 56, PowPercent 150 }`
+— a weapon carries its **own attack percentage** in field 29, which `WeaponAttack` never read. `WeaponContribution` now
+returns both.
+
+All four dolls exact: Groza 1181/4131/1163 · Nemesis 1116/2654/828 · Phaetusa 1262/3057/911 · Soppo 1502/3008/881.
+
+**Latest (P404) — THE PER-DOLL ATTACK GROWTH IS `f7`.** The doll's `PropertyData` row
 carries a growth tier in **field 7** (six values across the roster: 400/500/600/700/800/900). Groza 600 → 539,
 Nemesis 400 → 703, Phaetusa 900 → 802. Solving `ceil(stat × (base + perTier × f7))` over all three returns `perTier`
 **non-zero for Pow** but **exactly zero for MaxHp and ShieldArmor** — which is why ATK was the only stat whose growth

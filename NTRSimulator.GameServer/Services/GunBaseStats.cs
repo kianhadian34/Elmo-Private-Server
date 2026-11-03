@@ -65,10 +65,10 @@ namespace NTRSimulator.GameServer.Services
         /// below sit mid-range, so every doll is currently accurate to a point or two.
         /// </para>
         /// </remarks>
-        private const double PowGrowthBase = 8.641310;
+        private const double PowGrowthBase = 8.647735;
 
         /// <summary>Additional Pow growth per unit of the doll's tier (field 7).</summary>
-        private const double PowGrowthPerTier = 7.83e-05;
+        private const double PowGrowthPerTier = 7.40e-05;
 
         private const double MaxHpGrowth = 8.116200578592093;
         private const double ArmorGrowth = 8.120227038183694;
