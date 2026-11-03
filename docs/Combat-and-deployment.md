@@ -439,15 +439,15 @@ carry `ccc = 7` overall.
 
 **Still open:**
 
-1. **CLOSED in P423 — Neural Expansion grants flat stats.** The operator identified the missing system: expanding a doll
-   (cap 20→30→40→50→60) adds a flat block as well as raising the cap. Source:
+1. **CLOSED — Neural Expansion grants flat stats, verified end to end across levels 1–60** (P423, P426). Source:
    `GunData.f35 (class group) → GunClassData[group][class].PropertyId → PropertyData[f2 Pow, f3 MaxHp, f5 Armor]`,
-   summed over every class bought and added **after** the level multiplier. Verified exact on **19 figures across 7
-   dolls** at levels 1, 10, 20 and 60 — including level-1 dolls, which no earlier model got right. The three fitted
-   growth constants and the `f7` "attack growth tier" are **deleted**: the tier was a proxy for the grant sum, which is
-   also why ATK looked like it grew at a different rate per doll. Instrument: Faye's class-2 preview (`181→208`,
-   `426→469`, `140→154`) is the client's own retail formula, and `10003301 = (27, 43, 14)` is the only class-2 row in
-   all 68 groups that matches. `base = ceil(level-1 stat × curve(level)/1000 + Σ grants)`.
+   summed over every class bought and added **after** the level multiplier:
+   `base = ceil(level-1 stat × curve(level)/1000 + Σ grants)`. A prediction ladder written *before* the data (P425) came
+   back **11 for 11 panels, 33 of 33 figures exact** on Faye `1043` — levels 25/30/35/40/45/50/55/60 **and all three
+   expansion steps** (`+34/+53/+17`, `+40/+63/+21`, `+46/+73/+24`), so classes 3 and 4 are confirmed individually rather
+   than only through a cumulative class-5 sum. Six further dolls confirm the rule at 60 (and one at 30). The three fitted
+   growth constants and the `f7` "attack growth tier" are **deleted** — the tier was a proxy for the grant sum, which is
+   also why ATK looked like it grew at a different rate per doll, and the ±1 of P407–P418 was this term rounded.
 2. **The Dispatch Room line — 16 / 16 / 48 — is on the panel but not in our `f22`** (P424). It is constant on both dolls
    measured and the client supplies it itself (`DispatchHandler` answers `CS_GetDispatchInfo` with an empty list and
    `StageHandler` has no dispatch term, per the operator's exclusion). The gap is `× 1.05` ≈ **17 / 17 / 50** on every

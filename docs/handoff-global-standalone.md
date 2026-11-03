@@ -137,6 +137,12 @@ the rest exact); **constants left unchanged**.
 **Consequence:** measuring tiers 500/700/800 would **not** make the model exact — the residual is per-doll, not
 per-tier. That work is now optional rather than "the last gap".
 
+**Latest (P426) — THE LADDER CAME BACK 11 FOR 11.** A prediction table written *before* the data (P425) was checked
+against eleven in-game cards: Faye `1043` at levels 25 / 30 / 35 / 40 / 45 / 50 / 55 / 60 **and all three expansion
+steps**. **33 of 33 figures exact, zero residual.** That confirms levels 21–29 and 31–59, and — for the first time — the
+class-3 (`+34/+53/+17`), class-4 (`+40/+63/+21`) and class-5 (`+46/+73/+24`) grant rows **individually**, not merely as a
+cumulative sum through a level-60 doll. Levels 1–60 are now closed end to end.
+
 **Latest (P423) — NEURAL EXPANSION IS THE MISSING TERM; THE FITTED CONSTANTS ARE GONE.** The operator named it: expanding
 a doll raises its level cap **and** grants a flat stat block. Source chain, all from the shipped tables —
 `GunData.f35` (class group) → `GunClassData[group][class].PropertyId` → `PropertyData[f2 Pow, f3 MaxHp, f5 Armor]` —
