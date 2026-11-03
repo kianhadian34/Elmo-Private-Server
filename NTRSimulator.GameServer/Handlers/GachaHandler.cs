@@ -579,7 +579,7 @@ namespace NTRSimulator.GameServer.Handlers
 
             // A doll drawn mid-session brings her Affinity Key with her, and the belt only refreshes when this list is
             // pushed — the client asks for it once per connection (11137). Same class of bug as the stale roster.
-            SC_PublicTalentSkillItems keyList = PublicTalentHandler.Build(inventoryService, tableService, uid);
+            SC_PublicTalentSkillItems keyList = PublicTalentHandler.Build(inventoryService, tableService, uid, db);
 
             SC_GunWeapons weaponsMsg = new SC_GunWeapons();
             foreach (WeaponEntity weapon in inventoryService.GetPlayerInventory<WeaponEntity>(uid))

@@ -988,7 +988,7 @@ namespace NTRSimulator.GameServer.Handlers
         {
             if (connection.Account is null) return;
 
-            connection.Send(PublicTalentHandler.Build(inventoryService, tableService, connection.Account.Uid));
+            connection.Send(PublicTalentHandler.Build(inventoryService, tableService, connection.Account.Uid, db));
         }
 
         private void PushRoster(Connection connection)
@@ -1264,9 +1264,9 @@ namespace NTRSimulator.GameServer.Handlers
                     StcId = keyId,
                     GunId = request.GunId,
 
-                    // P413: this was hard-coded to 0, so every move told the client the key had never been evolved
-                    // and the panel repainted at default even though the word was stored. Report the real one.
-                    Locked = TalentKeyClaims.StateOn(gun, request.PublicTalentSkillItemUid),
+                    // P413/P414: report the key's real evolution, which lives in the account store — this was
+                    // hard-coded to 0, so every move told the client the key had never been evolved.
+                    Locked = PublicTalentKeyStore.Get(db, connection.Account!.Uid, keyId),
                 },
             };
 

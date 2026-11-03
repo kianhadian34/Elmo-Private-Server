@@ -38,6 +38,8 @@ namespace NTRSimulator.Database.Core
 
         public DbSet<StageRecordEntity> StageRecords => Set<StageRecordEntity>();
 
+        public DbSet<PublicTalentKeyEntity> PublicTalentKeys => Set<PublicTalentKeyEntity>();
+
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             // One progress row per account per banner; the shadow FK from the Account navigation is
@@ -46,6 +48,14 @@ namespace NTRSimulator.Database.Core
             {
                 e.HasIndex("AccountUid", nameof(GachaProgressEntity.GachaId)).IsUnique();
                 e.Property(p => p.Id).ValueGeneratedOnAdd();
+            });
+
+            // One evolution row per key per account: the key is an inventory item, so its state is account-scoped.
+            modelBuilder.Entity<PublicTalentKeyEntity>(e =>
+            {
+                e.HasIndex("AccountUid", nameof(PublicTalentKeyEntity.KeyId)).IsUnique();
+                e.Property(p => p.Id).ValueGeneratedOnAdd();
+                e.Property(p => p.State).HasColumnType("numeric(20,0)");
             });
 
             modelBuilder.Entity<GunEntity>(e =>

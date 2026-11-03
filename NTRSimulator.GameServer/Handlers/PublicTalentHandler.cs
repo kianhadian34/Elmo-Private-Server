@@ -36,16 +36,14 @@ namespace NTRSimulator.GameServer.Handlers
             // stored on the doll that evolved it used to render as "Unknown". Merges silently and saves once.
             List<GunEntity> roster = inventoryService.GetPlayerInventory<GunEntity>(connection.Account.Uid).ToList();
 
-            if (TalentKeyClaims.HealInstalledKeyStates(roster))
+            // P414: key evolution is ACCOUNT-scoped now. Carry anything still sitting on the dolls across once.
+            if (PublicTalentKeyStore.ImportFromGuns(db, connection.Account.Uid, roster))
             {
-                db.SaveChanges();
-
                 Serilog.Log.Information(
-                    "PublicTalentSkillItems: healed {Count} key state(s) onto the dolls they are installed on",
-                    roster.Count);
+                    "PublicTalentSkillItems: imported key evolution from doll records into the account store");
             }
 
-            SC_PublicTalentSkillItems reply = Build(inventoryService, tableService, connection.Account.Uid);
+            SC_PublicTalentSkillItems reply = Build(inventoryService, tableService, connection.Account.Uid, db);
 
             Serilog.Log.Information(
                 "PublicTalentSkillItems: uid {Uid} -> {Count} item(s) across {Dolls} doll(s)",
@@ -62,9 +60,23 @@ namespace NTRSimulator.GameServer.Handlers
         /// Builds the account key list. Also sent directly after an install or uninstall so the picker and the store
         /// room stop showing a key as bound to a doll the moment it leaves the ring.
         /// </summary>
-        public static SC_PublicTalentSkillItems Build(IInventoryService inventoryService, ITableService tableService, uint accountUid)
+        public static SC_PublicTalentSkillItems Build(
+            IInventoryService inventoryService,
+            ITableService tableService,
+            uint accountUid,
+            NTRSimulatorDbContext? db = null)
         {
             SC_PublicTalentSkillItems reply = new();
+
+            // Key evolution is account-scoped — the key is an inventory item, not a doll's property. Falls back to the
+            // per-doll dictionary only for callers with no database handle.
+            Dictionary<uint, ulong>? accountStates = db is null
+                ? null
+                : PublicTalentKeyStore.Load(db, accountUid);
+
+            ulong StateOf(ulong instanceId) => accountStates is null
+                ? 0
+                : accountStates.GetValueOrDefault(PublicTalentKeyStore.KeyIdOf(instanceId));
 
             // Account-wide: one entry per key id, and an INSTALLED entry always wins over the "merely owned" copy of
             // the same key. Common keys are universal, so the same id can be owned by one doll and installed on
@@ -99,7 +111,7 @@ namespace NTRSimulator.GameServer.Handlers
                     if (installed == 0) continue;
 
                     ulong id = slot < gun.PublicTalentSkillItemsUid.Length ? gun.PublicTalentSkillItemsUid[slot] : 0;
-                    Add(installed, id, gun.GunId, TalentKeyClaims.StateAcross(dolls, id));
+                    Add(installed, id, gun.GunId, StateOf(id));
                 }
 
             }
@@ -116,7 +128,7 @@ namespace NTRSimulator.GameServer.Handlers
                 if (TalentKeyClaims.CommonKey(tableService, gun.GunId) is uint commonKey)
                 {
                     ulong instanceId = TalentKeyClaims.InstanceId(gun.GunId, commonKey, 0xB000000000000000UL);
-                    Add(commonKey, instanceId, 0, TalentKeyClaims.StateAcross(dolls, instanceId));
+                    Add(commonKey, instanceId, 0, StateOf(instanceId));
                 }
             }
 
@@ -191,28 +203,15 @@ namespace NTRSimulator.GameServer.Handlers
                 return;
             }
 
-            // A JSON-mapped dictionary must be REASSIGNED, not mutated, or EF writes no UPDATE.
-            //
-            // P410: the state is stored under the DOLL-INDEPENDENT id, not `instanceId`. The wire id embeds the doll
-            // that holds the key, so writing it there stranded the evolution on that doll: moving the key to another
-            // doll minted a new id and the panel showed the key at default.
-            ulong stateId = TalentKeyClaims.StateId(instanceId);
+            // P414: the key is an INVENTORY ITEM, so its evolution is written to the account store — not to a doll.
+            // Writing it to whichever doll the request happened to name is what stranded the word on the minting doll.
+            PublicTalentKeyStore.Set(db, uid, keyId, request.Locked);
 
-            Dictionary<ulong, ulong> states = new(gun.KeyStates)
-            {
-                [stateId] = request.Locked,
-            };
+            // Drop anything the old per-doll storage left behind so it cannot shadow the account value.
+            bool strayed = false;
 
-            // Drop any pre-fix doll-scoped copy so it cannot shadow the canonical value later.
-            states.Remove(instanceId);
-
-            gun.KeyStates = states;
-
-            // Clear this key from every other doll so a stale partial word cannot shadow it on a later move.
             foreach (GunEntity other in roster)
             {
-                if (ReferenceEquals(other, gun)) continue;
-
                 List<ulong> stale = other.KeyStates
                     .Where(entry => (entry.Key & 0xFFFFFUL) == ((ulong)keyId & 0xFFFFFUL)
                                     || entry.Key == instanceId
@@ -226,9 +225,10 @@ namespace NTRSimulator.GameServer.Handlers
                 foreach (ulong id in stale) trimmed.Remove(id);
 
                 other.KeyStates = trimmed;
+                strayed = true;
             }
 
-            db.SaveChanges();
+            if (strayed) db.SaveChanges();
 
             Serilog.Log.Information(
                 "PublicTalentItemLevelUp: key {Key} doll {Doll} type {Type} index {Index} level {Level} -> locked {Locked}",

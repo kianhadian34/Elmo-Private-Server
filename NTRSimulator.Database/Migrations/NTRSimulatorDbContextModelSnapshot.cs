@@ -381,6 +381,31 @@ namespace NTRSimulator.Database.Migrations
                     b.ToTable("Items");
                 });
 
+            modelBuilder.Entity("NTRSimulator.Database.Entities.PublicTalentKeyEntity", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<long>("AccountUid")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("KeyId")
+                        .HasColumnType("bigint");
+
+                    b.Property<decimal>("State")
+                        .HasColumnType("numeric(20,0)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AccountUid", "KeyId")
+                        .IsUnique();
+
+                    b.ToTable("PublicTalentKeys");
+                });
+
             modelBuilder.Entity("NTRSimulator.Database.Entities.StageRecordEntity", b =>
                 {
                     b.Property<long>("Id")
@@ -646,6 +671,17 @@ namespace NTRSimulator.Database.Migrations
                 {
                     b.HasOne("NTRSimulator.Database.Entities.AccountEntity", "Account")
                         .WithMany("Items")
+                        .HasForeignKey("AccountUid")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Account");
+                });
+
+            modelBuilder.Entity("NTRSimulator.Database.Entities.PublicTalentKeyEntity", b =>
+                {
+                    b.HasOne("NTRSimulator.Database.Entities.AccountEntity", "Account")
+                        .WithMany()
                         .HasForeignKey("AccountUid")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();

@@ -42,7 +42,16 @@ deploys her must carry `42 12 08 99 ff f6 fc 83 80 80 80 b0 01 10 99 ff 36 18 f9
 because an attachment slot needs per-instance values no table carries. Detail: audit P381;
 [`Combat-and-deployment.md`](Combat-and-deployment.md) §4.1.
 
-**Latest (P413) — THE ACTUAL BUG: the move reply hard-coded `Locked = 0`.** `HandleGunPublicTalentSkillItemBelong2`
+**Latest (P414) — THE ARCHITECTURAL FIX, identified by the operator: a key is an INVENTORY item, so its evolution
+belongs to the ACCOUNT, not the doll.** `GunEntity.KeyStates` stored an inventory item's state on a doll — the doll is a
+*location*, not an owner — and every bug in P410–P413 was compensation for that placement. New table
+**`PublicTalentKeys`** (`KeyId`, `State numeric(20,0)`, `AccountUid`, **unique on `(AccountUid, KeyId)`**), migration
+`20261103090702_AddPublicTalentKeyState` (applied at startup), and `PublicTalentKeyStore` with `Load`/`Get`/`Set` plus
+`ImportFromGuns`, which copies leftovers out of the doll dictionaries once, richest word per key. Level-up, `Build`, the
+`Belong2` reply and `KeyPercentBonuses` all read/write the account row. **One key, one evolution — enforced by a database
+constraint, not by id arithmetic.**
+
+**Latest (P413) — the move reply hard-coded `Locked = 0`.** `HandleGunPublicTalentSkillItemBelong2`
 (`GunHandler.cs:1220`) **does exist** and performs the move correctly — P412's "no handler" claim came from a grep piped
 through `head -6` that truncated the handler off the list; compiling caught the duplicate (`CS0111`). The real defect is
 one literal in the reply: `Public1 = { …, Locked = 0 }`, so every move told the client the key had never been evolved and

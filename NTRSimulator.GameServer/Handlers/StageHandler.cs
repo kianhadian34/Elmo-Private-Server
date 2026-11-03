@@ -17,7 +17,7 @@ using System.Threading.Tasks;
 
 namespace NTRSimulator.GameServer.Handlers
 {
-    public sealed class StageHandler(IInventoryService inventoryService, ITableService tableService, IStageRecordService stageRecordService) : StageHandlerBase
+    public sealed class StageHandler(IInventoryService inventoryService, ITableService tableService, IStageRecordService stageRecordService, NTRSimulator.Database.Core.NTRSimulatorDbContext db) : StageHandlerBase
     {
         /// <summary>The battle issued at <c>CS_StageStart</c>, echoed back when the client commits a lineup.</summary>
         private sealed record PendingBattle(uint StageId, long Id, long Seed);
@@ -317,7 +317,7 @@ namespace NTRSimulator.GameServer.Handlers
 
             List<byte[]> entries = [];
             Dictionary<int, ulong> finalValues = [];
-            Dictionary<int, ulong> keyBonuses = KeyPercentBonuses(gun);
+            Dictionary<int, ulong> keyBonuses = KeyPercentBonuses(uid, gun);
 
             // P392: every contribution is multiplied by the percentage total before it is added — the panel's
             // helix line reads 252.08 for six nodes whose table flats sum to 131, because the percentage from the
@@ -487,7 +487,7 @@ namespace NTRSimulator.GameServer.Handlers
         /// of the other 122 ids, but this map only carries those five plus the flat stats from `PropertyData`.
         /// </para>
         /// </remarks>
-        private static Dictionary<int, ulong> KeyPercentBonuses(GunEntity gun)
+        private Dictionary<int, ulong> KeyPercentBonuses(uint uid, GunEntity gun)
         {
             Dictionary<int, ulong> bonuses = [];
 
@@ -499,8 +499,8 @@ namespace NTRSimulator.GameServer.Handlers
                 ulong keyUid = gun.PublicTalentSkillItemsUid[slot];
                 if (keyUid == 0) continue;
 
-                // P412: state is keyed by key id, so it survives the key being moved between dolls.
-                ulong state = TalentKeyClaims.StateOn(gun, keyUid);
+                // P414: the key's evolution is an account-level property of an inventory item, not the doll's.
+                ulong state = PublicTalentKeyStore.Get(db, uid, PublicTalentKeyStore.KeyIdOf(keyUid));
                 if (state == 0) continue;
 
                 for (int row = 0; row < 3; row++)
