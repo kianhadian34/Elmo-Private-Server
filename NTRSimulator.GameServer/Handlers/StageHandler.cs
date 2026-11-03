@@ -345,6 +345,15 @@ namespace NTRSimulator.GameServer.Handlers
             // row). Soppo's weapon gives +15 %, which is why her Attack Boost reads 20 % and not 5 %.
             (ulong Attack, ulong PowPercent) weapon = WeaponContribution(uid, gunId);
 
+            // P433: the refitting room's own `View Details` breakdown names two sources this map never had.
+            // **Dispatch Room** is a per-doll constant the panel prints as 16 attack / 48 HP / 16 defence, and with it
+            // the Health and Defence totals reconcile exactly (2646 and 928.20). **Weapon Attachment** is the sum of
+            // every worn attachment's base-roll words — attr 1/2/4 — each scaled by its own calibration multiplier
+            // (`suit`, one 16-bit word per roll word, tenths of a percent). For the operator's four mods that is
+            // 4 x 24 x 2.0 = 192 attack, which is the flat part of the panel's 242.54 line; the remaining ~50 is a
+            // set/boost effect that is still unidentified and is recorded as open in P433, not guessed here.
+            (ulong Pow, ulong MaxHp, ulong Armor) attachment = AttachmentFlats(uid, gun);
+
             Dictionary<int, ulong> percents = [];
             foreach (int attributeId in PercentAttributes)
             {
@@ -381,9 +390,12 @@ namespace NTRSimulator.GameServer.Handlers
 
                     scaled += attributeId switch
                     {
-                        1 => expansion.Pow + weapon.Attack + helix.Pow + love.Pow + pattern.Pow,
-                        2 => expansion.MaxHp + helix.MaxHp + love.MaxHp + pattern.MaxHp,
-                        4 => expansion.Armor + helix.Armor + love.Armor + pattern.Armor,
+                        1 => expansion.Pow + weapon.Attack + helix.Pow + love.Pow + pattern.Pow
+                             + DispatchFlats.Pow + attachment.Pow,
+                        2 => expansion.MaxHp + helix.MaxHp + love.MaxHp + pattern.MaxHp
+                             + DispatchFlats.MaxHp + attachment.MaxHp,
+                        4 => expansion.Armor + helix.Armor + love.Armor + pattern.Armor
+                             + DispatchFlats.Armor + attachment.Armor,
                         _ => 0UL,
                     };
 
@@ -424,11 +436,11 @@ namespace NTRSimulator.GameServer.Handlers
             // inferred from the handler's arithmetic. This is what settled the P398 gap.
             Log.Information(
                 "StatMap uid={Uid} gun={GunId} L{Level}: ATK={Atk} HP={Hp} DEF={Def} %ATK={PAtk} %HP={PHp} %DEF={PDef} " +
-                "helix={HPow} love={LPow} pattern={PPow} weapon={Weapon} map=[{Map}]",
+                "helix={HPow} love={LPow} pattern={PPow} weapon={Weapon} attach={APow} dispatch={DPow} map=[{Map}]",
                 uid, gunId, gun.Level,
                 finalValues.GetValueOrDefault(1), finalValues.GetValueOrDefault(2), finalValues.GetValueOrDefault(4),
                 finalValues.GetValueOrDefault(29), finalValues.GetValueOrDefault(30), finalValues.GetValueOrDefault(33),
-                helix.Pow, love.Pow, pattern.Pow, weapon.Attack,
+                helix.Pow, love.Pow, pattern.Pow, weapon.Attack, attachment.Pow, DispatchFlats.Pow,
                 string.Join(" ", finalValues.OrderBy(pair => pair.Key).Select(pair => $"{pair.Key}:{pair.Value}")));
 
             return (Concat(entries.ToArray()), finalValues);
@@ -782,6 +794,81 @@ namespace NTRSimulator.GameServer.Handlers
             {
                 Serilog.Log.Warning(ex, "WeaponContribution: could not resolve weapon attack for doll {Doll}", gunId);
                 return (0, 0);
+            }
+        }
+
+        /// <summary>
+        /// The Dispatch Room's flat contribution, as the refitting room's own `View Details` panel prints it:
+        /// **16 attack · 48 health · 16 defence** on every doll measured, independent of level, gear or the room's
+        /// state — the same 16/16/48 triple the combat record has been noted as omitting since P424. Adding it makes
+        /// the panel's Health (2646) and Defence (928.20) totals reconcile to the decimal (P433).
+        /// </summary>
+        private static readonly (ulong Pow, ulong MaxHp, ulong Armor) DispatchFlats = (16, 48, 16);
+
+        /// <summary>
+        /// The worn attachments' flat contribution — the `Weapon Attachment` line of the refitting room's panel.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// Each attachment's `locked` value (the DB column called `Uid`) is four `uint16` words of
+        /// `attr &lt;&lt; 8 | value`, and its `suit` (the DB column `Field7`) carries one calibration multiplier per word,
+        /// in the **same slot**, in tenths of a percent. So the effective contribution of word *i* is
+        /// `value × suit[i] / 1000`, and only the three level-scaled attribute ids matter here: `1` Pow, `2` MaxHp,
+        /// `4` ShieldArmor. Every other attribute (crit, boost, ...) is a percentage or display stat and does not
+        /// belong in the flat total.
+        /// </para>
+        /// <para>
+        /// Measured against the operator's four attachments (all four at suit `2000`, attack roll `24`): `4 × 24 × 2.0
+        /// = 192`, which is the flat part of the panel's `242.54` line. **The remaining ~50 is not modelled** — it is a
+        /// set/boost effect (three of those four mods are set `531`, one is `541`) and P433 records it as the open item
+        /// rather than inventing a coefficient for it.
+        /// </para>
+        /// </remarks>
+        private (ulong Pow, ulong MaxHp, ulong Armor) AttachmentFlats(uint uid, GunEntity gun)
+        {
+            try
+            {
+                WeaponEntity? weapon = inventoryService.GetPlayerInventory<WeaponEntity>(uid)
+                    .FirstOrDefault(candidate => candidate.GunId == gun.GunId);
+                if (weapon?.EquippedModIds is not { Length: > 0 } equipped) return (0, 0, 0);
+
+                Dictionary<uint, WeaponModEntity> owned = inventoryService
+                    .GetPlayerInventory<WeaponModEntity>(uid)
+                    .ToDictionary(mod => mod.Id);
+
+                ulong pow = 0, maxHp = 0, armor = 0;
+
+                foreach (uint modId in equipped)
+                {
+                    if (modId == 0 || !owned.TryGetValue(modId, out WeaponModEntity? mod)) continue;
+
+                    for (int index = 0; index < 4; index++)
+                    {
+                        ushort word = (ushort)((mod.Uid >> (16 * index)) & 0xFFFF);
+                        if (word == 0) continue;
+
+                        int attributeId = word >> 8;
+                        if (attributeId is not (1 or 2 or 4)) continue;
+
+                        ulong value = (ulong)(word & 0xFF);
+                        ushort multiplier = (ushort)((mod.Field7 >> (16 * index)) & 0xFFFF);
+                        if (multiplier > 0) value = (ulong)Math.Ceiling(value * multiplier / 1000.0);
+
+                        switch (attributeId)
+                        {
+                            case 1: pow += value; break;
+                            case 2: maxHp += value; break;
+                            case 4: armor += value; break;
+                        }
+                    }
+                }
+
+                return (pow, maxHp, armor);
+            }
+            catch (Exception ex)
+            {
+                Serilog.Log.Warning(ex, "AttachmentFlats: could not resolve worn attachments for doll {Doll}", gun.GunId);
+                return (0, 0, 0);
             }
         }
 
