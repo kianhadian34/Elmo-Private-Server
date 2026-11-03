@@ -448,7 +448,12 @@ carry `ccc = 7` overall.
    also why ATK looked like it grew at a different rate per doll. Instrument: Faye's class-2 preview (`181→208`,
    `426→469`, `140→154`) is the client's own retail formula, and `10003301 = (27, 43, 14)` is the only class-2 row in
    all 68 groups that matches. `base = ceil(level-1 stat × curve(level)/1000 + Σ grants)`.
-2. **Dispatch is excluded by the operator's instruction** — not implemented in this server, so it must not contribute.
+2. **The Dispatch Room line — 16 / 16 / 48 — is on the panel but not in our `f22`** (P424). It is constant on both dolls
+   measured and the client supplies it itself (`DispatchHandler` answers `CS_GetDispatchInfo` with an empty list and
+   `StageHandler` has no dispatch term, per the operator's exclusion). The gap is `× 1.05` ≈ **17 / 17 / 50** on every
+   doll's card versus her room. **Operator decision required:** add the constant to the flats so card and room agree, or
+   keep the map honest to "dispatch is not implemented" and accept the card reading low. Two dolls is also thin evidence
+   that the value is universal — a third panel at a different account state would confirm it is a flat baseline.
 3. **`f6` — six fixed-key slots — sent empty.** Retail's ids there are `985302 / 985101 / 995101` (a 98xxxx/99xxxx
    family); our fixed keys are 92xxxx (`Phaetusa 1060 → 921060`). The id space does not match, and `f6` sits in the camp
    record beside `f3`, where one wrong byte emptied the battlefield (P380). Needs a capture tying an equipped fixed key
