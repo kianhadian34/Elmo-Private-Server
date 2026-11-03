@@ -99,7 +99,7 @@ namespace NTRSimulator.GameServer.Handlers
                     if (installed == 0) continue;
 
                     ulong id = slot < gun.PublicTalentSkillItemsUid.Length ? gun.PublicTalentSkillItemsUid[slot] : 0;
-                    Add(installed, id, gun.GunId, State(gun, id));
+                    Add(installed, id, gun.GunId, TalentKeyClaims.StateAcross(dolls, id));
                 }
 
             }
@@ -116,7 +116,7 @@ namespace NTRSimulator.GameServer.Handlers
                 if (TalentKeyClaims.CommonKey(tableService, gun.GunId) is uint commonKey)
                 {
                     ulong instanceId = TalentKeyClaims.InstanceId(gun.GunId, commonKey, 0xB000000000000000UL);
-                    Add(commonKey, instanceId, 0, State(gun, instanceId));
+                    Add(commonKey, instanceId, 0, TalentKeyClaims.StateAcross(dolls, instanceId));
                 }
             }
 
@@ -150,19 +150,7 @@ namespace NTRSimulator.GameServer.Handlers
         }
 
         /// <summary>The opaque evolution word stored for a key instance, 0 when it has never been evolved.</summary>
-        private static ulong State(GunEntity gun, ulong instanceId)
-        {
-            if (instanceId == 0) return 0;
-
-            // The canonical id is doll-independent, so a key keeps its evolution when the player moves it.
-            if (gun.KeyStates.TryGetValue(TalentKeyClaims.StateId(instanceId), out ulong canonical) && canonical != 0)
-            {
-                return canonical;
-            }
-
-            // Pre-fix saves kept the state under the doll-scoped id; still read it so nothing is lost.
-            return gun.KeyStates.TryGetValue(instanceId, out ulong legacy) ? legacy : 0;
-        }
+        private static ulong State(GunEntity gun, ulong instanceId) => TalentKeyClaims.StateOn(gun, instanceId);
 
         /// <summary>
         /// Universal-key evolution — `CS_PublicTalentItemLevelUp` (11191) → 11192.
@@ -184,10 +172,15 @@ namespace NTRSimulator.GameServer.Handlers
 
             uint uid = connection.Account.Uid;
             ulong instanceId = request.Id;
+            uint keyId = (uint)(instanceId & 0xFFFFFUL);
             uint gunId = (uint)((instanceId >> 20) & 0xFFFFFFFFUL);
 
-            GunEntity? gun = db.Guns.FirstOrDefault(candidate =>
-                candidate.GunId == gunId && candidate.Account.Uid == uid);
+            // P412: route by the doll that actually HOLDS the key, not by the doll its wire id names. The client keeps
+            // sending the minting doll's id after the key moves, which is how Groza accumulated a partial evolution
+            // word while the key sat in Soppo's ring.
+            List<GunEntity> roster = db.Guns.Where(candidate => candidate.Account.Uid == uid).ToList();
+
+            GunEntity? gun = TalentKeyClaims.ResolveHolder(roster, instanceId, keyId, gunId);
 
             if (gun is null || instanceId == 0)
             {
@@ -214,6 +207,27 @@ namespace NTRSimulator.GameServer.Handlers
             states.Remove(instanceId);
 
             gun.KeyStates = states;
+
+            // Clear this key from every other doll so a stale partial word cannot shadow it on a later move.
+            foreach (GunEntity other in roster)
+            {
+                if (ReferenceEquals(other, gun)) continue;
+
+                List<ulong> stale = other.KeyStates
+                    .Where(entry => (entry.Key & 0xFFFFFUL) == ((ulong)keyId & 0xFFFFFUL)
+                                    || entry.Key == instanceId
+                                    || (entry.Key & ~((ulong)0xFFFFFFFF << 20)) == (instanceId & ~((ulong)0xFFFFFFFF << 20)))
+                    .Select(entry => entry.Key)
+                    .ToList();
+
+                if (stale.Count == 0) continue;
+
+                Dictionary<ulong, ulong> trimmed = new(other.KeyStates);
+                foreach (ulong id in stale) trimmed.Remove(id);
+
+                other.KeyStates = trimmed;
+            }
+
             db.SaveChanges();
 
             Serilog.Log.Information(

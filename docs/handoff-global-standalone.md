@@ -42,6 +42,17 @@ deploys her must carry `42 12 08 99 ff f6 fc 83 80 80 80 b0 01 10 99 ff 36 18 f9
 because an attachment slot needs per-instance values no table carries. Detail: audit P381;
 [`Combat-and-deployment.md`](Combat-and-deployment.md) §4.1.
 
+**Latest (P412) — BUG FIX third pass: the uid names the MINTING doll, not the holder.** The DB showed the *same* key id
+with *different* values on two dolls — Groza `{…: 7690}` (partial, attr 30 only) and Soppo `{…: 9939041525258}` (full).
+`12682136551742619545` = `0xB00000003F9DBF99` decodes to **gunId 1017 / keyId 901017** *always*, because 901017 is Groza's
+own Common Key and the client re-sends that id wherever the key is installed. Level-ups routed to Groza while the panel
+read Soppo, and each "Evolve" restarted from zero.
+
+Fix: state keyed by **key id alone**; `ResolveHolder` routes a level-up to the doll that actually holds the key;
+`StateAcross` returns the **richest** word for that key anywhere on the account (used by `Build` for both installed and
+owned entries) so the damaged save displays correctly with **no migration**; level-up trims stale copies. `StateOn`
+keeps the P410/P411 shapes as fallbacks.
+
 **Latest (P411) — BUG FIX second pass.** P410 didn't fix an already-broken save, and its migration had an id bug. The DB
 after the repro showed the key installed on **Soppo (1076)** while the evolution sat on **Groza (1017)**.
 `TransferState` searched for the legacy id with the high half **zeroed** (`0x000000003F9DBF99`) while the save carries

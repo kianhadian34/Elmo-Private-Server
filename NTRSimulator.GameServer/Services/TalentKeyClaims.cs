@@ -224,22 +224,18 @@ namespace NTRSimulator.GameServer.Services
             high | ((ulong)gunId << 20) | (keyId & 0xFFFFFUL);
 
         /// <summary>
-        /// The doll-independent identity of a key instance, used to store its evolution state.
+        /// The id a key's evolution is stored under: the <b>key id alone</b>.
         /// </summary>
         /// <remarks>
         /// <para>
-        /// A key's wire instance id embeds the doll that holds it (<see cref="InstanceId"/>), because that id is what
-        /// routes a level-up request back to a gun. But the key itself is an account-level item — the player moves it
-        /// between dolls — so its <b>evolution must not live under the doll-scoped id</b>. Storing it there is the bug
-        /// this replaces: evolving a key on doll A then installing it on doll B minted a fresh id, and the state read
-        /// back as zero, resetting the key to default.
-        /// </para>
-        /// <para>
-        /// Clearing bits 20-51 removes the doll id and leaves <c>high | keyId</c>, which is stable across dolls. The
-        /// high half (0xB0.. Common, 0xB1.. Expansion) keeps the two families apart.
+        /// Neither the doll nor the full wire id can key this. The wire id embeds the doll that <b>minted</b> the key,
+        /// and the client keeps sending that id after the key is installed on a different doll — so routing by it put
+        /// the evolution on the minting doll (Groza accumulated a partial word while the key sat on Soppo). The key id
+        /// itself never changes, is unique across the Common (901xxx) and Affinity (911xxx) families, and is exactly
+        /// what the panel is asking about.
         /// </para>
         /// </remarks>
-        public static ulong StateId(ulong instanceId) => instanceId & ~((ulong)0xFFFFFFFFUL << 20);
+        public static ulong StateId(ulong instanceId) => instanceId & 0xFFFFFUL;
 
         /// <summary>
         /// The wire instance id a key's stored state should be read from and written to.
@@ -265,36 +261,57 @@ namespace NTRSimulator.GameServer.Services
 
             if (target.KeyStates.TryGetValue(stateId, out ulong present) && present != 0) return false;
 
-            ulong high = instanceId & ~(((ulong)0xFFFFFFFF << 20) | 0xFFFFFUL);
             ulong dollMask = (ulong)0xFFFFFFFF << 20;
 
             foreach (GunEntity gun in guns)
             {
                 if (ReferenceEquals(gun, target)) continue;
 
-                foreach (KeyValuePair<ulong, ulong> entry in gun.KeyStates.ToList())
+                // Prefer the richest value: a stale partial word on another doll must not win over the real one.
+                KeyValuePair<ulong, ulong>? best = null;
+
+                foreach (KeyValuePair<ulong, ulong> entry in gun.KeyStates)
                 {
                     if (entry.Value == 0) continue;
 
-                    // Either already canonical, or a doll-scoped id for the SAME key in the same family — which is
-                    // how every save written before the canonical id existed is stored, whatever doll evolved it.
-                    bool canonical = (entry.Key & ~dollMask) == stateId;
-                    bool legacy = (entry.Key & 0xFFFFFUL) == ((ulong)keyId & 0xFFFFFUL)
-                                  && (entry.Key & high) == high;
+                    bool sameKey = (entry.Key & 0xFFFFFUL) == ((ulong)keyId & 0xFFFFFUL)
+                                   || (entry.Key & ~dollMask) == (instanceId & ~dollMask)
+                                   || entry.Key == instanceId;
 
-                    if (!canonical && !legacy) continue;
+                    if (!sameKey) continue;
 
-                    target.KeyStates = new Dictionary<ulong, ulong>(target.KeyStates) { [stateId] = entry.Value };
-
-                    Dictionary<ulong, ulong> cleared = new(gun.KeyStates);
-                    cleared.Remove(entry.Key);
-
-                    gun.KeyStates = cleared;
-                    return true;
+                    if (best is null || entry.Value > best.Value.Value) best = entry;
                 }
+
+                if (best is not { } found) continue;
+
+                target.KeyStates = new Dictionary<ulong, ulong>(target.KeyStates) { [stateId] = found.Value };
+
+                Dictionary<ulong, ulong> cleared = new(gun.KeyStates);
+                cleared.Remove(found.Key);
+
+                gun.KeyStates = cleared;
+                return true;
             }
 
             return false;
+        }
+
+        /// <summary>
+        /// The doll a key is actually installed on, which is not always the doll its wire id names.
+        /// </summary>
+        /// <remarks>
+        /// The wire id embeds whichever doll minted the key and the client keeps sending it after the key moves, so
+        /// decoding the doll out of it routes level-ups to the wrong record. Look for the key in a ring slot first and
+        /// only fall back to the decoded id.
+        /// </remarks>
+        public static GunEntity? ResolveHolder(List<GunEntity> guns, ulong instanceId, uint keyId, uint fallbackGunId)
+        {
+            GunEntity? holder = guns.FirstOrDefault(gun =>
+                gun.PublicTalentSkillItems.Contains(keyId) &&
+                (gun.PublicTalentSkillItemsUid.Contains(instanceId) || StateOn(gun, instanceId) != 0));
+
+            return holder ?? guns.FirstOrDefault(gun => gun.GunId == fallbackGunId);
         }
 
         /// <summary>
@@ -333,10 +350,37 @@ namespace NTRSimulator.GameServer.Services
         {
             if (instanceId == 0) return 0;
 
-            if (gun.KeyStates.TryGetValue(StateId(instanceId), out ulong canonical) && canonical != 0) return canonical;
-            if (gun.KeyStates.TryGetValue(instanceId, out ulong exact) && exact != 0) return exact;
+            // Keyed by key id — stable no matter which doll holds the key or minted its wire id.
+            if (gun.KeyStates.TryGetValue(StateId(instanceId), out ulong byKey) && byKey != 0) return byKey;
 
-            return 0;
+            // Older shapes: doll-independent id, then the raw doll-scoped id.
+            if (gun.KeyStates.TryGetValue(instanceId & ~((ulong)0xFFFFFFFF << 20), out ulong canonical) && canonical != 0)
+            {
+                return canonical;
+            }
+
+            return gun.KeyStates.TryGetValue(instanceId, out ulong exact) ? exact : 0;
+        }
+
+        /// <summary>
+        /// The richest evolution word recorded for a key anywhere on the account.
+        /// </summary>
+        /// <remarks>
+        /// One key has one evolution, but the store is per doll, so a save can end up holding several copies for the
+        /// same key — typically a full word on the doll that last evolved it and a stale partial on another. Taking the
+        /// richest makes the panel correct no matter which copy is where, and the level-up path trims the rest.
+        /// </remarks>
+        public static ulong StateAcross(List<GunEntity> guns, ulong instanceId)
+        {
+            ulong best = 0;
+
+            foreach (GunEntity gun in guns)
+            {
+                ulong local = StateOn(gun, instanceId);
+                if (local > best) best = local;
+            }
+
+            return best;
         }
 
         private static bool KeyExists(ITableService tables, uint keyId, uint keyType) =>

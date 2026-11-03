@@ -499,13 +499,9 @@ namespace NTRSimulator.GameServer.Handlers
                 ulong keyUid = gun.PublicTalentSkillItemsUid[slot];
                 if (keyUid == 0) continue;
 
-                // P410: the state now lives under the doll-independent id so a key keeps its upgrades when moved.
-                // Fall back to the wire id for saves written before that change.
-                if (!gun.KeyStates.TryGetValue(TalentKeyClaims.StateId(keyUid), out ulong state) &&
-                    !gun.KeyStates.TryGetValue(keyUid, out state))
-                {
-                    continue;
-                }
+                // P412: state is keyed by key id, so it survives the key being moved between dolls.
+                ulong state = TalentKeyClaims.StateOn(gun, keyUid);
+                if (state == 0) continue;
 
                 for (int row = 0; row < 3; row++)
                 {
