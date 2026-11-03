@@ -835,8 +835,14 @@ namespace NTRSimulator.GameServer.Handlers
                 LenDelim(11, Concat(
                     VarintField(1, DollScore),
                     VarintField(2, weaponDefinition),
-                    VarintField(3, 1),
-                    VarintField(6, 1),
+                    // P432: f11.f3 was a hardcoded 1. Retail's 11 captured units all read 1 there, but every one of those
+                    // captures came from an account whose weapons were unlevelled, so "1" was never a measurement of the
+                    // role. The operator's own pair is the discriminator: the room shows Faye's weapon at 60 (that is
+                    // `GunWeaponLite.Level` from the roster) while the battle card showed 1, and this record is the only
+                    // thing the card reads for the weapon. So f3 = the weapon's level and f6 = its break/refine count,
+                    // both taken from the save row. One build answers it.
+                    VarintField(3, (ulong)Math.Max(weapon?.Level ?? 1, 1)),
+                    VarintField(6, (ulong)Math.Max(weapon?.BreakTimes ?? 1, 1)),
                     LenDelim(8, []), LenDelim(8, []), LenDelim(8, []), LenDelim(8, []))));
 
             // P417: the helix activation mask, packed repeated uint32 — retail sends `ff 7f` (16383) for a doll with a
