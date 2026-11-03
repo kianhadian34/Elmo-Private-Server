@@ -439,13 +439,17 @@ carry `ccc = 7` overall.
 
 **Still open:**
 
-1. **Every doll below level 60 has inflated stats** (P419, P420) — *not* just a ±1. Faye's level-1 panel (doll
-   `1043`, Basic Doll **84 / 198 / 65**) equals her `PropertyData` row **exactly**, so `G(1) = 1.0`; our model reads
-   **106 / 232 / 76** for her: **+26 % ATK, +17 % HP/DEF**. The defect is that `BuildStatMap` anchors at level 60 and
-   scales by the curve ratio, applying **G(60) at every level**. Measured `G`: **L1 = 1.000** (all stats), **L30 ≈ 1.162**
-   (all stats, Harpsy), **L60 ≈ 1.251 ATK / 1.1682 HP-DEF** (five dolls). HP/DEF saturate by L30; ATK is still climbing at
-   60. Next action: **two panels of one doll at level 10 and level 20** — five points per stat — so `G(L)` can be
-   interpolated honestly, or the real level curve identified. Do not fit it from three points; that is P386 again.
+1. **The growth multiplier `G` engages between level 10 and 30, and we apply it at every level** (P419–P421) — *not*
+   just a ±1. Measured from panels: **L1 = 1.000** and **L10 = 1.000** (Faye, doll `1043` — at L10 the table curve alone
+   gives `84×1.45 = 121.80 → 122`, `198×1.45 = 287.10 → 288`, `65×1.45 = 94.25 → 95`, all ceil-exact), then
+   **L30 ≈ 1.162** (Harpsy, all three stats) and **L60 ≈ 1.251 ATK / 1.1682 HP-DEF** (five dolls). Our `BuildStatMap`
+   anchors at level 60 and scales by the curve ratio, so it applies **G(60) at every level** — Faye's level-1 panel is
+   `84/198/65` and we would send `106/232/76` (**+26 % ATK, +17 % HP/DEF**), and at level 10 we would send `153` against
+   her `122`. A negative check confirms `G ≠ 1` at 30: no integer `pow` lands in `(96.07, 96.39]`, so 294 cannot come from
+   `3.05 × pow`. **Hypothesis:** Faye is `Lv.10/20` and *below* cap; Harpsy was `Lv.30/30` and every doll verified at 60
+   was `Lv.60/60` — all at cap — so `G` may be granted by the **ascension cap**, not by level. Next action: **Faye at
+   level 20 (her cap)**. `G ≈ 1.16` there means it is the cap; `G = 1` still means it engages above 20 and the next panel
+   is level 25. Do not fit the shape before then; that is P386 again.
 2. **Dispatch is excluded by the operator's instruction** — not implemented in this server, so it must not contribute.
 3. **`f6` — six fixed-key slots — sent empty.** Retail's ids there are `985302 / 985101 / 995101` (a 98xxxx/99xxxx
    family); our fixed keys are 92xxxx (`Phaetusa 1060 → 921060`). The id space does not match, and `f6` sits in the camp
