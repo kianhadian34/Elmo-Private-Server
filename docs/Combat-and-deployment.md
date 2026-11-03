@@ -439,10 +439,13 @@ carry `ccc = 7` overall.
 
 **Still open:**
 
-1. **ATK base is accurate to ±1 point, and that is the floor** (P408). The game multiplies a **fractional** `Pow`; our
-   tables are protobuf varints, so the decimal is absent. Every family searched (single constant, tier-linear with three
-   rounding modes, three-parameter, two-step) bottoms out at total error 1 across five verified dolls. **Only the client
-   binary can close it.** Do not spend more data on it.
+1. **ATK base is accurate to ±1 point, and the model is missing a term** (P408, P418). The game multiplies a
+   **fractional** `Pow`, so the decimal is absent from our protobuf tables — but P418 found the larger issue: the doll's
+   growth is `curve(level) × G(level)`, with `G = 1` at levels 1–8 (proven by the L2 level-up preview and a retail L8
+   capture) and `G(60) ≈ 1.168` (HP/DEF) / `1.25` (ATK). **`G` is not any `LevelPropertyData` ladder** (all 1,887 groups
+   checked). Next action: one intermediate-level doll panel — at level 30 a `pow = 62` doll reads 189 if `G = 1` and 221
+   if `G` has already reached 1.168, so a single screenshot separates flat from continuous. Do not spend more data on
+   the last point until `G` is known.
 2. **Dispatch is excluded by the operator's instruction** — not implemented in this server, so it must not contribute.
 3. **`f6` — six fixed-key slots — sent empty.** Retail's ids there are `985302 / 985101 / 995101` (a 98xxxx/99xxxx
    family); our fixed keys are 92xxxx (`Phaetusa 1060 → 921060`). The id space does not match, and `f6` sits in the camp
