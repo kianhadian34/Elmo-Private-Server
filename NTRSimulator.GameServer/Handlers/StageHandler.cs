@@ -175,7 +175,15 @@ namespace NTRSimulator.GameServer.Handlers
                 byte[] skillBlock = Concat(
                     LenDelim(6, Concat(skillSuffixes.Select(suffix => Varint(unknown.GunId * 10000UL + suffix)).ToArray())),
                     VarintField(9, 5110091),
-                    LenDelim(12, Varint(10000002)));
+                    LenDelim(12, Varint(10000002)),
+                    // P442 EXPERIMENT (temporary, env-gated): retail's unit carries an `f15` sub-message that this server
+                    // has never sent — `{f1 (varies per doll: 1010/1011/1014/1015), f2 = 500, f3 = 0}`, present on the
+                    // level-60 and attachment captures and absent on both low-level ones. If sending it changes damage or
+                    // the unit's behaviour, the field is semantic and its `f1` needs sourcing; if nothing changes it is
+                    // another display-only block. Remove once answered.
+                    ulong.TryParse(Environment.GetEnvironmentVariable("NTR_UNIT_F15"), out ulong f15Id) && f15Id != 0
+                        ? LenDelim(15, Concat(VarintField(1, f15Id), VarintField(2, 500), LenDelim(3, [0])))
+                        : []);
 
                 byte[] generated = Concat(
                     LenDelim(1, Concat(
