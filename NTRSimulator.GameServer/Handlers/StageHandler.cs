@@ -367,7 +367,7 @@ namespace NTRSimulator.GameServer.Handlers
 
             // P436: the attachment's percentage attributes — crit rate (9), crit damage (10) and the attack boost
             // (29) that multiplies the attack base. All three are tenths of a percent, the same unit the map uses.
-            (ulong CritRate, ulong CritDamage, ulong AttackBoost) attachmentPct = AttachmentPercents(uid, gun);
+            (ulong CritRate, ulong CritDamage, ulong AttackBoost, ulong HpPercent, ulong DefPercent) attachmentPct = AttachmentPercents(uid, gun);
 
             Dictionary<int, ulong> percents = [];
             foreach (int attributeId in PercentAttributes)
@@ -381,6 +381,8 @@ namespace NTRSimulator.GameServer.Handlers
                     + helixGlobal
                     + keyBonuses.GetValueOrDefault(attributeId)
                     + (attributeId == 29 ? weapon.PowPercent + attachmentPct.AttackBoost : 0UL)
+                    + (attributeId == 30 ? attachmentPct.HpPercent : 0UL)
+                    + (attributeId == 33 ? attachmentPct.DefPercent : 0UL)
                     + attributeId switch
                     {
                         29 => helix.PowPct,
@@ -403,14 +405,20 @@ namespace NTRSimulator.GameServer.Handlers
                     // 181+27 / 426+43 / 140+14 at level 20, and the same sum reproduces Groza at 60 to the point.
                     double scaled = Math.Ceiling(value * levelFactor);
 
+                    // P447: dispatch flats are NOT universal — Faye (L60) shows `Dispatch Room 16 / 48 / 16` in her
+                    // panel, Sharkry (L1) shows no dispatch line at all, and adding it unconditionally put Sharkry's
+                    // card 17 attack / 50 HP above her room. Gated on level 60, which reproduces both observations;
+                    // the real rule is the Dispatch Room system, still unimplemented.
+                    (ulong Pow, ulong MaxHp, ulong Armor) dispatch = gun.Level >= 60 ? DispatchFlats : (0UL, 0UL, 0UL);
+
                     scaled += attributeId switch
                     {
                         1 => expansion.Pow + weapon.Attack + helix.Pow + love.Pow + pattern.Pow
-                             + DispatchFlats.Pow + attachment.Pow,
+                             + dispatch.Pow + attachment.Pow,
                         2 => expansion.MaxHp + helix.MaxHp + love.MaxHp + pattern.MaxHp
-                             + DispatchFlats.MaxHp + attachment.MaxHp,
+                             + dispatch.MaxHp + attachment.MaxHp,
                         4 => expansion.Armor + helix.Armor + love.Armor + pattern.Armor
-                             + DispatchFlats.Armor + attachment.Armor,
+                             + dispatch.Armor + attachment.Armor,
                         _ => 0UL,
                     };
 
@@ -920,19 +928,19 @@ namespace NTRSimulator.GameServer.Handlers
         /// `1496 + 170.544 + 74.80 = 1741.34` to the decimal.
         /// </para>
         /// </remarks>
-        private (ulong CritRate, ulong CritDamage, ulong AttackBoost) AttachmentPercents(uint uid, GunEntity gun)
+        private (ulong CritRate, ulong CritDamage, ulong AttackBoost, ulong HpPercent, ulong DefPercent) AttachmentPercents(uint uid, GunEntity gun)
         {
             try
             {
                 WeaponEntity? weapon = inventoryService.GetPlayerInventory<WeaponEntity>(uid)
                     .FirstOrDefault(candidate => candidate.GunId == gun.GunId);
-                if (weapon?.EquippedModIds is not { Length: > 0 } equipped) return (0, 0, 0);
+                if (weapon?.EquippedModIds is not { Length: > 0 } equipped) return (0, 0, 0, 0, 0);
 
                 Dictionary<uint, WeaponModEntity> owned = inventoryService
                     .GetPlayerInventory<WeaponModEntity>(uid)
                     .ToDictionary(mod => mod.Id);
 
-                ulong critRate = 0, critDamage = 0, attackBoost = 0;
+                ulong critRate = 0, critDamage = 0, attackBoost = 0, hpPercent = 0, defPercent = 0;
 
                 foreach (uint modId in equipped)
                 {
@@ -944,7 +952,9 @@ namespace NTRSimulator.GameServer.Handlers
                         if (word == 0) continue;
 
                         int attributeId = word >> 8;
-                        if (attributeId is not (9 or 10 or 29)) continue;
+                        // P447: 30 and 33 are the attachment's own HP % and Def % — measured on Sharkry's uncalibrated mods
+                        // (2.9 % and 6.4 %, which reconcile her room to the decimal); they were being dropped.
+                        if (attributeId is not (9 or 10 or 29 or 30 or 33)) continue;
 
                         ulong value = (ulong)(word & 0xFF);
                         ushort multiplier = (ushort)((mod.Field7 >> (16 * index)) & 0xFFFF);
@@ -955,16 +965,18 @@ namespace NTRSimulator.GameServer.Handlers
                             case 9: critRate += value; break;
                             case 10: critDamage += value; break;
                             case 29: attackBoost += value; break;
+                            case 30: hpPercent += value; break;
+                            case 33: defPercent += value; break;
                         }
                     }
                 }
 
-                return (critRate, critDamage, attackBoost);
+                return (critRate, critDamage, attackBoost, hpPercent, defPercent);
             }
             catch (Exception ex)
             {
                 Serilog.Log.Warning(ex, "AttachmentPercents: could not resolve worn attachments for doll {Doll}", gun.GunId);
-                return (0, 0, 0);
+                return (0, 0, 0, 0, 0);
             }
         }
 
@@ -1006,6 +1018,11 @@ namespace NTRSimulator.GameServer.Handlers
             ulong weaponDefinition = 0;
             WeaponEntity? weapon = inventoryService.GetPlayerInventory<WeaponEntity>(uid)
                 .FirstOrDefault(candidate => candidate.GunId == gunId);
+            // P446: the worn weapon's instance id (`f11.f5`). Per doll, from her own equipped weapon.
+            ulong weaponInstance = ulong.TryParse(Environment.GetEnvironmentVariable("NTR_WEAPON_EFFECT"), out ulong overrideInstance) && overrideInstance != 0
+                ? overrideInstance
+                : weapon?.Id ?? 0;
+
             ulong weaponRarity = 0;
             if (weapon is not null)
             {
@@ -1054,8 +1071,10 @@ namespace NTRSimulator.GameServer.Handlers
                     // the shape of a per-instance WEAPON EFFECT value rather than a lookup key. Feeding it the captured
                     // number tells us whether the client applies weapon effects from this field at all. Remove once
                     // answered.
-                    ulong.TryParse(Environment.GetEnvironmentVariable("NTR_WEAPON_EFFECT"), out ulong weaponEffect) &&
-                    weaponEffect != 0 ? VarintField(5, weaponEffect) : [],
+                    // P446: `f11.f5` is the worn weapon's INSTANCE id — proved by the rig test (a foreign value T-posed the
+                    // doll and collapsed its equipment; the correct row restored both). It is per doll, so it is read from
+                    // that doll's own equipped weapon rather than a constant. An env override exists only for experiments.
+                    weaponInstance == 0 ? [] : VarintField(5, weaponInstance),
                     VarintField(6, (ulong)Math.Max(weapon?.BreakTimes ?? 1, 1)),
                     // P439: retail's weapon block carries the weapon's RARITY here, and only for higher-grade weapons —
                     // every captured tier-5 unit reads `f11.f7 = 5`, the one tier-3 unit omits the field entirely, and the
