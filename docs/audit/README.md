@@ -474,7 +474,12 @@ file mixes `#` and `##` chapter headings (everything from Phase 358 on is `#`), 
 | **466** | **post-reset drop audit: one Target Study clear gave 128 attachments — 94 set-capable (all power 3 = Phase Strike) and 34 muzzles, of which 0 carry a set tag, 0 calibrations, 0 levels; the P464 guard is now unreachable in normal play** | **13481** |
 | **467** | **Phase Strike is the third attachment set seen live: Groza with three power-3 slot-53 pieces logs `set power 3 x3 -> battle buff 1003`; the muzzle stays power0 and `f13 = 0` is correct** | **13508** |
 | **468** | **fixed keys are fully in the battle record — `f42`/`f43` rings plus the `f44`/`f47` flags, verified field-by-field against a retail capture of Qiongjiu — and the effect still does not fire; with `f51` at parity too, the record is ruled out and the mechanism is likely the 20701–20713 battle state** | **13530** |
+| **474** | **the levelled skill variants (`…0512`/`…0712`) do not fix the skill-modifying keys, and faking ability levels is wrong — reverted (fortification is player-earned)** | **13771** |
+| **473** | **a "modify skill X" fixed key is a different skill id: `ReplaceSkillData` gives the variant (`10270501 → 10270511`), and retail's list carries variants. Wired into `f6` — necessary but not sufficient** | **13582** |
 | **475** | **fixed keys WORK end-to-end: a key's "modify skill X" effect needs the modified skill's MODULE ids in the tail of the skills block's `f6` — `GunGradeData[gunId*100+grade].f5` plus the `ReplaceSkillData` replacement's module. Core `f6` (grade) and `f31` (class) fixed; P471's borrowed fortification level reverted** | **13874** |
+| **469** | **core `f44`/`f47` = 1 exactly on dolls whose key ring is populated — without them a key is drawn but never active** | **12874** |
+| **470** | **retail capture with Qiongjiu's three fixed keys committed (`qiongjiu-keys.pcap`, 3,870 packets, 0 drops); her reference record decoded** | **13055** |
+| **471** | **operator's doll rewritten to retail's row to test — a wrong turn: it moved her real progression, not just the record. Grade reverted in P475** | **13379** |
 | **472** | fixed keys: `f12` carries the skills block's `f12` is not a constant — it is `10000002` followed by one `BattleSkillId` per installed fixed key (4/4 retail units). Qiongjiu's starting Confectance Index went 3 → 6** | **13582** |
 
 *Rows 414–452 were generated from the headings at Phase 452 (2026-11-02): those 37 phases had landed in

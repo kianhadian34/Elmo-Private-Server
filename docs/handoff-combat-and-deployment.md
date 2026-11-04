@@ -5,11 +5,25 @@ the phase-by-phase history is [`audit/`](audit/README.md). This page is what a n
 
 | | |
 |---|---|
-| **State as of** | Phase 452, branch `main` |
-| **Running build** | P452 (`f9`/`f13`/`f16` weapon skills from `WeaponBreakData` + `BattleWeaponData`). `dotnet build NTRSimulator.sln` → **0 errors** |
+| **State as of** | Phase 475, branch `main`, HEAD `86e6395`, tree clean, 0 ahead / 0 behind |
+| **Running build** | P475 (`f6` skills + **module tail**, core `f6` grade, `f31` class, `f12` key skills). `dotnet build NTRSimulator.sln` → **0 errors** |
 | **Server** | up, `GameServer listening on port 7001`, 0 errors; launched with `scripts\run-server-global-3.0.cmd` |
 | **Client** | Darkwinter standalone, launched with `scripts\launch-client.cmd`; connected to 7001 |
-| **Bottom line** | **Doll battle stats, attachments, set effects and the weapon trait/effect all work and are verified in game.** What remains is fixed keys, the other attachment sets, and the battle channel. |
+| **Bottom line** | **Doll stats, attachments, all 16 set effects, weapon effect/trait/imprint and fixed keys all work and are verified in game.** Nothing in combat is known-broken. What remains is coverage no one has tested (dispatch system, battle channel, Growth Data plugins) and one unexplained `f12` tail. |
+
+### Resume here
+
+The last four phases closed fixed keys, and the mechanism is worth knowing before touching this block again:
+
+| part | field | what it does |
+|---|---|---|
+| presentation | core **`f42`** | lists the installed keys — makes the client *draw* them |
+| execution | skills **`f12`** | `10000002` + each installed key's `BattleSkillId` — makes the client *run* them |
+| modification | skills **`f6`** tail | the **module** skills that turn "modify Guide to Victory" into reality — `GunGradeData[gunId*100+grade].f5` + the `ReplaceSkillData` replacement's own module |
+
+All three are required; one alone changes nothing. Verified end to end in game (P472 index key, P475 the two skill-modifying keys).
+
+**Next, pick one:** the unexplained `f12` tail (`xxxxxx908`/`907` ids — likely universal-key skills); fortification-driven ability levels (`…0403`-style ids from `GunGradeData`, a real system, not a test lever); Growth Data plugins (`f30.f6`, operator-parked); Dispatch Room (operator-parked); the battle channel (only if battles ever become server-validated).
 
 ---
 
@@ -94,7 +108,8 @@ her on the wrong doll for two phases.
 |---|---|
 | `NTRSimulator.GameServer/Handlers/StageHandler.cs` | `BuildStatMap` (the formula) · `ExpansionFlats` · `LevelFactor` · `HelixBonuses` · `KeyPercentBonuses` · `LoveFlats` · `BuildRecordTail` (`f30`, `f23`, `f51`) · `ParseBirthPoints` · `SendStageInto` |
 | `NTRSimulator.GameServer/Services/GunBaseStats.cs` | Remoulding Pattern flats only (`231/231/616`, `MaxPatternIndex = 60`) — the growth constants were removed in P423 |
-| `NTRSimulator.GameServer/Services/TalentKeyClaims.cs` | key ownership: `ResolveHolder`, `StateAcross`, `StateOn` |
+| `NTRSimulator.GameServer/Services/TalentKeyClaims.cs` | key ownership (`ResolveHolder`, `StateAcross`, `StateOn`) · **`FixedKeySkillBytes`** (`f12`) · **`ReplacementSkill`** + **`ReplacementModules`** (`ReplaceSkillData`) · **`GradeModules`** (`GunGradeData`) |
+| `NTRSimulator.GameServer/Services/WeaponBattleSkills.cs` | `f9` (`WeaponBreakData[weapon, break].skill`), `f16` (`IADBOPNDJMN`), `f13` (`IHDKEPFCNJB`, own weapon only — gated on `GunData.f24`) |
 | `NTRSimulator.GameServer/Handlers/GunHandler.cs` | `HandleGunClassUpdate` = **Neural Expansion** (cap + `GunClass`); charges `GunClassData.ItemCost` |
 | `NTRSimulator.GameServer/Handlers/PublicTalentHandler.cs` | key install/move/level-up, holder routing |
 | `NTRSimulator.GameServer/Handlers/DispatchHandler.cs` | answers `CS_GetDispatchInfo` with an **empty list** |
@@ -132,10 +147,12 @@ and `ModPowerBySuitPlanIdData` is the Target Study selector that decides which p
 game: stability 2 → 3 and damage 1236 → 1348 for Faye on `Hestia`. **No capture was needed** — the four committed `10307`
 fixtures were enough once the ids were traced to their tables. Detail: audit P452.
 
-**2. Fixed keys — `f30.f6`, six slots, sent empty.** Retail's ids there (`985302/985101/995101`) belong to no
-`TalentKeyData` family; ours are `92xxxx`. Needs one capture tying an equipped fixed key to a table row. Do **not** write
-`PrivateTalentSkillItems` into `f6` — that is a guess, and this field sits beside `f3`, where one wrong byte emptied the
-battlefield in P380.
+**2. CLOSED (P472/P475) — fixed keys.** Three fields, all required, all table-sourced: core **`f42`** (which keys are
+installed), skills-block **`f12`** (`10000002` + each key's `TalentKeyData.BattleSkillId`), and the **module tail** of the
+skills block's `f6` (`GunGradeData[gunId*100+grade].f5` plus the modules riding with each `ReplaceSkillData` replacement).
+Retail Qiongjiu: `f12 = 10000002, 10270902, 10270905, 10270906` and `f6` tail `102705001, 102704011, 102704033, 102705111`.
+`f30.f6` is **not** involved — that is the Growth Data plugin array and still holds `92xxxx`/`985xxx` ids. Verified in
+game: `202701` +3 Confectance Index (3 → 6) and both skill-modifying keys. Detail: audit P472, P475.
 
 **3. Dispatch Room — parked by the operator.** The panel counts `16/16/48` that our `f22` omits, so a doll's card reads
 ~17 low against her room. Options recorded in `Combat-and-deployment.md` §9; do not act without the operator's call.
@@ -167,6 +184,17 @@ matter. `f52`/`f59`/`f60` are ring bookkeeping, same low value.
   PID after checking `Path`.
 - **Build against a stopped server**, and `mkdir -p` the log directory *before* the redirect or "errors: 0" reads a file
   that was never created.
+- **A skill id in the record is not the same as a working effect.** A fixed key's own skill in `f12` made the *unconditional*
+  key fire and nothing else: a "modify skill X" key also needs the modified skill's **module** in the `f6` tail. When a
+  passive renders and does nothing, look for the module, not another passive.
+- **Never raise a doll's grade, ability level or fortification to make a test pass.** P474 did exactly that (level-2 skill
+  variants) and it neither fixed the key nor was true to the account. Those are player-earned properties; derive the record
+  from the row, never the other way round.
+- **A retail capture shows one player's equipment, not the canonical one.** Retail's Qiongjiu carried `f9 = 5110384`
+  (weapon `11038`, Tololo's) and no imprint because she was wearing someone else's gun; ours sends `5110441` for weapon
+  `11044`, which `GunData[1027].f24` names as **hers**. Diff against the tables before calling a field wrong.
+- **Cheap experiments first.** Slot order was ruled out in one battle (the index key works in any slot) — do that before
+  touching the wire.
 
 ---
 
@@ -202,5 +230,7 @@ Compare that against the Refitting Room's `View Details → Basic Doll` (base on
 | levels, expansion, class costs | [`doll-levelling.md`](doll-levelling.md) |
 | the helix | [`neural-helix.md`](neural-helix.md) |
 | keys | [`key-evolution.md`](key-evolution.md) |
+| fixed keys on the wire | audit **P472** (the `f12` skills), **P475** (the module tail, grade/class in the core) |
+| the character record, field by field | [`Combat-and-deployment.md`](Combat-and-deployment.md) §`f30` map |
 | the refitting room, including what blocks equipping attachments | [`refitting-room.md`](refitting-room.md) |
 | the operator's DPS simulator, which carries the validated model | `C:\Personal Programs\Girls Frontline 2 Simulation` — **read-only, never modify** |
