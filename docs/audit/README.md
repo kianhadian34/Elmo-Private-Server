@@ -463,6 +463,7 @@ file mixes `#` and `##` chapter headings (everything from Phase 358 on is `#`), 
 | **455** | **HP-threshold is proven live: Papa-Figo on Faye reads 1158 at full HP against 1007 wounded (×1.15, exactly the trait's text), and the same battle confirmed its effect by a one-tile attack-range increase — trait classes now 4 of 10** | **12886** |
 | **456** | **on-buff is proven: QBZ-191's Edge Break buff appears on the doll after a buff lands (client screenshot), so effect classes are 5 of 10 — which line granted the triggering buff is still attributed, not measured** | **12950** |
 | **457** | **the client labels them the other way round: `f9` is the Weapon Effect (boxed line) and `f16` is the Trait (popup) — code renamed, wire unchanged, two ledgers split (5 Weapon Effect classes, 3 Trait classes); the imprint block appears only for a doll's own weapon, witnessed in the UI** | **13018** |
+| **458** | **Trait class 4: Pluma Edge's `5103729` granted +1 Confectance Index on an active attack (countable UI state, no arithmetic); the previous candidate was withdrawn because "ignore stability index" is a different mechanic from extra stability damage** | **13078** |
 
 *Rows 414–452 were generated from the headings at Phase 452 (2026-11-02): those 37 phases had landed in
 `06-phases-241-332.md` with no index entry, so the table stopped at 413 while the file ran to 452. Their line numbers
