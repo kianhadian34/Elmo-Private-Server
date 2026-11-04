@@ -1152,12 +1152,29 @@ namespace NTRSimulator.GameServer.Handlers
             // complete tree and omits the field entirely when nothing is activated.
             uint talentMask = DollTalentMask.Build(tableService, gun);
 
+            // P469: retail sets these two flags exactly on the dolls whose key ring is populated — the four level-60
+            // captured units carry f44 = 1 and f47 = 1 alongside three keys each, while every keyless unit omits both
+            // fields entirely. Without them the client renders a key (its id rides f42) but never treats it as active:
+            // Qiongjiu with "Fixed Key - Concentration" (+3 Confectance at battle start) opened on her base 3 instead of 6.
+            bool hasKeys = gun.PrivateTalentSkillItems.Any(key => key != 0)
+                           || gun.PublicTalentSkillItems.Any(key => key != 0);
+
             return Concat(
                 LenDelim(30, talents),
                 VarintField(31, 1),
-                LenDelim(42, [0, 0, 0]),
-                LenDelim(43, [0, 0, 0]),
+                // P468: the doll's two key rings, exactly as retail carries them in the camp record's core.
+                //   f42 = FIXED keys installed  (GunEntity.PrivateTalentSkillItems, ids like 201701)
+                //   f43 = UNIVERSAL keys installed (PublicTalentSkillItems, ids like 92030)
+                // Captured shapes: f42 [203505, 203502, 203504], f43 [92030, 92031, 92031], and [0, 0, 0] for a doll
+                // with none — always three slots, zeros included. This block used to send LenDelim(42, [0,0,0]) and
+                // LenDelim(43, [0,0,0]) unconditionally, so the battle never saw a single key however many were
+                // installed. f43 also mirrors the ids that f30.f8 carries as {uid, keyId, dollId} (retail 1009: the
+                // same three ids in both places).
+                LenDelim(42, PackedKeySlots(gun.PrivateTalentSkillItems)),
+                LenDelim(43, PackedKeySlots(gun.PublicTalentSkillItems)),
+                hasKeys ? VarintField(44, 1) : [],
                 LenDelim(45, [0, 0, 0]),
+                hasKeys ? VarintField(47, 1) : [],
                 LenDelim(50, [0x08, 0x01]),
                 talentMask == 0 ? [] : LenDelim(51, Varint(talentMask)),
                 LenDelim(52, [0]),
@@ -1239,6 +1256,19 @@ namespace NTRSimulator.GameServer.Handlers
                 ? Concat(entries.ToArray())
                 : Concat(LenDelim(8, []), LenDelim(8, []), LenDelim(8, []), LenDelim(8, []));
         }
+
+        /// <summary>
+        /// Three key slots as a packed varint list — the shape the camp record uses for `f42`/`f43`.
+        /// </summary>
+        /// <remarks>
+        /// Retail always sends three slots, zeros included (captured `f42 = [203505, 203502, 203504]`,
+        /// `f43 = [92030, 92031, 92031]`, and `[0, 0, 0]` on a doll with none), so a short or empty array is padded
+        /// rather than shortened — the position of a key in the ring is part of what the client reads.
+        /// </remarks>
+        private static byte[] PackedKeySlots(uint[] keys) =>
+            Concat(Enumerable.Range(0, 3)
+                .Select(index => Varint(index < keys.Length ? keys[index] : 0u))
+                .ToArray());
 
         /// <summary>
         /// The set power a slot should announce.
