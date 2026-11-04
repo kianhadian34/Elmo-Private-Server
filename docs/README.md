@@ -38,7 +38,7 @@ Consequences:
 | **work on universal key evolution — Common Key stat arrays, levels, `locked`** | [`key-evolution.md`](key-evolution.md) — the evolve page end to end: the three rows, `11191`, the three 16-bit state words, and the store-and-echo rule (**works in game, P377**) |
 | **work on a doll's affinity — gifts, levels, rewards, the Affinity Key** | [`affinity.md`](affinity.md) — the gift message, the exp curve, the per-level stat/item rewards, the **level-9 override**, and the key's install/switch/uninstall |
 | **work on the Remoulding Pattern (Growth Data)** | [`remoulding.md`](remoulding.md) — why the slot printed "Level 55", the `grass_group` model, the six 1-based slots, the captured plugin instances and the echo-only reply rule |
-| **take the server to a newly patched client** | [`client-migration.md`](client-migration.md) — ordered playbook (2.7 → 3.0) |
+| **take the server to a newly patched client — or check whether new content needs server work at all** | [`client-migration.md`](client-migration.md) — the ordered playbook (2.7 → 3.0) **and §0.1: a new doll or weapon is pure data when the table set matches**, with the one-command audit (`scripts/weapon-coverage.py`), the per-doll log line, and the four things a patch can still invalidate |
 | know which dolls are released vs shipped-but-future | [`doll-release-order.md`](doll-release-order.md) |
 | know the current state of the Neural Helix, including what is broken | [`neural-helix.md`](neural-helix.md) |
 | understand the counter/condition plumbing the whole client hangs off | [`player-counters.md`](player-counters.md) |

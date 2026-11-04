@@ -465,6 +465,7 @@ file mixes `#` and `##` chapter headings (everything from Phase 358 on is `#`), 
 | **457** | **the client labels them the other way round: `f9` is the Weapon Effect (boxed line) and `f16` is the Trait (popup) — code renamed, wire unchanged, two ledgers split (5 Weapon Effect classes, 3 Trait classes); the imprint block appears only for a doll's own weapon, witnessed in the UI** | **13018** |
 | **458** | **Trait class 4: Pluma Edge's `5103729` granted +1 Confectance Index on an active attack (countable UI state, no arithmetic); the previous candidate was withdrawn because "ignore stability index" is a different mechanic from extra stability damage** | **13078** |
 | **459** | **Goal A closed by operator decision: the guarantee is the mapping (194/194 weapons, 16/16 sets, 11/11 fixtures byte-exact) plus nine observed behaviour classes, 9 for 9 — with the unmeasured residue and how to re-open it stated explicitly** | **13118** |
+| **460** | **`client-migration.md` retitled "Client migration and patch day" and tightened (367 → 362 lines with more content): §0.1 answers whether a new doll or weapon needs server work, plus the coverage script, the log line, the stale-table fallback, and the `f6` assumption** | **13158** |
 
 *Rows 414–452 were generated from the headings at Phase 452 (2026-11-02): those 37 phases had landed in
 `06-phases-241-332.md` with no index entry, so the table stopped at 413 while the file ran to 452. Their line numbers
