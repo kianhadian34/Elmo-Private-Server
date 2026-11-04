@@ -1308,19 +1308,10 @@ INSERT INTO "StageRecords" ("Id", "StageId", "AccountUid", "FirstPassTime", "Com
 -- ===== WeaponModSkins (0 row(s)) =====
 -- WeaponModSkins: empty
 
--- ===== WeaponMods (11 row(s)) =====
-INSERT INTO "WeaponMods" ("Id", "WeaponModId", "Uid", "Level", "Field5", "Field6", "Field7", "AccountUid") OVERRIDING SYSTEM VALUE VALUES
-  (203, 90112353, 36396058418462, 0, 8, 1, 0, 1),
-  (204, 20312453, 154847632897023518, 0, 8, 1, 0, 1),
-  (205, 30111353, 10089367208211, 0, 8, 1, 0, 1),
-  (206, 110113353, 32031902138645, 0, 8, 1, 0, 1),
-  (207, 110112353, 36429980507422, 0, 8, 1, 0, 1),
-  (208, 110111353, 1172593975578, 0, 8, 1, 0, 1),
-  (209, 90113353, 36447110503710, 0, 8, 1, 0, 1),
-  (210, 30113353, 1202745122086, 0, 8, 1, 0, 1),
-  (211, 10314353, 32049064249640, 0, 8, 1, 0, 1),
-  (212, 20113453, 2385229041542564397, 0, 8, 1, 0, 1),
-  (213, 20314453, 154843286406889745, 0, 8, 1, 0, 1);
+-- ===== WeaponMods (0 row(s)) =====
+-- WeaponMods: deliberately empty (P465). The operator's starter account carries **no attachments at all**; the previous
+-- snapshot shipped 11 rows (ids 203-213) stamped with set power 8, which included the three muzzles that pre-dated the
+-- "a muzzle never carries a set" rule. Attachment drops now start from a clean bag.
 
 -- ===== WeaponSkins (0 row(s)) =====
 -- WeaponSkins: empty
@@ -1390,7 +1381,8 @@ SELECT setval(pg_get_serial_sequence('"Guns"','Id'), COALESCE((SELECT MAX("Id") 
 SELECT setval(pg_get_serial_sequence('"Items"','Id'), COALESCE((SELECT MAX("Id") FROM "Items"), 1));
 SELECT setval(pg_get_serial_sequence('"StageRecords"','Id'), COALESCE((SELECT MAX("Id") FROM "StageRecords"), 1));
 SELECT setval(pg_get_serial_sequence('"WeaponModSkins"','Id'), COALESCE((SELECT MAX("Id") FROM "WeaponModSkins"), 1));
-SELECT setval(pg_get_serial_sequence('"WeaponMods"','Id'), COALESCE((SELECT MAX("Id") FROM "WeaponMods"), 1));
+-- WeaponMods is empty in the starter state; keep the sequence above the retired snapshot ids (203-213).
+SELECT setval(pg_get_serial_sequence('"WeaponMods"','Id'), GREATEST(213, COALESCE((SELECT MAX("Id") FROM "WeaponMods"), 0)));
 SELECT setval(pg_get_serial_sequence('"WeaponSkins"','Id'), COALESCE((SELECT MAX("Id") FROM "WeaponSkins"), 1));
 SELECT setval(pg_get_serial_sequence('"Weapons"','Id'), COALESCE((SELECT MAX("Id") FROM "Weapons"), 1));
 

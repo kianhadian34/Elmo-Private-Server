@@ -57,7 +57,7 @@ Write-Host 'applying scripts/starter-account.sql ...'
 if ($LASTEXITCODE -ne 0) { throw "starter-account.sql failed (exit $LASTEXITCODE)" }
 
 $check = @'
-SELECT (SELECT count(*) FROM "Guns") || '|' || (SELECT count(*) FROM "Guns" WHERE "Level" > 1) || '|' || (SELECT count(*) FROM "Weapons") || '|' || (SELECT count(*) FROM "Items") || '|' || (SELECT count(*) FROM "StageRecords") || '|' || (SELECT count(*) FROM "StageRecords" WHERE "StageId" BETWEEN 10101 AND 10103) || '|' || (SELECT count(*) FROM "StageRecords" WHERE "StageId" IN (10144, 10145)) || '|' || (SELECT count(*) FROM "GachaProgress" WHERE "UpDollId" <> 0);
+SELECT (SELECT count(*) FROM "Guns") || '|' || (SELECT count(*) FROM "Guns" WHERE "Level" > 1) || '|' || (SELECT count(*) FROM "Weapons") || '|' || (SELECT count(*) FROM "Items") || '|' || (SELECT count(*) FROM "StageRecords") || '|' || (SELECT count(*) FROM "StageRecords" WHERE "StageId" BETWEEN 10101 AND 10103) || '|' || (SELECT count(*) FROM "StageRecords" WHERE "StageId" IN (10144, 10145)) || '|' || (SELECT count(*) FROM "GachaProgress" WHERE "UpDollId" <> 0) || '|' || (SELECT count(*) FROM "WeaponMods");
 '@
 $checkFile = Join-Path $env:TEMP 'ntr-starter-check.sql'
 # Written to a file because PowerShell drops embedded double quotes when passing native arguments,
@@ -67,8 +67,8 @@ $row = (& $psql -w -h $hostName -U $user -d $database -Atf $checkFile).Trim()
 Remove-Item $checkFile -ErrorAction SilentlyContinue
 if (-not $row) { throw 'verification query returned nothing' }
 $fields = $row -split '\|'
-$expected = [ordered]@{ guns = 2; levelled = 0; weapons = 52; items = 25; stages = 698; tutorial = 3; cleared_today = 0; up_selected = 0 }
-$keys = @('guns', 'levelled', 'weapons', 'items', 'stages', 'tutorial', 'cleared_today', 'up_selected')
+$expected = [ordered]@{ guns = 2; levelled = 0; weapons = 52; items = 25; stages = 698; tutorial = 3; cleared_today = 0; up_selected = 0; attachments = 0 }
+$keys = @('guns', 'levelled', 'weapons', 'items', 'stages', 'tutorial', 'cleared_today', 'up_selected', 'attachments')
 
 $ok = $true
 for ($i = 0; $i -lt $keys.Count; $i++) {

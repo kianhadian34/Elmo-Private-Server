@@ -470,6 +470,7 @@ file mixes `#` and `##` chapter headings (everything from Phase 358 on is `#`), 
 | **462** | **`f30.f6` is the Growth Data plugin array, not "fixed keys" — the three unplaced retail ids are `PluginData` rows (Ovule Leaf γ, Ovule Root γ, Onslaught – Heaven Blossom γ); wiring it means installing six plugins per doll, which is the deferred pattern system** | **13252** |
 | **463** | **the attachment slot is retail-shaped: `f5` (piece level) and `f7` (calibration vector) wired, the muzzle proving `f4`/`f7` are independent — and the calibration is measured NOT double-counted (room 2578.27/928.20/2646.00 vs card 2579/929/2646)** | **13303** |
 | **464** | **muzzles never carry a set (slot 54/44, absent 292/292 in retail): the rule is now enforced in the record, and three legacy rows stamped with power 8 were caught — two sights plus one of them would have faked a 3-piece Burn set** | **13365** |
+| **465** | **starter account reset with zero attachments: the snapshot's 11 rows (ids 203–213, all stamped power 8) are gone, the reset now verifies `attachments = 0`, and the stamped-muzzle test is moot — 2 dolls / 52 weapons / 0 attachments / 698 stage records** | **13430** |
 
 *Rows 414–452 were generated from the headings at Phase 452 (2026-11-02): those 37 phases had landed in
 `06-phases-241-332.md` with no index entry, so the table stopped at 413 while the file ran to 452. Their line numbers
