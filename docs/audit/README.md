@@ -472,6 +472,7 @@ file mixes `#` and `##` chapter headings (everything from Phase 358 on is `#`), 
 | **464** | **muzzles never carry a set (slot 54/44, absent 292/292 in retail): the rule is now enforced in the record, and three legacy rows stamped with power 8 were caught — two sights plus one of them would have faked a 3-piece Burn set** | **13365** |
 | **465** | **starter account reset with zero attachments: the snapshot's 11 rows (ids 203–213, all stamped power 8) are gone, the reset now verifies `attachments = 0`, and the stamped-muzzle test is moot — 2 dolls / 52 weapons / 0 attachments / 698 stage records** | **13430** |
 | **466** | **post-reset drop audit: one Target Study clear gave 128 attachments — 94 set-capable (all power 3 = Phase Strike) and 34 muzzles, of which 0 carry a set tag, 0 calibrations, 0 levels; the P464 guard is now unreachable in normal play** | **13481** |
+| **467** | **Phase Strike is the third attachment set seen live: Groza with three power-3 slot-53 pieces logs `set power 3 x3 -> battle buff 1003`; the muzzle stays power0 and `f13 = 0` is correct** | **13508** |
 
 *Rows 414–452 were generated from the headings at Phase 452 (2026-11-02): those 37 phases had landed in
 `06-phases-241-332.md` with no index entry, so the table stopped at 413 while the file ran to 452. Their line numbers
