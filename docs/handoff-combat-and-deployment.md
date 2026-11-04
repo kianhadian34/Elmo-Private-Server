@@ -26,7 +26,8 @@ the phase-by-phase history is [`audit/`](audit/README.md). This page is what a n
 | Remoulding Pattern flats | **works** | constant 231/231/616 at `RemouldIdx >= 60` |
 | Covenant 5 % | **works** | `PercentBaseline = 50` per-mille |
 | Attachments — **equip** (`11068`) | **works** | realised into `Weapons.EquippedModIds`; **survives relog** (the worn state rides `GunWeaponLite.WeaponMods` in `SC_GunWeapons`, `ProtoExtensions.cs:150`); P429/P430 | 
-| Attachments — **stats, room and battle** | **works, verified** | computed server-side into `f22`: `value × (1 + suit/1000)` per roll word — attr `1` attack, `9` crit rate, `10` crit damage, `29` attack boost — plus the weapon's `f10` crit damage. Faye: room 1741.34 / 928.20 / 2646.00 / 45 % / 160 % vs card **1742 / 929 / 2646 / 45.0 % / 160.0 %** (P436) |
+| Attachments — **stats, room and battle** | **works, verified** | computed server-side into `f22`: `value × (1 + suit/1000)` per roll word (attrs 1/2/4 flats, 9/10/29/30/33 percentages). Faye 1742/929/2646/45 %/160 % (P436); Sharkry 469/455/1231 at Lv.1 with uncalibrated mods (P447) |
+| Attachments — **set effect** | **works, verified** | derived from the loadout (`ModSetEffects`): a complete `531` ×3 set sends `f15 = {1: 1011, 2: 500, 3: 0}`; Sharkry **604 → 723** with the set, 604 without (P450/P451). Only `531` is mapped — other sets need their own retail capture |
 | `f30.f9` in battle | **not a stat carrier** | carries `f1` instance, `f2` definition, `f3` roll, `f6 = 1`; sending them changed nothing (P435), so the block is not how the card gets attachment stats — the numbers live in `f22` |
 | Fixed keys (`f30.f6`) | **open** | retail ids are a 98xxxx/99xxxx family; ours are 92xxxx |
 | Weapon trait (`Vestal Suspire`) | **rendered, not applied** | +10 % Physical and +10 % within 3 tiles; HP damage measured **1135 at both ≥4 and ≤3 tiles**, before and after the `f11.f8` mirror. Valid test — Physical doll, Physical bonus, distance clause |
@@ -106,9 +107,9 @@ Credentials are in `NTRSimulator/appsettings.json`.
 160.0 %** against 1741.34 / 928.20 / 2646.00 / 45.00 % / 160.00 %. `f30.f9` is **not** how the card gets these numbers
 (P435 proved it by sending the instance id and changing nothing).
 
-Remaining, in order: unequip (`weapon_mod_id = 0`, never produced by the client), `f9`'s `f4`/`f7` (unidentified,
-unused), and the **set-effect damage bonus** (`Burn Boost [3 items] … Burn damage +20 %`) — a damage modifier, not a
-stat, so no `f22` attribute carries it and it only matters for a server-validated battle.
+Remaining, in order: **other sets' buff ids** (only `531` ×3 → `1011` is mapped; each new set costs one capture of the
+kind in P450), unequip (`weapon_mod_id = 0`, never produced by the client), and the `f9` fields the capture exposed —
+`f4` (power id), `f5` (per-instance level), `f7` (calibration vector), which we still do not send.
 
 Both ends of the range are measured: one attachment reads `1742 / 929 / 2646 / 45.0 % / 160.0 %` and four read
 `2579 / 929 / 2646 / 90.0 % / 160.0 %`, each matching the room's unrounded totals (`1741.34`, `2578.27`).
