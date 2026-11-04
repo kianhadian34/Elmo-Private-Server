@@ -182,7 +182,10 @@ namespace NTRSimulator.GameServer.Handlers
                     // the unit's behaviour, the field is semantic and its `f1` needs sourcing; if nothing changes it is
                     // another display-only block. Remove once answered.
                     ulong.TryParse(Environment.GetEnvironmentVariable("NTR_UNIT_F15"), out ulong f15Id) && f15Id != 0
-                        ? LenDelim(15, Concat(VarintField(1, f15Id), VarintField(2, 500), LenDelim(3, [0])))
+                        ? LenDelim(15, Concat(
+                            VarintField(1, f15Id),
+                            VarintField(2, ulong.TryParse(Environment.GetEnvironmentVariable("NTR_UNIT_F15_VALUE"), out ulong f15Value) ? f15Value : 500),
+                            LenDelim(3, [0])))
                         : []);
 
                 byte[] generated = Concat(
