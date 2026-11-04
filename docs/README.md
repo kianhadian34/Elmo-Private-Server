@@ -134,6 +134,7 @@ table row, or an in-game observation with the screen it came from.
 | `scripts\launcher-watchdog.vbs` | every 1 s: if `GF2_Exilium.exe` is running and no `launcher.exe` exists, start the launcher so it injects | repair-only; does nothing when no game runs. Logs to `%LOCALAPPDATA%\NTRSimulator\launcher-watchdog.log` |
 | scheduled task `NTRSimulator Launcher` | runs the watchdog at logon (`wscript.exe //nologo`, auto-restart on failure) | the reason a killed launcher heals within ~1 s |
 | `scripts\verify-client-patch.cmd` | **run before playing**: launcher present, watchdog present, game carries `daiyan.dll`, binaries match `artifacts/client-baseline.txt` | `RESULT: OK` or the exact line that failed |
+| `scripts\weapon-coverage.py` | **run after touching the weapon record**: proves all 194 weapon definitions resolve and that the id space is consistent across `GunWeaponData` / `BattleWeaponData` / `ItemData` | `RESULT: OK`, exit 0; writes `artifacts/weapon-coverage.csv` (P453) |
 | `scripts\reset-starter.cmd` | backup → starter account → 666-row stage baseline → verify counts | any new account-scoped table must be added to `starter-account.sql` |
 
 Launch rule in one line: **start the game through the patcher** (desktop shortcut `GF2 Exilium (Patched)`), never

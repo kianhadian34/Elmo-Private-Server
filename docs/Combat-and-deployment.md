@@ -234,7 +234,7 @@ one rather than sending zero. Measured across the 11 units in the four `10307` f
 | `f9` | varint | the weapon's **trait/armament at her break level** | `WeaponBreakData[weapon, break_num].skill` — `5104331` = "Vestal Suspire" |
 | `f11` | varint | a **boost-stat** skill (`4003xxxx`: "Attack +2 %", "Electric critical damage +0.4 %") | not sent by us; source unestablished |
 | `f12` | len-delim varint | `10000002` constant | constant |
-| `f13` | varint | the weapon's **imprint** skill, **only when the weapon is that doll's own** | `BattleWeaponData.IHDKEPFCNJB`; gate `weaponId == dollId*10+3` |
+| `f13` | varint | the weapon's **imprint** skill, **only when the weapon is that doll's own** | `BattleWeaponData.IHDKEPFCNJB`, gated on `GunData.f24` (her exclusive weapon) — **not** on the `dollId*10+3` id shape, which 7 dolls do not follow (P453) |
 | `f15` | message `{1 buff, 2 value, 3 0}` | the attachment **set** battle buff | `ModSetEffects` (only `531`×3 → `1011`/`500` mapped) |
 | `f16` | len-delim, packed u32 | the weapon's **effect** skill | `BattleWeaponData.IADBOPNDJMN`, omitted when the weapon declares none |
 

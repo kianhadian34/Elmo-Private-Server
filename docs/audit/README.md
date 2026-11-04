@@ -458,6 +458,7 @@ file mixes `#` and `##` chapter headings (everything from Phase 358 on is `#`), 
 | **450** | **the retail capture: `f15` is the set's buff (1011 on a Burn set), and `f9` carries three more fields** | **12428** |
 | **451** | **set effects implemented: the buff is derived from what the doll wears** | **12478** |
 | **452** | **the skills block is three table lookups, not three unknowns; the weapon trait applies in battle** | **12527** |
+| **453** | **all 194 weapons cross-checked against three independent sources; the `f13` imprint gate was an id shape that 7 dolls do not follow — corrected to `GunData.f24`, confirmed live with Tololo** | **12653** |
 
 *Rows 414–452 were generated from the headings at Phase 452 (2026-11-02): those 37 phases had landed in
 `06-phases-241-332.md` with no index entry, so the table stopped at 413 while the file ran to 452. Their line numbers

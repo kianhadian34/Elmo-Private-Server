@@ -22,10 +22,12 @@ namespace NTRSimulator.GameServer.Services;
 /// **absent on 7 of 7** whose weapon declares none — the field is conditional, and retail omits it rather than
 /// sending zero.</description></item>
 /// <item><term>`f13` — imprint</term><description>`BattleWeaponData[weapon].IHDKEPFCNJB`, but **only when the weapon
-/// is that doll's own**: a signature weapon is `dollId*10 + 3`, and every one of the **50** such weapons in the table
-/// carries an imprint while the **7** non-signature weapons that carry one are the cross-doll `110xx` family. Retail
-/// sends `f13` on **3 of 3** captured units wearing their own weapon, and omits it on **2 of 2** wearing someone
-/// else's (`1013` with `10403`, Sharkry `1022` with `11038` → "Imprint Skill – Tololo").</description></item>
+/// is that doll's own** — i.e. when it is her exclusive weapon, which `GunData.f24` (`ILMACLKBCFF`) names. That field is
+/// populated on **57** dolls with exactly one entry each, which is precisely the **57** weapons that carry an imprint.
+/// 50 of those follow the `dollId*10 + 3` shape, but **7 do not** (the `110xx` family — Tololo `1025`/`11038`, Daiyan
+/// `1032`/`11053`, Centaureissi `1028`/`11056`, …), so the id shape is **not** a usable test; the table link is.
+/// Retail sends `f13` on **3 of 3** captured units wearing their own weapon, and omits it on **2 of 2** wearing someone
+/// else's (`1013` with `10403`, Sharkry `1022` with `11038` → "Imprint Skill – Tololo"). All 5 match the `f24` gate.</description></item>
 /// </list>
 /// <para>
 /// **Why it matters.** Before this the block sent a hardcoded `f9 = 5110091` — literally "Fire Armament: damage
@@ -81,10 +83,15 @@ public static class WeaponBattleSkills
 
         ulong trait = breakRow?.Skill ?? 0;
 
-        // The imprint is the doll's own weapon skill; a weapon made for another doll carries that doll's imprint and
-        // retail omits the field rather than handing it to the wrong wearer (5 of 5 captured units).
-        bool signatureWeapon = weaponDefinition == gunId * 10 + 3;
-        ulong imprint = signatureWeapon ? battleRow?.IHDKEPFCNJB ?? 0 : 0;
+        // The imprint is the doll's own weapon skill. The test is the table link — `GunData.f24` (`ILMACLKBCFF`) names
+        // her exclusive weapon — NOT the `dollId*10+3` id shape: 50 of the 57 imprint-bearing weapons follow that shape
+        // and 7 are `110xx` (Tololo 1025/11038, Daiyan 1032/11053, Centaureissi 1028/11056, …). Gating on the shape
+        // silently withheld those 7 dolls' imprints. Retail omits the field only when the wearer is not the owner
+        // (5 of 5 captured units agree with the field-24 test).
+        bool ownWeapon = tables.GetTable<GunData>()
+            .FirstOrDefault(row => row.Id == gunId)?.ILMACLKBCFF.Contains(weaponDefinition) ?? false;
+
+        ulong imprint = ownWeapon ? battleRow?.IHDKEPFCNJB ?? 0 : 0;
         ulong effect = battleRow is { IADBOPNDJMN.Count: > 0 } ? battleRow.IADBOPNDJMN[0] : 0;
 
         Resolved resolved = new(trait, imprint, effect);
