@@ -231,19 +231,19 @@ one rather than sending zero. Measured across the 11 units in the four `10307` f
 | Field | Wire | Content | Source |
 |---|---|---|---|
 | `f6` | len-delim, packed u32 | the doll's skill ids, `dollId*10000 + {0101,0401,0501,0701,0801}` when unlevelled; levelled suffixes (`0403`, `0502`) and two extra 9-digit ids once the skill-upgrade system is used | doll skill table (upgrades not implemented) |
-| `f9` | varint | the weapon's **trait/armament at her break level** | `WeaponBreakData[weapon, break_num].skill` — `5104331` = "Vestal Suspire" |
+| `f9` | varint | the **Weapon Effect** line at her break level — the boxed text on the weapon panel | `WeaponBreakData[weapon, break_num].skill` — `5104331` = "Vestal Suspire" |
 | `f11` | varint | a **boost-stat** skill (`4003xxxx`: "Attack +2 %", "Electric critical damage +0.4 %") | not sent by us; source unestablished |
 | `f12` | len-delim varint | `10000002` constant | constant |
 | `f13` | varint | the weapon's **imprint** skill, **only when the weapon is that doll's own** | `BattleWeaponData.IHDKEPFCNJB`, gated on `GunData.f24` (her exclusive weapon) — **not** on the `dollId*10+3` id shape, which 7 dolls do not follow (P453) |
 | `f9` (slot) | `f4` | the piece's **suit power id** = which set it belongs to (`WeaponMods.Field5`), omitted when 0 (the muzzles) | retail sends it on every sights slot; **sent since P454** |
 | `f15` | message `{1 buff, 2 value, 3 0}` | the attachment **set** battle buff | `ModSetEffects`: count worn pieces by power id → `ModPowerEffectData[power].power_skill` (`{3: skill}`), all **16** sets |
-| `f16` | len-delim, packed u32 | the weapon's **effect** skill | `BattleWeaponData.IADBOPNDJMN`, omitted when the weapon declares none |
+| `f16` | len-delim, packed u32 | the **Trait** line — the popup behind the panel's Trait button | `BattleWeaponData.IADBOPNDJMN`, omitted when the weapon declares none (\*\*P457: the client's "Trait" and "Weapon Effect" labels are the opposite way round from this document's pre-P457 wording\*\*) |
 
-**The trait is break-levelled.** `5104031` is Guiding Glory +15 % at break 1 and `5104036` is +30 % at break 6; the
+**The Weapon Effect is break-levelled.** `5104031` is Guiding Glory +15 % at break 1 and `5104036` is +30 % at break 6; the
 captured unit wearing that weapon at break 6 carries `f9 = 5104036`. `f9` and `f11.f6` must therefore be resolved from the
 **same** break level or the record contradicts itself.
 
-**The trait's clauses stack additively.** Faye on `Hestia` (Physical +10 %, plus +10 % within 3 tiles) measured 1236 at
+**The Weapon Effect's clauses stack additively.** Faye on `Hestia` (Physical +10 %, plus +10 % within 3 tiles) measured 1236 at
 ≥4 tiles and 1348 at ≤3 tiles: `1348/1236 = 1.0906` against `1.20/1.10 = 1.0909`. A multiplicative reading predicts 1360
 and is excluded.
 

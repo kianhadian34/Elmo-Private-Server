@@ -45,12 +45,18 @@ namespace NTRSimulator.GameServer.Services;
 public static class WeaponBattleSkills
 {
     /// <summary>The three skills a weapon contributes, in record-field order. Zero means "not sent".</summary>
-    /// <param name="Trait">`f9` — the armament/trait skill at the weapon's current break level.</param>
-    /// <param name="Imprint">`f13` — the weapon's imprint skill, when the table carries one.</param>
-    /// <param name="Effect">`f16` — the weapon's effect skill, when the table carries one.</param>
-    public readonly record struct Resolved(ulong Trait, ulong Imprint, ulong Effect)
+    /// <remarks>
+    /// The names follow the **client's UI** (measured on the weapon panel, P457): the boxed line labelled **Weapon Effect**
+    /// is `WeaponBreakData.skill` → `f9`, and the popup labelled **Trait** is `BattleWeaponData.IADBOPNDJMN` → `f16`. They
+    /// are the opposite way round from the names this file used until P452 — the wire was always right, the labels were
+    /// not. Do not "fix" the ids to match the names; match the names to the screenshots.
+    /// </remarks>
+    /// <param name="WeaponEffect">`f9` — the **Weapon Effect** line at the weapon's current break level (e.g. Edge Break, Vestal Suspire).</param>
+    /// <param name="Imprint">`f13` — the weapon's imprint skill, only for a doll's own weapon.</param>
+    /// <param name="Trait">`f16` — the **Trait** line (e.g. "gains a random buff", "attack range +1 tile").</param>
+    public readonly record struct Resolved(ulong WeaponEffect, ulong Imprint, ulong Trait)
     {
-        public bool IsEmpty => Trait == 0 && Imprint == 0 && Effect == 0;
+        public bool IsEmpty => WeaponEffect == 0 && Imprint == 0 && Trait == 0;
     }
 
     /// <summary>
@@ -81,7 +87,7 @@ public static class WeaponBattleSkills
         BattleWeaponData? battleRow = tables.GetTable<BattleWeaponData>()
             .FirstOrDefault(row => row.Id == weaponDefinition);
 
-        ulong trait = breakRow?.Skill ?? 0;
+        ulong weaponEffect = breakRow?.Skill ?? 0;
 
         // The imprint is the doll's own weapon skill. The test is the table link — `GunData.f24` (`ILMACLKBCFF`) names
         // her exclusive weapon — NOT the `dollId*10+3` id shape: 50 of the 57 imprint-bearing weapons follow that shape
@@ -92,9 +98,9 @@ public static class WeaponBattleSkills
             .FirstOrDefault(row => row.Id == gunId)?.ILMACLKBCFF.Contains(weaponDefinition) ?? false;
 
         ulong imprint = ownWeapon ? battleRow?.IHDKEPFCNJB ?? 0 : 0;
-        ulong effect = battleRow is { IADBOPNDJMN.Count: > 0 } ? battleRow.IADBOPNDJMN[0] : 0;
+        ulong trait = battleRow is { IADBOPNDJMN.Count: > 0 } ? battleRow.IADBOPNDJMN[0] : 0;
 
-        Resolved resolved = new(trait, imprint, effect);
+        Resolved resolved = new(weaponEffect, imprint, trait);
         return resolved.IsEmpty ? null : resolved;
     }
 }

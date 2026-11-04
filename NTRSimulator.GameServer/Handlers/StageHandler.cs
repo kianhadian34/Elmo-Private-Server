@@ -151,9 +151,9 @@ namespace NTRSimulator.GameServer.Handlers
                 }
 
                 Log.Information(
-                    "StageInto: gun {Gun} weapon {Weapon} break {Break} -> skills f9={Trait} f13={Imprint} f16={Effect}",
+                    "StageInto: gun {Gun} weapon {Weapon} break {Break} -> skills f9={WeaponEffect} f13={Imprint} f16={Trait}",
                     gun.GunId, weapon.WeaponId, weapon.BreakTimes,
-                    resolved.Value.Trait, resolved.Value.Imprint, resolved.Value.Effect);
+                    resolved.Value.WeaponEffect, resolved.Value.Imprint, resolved.Value.Trait);
 
                 return resolved;
             }
@@ -241,7 +241,7 @@ namespace NTRSimulator.GameServer.Handlers
 
                 byte[] skillBlock = Concat(
                     LenDelim(6, Concat(skillSuffixes.Select(suffix => Varint(unknown.GunId * 10000UL + suffix)).ToArray())),
-                    weaponSkillsOff || skills.Trait == 0 ? VarintField(9, 5110091) : VarintField(9, skills.Trait),
+                    weaponSkillsOff || skills.WeaponEffect == 0 ? VarintField(9, 5110091) : VarintField(9, skills.WeaponEffect),
                     LenDelim(12, Varint(10000002)),
                     weaponSkillsOff || skills.Imprint == 0 ? [] : VarintField(13, skills.Imprint),
                     // P451: the set-effect buff, derived from what this doll actually wears (retail omits `f15` entirely
@@ -249,7 +249,7 @@ namespace NTRSimulator.GameServer.Handlers
                     setBuffs.GetValueOrDefault(unknown.GunId) ?? [],
                     // P452: `f16` is a packed repeated uint32 in the client's own schema — a length-delimited field
                     // holding the varint, not a bare varint (retail: `82 01 04 f5 f4 b7 02`).
-                    weaponSkillsOff || skills.Effect == 0 ? [] : LenDelim(16, Varint(skills.Effect)));
+                    weaponSkillsOff || skills.Trait == 0 ? [] : LenDelim(16, Varint(skills.Trait)));
 
                 byte[] generated = Concat(
                     LenDelim(1, Concat(
