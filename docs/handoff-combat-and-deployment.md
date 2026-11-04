@@ -5,7 +5,7 @@ the phase-by-phase history is [`audit/`](audit/README.md). This page is what a n
 
 | | |
 |---|---|
-| **State as of** | Phase 475, branch `main`, HEAD `86e6395`, tree clean, 0 ahead / 0 behind |
+| **State as of** | Phase 475, branch `main`, tree clean, 0 ahead / 0 behind (`86e6395` = code, `77820b5` = this docs pass) |
 | **Running build** | P475 (`f6` skills + **module tail**, core `f6` grade, `f31` class, `f12` key skills). `dotnet build NTRSimulator.sln` → **0 errors** |
 | **Server** | up, `GameServer listening on port 7001`, 0 errors; launched with `scripts\run-server-global-3.0.cmd` |
 | **Client** | Darkwinter standalone, launched with `scripts\launch-client.cmd`; connected to 7001 |
@@ -13,7 +13,7 @@ the phase-by-phase history is [`audit/`](audit/README.md). This page is what a n
 
 ### Resume here
 
-The last four phases closed fixed keys, and the mechanism is worth knowing before touching this block again:
+P468–P475 closed fixed keys. The mechanism is worth knowing before touching this block again:
 
 | part | field | what it does |
 |---|---|---|
