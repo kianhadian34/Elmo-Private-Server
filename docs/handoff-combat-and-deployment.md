@@ -113,6 +113,29 @@ stat, so no `f22` attribute carries it and it only matters for a server-validate
 Both ends of the range are measured: one attachment reads `1742 / 929 / 2646 / 45.0 % / 160.0 %` and four read
 `2579 / 929 / 2646 / 90.0 % / 160.0 %`, each matching the room's unrounded totals (`1741.34`, `2578.27`).
 
+**1b. PENDING CAPTURE — the attachment set → buff id mapping (blocks sets, nothing else).**
+Established by measurement (P449): the client **does** apply battle buffs from the unit's `f11.f15` entry, and it does
+**not** compute attachment set effects itself. So a set bonus must be sent by the server, and the only missing datum is
+**which buff id belongs to which set**. `f15 = {1: 1010, 2: 500, 3: 0}` provably lifts a **basic attack** by ~20 %
+(Faye 1135 → 1360) and does nothing to a **skill** (Sharkry 604 → 604), so `1010` is not the Burn set's entry.
+
+**The capture that closes it** — must be **retail**, on an account that owns the doll and the set (our server sends no set
+buff, so capturing our own client reproduces the gap):
+
+1. `pktmon stop` · `pktmon filter remove` · `pktmon component list | findstr /i "Xray Tunnel"` (note the id — it changes
+   every VPN restart).
+2. `pktmon start --capture --comp <id> --pkt-size 0 --file-size 2048 -f sharkry-set.etl`, then confirm
+   `pktmon counters | findstr /i Xray` is moving **before** asking for any in-game action.
+3. **Two stage entries in one capture**: (a) doll wearing the **3-piece set**, enter a stage, one action, exit;
+   (b) the same doll with the **attachments removed**, enter again, one action, exit.
+4. `pktmon stop` · `pktmon etl2pcap sharkry-set.etl -o sharkry-set.pcap`; require `Packet drop count: 0`; commit the file to
+   `tools/captures/`.
+
+**Extraction:** `python tools/gf2cap/gf2cap.py dump tools/captures/sharkry-set.pcap --id 10307` for both entries; for each
+unit read `f30.f11` (`f2` definition, `f5` instance, `f7` rarity) and the skills block's **`f15`**. The `f15` present only
+in the set-equipped run is the set's buff id, and its `f2` gives the magnitude encoding. Then implement: compute active
+sets + piece counts on equip/login and emit that `f15` per doll.
+
 **2. Fixed keys — `f30.f6`, six slots, sent empty.** Retail's ids there (`985302/985101/995101`) belong to no
 `TalentKeyData` family; ours are `92xxxx`. Needs one capture tying an equipped fixed key to a table row. Do **not** write
 `PrivateTalentSkillItems` into `f6` — that is a guess, and this field sits beside `f3`, where one wrong byte emptied the
