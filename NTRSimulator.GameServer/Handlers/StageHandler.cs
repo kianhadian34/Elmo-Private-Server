@@ -121,7 +121,15 @@ namespace NTRSimulator.GameServer.Handlers
                 WeaponBattleSkills.Resolved? resolved = ResolveWeaponSkills(connection.Account!.Uid, deployedGun);
                 if (resolved is not null) weaponSkills[gun] = resolved.Value;
             }
-            SendStageIntoRaw(connection, requestSequence, stage, deployed, request, statMaps, recordTails, pointCoords, ownedGuns, setBuffs, weaponSkills);
+
+            // P472: the installed fixed keys' battle skills — the ids the skills block's `f12` carries after the
+            // `10000002` constant. Without them a fixed key is display state only: the core's `f42` shows the key, but
+            // nothing the simulation can execute. Measured on four retail units (see TalentKeyClaims.FixedKeySkillBytes).
+            Dictionary<uint, byte[]> keySkills = deployed
+                .Where(entry => gunsById.ContainsKey(entry.Gun))
+                .ToDictionary(entry => entry.Gun, entry => TalentKeyClaims.FixedKeySkillBytes(tableService, gunsById[entry.Gun]));
+
+            SendStageIntoRaw(connection, requestSequence, stage, deployed, request, statMaps, recordTails, pointCoords, ownedGuns, setBuffs, weaponSkills, keySkills);
         }
 
         /// <summary>
@@ -176,7 +184,7 @@ namespace NTRSimulator.GameServer.Handlers
         /// </remarks>
 
         /// <summary>Builds and sends <c>SC_StageInto</c> with the camps field spliced in by hand.</summary>
-        private static void SendStageIntoRaw(Connection connection, ushort requestSequence, StageBattle stage, List<(uint Point, uint Gun)> deployed, CS_StageInto request, Dictionary<uint, (byte[] Map, Dictionary<int, ulong> Values)> statMaps, Dictionary<uint, byte[]> recordTails, Dictionary<uint, string> pointCoords, GunEntity[] ownedGuns, Dictionary<uint, byte[]> setBuffs, Dictionary<uint, WeaponBattleSkills.Resolved> weaponSkills)
+        private static void SendStageIntoRaw(Connection connection, ushort requestSequence, StageBattle stage, List<(uint Point, uint Gun)> deployed, CS_StageInto request, Dictionary<uint, (byte[] Map, Dictionary<int, ulong> Values)> statMaps, Dictionary<uint, byte[]> recordTails, Dictionary<uint, string> pointCoords, GunEntity[] ownedGuns, Dictionary<uint, byte[]> setBuffs, Dictionary<uint, WeaponBattleSkills.Resolved> weaponSkills, Dictionary<uint, byte[]> keySkills)
         {
             byte[] stageBytes = stage.ToByteArray();
 
@@ -242,7 +250,10 @@ namespace NTRSimulator.GameServer.Handlers
                 byte[] skillBlock = Concat(
                     LenDelim(6, Concat(skillSuffixes.Select(suffix => Varint(unknown.GunId * 10000UL + suffix)).ToArray())),
                     weaponSkillsOff || skills.WeaponEffect == 0 ? VarintField(9, 5110091) : VarintField(9, skills.WeaponEffect),
-                    LenDelim(12, Varint(10000002)),
+                    // P472: `f12` is the constant followed by one skill id per installed FIXED key (retail 1035:
+                    // 10000002, 10050904, 10050905, 10050902, …). This is the field that lets a fixed key's passive
+                    // execute at all — the key id in the core's f42 only renders it.
+                    LenDelim(12, Concat(Varint(10000002), keySkills.GetValueOrDefault(unknown.GunId) ?? [])),
                     weaponSkillsOff || skills.Imprint == 0 ? [] : VarintField(13, skills.Imprint),
                     // P451: the set-effect buff, derived from what this doll actually wears (retail omits `f15` entirely
                     // when no set is complete). Captured value and proof: P450 (`531` ×3 → buff `1011`, 604 → 723 damage).

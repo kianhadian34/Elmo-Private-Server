@@ -385,5 +385,54 @@ namespace NTRSimulator.GameServer.Services
 
         private static bool KeyExists(ITableService tables, uint keyId, uint keyType) =>
             tables.GetTable<TalentKeyData>().Any(row => row.TalentKeyId == keyId && row.TalentKeyType == keyType);
+
+        /// <summary>
+        /// The skill ids of a doll's installed **fixed** keys, in ring order, already varint-encoded — what the camp
+        /// record's skills block carries in `f12` after the `10000002` constant.
+        /// </summary>
+        /// <remarks>
+        /// **Measured on four retail units (P472).** Doll 1035 with keys `203505 / 203502 / 203504` sends
+        /// `f12 = 10000002, 10050904, 10050905, 10050902, …`, and those three ids are exactly
+        /// `TalentKeyData[<key>].BattleSkillId`. 1013, 1056 and 1042 follow the same rule; a doll with no fixed keys
+        /// (1009) sends the bare constant — which is what this server always sent, and why a fixed key rendered on the
+        /// doll but never fired in battle. The **key id** in the core's `f42` is display state; the **skill id here** is
+        /// what the simulation executes.
+        /// </remarks>
+        public static byte[] FixedKeySkillBytes(ITableService tables, GunEntity gun)
+        {
+            if (gun.PrivateTalentSkillItems.Length == 0) return [];
+
+            Dictionary<uint, uint> skills = tables.GetTable<TalentKeyData>()
+                .Where(row => row.TalentKeyType == 1)
+                .ToDictionary(row => row.TalentKeyId, row => row.BattleSkillId);
+
+            List<byte> bytes = [];
+
+            foreach (uint keyId in gun.PrivateTalentSkillItems)
+            {
+                if (keyId == 0) continue;
+                if (!skills.TryGetValue(keyId, out uint skill) || skill == 0) continue;
+
+                bytes.AddRange(Varint(skill));
+            }
+
+            return [.. bytes];
+        }
+
+        /// <summary>Base-128 varint — the encoding every packed field in the camp record uses.</summary>
+        private static byte[] Varint(ulong value)
+        {
+            List<byte> bytes = [];
+
+            do
+            {
+                byte b = (byte)(value & 0x7F);
+                value >>= 7;
+                if (value != 0) b |= 0x80;
+                bytes.Add(b);
+            } while (value != 0);
+
+            return [.. bytes];
+        }
     }
 }
