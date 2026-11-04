@@ -8,54 +8,70 @@ namespace NTRSimulator.GameServer.Services;
 /// </summary>
 /// <remarks>
 /// <para>
-/// **Measured, not derived.** Retail's record carries the completed set as a battle-buff entry in the unit's skills block
-/// (`f11.f15 = {f1 buff, f2 value, f3 0}`), and the client applies exactly what it is given: it does **not** compute set
-/// effects itself (P449 — a 3-piece set on a Burn doll changed nothing until the buff was sent). The value below comes
-/// from a retail capture of the same doll, same weapon, with and without the set:
-/// `tools/captures/sharkry-set.pcap` (P450).
+/// **The set is a property of the instance, not of the definition.** Each attachment row carries a *suit power id*
+/// (`WeaponMods.Field5`, sent to the client as `GunWeaponMod.mod_suit_power_id`), and that id **is** the set: a completed
+/// set is simply enough worn pieces sharing one power id. Two tables answer the rest — `ModPowerBySuitPlanIdData`
+/// (18 rows, `suit_plan_id → repeated power`, plans `102…117` → powers `1…16`) and `ModPowerEffectData` (16 rows,
+/// `power_skill` = `map<pieces, skill>`, `name` = the set's display text). Every row in this build is `{3: skill}`: one
+/// three-piece tier per set.
 /// </para>
 /// <para>
-/// **Known sets.** `531` at 3 pieces → buff `1011`, value `500`. Sending it to our own client lifted Sharkry's Burn
-/// skill from 604 to 723 (+19.7 %), which is the set's advertised +20 %. Other sets are **not** in this table because
-/// their ids have never been observed; the mapping lives in no client table we can read (P449 searched for it). An
-/// unmapped set is logged and sends nothing — a silent wrong buff is worse than an absent one.
+/// **Measured, not inferred.** The four committed `10307` fixtures carry `f9.f4` exactly on the slots whose definition is
+/// the sights group, and its value is the set — `7` (Physical Boost) on doll `1009`, `8` (Burn) on `1042`, `11`
+/// (Electric) on `1013` and `1056`, `12` (Hydro) on `1035` — while the muzzle slot (plan `541`) omits the field on all
+/// eleven captured units. The `f15` entry in the same records carries the matching skill (`{1: 1011, …}` for Burn), and
+/// our own client applied it: Sharkry's Burn skill 604 → 723.
 /// </para>
 /// <para>
-/// The set identity is `WeaponModData.AffixPlanId` (the table field previously called "set"), and a piece counts once per
-/// worn attachment whose definition carries that plan.
+/// **What this replaced (P454).** P451 keyed the set on `WeaponModData.AffixPlanId` and hardcoded `531 ×3 → 1011`. That
+/// plan is the *definition's slot group*: every sight in the game carries `531`, whatever element it belongs to, so the
+/// mapping was only ever right by coincidence — every attachment this server dropped had power `8`, and `8` is Burn. The
+/// moment a second set is worn, that key reports the wrong set or none. The power id is the same value the client shows
+/// and the same value the record carries, so it is the only key that can be right for all sixteen sets.
 /// </para>
 /// </remarks>
 public static class ModSetEffects
 {
-    /// <summary>(affix plan, pieces) → (battle buff id, buff value).</summary>
-    private static readonly Dictionary<(uint AffixPlan, int Pieces), (ulong Buff, ulong Value)> Known = new()
-    {
-        [(531u, 3)] = (1011UL, 500UL),
-    };
+    /// <summary>A completed set: the power it belongs to, the pieces required, and the battle buff it grants.</summary>
+    /// <param name="Power">`WeaponMods.Field5` — the suit power id (1…16 in this build).</param>
+    /// <param name="Pieces">The piece count the buff was taken at.</param>
+    /// <param name="Buff">The id to send in `f11.f15.f1`.</param>
+    public readonly record struct Resolved(uint Power, int Pieces, ulong Buff);
+
+    /// <summary>The buff value retail carries in `f11.f15.f2` — constant across every captured set.</summary>
+    public const ulong BuffValue = 500;
 
     /// <summary>
-    /// The buff a doll's worn attachments complete, or <c>null</c> when no known set is satisfied.
+    /// The set a doll's worn attachments complete, or <c>null</c> when no set is satisfied.
     /// </summary>
-    public static (uint AffixPlan, int Pieces, ulong Buff, ulong Value)? Resolve(
-        ITableService tables, IEnumerable<WeaponModEntity> worn)
+    /// <remarks>
+    /// Pieces with power <c>0</c> are skipped: retail gives a family's secondary slot (the muzzles) no set effect at all,
+    /// and its recorded slot omits the field. A power with no `ModPowerEffectData` row is skipped as well and the caller
+    /// logs it — a wrong buff is worse than an absent one.
+    /// </remarks>
+    public static Resolved? Resolve(ITableService tables, IEnumerable<WeaponModEntity> worn)
     {
-        Dictionary<uint, WeaponModData> definitions = tables.GetTable<WeaponModData>()
+        Dictionary<uint, ModPowerEffectData> effects = tables.GetTable<ModPowerEffectData>()
             .ToDictionary(row => row.Id);
 
         Dictionary<uint, int> counts = [];
 
         foreach (WeaponModEntity mod in worn)
         {
-            if (!definitions.TryGetValue(mod.WeaponModId, out WeaponModData? row)) continue;
-            if (row.AffixPlanId == 0) continue;
-
-            counts[row.AffixPlanId] = counts.GetValueOrDefault(row.AffixPlanId) + 1;
+            if (mod.Field5 == 0) continue;
+            counts[mod.Field5] = counts.GetValueOrDefault(mod.Field5) + 1;
         }
 
-        foreach ((uint affixPlan, int pieces) in counts.OrderByDescending(pair => pair.Value))
+        // Largest group first: a doll can wear pieces of more than one set, and the one she has most of is the one that
+        // would complete first. Ties fall back to the lowest power id so the result is deterministic.
+        foreach ((uint power, int pieces) in counts.OrderByDescending(pair => pair.Value).ThenBy(pair => pair.Key))
         {
-            if (Known.TryGetValue((affixPlan, pieces), out (ulong Buff, ulong Value) entry))
-                return (affixPlan, pieces, entry.Buff, entry.Value);
+            if (!effects.TryGetValue(power, out ModPowerEffectData? effect)) continue;
+
+            foreach ((uint required, uint skill) in effect.PowerSkill.OrderBy(pair => pair.Key))
+            {
+                if (pieces >= required && skill != 0) return new Resolved(power, (int)required, skill);
+            }
         }
 
         return null;

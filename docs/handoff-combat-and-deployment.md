@@ -27,7 +27,7 @@ the phase-by-phase history is [`audit/`](audit/README.md). This page is what a n
 | Covenant 5 % | **works** | `PercentBaseline = 50` per-mille |
 | Attachments — **equip** (`11068`) | **works** | realised into `Weapons.EquippedModIds`; **survives relog** (the worn state rides `GunWeaponLite.WeaponMods` in `SC_GunWeapons`, `ProtoExtensions.cs:150`); P429/P430 | 
 | Attachments — **stats, room and battle** | **works, verified** | computed server-side into `f22`: `value × (1 + suit/1000)` per roll word (attrs 1/2/4 flats, 9/10/29/30/33 percentages). Faye 1742/929/2646/45 %/160 % (P436); Sharkry 469/455/1231 at Lv.1 with uncalibrated mods (P447) |
-| Attachments — **set effect** | **works, verified** | derived from the loadout (`ModSetEffects`): a complete `531` ×3 set sends `f15 = {1: 1011, 2: 500, 3: 0}`; Sharkry **604 → 723** with the set, 604 without (P450/P451). Only `531` is mapped — other sets need their own retail capture |
+| Attachments — **set effect** | **works, all 16 sets mapped, 2 seen live** | the set is the piece's **suit power id** (`WeaponMods.Field5`), resolved through `ModPowerEffectData.power_skill` (`{3: skill}`, one 3-piece tier per set) — every set, not just Burn (P454). The record now also carries that power id on the slot as `f9.f4`, as retail does. Live: Sharkry 3 × power 8 → `1011` (Burn), Tololo 3 × power 12 → `1015` (Hydro). `531` turned out to be a *slot group*, not a set |
 | `f30.f9` in battle | **not a stat carrier** | carries `f1` instance, `f2` definition, `f3` roll, `f6 = 1`; sending them changed nothing (P435), so the block is not how the card gets attachment stats — the numbers live in `f22` |
 | Fixed keys (`f30.f6`) | **open** | retail ids are a 98xxxx/99xxxx family; ours are 92xxxx |
 | Weapon trait (`f9`) / effect (`f16`) / imprint (`f13`) | **works, verified in game** | All three are table lookups on the worn weapon, wired in P452: `f9 = WeaponBreakData[weapon, break].skill`, `f16 = BattleWeaponData.IADBOPNDJMN` (omitted when the weapon declares none), `f13 = BattleWeaponData.IHDKEPFCNJB` sent only when the weapon is her own — gated on `GunData.f24`, **not** the `dollId*10+3` shape (P453 found 7 dolls whose exclusive weapon is `110xx`). Faye on `Hestia` (10433): stability **2 → 3** inside 3 tiles and damage **1236 → 1348** — the trait's +10 % plus its ≤3-tile +10 %, **stacking additively**. Tololo `1025` on Planeta `11038`: trait and effect confirmed, log `f9=5110381 f13=5110380 f16=5110389`. All 194 weapons swept: 194/194 resolve, 11/11 retail fixtures byte-exact |
@@ -107,17 +107,18 @@ Credentials are in `NTRSimulator/appsettings.json`.
 160.0 %** against 1741.34 / 928.20 / 2646.00 / 45.00 % / 160.00 %. `f30.f9` is **not** how the card gets these numbers
 (P435 proved it by sending the instance id and changing nothing).
 
-Remaining, in order: **other sets' buff ids** (only `531` ×3 → `1011` is mapped; each new set costs one capture of the
-kind in P450), unequip (`weapon_mod_id = 0`, never produced by the client), and the `f9` fields the capture exposed —
-`f4` (power id), `f5` (per-instance level), `f7` (calibration vector), which we still do not send.
+Remaining, in order: unequip (`weapon_mod_id = 0`, never produced by the client), and the `f9` fields the capture
+exposed — `f5` (per-instance level) and `f7` (calibration vector), which we still do not send. `f9.f4` — the suit power
+id, i.e. **which set the piece belongs to** — is sent since P454.
 
 Both ends of the range are measured: one attachment reads `1742 / 929 / 2646 / 45.0 % / 160.0 %` and four read
 `2579 / 929 / 2646 / 90.0 % / 160.0 %`, each matching the room's unrounded totals (`1741.34`, `2578.27`).
 
-**1b. CLOSED (P450/P451) — the attachment set → buff id mapping.** The retail capture was taken, `531` (Burn) ×3 → buff
-`1011` / value `500` was measured, and `ModSetEffects` + `BuildSetBuff` now derive it from the worn loadout. **What is
-still missing is only the other sets' ids** — each needs its own capture of the kind above, because the mapping lives in
-no client table. A doll completing an unmapped set gets no `f15` and a `no mapped set effect` log line.
+**1b. CLOSED (P450/P451, completed P454) — the attachment set → buff id mapping.** The retail capture gave `531` (Burn)
+×3 → buff `1011` / value `500`; P454 then found the real chain and it needs **no captures at all**: the set is the
+piece's **suit power id** (`WeaponMods.Field5`), `ModPowerEffectData.power_skill` maps `{3: skill}` for all **16** sets,
+and `ModPowerBySuitPlanIdData` is the Target Study selector that decides which power a drop carries (`102…117` → `1…16`).
+`531` was never a set — it is the definition's slot group, shared by every sight of every element.
 
 **1c. CLOSED (P452) — the weapon's own three skills.** `f9` (`WeaponBreakData[weapon, break].skill`), `f16`
 (`BattleWeaponData.IADBOPNDJMN`) and `f13` (`BattleWeaponData.IHDKEPFCNJB`, own weapon only) are wired and verified in

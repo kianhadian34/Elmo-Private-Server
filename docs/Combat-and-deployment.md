@@ -235,7 +235,8 @@ one rather than sending zero. Measured across the 11 units in the four `10307` f
 | `f11` | varint | a **boost-stat** skill (`4003xxxx`: "Attack +2 %", "Electric critical damage +0.4 %") | not sent by us; source unestablished |
 | `f12` | len-delim varint | `10000002` constant | constant |
 | `f13` | varint | the weapon's **imprint** skill, **only when the weapon is that doll's own** | `BattleWeaponData.IHDKEPFCNJB`, gated on `GunData.f24` (her exclusive weapon) — **not** on the `dollId*10+3` id shape, which 7 dolls do not follow (P453) |
-| `f15` | message `{1 buff, 2 value, 3 0}` | the attachment **set** battle buff | `ModSetEffects` (only `531`×3 → `1011`/`500` mapped) |
+| `f9` (slot) | `f4` | the piece's **suit power id** = which set it belongs to (`WeaponMods.Field5`), omitted when 0 (the muzzles) | retail sends it on every sights slot; **sent since P454** |
+| `f15` | message `{1 buff, 2 value, 3 0}` | the attachment **set** battle buff | `ModSetEffects`: count worn pieces by power id → `ModPowerEffectData[power].power_skill` (`{3: skill}`), all **16** sets |
 | `f16` | len-delim, packed u32 | the weapon's **effect** skill | `BattleWeaponData.IADBOPNDJMN`, omitted when the weapon declares none |
 
 **The trait is break-levelled.** `5104031` is Guiding Glory +15 % at break 1 and `5104036` is +30 % at break 6; the

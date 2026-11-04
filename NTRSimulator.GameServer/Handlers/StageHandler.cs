@@ -1303,9 +1303,13 @@ namespace NTRSimulator.GameServer.Handlers
                     VarintField(1, mod.Id),
                     VarintField(2, mod.WeaponModId),
                     VarintField(3, mod.Uid),
+                    // P454: `f4` is this piece's SUIT POWER id (`WeaponMods.Field5`) — retail's own statement of the set on
+                    // the slot, and the value its `f15` buff is derived from. Retail omits it on the muzzle slot (power 0),
+                    // so a piece with no set effect sends nothing here either.
+                    mod.Field5 != 0 ? VarintField(4, mod.Field5) : [],
                     VarintField(6, 1)));
 
-                announced.Add($"slot{index + 1}:id{mod.Id}/{mod.WeaponModId}/roll{mod.Uid}");
+                announced.Add($"slot{index + 1}:id{mod.Id}/{mod.WeaponModId}/roll{mod.Uid}/power{mod.Field5}");
             }
 
             if (announced.Count > 0)
@@ -1320,9 +1324,11 @@ namespace NTRSimulator.GameServer.Handlers
         /// </summary>
         /// <remarks>
         /// Captured from retail (P450) and proven against our own client: with the buff the doll's Burn skill rose
-        /// 604 → 723 (+19.7 %), without the attachments retail sends no `f15` at all. The value is derived from what the
-        /// doll actually wears (<see cref="ModSetEffects"/>), never applied blanket — an env override remains only for
-        /// experiments (`NTR_UNIT_F15` / `NTR_UNIT_F15_VALUE`).
+        /// 604 → 723 (+19.7 %), without the attachments retail sends no `f15` at all. The buff is derived from what the
+        /// doll actually wears — her pieces' **suit power id** (`WeaponMods.Field5`) resolved through
+        /// `ModPowerEffectData.power_skill` (P454; before that the set was keyed on the definition's affix plan, which is a
+        /// slot group and not a set). Never applied blanket; an env override remains only for experiments
+        /// (`NTR_UNIT_F15` / `NTR_UNIT_F15_VALUE`).
         /// </remarks>
         private byte[] BuildSetBuff(uint uid, GunEntity gun)
         {
@@ -1351,20 +1357,20 @@ namespace NTRSimulator.GameServer.Handlers
 
                 if (worn.Count == 0) return [];
 
-                (uint AffixPlan, int Pieces, ulong Buff, ulong Value)? set = ModSetEffects.Resolve(tableService, worn);
+                ModSetEffects.Resolved? set = ModSetEffects.Resolve(tableService, worn);
 
                 if (set is null)
                 {
-                    Log.Information("StageInto: gun {Gun} wears {Count} attachment(s) but no mapped set effect", gun.GunId, worn.Count);
+                    Log.Information("StageInto: gun {Gun} wears {Count} attachment(s) but no set is complete", gun.GunId, worn.Count);
                     return [];
                 }
 
-                Log.Information("StageInto: gun {Gun} set {Set} x{Pieces} -> battle buff {Buff} value {Value}",
-                    gun.GunId, set.Value.AffixPlan, set.Value.Pieces, set.Value.Buff, set.Value.Value);
+                Log.Information("StageInto: gun {Gun} set power {Power} x{Pieces} -> battle buff {Buff}",
+                    gun.GunId, set.Value.Power, set.Value.Pieces, set.Value.Buff);
 
                 return LenDelim(15, Concat(
                     VarintField(1, set.Value.Buff),
-                    VarintField(2, set.Value.Value),
+                    VarintField(2, ModSetEffects.BuffValue),
                     LenDelim(3, [0])));
             }
             catch (Exception ex)
