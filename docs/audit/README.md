@@ -460,6 +460,7 @@ file mixes `#` and `##` chapter headings (everything from Phase 358 on is `#`), 
 | **452** | **the skills block is three table lookups, not three unknowns; the weapon trait applies in battle** | **12527** |
 | **453** | **all 194 weapons cross-checked against three independent sources; the `f13` imprint gate was an id shape that 7 dolls do not follow — corrected to `GunData.f24`, confirmed live with Tololo** | **12653** |
 | **454** | **every attachment set is a table lookup: the set is the piece's `suit power id`, not the definition's affix plan — all 16 sets mapped from `ModPowerBySuitPlanIdData` + `ModPowerEffectData`, `f9.f4` now sent, `531` exposed as a slot group; two sets confirmed live (Burn `1011`, Hydro `1015`)** | **12769** |
+| **455** | **HP-threshold is proven live: Papa-Figo on Faye reads 1158 at full HP against 1007 wounded (×1.15, exactly the trait's text), and the same battle confirmed its effect by a one-tile attack-range increase — trait classes now 4 of 10** | **12886** |
 
 *Rows 414–452 were generated from the headings at Phase 452 (2026-11-02): those 37 phases had landed in
 `06-phases-241-332.md` with no index entry, so the table stopped at 413 while the file ran to 452. Their line numbers
