@@ -449,3 +449,6 @@ UnityPlayer.dll
 # would otherwise drop them silently - which is exactly what happened on the first attempt.
 !tools/captures/logs/
 !tools/captures/logs/*.log
+
+# pktmon raw capture (the .pcap is the committed evidence)
+tools/captures/*.etl
