@@ -365,6 +365,10 @@ namespace NTRSimulator.GameServer.Handlers
             // set/boost effect that is still unidentified and is recorded as open in P433, not guessed here.
             (ulong Pow, ulong MaxHp, ulong Armor) attachment = AttachmentFlats(uid, gun);
 
+            // P448: dispatch flats are gated (see the switch below); hoisted so the log prints the EFFECTIVE value rather than
+            // the constant — P447's `dispatch=16` on a Lv.1 doll read as if it had been applied when it had not.
+            (ulong Pow, ulong MaxHp, ulong Armor) dispatch = gun.Level >= 60 ? DispatchFlats : (0UL, 0UL, 0UL);
+
             // P436: the attachment's percentage attributes — crit rate (9), crit damage (10) and the attack boost
             // (29) that multiplies the attack base. All three are tenths of a percent, the same unit the map uses.
             (ulong CritRate, ulong CritDamage, ulong AttackBoost, ulong HpPercent, ulong DefPercent) attachmentPct = AttachmentPercents(uid, gun);
@@ -407,10 +411,8 @@ namespace NTRSimulator.GameServer.Handlers
 
                     // P447: dispatch flats are NOT universal — Faye (L60) shows `Dispatch Room 16 / 48 / 16` in her
                     // panel, Sharkry (L1) shows no dispatch line at all, and adding it unconditionally put Sharkry's
-                    // card 17 attack / 50 HP above her room. Gated on level 60, which reproduces both observations;
-                    // the real rule is the Dispatch Room system, still unimplemented.
-                    (ulong Pow, ulong MaxHp, ulong Armor) dispatch = gun.Level >= 60 ? DispatchFlats : (0UL, 0UL, 0UL);
-
+                    // card 17 attack / 50 HP above her room. Gated on level 60 (P448 moved the value above so the log
+                    // reports what was actually used); the real rule is the Dispatch Room system, still unimplemented.
                     scaled += attributeId switch
                     {
                         1 => expansion.Pow + weapon.Attack + helix.Pow + love.Pow + pattern.Pow
@@ -470,7 +472,7 @@ namespace NTRSimulator.GameServer.Handlers
                 uid, gunId, gun.Level,
                 finalValues.GetValueOrDefault(1), finalValues.GetValueOrDefault(2), finalValues.GetValueOrDefault(4),
                 finalValues.GetValueOrDefault(29), finalValues.GetValueOrDefault(30), finalValues.GetValueOrDefault(33),
-                helix.Pow, love.Pow, pattern.Pow, weapon.Attack, attachment.Pow, DispatchFlats.Pow,
+                helix.Pow, love.Pow, pattern.Pow, weapon.Attack, attachment.Pow, dispatch.Pow,
                 attachmentPct.CritRate, weapon.CritMult + attachmentPct.CritDamage, attachmentPct.AttackBoost,
                 string.Join(" ", finalValues.OrderBy(pair => pair.Key).Select(pair => $"{pair.Key}:{pair.Value}")));
 
