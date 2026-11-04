@@ -474,7 +474,8 @@ file mixes `#` and `##` chapter headings (everything from Phase 358 on is `#`), 
 | **466** | **post-reset drop audit: one Target Study clear gave 128 attachments — 94 set-capable (all power 3 = Phase Strike) and 34 muzzles, of which 0 carry a set tag, 0 calibrations, 0 levels; the P464 guard is now unreachable in normal play** | **13481** |
 | **467** | **Phase Strike is the third attachment set seen live: Groza with three power-3 slot-53 pieces logs `set power 3 x3 -> battle buff 1003`; the muzzle stays power0 and `f13 = 0` is correct** | **13508** |
 | **468** | **fixed keys are fully in the battle record — `f42`/`f43` rings plus the `f44`/`f47` flags, verified field-by-field against a retail capture of Qiongjiu — and the effect still does not fire; with `f51` at parity too, the record is ruled out and the mechanism is likely the 20701–20713 battle state** | **13530** |
-| **472** | **fixed keys WORK: the skills block's `f12` is not a constant — it is `10000002` followed by one `BattleSkillId` per installed fixed key (4/4 retail units). Qiongjiu's starting Confectance Index went 3 → 6** | **13582** |
+| **475** | **fixed keys WORK end-to-end: a key's "modify skill X" effect needs the modified skill's MODULE ids in the tail of the skills block's `f6` — `GunGradeData[gunId*100+grade].f5` plus the `ReplaceSkillData` replacement's module. Core `f6` (grade) and `f31` (class) fixed; P471's borrowed fortification level reverted** | **13874** |
+| **472** | fixed keys: `f12` carries the skills block's `f12` is not a constant — it is `10000002` followed by one `BattleSkillId` per installed fixed key (4/4 retail units). Qiongjiu's starting Confectance Index went 3 → 6** | **13582** |
 
 *Rows 414–452 were generated from the headings at Phase 452 (2026-11-02): those 37 phases had landed in
 `06-phases-241-332.md` with no index entry, so the table stopped at 413 while the file ran to 452. Their line numbers

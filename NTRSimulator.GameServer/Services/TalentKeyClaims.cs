@@ -419,6 +419,112 @@ namespace NTRSimulator.GameServer.Services
             return [.. bytes];
         }
 
+        /// <summary>
+        /// The skill a fixed key turns an active skill into, or <c>0</c> when the skill has no replacement.
+        /// </summary>
+        /// <remarks>
+        /// **`ReplaceSkillData` is the table** (P473): one row per doll+skill, up to four `before → now` pairs, and the pair
+        /// is chosen by the skill's own level — row `102705` maps `10270501 → [10270511, 102705111]` and
+        /// `10270502 → [10270512, …]`. Retail Qiongjiu carries `10270512` and `10270712` in her skills list because her
+        /// skills are levelled; this server sends the base ids, so the client kept playing the **unmodified** skill — which
+        /// is why keys `202704` (Guide to Victory) and `202705` (Common Rail) did nothing even with their skills in `f12`.
+        /// </remarks>
+        public static uint ReplacementSkill(ITableService tables, uint baseSkill, bool levelled)
+        {
+            // The pair is chosen by the skill's level: `…01 → 11` for level 1 and `…02 → 12` for level 2 upward, so the
+            // base id is advanced by one for a levelled skill. The **first** element of the `now` list is the skill
+            // itself; any further elements are type-15 modules, never the skill.
+            uint wanted = levelled ? baseSkill + 1 : baseSkill;
+
+            foreach (ReplaceSkillData row in tables.GetTable<ReplaceSkillData>())
+            {
+                for (int pair = 0; pair < 4; pair++)
+                {
+                    uint before = pair switch
+                    {
+                        0 => row.BeforeSkillGroupId1.FirstOrDefault(),
+                        1 => row.BeforeSkillGroupId2.FirstOrDefault(),
+                        2 => row.BeforeSkillGroupId3.FirstOrDefault(),
+                        _ => row.BeforeSkillGroupId4.FirstOrDefault()
+                    };
+
+                    if (before != wanted) continue;
+
+                    uint[] now = pair switch
+                    {
+                        0 => [.. row.NowSkillGroupId1],
+                        1 => [.. row.NowSkillGroupId2],
+                        2 => [.. row.NowSkillGroupId3],
+                        _ => [.. row.NowSkillGroupId4]
+                    };
+
+                    if (now.Length == 0) continue;
+
+                    return now[0];
+                }
+            }
+
+            return 0;
+        }
+
+        /// <summary>
+        /// The type-15 **module** skills a doll's grade unlocks — the tail of the camp record's skill list.
+        /// </summary>
+        /// <remarks>
+        /// **`GunGradeData` is the table** (P475): one row per doll per grade (`id = gunId*100 + grade`), where `f4` lists the
+        /// skills that grade reaches and **`f5` lists the modules they carry**. Qiongjiu at **grade 6** is row `102706`,
+        /// whose `f5` is `[102705001, 102704011, 102704033]` — three of the four ids retail appends to her skill list. The
+        /// fourth, `102705111`, is the module belonging to the Common Rail replacement (see <see cref="ReplacementSkill"/>),
+        /// so `GunGradeData.f5` + the replacement's own module list reproduces retail's tail **exactly**.
+        /// </remarks>
+        public static IReadOnlyList<uint> GradeModules(ITableService tables, uint gunId, uint grade)
+        {
+            // An unfortified doll sits at grade 0, which has no row of its own; grade 1 is the base row every doll has.
+            uint effectiveGrade = grade == 0 ? 1 : grade;
+
+            GunGradeData? row = tables.GetTable<GunGradeData>()
+                .FirstOrDefault(candidate => candidate.Id == gunId * 100 + effectiveGrade);
+
+            return row is null ? [] : [.. row.AddAbbr];
+        }
+
+        /// <summary>
+        /// The modules that ride with a replacement skill — everything in `ReplaceSkillData`'s `now` list after the skill
+        /// itself. Empty when the skill has no replacement.
+        /// </summary>
+        public static IReadOnlyList<uint> ReplacementModules(ITableService tables, uint baseSkill, bool levelled)
+        {
+            uint wanted = levelled ? baseSkill + 1 : baseSkill;
+
+            foreach (ReplaceSkillData row in tables.GetTable<ReplaceSkillData>())
+            {
+                for (int pair = 0; pair < 4; pair++)
+                {
+                    uint before = pair switch
+                    {
+                        0 => row.BeforeSkillGroupId1.FirstOrDefault(),
+                        1 => row.BeforeSkillGroupId2.FirstOrDefault(),
+                        2 => row.BeforeSkillGroupId3.FirstOrDefault(),
+                        _ => row.BeforeSkillGroupId4.FirstOrDefault()
+                    };
+
+                    if (before != wanted) continue;
+
+                    uint[] now = pair switch
+                    {
+                        0 => [.. row.NowSkillGroupId1],
+                        1 => [.. row.NowSkillGroupId2],
+                        2 => [.. row.NowSkillGroupId3],
+                        _ => [.. row.NowSkillGroupId4]
+                    };
+
+                    return now.Length > 1 ? now[1..] : [];
+                }
+            }
+
+            return [];
+        }
+
         /// <summary>Base-128 varint — the encoding every packed field in the camp record uses.</summary>
         private static byte[] Varint(ulong value)
         {

@@ -129,7 +129,14 @@ namespace NTRSimulator.GameServer.Handlers
                 .Where(entry => gunsById.ContainsKey(entry.Gun))
                 .ToDictionary(entry => entry.Gun, entry => TalentKeyClaims.FixedKeySkillBytes(tableService, gunsById[entry.Gun]));
 
-            SendStageIntoRaw(connection, requestSequence, stage, deployed, request, statMaps, recordTails, pointCoords, ownedGuns, setBuffs, weaponSkills, keySkills);
+            // P473: the doll's five skill ids, with `ReplaceSkillData` applied when she carries fixed keys — a key that
+            // "modifies Guide to Victory" does it by swapping in a different skill id, and the record's f6 is what decides
+            // which skill the client actually executes.
+            Dictionary<uint, byte[]> skillLists = deployed
+                .Where(entry => gunsById.ContainsKey(entry.Gun))
+                .ToDictionary(entry => entry.Gun, entry => BuildSkillList(gunsById[entry.Gun]));
+
+            SendStageIntoRaw(connection, requestSequence, stage, deployed, request, statMaps, recordTails, pointCoords, ownedGuns, setBuffs, weaponSkills, keySkills, skillLists);
         }
 
         /// <summary>
@@ -184,7 +191,7 @@ namespace NTRSimulator.GameServer.Handlers
         /// </remarks>
 
         /// <summary>Builds and sends <c>SC_StageInto</c> with the camps field spliced in by hand.</summary>
-        private static void SendStageIntoRaw(Connection connection, ushort requestSequence, StageBattle stage, List<(uint Point, uint Gun)> deployed, CS_StageInto request, Dictionary<uint, (byte[] Map, Dictionary<int, ulong> Values)> statMaps, Dictionary<uint, byte[]> recordTails, Dictionary<uint, string> pointCoords, GunEntity[] ownedGuns, Dictionary<uint, byte[]> setBuffs, Dictionary<uint, WeaponBattleSkills.Resolved> weaponSkills, Dictionary<uint, byte[]> keySkills)
+        private static void SendStageIntoRaw(Connection connection, ushort requestSequence, StageBattle stage, List<(uint Point, uint Gun)> deployed, CS_StageInto request, Dictionary<uint, (byte[] Map, Dictionary<int, ulong> Values)> statMaps, Dictionary<uint, byte[]> recordTails, Dictionary<uint, string> pointCoords, GunEntity[] ownedGuns, Dictionary<uint, byte[]> setBuffs, Dictionary<uint, WeaponBattleSkills.Resolved> weaponSkills, Dictionary<uint, byte[]> keySkills, Dictionary<uint, byte[]> skillLists)
         {
             byte[] stageBytes = stage.ToByteArray();
 
@@ -248,7 +255,10 @@ namespace NTRSimulator.GameServer.Handlers
                         : default;
 
                 byte[] skillBlock = Concat(
-                    LenDelim(6, Concat(skillSuffixes.Select(suffix => Varint(unknown.GunId * 10000UL + suffix)).ToArray())),
+                    // P473: the list comes prebuilt — base `dollId*10000 + {101,401,501,701,801}`, with a
+                    // `ReplaceSkillData` substitution for any skill a fixed key modifies (Qiongjiu's Common Rail and Guide
+                    // to Victory become 1027051x / 1027071x once her keys are installed, exactly as retail's record shows).
+                    LenDelim(6, skillLists.GetValueOrDefault(unknown.GunId) ?? []),
                     weaponSkillsOff || skills.WeaponEffect == 0 ? VarintField(9, 5110091) : VarintField(9, skills.WeaponEffect),
                     // P472: `f12` is the constant followed by one skill id per installed FIXED key (retail 1035:
                     // 10000002, 10050904, 10050905, 10050902, …). This is the field that lets a fixed key's passive
@@ -269,6 +279,10 @@ namespace NTRSimulator.GameServer.Handlers
                         VarintField(3, (ulong)Math.Max(unknown.Level, 1)),
                         VarintField(4, unknown.Exp),
                         unknown.CostumeId > 0 ? VarintField(5, unknown.CostumeId) : [],
+                        // P475: `f6` is the doll's GRADE (fortification level) — retail's Qiongjiu sends 6 and this record
+                        // never sent the field at all. Omitting it left the client with no grade for the doll, which is
+                        // also the value that picks her skill-module row out of GunGradeData.
+                        unknown.Grade > 0 ? VarintField(6, (ulong)unknown.Grade) : [],
                         recordTails.TryGetValue(unknown.GunId, out byte[]? tail) ? tail : [])),
                     VarintField(2, d.Point),
                     LenDelim(3, Encoding.UTF8.GetBytes(
@@ -1172,7 +1186,9 @@ namespace NTRSimulator.GameServer.Handlers
 
             return Concat(
                 LenDelim(30, talents),
-                VarintField(31, 1),
+                // P475: `f31` is the doll's CLASS (`Guns.GunClass`). It was hardcoded to 1, so every doll reached the
+                // battle as class 1 — retail's Qiongjiu sends 5.
+                VarintField(31, (ulong)Math.Max(gun.GunClass, 1)),
                 // P468: the doll's two key rings, exactly as retail carries them in the camp record's core.
                 //   f42 = FIXED keys installed  (GunEntity.PrivateTalentSkillItems, ids like 201701)
                 //   f43 = UNIVERSAL keys installed (PublicTalentSkillItems, ids like 92030)
@@ -1266,6 +1282,44 @@ namespace NTRSimulator.GameServer.Handlers
             return entries.Count > 0
                 ? Concat(entries.ToArray())
                 : Concat(LenDelim(8, []), LenDelim(8, []), LenDelim(8, []), LenDelim(8, []));
+        }
+
+        /// <summary>
+        /// The doll's five skill ids for the camp record's `f6` — base ids, with `ReplaceSkillData` applied for any skill
+        /// a fixed key modifies.
+        /// </summary>
+        /// <remarks>
+        /// A key that "modifies Guide to Victory" does it by naming a **different skill id**; the record's `f6` is what
+        /// decides which one the client executes. Retail Qiongjiu with keys `202701/202705/202704` sends
+        /// `10270512` and `10270712` where the bases are `10270501`/`10270701`. Our dolls' skills are unlevelled, so the
+        /// level-1 member of each replacement pair is used.
+        /// </remarks>
+        private byte[] BuildSkillList(GunEntity gun)
+        {
+            List<byte[]> parts = [];
+            List<uint> modules = [];
+            List<uint> replacementModules = [];
+
+            foreach (uint suffix in (uint[])[101, 401, 501, 701, 801])
+            {
+                uint baseSkill = gun.GunId * 10000 + suffix;
+                uint replacement = TalentKeyClaims.ReplacementSkill(tableService, baseSkill, levelled: false);
+
+                parts.Add(Varint(replacement != 0 ? replacement : baseSkill));
+
+                // P475: a replacement carries its own module ids after the skill itself (Common Rail's replacement
+                // `10270512` brings `102705111`), and retail carries those in the tail of this list.
+                if (replacement != 0) replacementModules.AddRange(TalentKeyClaims.ReplacementModules(tableService, baseSkill, levelled: false));
+            }
+
+            // P475: retail's tail order is the grade's modules first, then the replacement modules — Qiongjiu:
+            // `102705001, 102704011, 102704033` (GunGradeData[102706].f5) then `102705111` (the Common Rail pair).
+            modules.AddRange(TalentKeyClaims.GradeModules(tableService, gun.GunId, (uint)Math.Max(gun.Grade, 0)));
+            modules.AddRange(replacementModules);
+
+            foreach (uint module in modules.Distinct()) parts.Add(Varint(module));
+
+            return Concat(parts.ToArray());
         }
 
         /// <summary>
