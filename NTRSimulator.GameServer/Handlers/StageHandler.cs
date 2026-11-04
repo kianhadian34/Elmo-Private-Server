@@ -1307,9 +1307,18 @@ namespace NTRSimulator.GameServer.Handlers
                     // the slot, and the value its `f15` buff is derived from. Retail omits it on the muzzle slot (power 0),
                     // so a piece with no set effect sends nothing here either.
                     mod.Field5 != 0 ? VarintField(4, mod.Field5) : [],
-                    VarintField(6, 1)));
+                    // P463: `f5` is the piece's level/rank (`WeaponMods.Level`, retail captured 19/20/28). Emitted only when
+                    // set: nothing on this server writes it today — `HandleWeaponModAdvanceEnhance` (11058) raises the rolls
+                    // and the suit, not this column — so it stays empty rather than announcing a level of zero.
+                    mod.Level != 0 ? VarintField(5, mod.Level) : [],
+                    VarintField(6, 1),
+                    // P463: `f7` is the CALIBRATION vector (`WeaponMods.Field7`) — the packed suit the Calibrate button
+                    // writes, e.g. `8590065666000` = [2000, 2000, 2000, 0], which is exactly the value retail's captured slot
+                    // carried. Omitted when the piece has never been calibrated.
+                    mod.Field7 != 0 ? VarintField(7, mod.Field7) : []));
 
-                announced.Add($"slot{index + 1}:id{mod.Id}/{mod.WeaponModId}/roll{mod.Uid}/power{mod.Field5}");
+                announced.Add($"slot{index + 1}:id{mod.Id}/{mod.WeaponModId}/roll{mod.Uid}/power{mod.Field5}" +
+                              $"/lvl{mod.Level}/cal{mod.Field7}");
             }
 
             if (announced.Count > 0)
