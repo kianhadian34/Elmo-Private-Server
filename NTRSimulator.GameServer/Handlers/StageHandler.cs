@@ -108,7 +108,10 @@ namespace NTRSimulator.GameServer.Handlers
                 .Where(entry => gunsById.ContainsKey(entry.Gun))
                 .ToDictionary(entry => entry.Gun, entry => BuildStatMap(connection.Account.Uid, gunsById[entry.Gun]));
             Dictionary<uint, string> pointCoords = BirthPointCoordinates(battle.StageId);
-            SendStageIntoRaw(connection, requestSequence, stage, deployed, request, statMaps, recordTails, pointCoords, ownedGuns);
+            Dictionary<uint, byte[]> setBuffs = deployed
+                .Where(entry => gunsById.ContainsKey(entry.Gun))
+                .ToDictionary(entry => entry.Gun, entry => BuildSetBuff(connection.Account.Uid, gunsById[entry.Gun]));
+            SendStageIntoRaw(connection, requestSequence, stage, deployed, request, statMaps, recordTails, pointCoords, ownedGuns, setBuffs);
         }
 
         /// <summary>
@@ -123,7 +126,7 @@ namespace NTRSimulator.GameServer.Handlers
         /// </remarks>
 
         /// <summary>Builds and sends <c>SC_StageInto</c> with the camps field spliced in by hand.</summary>
-        private static void SendStageIntoRaw(Connection connection, ushort requestSequence, StageBattle stage, List<(uint Point, uint Gun)> deployed, CS_StageInto request, Dictionary<uint, (byte[] Map, Dictionary<int, ulong> Values)> statMaps, Dictionary<uint, byte[]> recordTails, Dictionary<uint, string> pointCoords, GunEntity[] ownedGuns)
+        private static void SendStageIntoRaw(Connection connection, ushort requestSequence, StageBattle stage, List<(uint Point, uint Gun)> deployed, CS_StageInto request, Dictionary<uint, (byte[] Map, Dictionary<int, ulong> Values)> statMaps, Dictionary<uint, byte[]> recordTails, Dictionary<uint, string> pointCoords, GunEntity[] ownedGuns, Dictionary<uint, byte[]> setBuffs)
         {
             byte[] stageBytes = stage.ToByteArray();
 
@@ -176,17 +179,9 @@ namespace NTRSimulator.GameServer.Handlers
                     LenDelim(6, Concat(skillSuffixes.Select(suffix => Varint(unknown.GunId * 10000UL + suffix)).ToArray())),
                     VarintField(9, 5110091),
                     LenDelim(12, Varint(10000002)),
-                    // P442 EXPERIMENT (temporary, env-gated): retail's unit carries an `f15` sub-message that this server
-                    // has never sent — `{f1 (varies per doll: 1010/1011/1014/1015), f2 = 500, f3 = 0}`, present on the
-                    // level-60 and attachment captures and absent on both low-level ones. If sending it changes damage or
-                    // the unit's behaviour, the field is semantic and its `f1` needs sourcing; if nothing changes it is
-                    // another display-only block. Remove once answered.
-                    ulong.TryParse(Environment.GetEnvironmentVariable("NTR_UNIT_F15"), out ulong f15Id) && f15Id != 0
-                        ? LenDelim(15, Concat(
-                            VarintField(1, f15Id),
-                            VarintField(2, ulong.TryParse(Environment.GetEnvironmentVariable("NTR_UNIT_F15_VALUE"), out ulong f15Value) ? f15Value : 500),
-                            LenDelim(3, [0])))
-                        : []);
+                    // P451: the set-effect buff, derived from what this doll actually wears (retail omits `f15` entirely
+                    // when no set is complete). Captured value and proof: P450 (`531` ×3 → buff `1011`, 604 → 723 damage).
+                    setBuffs.GetValueOrDefault(unknown.GunId) ?? []);
 
                 byte[] generated = Concat(
                     LenDelim(1, Concat(
@@ -1250,6 +1245,65 @@ namespace NTRSimulator.GameServer.Handlers
                     weapon.GunId, weapon.Id, string.Join(" ", announced));
 
             return Concat(slots);
+        }
+
+        /// <summary>
+        /// The set-effect buff for a doll — `f11.f15` in the unit's skills block.
+        /// </summary>
+        /// <remarks>
+        /// Captured from retail (P450) and proven against our own client: with the buff the doll's Burn skill rose
+        /// 604 → 723 (+19.7 %), without the attachments retail sends no `f15` at all. The value is derived from what the
+        /// doll actually wears (<see cref="ModSetEffects"/>), never applied blanket — an env override remains only for
+        /// experiments (`NTR_UNIT_F15` / `NTR_UNIT_F15_VALUE`).
+        /// </remarks>
+        private byte[] BuildSetBuff(uint uid, GunEntity gun)
+        {
+            if (ulong.TryParse(Environment.GetEnvironmentVariable("NTR_UNIT_F15"), out ulong overrideBuff) && overrideBuff != 0)
+            {
+                ulong overrideValue = ulong.TryParse(Environment.GetEnvironmentVariable("NTR_UNIT_F15_VALUE"), out ulong parsed) ? parsed : 500;
+
+                return LenDelim(15, Concat(VarintField(1, overrideBuff), VarintField(2, overrideValue), LenDelim(3, [0])));
+            }
+
+            try
+            {
+                WeaponEntity? weapon = inventoryService.GetPlayerInventory<WeaponEntity>(uid)
+                    .FirstOrDefault(candidate => candidate.GunId == gun.GunId);
+                if (weapon?.EquippedModIds is not { Length: > 0 } equipped) return [];
+
+                Dictionary<uint, WeaponModEntity> owned = inventoryService
+                    .GetPlayerInventory<WeaponModEntity>(uid)
+                    .ToDictionary(mod => mod.Id);
+
+                List<WeaponModEntity> worn = [];
+                foreach (uint modId in equipped)
+                {
+                    if (modId != 0 && owned.TryGetValue(modId, out WeaponModEntity? mod)) worn.Add(mod);
+                }
+
+                if (worn.Count == 0) return [];
+
+                (uint AffixPlan, int Pieces, ulong Buff, ulong Value)? set = ModSetEffects.Resolve(tableService, worn);
+
+                if (set is null)
+                {
+                    Log.Information("StageInto: gun {Gun} wears {Count} attachment(s) but no mapped set effect", gun.GunId, worn.Count);
+                    return [];
+                }
+
+                Log.Information("StageInto: gun {Gun} set {Set} x{Pieces} -> battle buff {Buff} value {Value}",
+                    gun.GunId, set.Value.AffixPlan, set.Value.Pieces, set.Value.Buff, set.Value.Value);
+
+                return LenDelim(15, Concat(
+                    VarintField(1, set.Value.Buff),
+                    VarintField(2, set.Value.Value),
+                    LenDelim(3, [0])));
+            }
+            catch (Exception ex)
+            {
+                Log.Warning(ex, "BuildSetBuff: could not resolve the set effect for doll {Doll} — no buff sent", gun.GunId);
+                return [];
+            }
         }
 
         private static byte[] Concat(params byte[][] parts)
