@@ -42,6 +42,26 @@ public static class ModSetEffects
     public const ulong BuffValue = 500;
 
     /// <summary>
+    /// Whether a piece's definition can carry a set at all.
+    /// </summary>
+    /// <remarks>
+    /// **Secondary slots never carry a set — no exception.** Retail's slot 54 (the muzzles) has the power field absent on
+    /// 292 of 292, and slot 44 on 4 of 4 (P350); the primary slot of each pair spans the whole 1–16 range. The slot is
+    /// `WeaponModData.f15` (`polarity_affix`); an odd slot keeps the effect, an even one never has it, and an unknown
+    /// definition is left alone rather than silently stripped.
+    /// </remarks>
+    public static bool CarriesSet(ITableService tables, uint weaponModId)
+    {
+        uint slot = SlotOf(tables, weaponModId);
+        return slot == 0 || slot % 2 == 1;
+    }
+
+    /// <summary>The definition's slot (`WeaponModData.f15`), or 0 when it is not in the table.</summary>
+    public static uint SlotOf(ITableService tables, uint weaponModId) => (uint)(
+        tables.GetTable<WeaponModData>()
+              .FirstOrDefault(row => row.Id == weaponModId)?.PolarityAffix ?? 0);
+
+    /// <summary>
     /// The set a doll's worn attachments complete, or <c>null</c> when no set is satisfied.
     /// </summary>
     /// <remarks>
@@ -59,6 +79,12 @@ public static class ModSetEffects
         foreach (WeaponModEntity mod in worn)
         {
             if (mod.Field5 == 0) continue;
+
+            // P464: a muzzle never completes a set, whatever its row says. Three legacy rows in this account carry a power
+            // stamped before P350 taught the drop path otherwise; without this guard two sights plus one of those muzzles
+            // would report a complete three-piece set that retail cannot have.
+            if (!CarriesSet(tables, mod.WeaponModId)) continue;
+
             counts[mod.Field5] = counts.GetValueOrDefault(mod.Field5) + 1;
         }
 

@@ -469,6 +469,7 @@ file mixes `#` and `##` chapter headings (everything from Phase 358 on is `#`), 
 | **461** | **attachment sets closed: all 16 powers audited — every skill resolves and its own text agrees with the set's name, plans 102–117 contiguous — plus the dead-plan edge (201/301 → powers 17–33, no effect row) recorded** | **13195** |
 | **462** | **`f30.f6` is the Growth Data plugin array, not "fixed keys" — the three unplaced retail ids are `PluginData` rows (Ovule Leaf γ, Ovule Root γ, Onslaught – Heaven Blossom γ); wiring it means installing six plugins per doll, which is the deferred pattern system** | **13252** |
 | **463** | **the attachment slot is retail-shaped: `f5` (piece level) and `f7` (calibration vector) wired, the muzzle proving `f4`/`f7` are independent — and the calibration is measured NOT double-counted (room 2578.27/928.20/2646.00 vs card 2579/929/2646)** | **13303** |
+| **464** | **muzzles never carry a set (slot 54/44, absent 292/292 in retail): the rule is now enforced in the record, and three legacy rows stamped with power 8 were caught — two sights plus one of them would have faked a 3-piece Burn set** | **13365** |
 
 *Rows 414–452 were generated from the headings at Phase 452 (2026-11-02): those 37 phases had landed in
 `06-phases-241-332.md` with no index entry, so the table stopped at 413 while the file ran to 452. Their line numbers

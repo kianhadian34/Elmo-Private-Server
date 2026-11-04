@@ -1241,6 +1241,25 @@ namespace NTRSimulator.GameServer.Handlers
         }
 
         /// <summary>
+        /// The set power a slot should announce.
+        /// </summary>
+        /// <remarks>
+        /// **A muzzle never carries a set.** Retail's secondary slots have the power field absent on 292 of 292 (slot 54)
+        /// and 4 of 4 (slot 44) — P350 — so a row that was stamped before that rule reached the drop path must not put the
+        /// id on the wire or count toward a set. It is withheld here and reported, so the bad row can be corrected rather
+        /// than silently obeyed.
+        /// </remarks>
+        private uint SetPowerFor(WeaponModEntity mod)
+        {
+            if (mod.Field5 == 0) return 0;
+            if (ModSetEffects.CarriesSet(tableService, mod.WeaponModId)) return mod.Field5;
+
+            Log.Warning("StageInto: attachment {Mod} ({Definition}) is a secondary slot with no set, but its row carries " +
+                        "power {Power} — withheld from the record", mod.Id, mod.WeaponModId, mod.Field5);
+            return 0;
+        }
+
+        /// <summary>
         /// Attachment slots on a weapon — `f30.f9`, exactly four entries, 3.0 only.
         /// </summary>
         /// <remarks>
@@ -1304,9 +1323,10 @@ namespace NTRSimulator.GameServer.Handlers
                     VarintField(2, mod.WeaponModId),
                     VarintField(3, mod.Uid),
                     // P454: `f4` is this piece's SUIT POWER id (`WeaponMods.Field5`) — retail's own statement of the set on
-                    // the slot, and the value its `f15` buff is derived from. Retail omits it on the muzzle slot (power 0),
-                    // so a piece with no set effect sends nothing here either.
-                    mod.Field5 != 0 ? VarintField(4, mod.Field5) : [],
+                    // the slot, and the value its `f15` buff is derived from. P464: a secondary slot (the muzzles) never
+                    // carries a set in retail — absent on 292 of 292 — so it is withheld even if the row was stamped by
+                    // mistake, and the row is reported.
+                    SetPowerFor(mod) is uint power && power != 0 ? VarintField(4, power) : [],
                     // P463: `f5` is the piece's level/rank (`WeaponMods.Level`, retail captured 19/20/28). Emitted only when
                     // set: nothing on this server writes it today — `HandleWeaponModAdvanceEnhance` (11058) raises the rolls
                     // and the suit, not this column — so it stays empty rather than announcing a level of zero.
