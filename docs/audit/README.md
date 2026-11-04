@@ -421,6 +421,45 @@ file mixes `#` and `##` chapter headings (everything from Phase 358 on is `#`), 
 | **411** | **BUG FIX second pass -- P410's migration had an id bug and existing saves stayed split.** The DB after the repro showed the key installed on Soppo (1076) while the evolution sat on Groza (1017). TransferState searched for the legacy id with the high half ZEROED (0x000000003F9DBF99) while the save carries 0xB00000003F9DBF99 -- the 0xB0 family marker must be preserved. It now takes the family from the incoming id and matches canonical OR legacy (same key id + same family, any doll). Added HealInstalledKeyStates, run at the top of HandlePublicTalentSkillItems (which fires on login), moving every installed key's state onto the doll that holds it and saving once. Dry-run on the real values: Groza {0xB00000003F9DBF99: 9939041525258} -> Soppo {0xB0000000000DBF99: 9939041525258}, rows attr 30/29/9 all level 10. Wire proof of the symptom: the post-move SC_PublicTalentSkillItems entry carried NO locked field, which is exactly what renders as 3.0% plus two Unknown rows. | **10212** |
 | **412** | **BUG FIX third pass -- the uid names the MINTING doll, not the holder.** The DB showed the same key id with DIFFERENT values on two dolls: Groza {..: 7690} (partial, attr 30 only) and Soppo {..: 9939041525258} (full). 12682136551742619545 = 0xB00000003F9DBF99 decodes to gunId 1017 / keyId 901017 ALWAYS -- 901017 is Groza's own Common Key and the client re-sends that id wherever the key is installed. So level-ups routed to Groza while the panel read Soppo; seeing no state, each Evolve restarted from zero and left the partial behind. Fix: state keyed by KEY ID alone (StateId); ResolveHolder routes a level-up to the doll that actually holds the key; StateAcross returns the RICHEST word for that key anywhere on the account and Build uses it for both installed and owned entries, so the damaged save displays correctly with NO migration; level-up trims stale copies from other dolls. StateOn keeps the P410/P411 shapes as fallbacks. P410 assumed the doll id in the wire id was reliable; P411 assumed the family half was the only loss. Neither looked at what the client actually SENDS -- the log had been printing the same uid 1017 for every install all along. | **10283** |
 | **413** | **THE ACTUAL BUG: the move reply hard-coded `Locked = 0`.** `HandleGunPublicTalentSkillItemBelong2` (GunHandler.cs:1220) DOES exist and performs the move correctly -- P412's 'no handler' claim came from a grep piped through head -6 that truncated the handler off the list, and compiling caught the duplicate (CS0111). The real defect is one literal in the reply: `Public1 = { ..., Locked = 0 }`, so every move told the client the key had never been evolved and the panel repainted at default regardless of what the database held. Fixed to `Locked = TalentKeyClaims.StateOn(gun, uid)`, and `TransferState(roster, gun, ...)` now runs before the slot is written so the word lands on the doll holding the key (keeping KeyPercentBonuses right in battle too). P412's StateId / StateAcross / StateOn / ResolveHolder all stand. Lesson: a truncated grep result is not an absence. | **10342** |
-*Every line number above was recomputed from the headings at Phase 380 (2026-11-02), in code:
-nine `06`-era rows had drifted by 4–8 lines and P372 by one. Re-run the same recompute after inserting a chapter —
-never hand-edit these numbers.*
+| **414** | **The architectural fix the operator identified: key evolution is ACCOUNT state** | **10405** |
+| **415** | **Regression: the key-state import crashed the key list, and what it cost** | **10469** |
+| **416** | **`f23` is now retail-shaped, and it was exact on the first try** | **10526** |
+| **417** | **`f51` (helix mask) in the camp record, and a correction about the affinity ring** | **10587** |
+| **418** | **Starting on the ±1: the level curve is not the whole growth, and that was never tested** | **10643** |
+| **419** | **Harpsy at level 30 proves ATK is over-reported for every non-60 doll** | **10714** |
+| **420** | **Faye at level 1: our model inflates every low-level doll's stats** | **10777** |
+| **421** | **Faye at level 10: the curve is exact there, so `G` engages between 10 and 30** | **10835** |
+| **422** | **Faye at level 20: `G` is 1 through level 20, and the ascension-cap theory is dead** | **10893** |
+| **423** | **Neural Expansion grants flat stats: the missing term, and the end of the fitted constants** | **10952** |
+| **424** | **the expansion grant verified in game, and the one line still missing** | **11024** |
+| **425** | **a falsifiable prediction ladder for levels 21–59** | **11086** |
+| **426** | **the prediction ladder came back 11 for 11; levels 1–60 are closed** | **11142** |
+| **427** | **attachments: the `f9` shape and the `f2` join are sourced; the stat path is not** | **11205** |
+| **428** | **Combat & deployment closed out for handoff; attachments blocked at `11068`** | **11288** |
+| **429** | **attachments can be equipped: `11068` answered, and the equip is persisted** | **11358** |
+| **430** | **the equip survives a relog because the *reader* already existed; the refitting room computes attachment stats itself** | **11472** |
+| **431** | **the `f9` probe is on the wire, and `f9.f3` is the stat roll (P427/P429 corrected)** | **11550** |
+| **432** | **the weapon block carries no level (so `f11.f3` is it); three of four worn attachments share a slot, and retail's did too** | **11610** |
+| **433** | **the room's breakdown names two terms the map never had: Dispatch and the attachments** | **11665** |
+| **434** | **`f9.f1` is the attachment instance, and its absence is why the battle had no attachment at all** | **11720** |
+| **435** | **outcome B: the client never computes attachments in battle; and the room panel was cached** | **11769** |
+| **436** | **the attachment formula, from the attachment's own panel: `value × (1 + suit/1000)`** | **11821** |
+| **437** | **weapon effects and set bonuses are rendered but never applied; the one record gap is `f11.f8`** | **11920** |
+| **438** | **the weapon trait is not applied; the attachment set is untestable on this doll** | **11969** |
+| **439** | **the "elite weapon" fields were in a capture all along: `f11.f7` is rarity, `f11.f5` is conditional** | **12022** |
+| **440** | **effects are inert with the record at parity: closed, with the only two levers named** | **12070** |
+| **441** | **the weapon swap proved the client recomputes the loadout; `f11.f5` is the last candidate for effects** | **12115** |
+| **442** | **`f11.f5` is the weapon instance (proved by a broken rig), and the skills block carries an `f15` we never send** | **12162** |
+| **443** | **with `f5`+`f15` the room and the card finally agree, and damage rose 20 %; isolating which switch did it** | **12217** |
+| **444** | **`f15` is a battle-buff entry, and it is what carries the damage modifier** | **12252** |
+| **445** | **`f15` is a server-supplied battle buff, and it explains how set effects are meant to arrive** | **12295** |
+| **447** | **Sharkry's card vs her room: dispatch is not universal, and attachment HP %/Def % were dropped** | **12337** |
+| **449** | **sets are NOT client-computed: measured on a Burn doll, and the buff id is still unknown** | **12380** |
+| **450** | **the retail capture: `f15` is the set's buff (1011 on a Burn set), and `f9` carries three more fields** | **12428** |
+| **451** | **set effects implemented: the buff is derived from what the doll wears** | **12478** |
+| **452** | **the skills block is three table lookups, not three unknowns; the weapon trait applies in battle** | **12527** |
+
+*Rows 414–452 were generated from the headings at Phase 452 (2026-11-02): those 37 phases had landed in
+`06-phases-241-332.md` with no index entry, so the table stopped at 413 while the file ran to 452. Their line numbers
+come from the headings, not by hand. The Phase-380 note above still applies to the rows it covered — re-run the same
+recompute after inserting a chapter, never hand-edit a number.*

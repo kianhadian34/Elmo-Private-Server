@@ -111,7 +111,57 @@ namespace NTRSimulator.GameServer.Handlers
             Dictionary<uint, byte[]> setBuffs = deployed
                 .Where(entry => gunsById.ContainsKey(entry.Gun))
                 .ToDictionary(entry => entry.Gun, entry => BuildSetBuff(connection.Account.Uid, gunsById[entry.Gun]));
-            SendStageIntoRaw(connection, requestSequence, stage, deployed, request, statMaps, recordTails, pointCoords, ownedGuns, setBuffs);
+            // P452: the weapon's own three skills (`f9` trait, `f13` imprint, `f16` effect), resolved per doll from the
+            // weapon she is wearing. Retail's record carries them and ours sent a hardcoded `5110091` instead — which
+            // is why a weapon trait was displayed in the refitting room and never applied in battle.
+            Dictionary<uint, WeaponBattleSkills.Resolved> weaponSkills = [];
+            foreach ((uint point, uint gun) in deployed)
+            {
+                if (!gunsById.TryGetValue(gun, out GunEntity? deployedGun)) continue;
+                WeaponBattleSkills.Resolved? resolved = ResolveWeaponSkills(connection.Account!.Uid, deployedGun);
+                if (resolved is not null) weaponSkills[gun] = resolved.Value;
+            }
+            SendStageIntoRaw(connection, requestSequence, stage, deployed, request, statMaps, recordTails, pointCoords, ownedGuns, setBuffs, weaponSkills);
+        }
+
+        /// <summary>
+        /// The weapon-derived skills for one doll, or <c>null</c> when she has no weapon or the tables do not know it.
+        /// </summary>
+        /// <remarks>
+        /// Every value comes out of a table — <see cref="WeaponBattleSkills"/> carries the measurements. Nothing here
+        /// is guessed: an unresolved weapon logs and sends no `f9`/`f13`/`f16` rather than a plausible wrong id.
+        /// </remarks>
+        private WeaponBattleSkills.Resolved? ResolveWeaponSkills(uint uid, GunEntity gun)
+        {
+            try
+            {
+                WeaponEntity? weapon = inventoryService.GetPlayerInventory<WeaponEntity>(uid)
+                    .FirstOrDefault(candidate => candidate.GunId == gun.GunId);
+
+                if (weapon is null || weapon.WeaponId == 0) return null;
+
+                WeaponBattleSkills.Resolved? resolved =
+                    WeaponBattleSkills.Resolve(tableService, weapon.WeaponId, weapon.BreakTimes, gun.GunId);
+
+                if (resolved is null)
+                {
+                    Log.Warning("StageInto: gun {Gun} weapon {Weapon} resolves to no battle skills — f9/f13/f16 omitted",
+                        gun.GunId, weapon.WeaponId);
+                    return null;
+                }
+
+                Log.Information(
+                    "StageInto: gun {Gun} weapon {Weapon} break {Break} -> skills f9={Trait} f13={Imprint} f16={Effect}",
+                    gun.GunId, weapon.WeaponId, weapon.BreakTimes,
+                    resolved.Value.Trait, resolved.Value.Imprint, resolved.Value.Effect);
+
+                return resolved;
+            }
+            catch (Exception ex)
+            {
+                Log.Warning(ex, "StageInto: could not resolve weapon skills for gun {Gun} — f9/f13/f16 omitted", gun.GunId);
+                return null;
+            }
         }
 
         /// <summary>
@@ -126,7 +176,7 @@ namespace NTRSimulator.GameServer.Handlers
         /// </remarks>
 
         /// <summary>Builds and sends <c>SC_StageInto</c> with the camps field spliced in by hand.</summary>
-        private static void SendStageIntoRaw(Connection connection, ushort requestSequence, StageBattle stage, List<(uint Point, uint Gun)> deployed, CS_StageInto request, Dictionary<uint, (byte[] Map, Dictionary<int, ulong> Values)> statMaps, Dictionary<uint, byte[]> recordTails, Dictionary<uint, string> pointCoords, GunEntity[] ownedGuns, Dictionary<uint, byte[]> setBuffs)
+        private static void SendStageIntoRaw(Connection connection, ushort requestSequence, StageBattle stage, List<(uint Point, uint Gun)> deployed, CS_StageInto request, Dictionary<uint, (byte[] Map, Dictionary<int, ulong> Values)> statMaps, Dictionary<uint, byte[]> recordTails, Dictionary<uint, string> pointCoords, GunEntity[] ownedGuns, Dictionary<uint, byte[]> setBuffs, Dictionary<uint, WeaponBattleSkills.Resolved> weaponSkills)
         {
             byte[] stageBytes = stage.ToByteArray();
 
@@ -175,13 +225,31 @@ namespace NTRSimulator.GameServer.Handlers
                 if (!gunsById.TryGetValue(d.Gun, out GunEntity? unknown)) return [];
 
                 ulong[] skillSuffixes = [101, 401, 501, 701, 801];
+
+                // P452: the weapon's own skills, resolved from the weapon she is wearing (WeaponBreakData.skill,
+                // BattleWeaponData.IHDKEPFCNJB / IADBOPNDJMN). Retail's field order inside this block is
+                // 6, 9, 12, 13, 15, 16 — the order below — and every one of them is conditional: retail omits a field
+                // rather than sending zero, which is why `LenDelim`/`VarintField` are wrapped in empty arrays.
+                // The legacy constant `f9 = 5110091` ("Fire Armament: damage +1 %") is kept only behind
+                // `NTR_WEAPON_SKILLS=0`, so a restart can bisect the block without a rebuild.
+                bool weaponSkillsOff = Environment.GetEnvironmentVariable("NTR_WEAPON_SKILLS") == "0";
+
+                WeaponBattleSkills.Resolved skills =
+                    !weaponSkillsOff && weaponSkills.TryGetValue(unknown.GunId, out WeaponBattleSkills.Resolved resolved)
+                        ? resolved
+                        : default;
+
                 byte[] skillBlock = Concat(
                     LenDelim(6, Concat(skillSuffixes.Select(suffix => Varint(unknown.GunId * 10000UL + suffix)).ToArray())),
-                    VarintField(9, 5110091),
+                    weaponSkillsOff || skills.Trait == 0 ? VarintField(9, 5110091) : VarintField(9, skills.Trait),
                     LenDelim(12, Varint(10000002)),
+                    weaponSkillsOff || skills.Imprint == 0 ? [] : VarintField(13, skills.Imprint),
                     // P451: the set-effect buff, derived from what this doll actually wears (retail omits `f15` entirely
                     // when no set is complete). Captured value and proof: P450 (`531` ×3 → buff `1011`, 604 → 723 damage).
-                    setBuffs.GetValueOrDefault(unknown.GunId) ?? []);
+                    setBuffs.GetValueOrDefault(unknown.GunId) ?? [],
+                    // P452: `f16` is a packed repeated uint32 in the client's own schema — a length-delimited field
+                    // holding the varint, not a bare varint (retail: `82 01 04 f5 f4 b7 02`).
+                    weaponSkillsOff || skills.Effect == 0 ? [] : LenDelim(16, Varint(skills.Effect)));
 
                 byte[] generated = Concat(
                     LenDelim(1, Concat(

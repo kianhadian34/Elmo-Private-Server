@@ -5,7 +5,7 @@
 > 2026-10-29). Claims below written before P241 remain *2.7-era* where they describe message shapes or in-game
 > behaviour; re-verify ids against the running build rather than trusting the phrasing.
 
-Last updated: 2026-11-03 (after Phase 429). **Combat & deployment now has its own one-page resume document:
+Last updated: 2026-11-04 (after Phase 452). **Combat & deployment now has its own one-page resume document:
 [`handoff-combat-and-deployment.md`](handoff-combat-and-deployment.md) — read that first for anything in the battle
 path.** Headline: the doll stat formula is finished and verified end to end (`ceil(level-1 stat × curve(level)/1000 +
 Σ Neural Expansion grants)`, then `× (1 + Σ%)`), proven **11 for 11 / 33 of 33 exact** on a pre-registered ladder across
@@ -13,6 +13,17 @@ levels 1–60 and all five expansion classes; the three fitted growth constants 
 equipped, survive a relog and now change the refitting room's stats** (P429/P430 — the room's numbers are the *client*
 computing over our instance record, so there is no server-side stat table to find); what remains is `f30.f9` in the
 battle record, where the room is the oracle. Dispatch is parked by the operator.
+
+**Latest (P452) — the weapon trait and effect work in battle.** The camp unit's skills block (`f11`) is three table
+lookups, not three unknowns: `f9 = WeaponBreakData[weapon, break_num].skill` (the trait **at her break level** — the
+break-6 capture carries `5104036`, not the base `5104031`), `f16 = BattleWeaponData.IADBOPNDJMN` (the effect, omitted when
+the weapon declares none), and `f13 = BattleWeaponData.IHDKEPFCNJB` (the imprint, sent **only when the weapon is that
+doll's own**, `weaponId == dollId*10+3`). All three reproduce **11 of 11** retail units exactly. Verified in game: Faye on
+`Hestia` (`10433`, trait "Vestal Suspire") took stability from **2 → 3** and damage from **1236 → 1348** across the 3-tile
+boundary — the trait's +10 % plus its ≤3-tile +10 %, **stacking additively** (`1348/1236 = 1.0906` vs `1.20/1.10 =
+1.0909`; a multiplicative reading predicts 1360). The hardcoded `f9 = 5110091` is gone; `NTR_WEAPON_SKILLS=0` restores it.
+This closes the last item P437 had listed as "rendered, not applied". Detail: audit P452, and §4.5 of
+[`Combat-and-deployment.md`](Combat-and-deployment.md).
 
 Earlier note (Phase 388 — **the stat model is settled** by the operator's own DPS simulator
 (`C:\Personal Programs\Girls Frontline 2 Simulation`, read-only): `ceil((base + flat) × (1 + pct))` at one final-stat

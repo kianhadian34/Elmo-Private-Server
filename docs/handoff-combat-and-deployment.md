@@ -5,11 +5,11 @@ the phase-by-phase history is [`audit/`](audit/README.md). This page is what a n
 
 | | |
 |---|---|
-| **State as of** | Phase 430, branch `main`, working tree clean |
-| **Running build** | P429 (`11068` equip + `11056` red-dot clear). `dotnet build NTRSimulator.sln` → **0 errors** |
+| **State as of** | Phase 452, branch `main` |
+| **Running build** | P452 (`f9`/`f13`/`f16` weapon skills from `WeaponBreakData` + `BattleWeaponData`). `dotnet build NTRSimulator.sln` → **0 errors** |
 | **Server** | up, `GameServer listening on port 7001`, 0 errors; launched with `scripts\run-server-global-3.0.cmd` |
 | **Client** | Darkwinter standalone, launched with `scripts\launch-client.cmd`; connected to 7001 |
-| **Bottom line** | **Doll battle stats are done and verified end to end.** Deployment works. What remains is attachments, fixed keys and the battle channel. |
+| **Bottom line** | **Doll battle stats, attachments, set effects and the weapon trait/effect all work and are verified in game.** What remains is fixed keys, the other attachment sets, and the battle channel. |
 
 ---
 
@@ -30,7 +30,7 @@ the phase-by-phase history is [`audit/`](audit/README.md). This page is what a n
 | Attachments — **set effect** | **works, verified** | derived from the loadout (`ModSetEffects`): a complete `531` ×3 set sends `f15 = {1: 1011, 2: 500, 3: 0}`; Sharkry **604 → 723** with the set, 604 without (P450/P451). Only `531` is mapped — other sets need their own retail capture |
 | `f30.f9` in battle | **not a stat carrier** | carries `f1` instance, `f2` definition, `f3` roll, `f6 = 1`; sending them changed nothing (P435), so the block is not how the card gets attachment stats — the numbers live in `f22` |
 | Fixed keys (`f30.f6`) | **open** | retail ids are a 98xxxx/99xxxx family; ours are 92xxxx |
-| Weapon trait / effect / imprint | **rendered, not applied — but now suspect they are server buffs too** | measured inert (P437/P438: 1135 at both ranges). Since P450/P451 proved set effects arrive as `f15` battle buffs that only the server can send, the weapon's Effect/Trait are very likely the same kind of entry. The skills block in the capture also carried **`f16 = 5110389`**, constant because the weapon never changed — **next test: capture the same doll with two different weapons and diff `f16`** |
+| Weapon trait (`f9`) / effect (`f16`) / imprint (`f13`) | **works, verified in game** | All three are table lookups on the worn weapon, wired in P452: `f9 = WeaponBreakData[weapon, break].skill`, `f16 = BattleWeaponData.IADBOPNDJMN` (omitted when the weapon declares none), `f13 = BattleWeaponData.IHDKEPFCNJB` only when the weapon is her own (`weaponId = dollId*10+3`). Faye on `Hestia` (10433): stability **2 → 3** inside 3 tiles and damage **1236 → 1348** — the trait's +10 % plus its ≤3-tile +10 %, **stacking additively** (+20 % total). 11/11 retail fixtures reproduced exactly; the old hardcoded `f9 = 5110091` is gone from the normal path (`NTR_WEAPON_SKILLS=0` restores it) |
 | Attachment set bonus (`Burn Boost` 3/3) | **unverified** | the bonus modifies **Burn** damage and Faye deals Physical, so no hit of hers can show it. The client registers the set as complete; whether the sim applies it needs a Burn doll or weapon and a controlled damage comparison |
 | Dispatch Room | **constant sent, system parked** | the room's own 16 / 48 / 16 flat is now in `f22` (`DispatchFlats`); the dispatch *system* (assignments, the 16/16/48 panel) is not implemented and stays parked by the operator |
 | Battle channel 20701–20713 | **open** | only needed for server-validated battles |
@@ -114,28 +114,15 @@ kind in P450), unequip (`weapon_mod_id = 0`, never produced by the client), and 
 Both ends of the range are measured: one attachment reads `1742 / 929 / 2646 / 45.0 % / 160.0 %` and four read
 `2579 / 929 / 2646 / 90.0 % / 160.0 %`, each matching the room's unrounded totals (`1741.34`, `2578.27`).
 
-**1b. PENDING CAPTURE — the attachment set → buff id mapping (blocks sets, nothing else).**
-Established by measurement (P449): the client **does** apply battle buffs from the unit's `f11.f15` entry, and it does
-**not** compute attachment set effects itself. So a set bonus must be sent by the server, and the only missing datum is
-**which buff id belongs to which set**. `f15 = {1: 1010, 2: 500, 3: 0}` provably lifts a **basic attack** by ~20 %
-(Faye 1135 → 1360) and does nothing to a **skill** (Sharkry 604 → 604), so `1010` is not the Burn set's entry.
+**1b. CLOSED (P450/P451) — the attachment set → buff id mapping.** The retail capture was taken, `531` (Burn) ×3 → buff
+`1011` / value `500` was measured, and `ModSetEffects` + `BuildSetBuff` now derive it from the worn loadout. **What is
+still missing is only the other sets' ids** — each needs its own capture of the kind above, because the mapping lives in
+no client table. A doll completing an unmapped set gets no `f15` and a `no mapped set effect` log line.
 
-**The capture that closes it** — must be **retail**, on an account that owns the doll and the set (our server sends no set
-buff, so capturing our own client reproduces the gap):
-
-1. `pktmon stop` · `pktmon filter remove` · `pktmon component list | findstr /i "Xray Tunnel"` (note the id — it changes
-   every VPN restart).
-2. `pktmon start --capture --comp <id> --pkt-size 0 --file-size 2048 -f sharkry-set.etl`, then confirm
-   `pktmon counters | findstr /i Xray` is moving **before** asking for any in-game action.
-3. **Two stage entries in one capture**: (a) doll wearing the **3-piece set**, enter a stage, one action, exit;
-   (b) the same doll with the **attachments removed**, enter again, one action, exit.
-4. `pktmon stop` · `pktmon etl2pcap sharkry-set.etl -o sharkry-set.pcap`; require `Packet drop count: 0`; commit the file to
-   `tools/captures/`.
-
-**Extraction:** `python tools/gf2cap/gf2cap.py dump tools/captures/sharkry-set.pcap --id 10307` for both entries; for each
-unit read `f30.f11` (`f2` definition, `f5` instance, `f7` rarity) and the skills block's **`f15`**. The `f15` present only
-in the set-equipped run is the set's buff id, and its `f2` gives the magnitude encoding. Then implement: compute active
-sets + piece counts on equip/login and emit that `f15` per doll.
+**1c. CLOSED (P452) — the weapon's own three skills.** `f9` (`WeaponBreakData[weapon, break].skill`), `f16`
+(`BattleWeaponData.IADBOPNDJMN`) and `f13` (`BattleWeaponData.IHDKEPFCNJB`, own weapon only) are wired and verified in
+game: stability 2 → 3 and damage 1236 → 1348 for Faye on `Hestia`. **No capture was needed** — the four committed `10307`
+fixtures were enough once the ids were traced to their tables. Detail: audit P452.
 
 **2. Fixed keys — `f30.f6`, six slots, sent empty.** Retail's ids there (`985302/985101/995101`) belong to no
 `TalentKeyData` family; ours are `92xxxx`. Needs one capture tying an equipped fixed key to a table row. Do **not** write

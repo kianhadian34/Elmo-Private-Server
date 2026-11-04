@@ -223,13 +223,36 @@ capture the same array reads 3,4,5,2,1. It does not match the point's index in `
 (those would be 2,4,6,7,8). `[UNKNOWN]` — the emulator writes array order and that has never been observed
 to break a spawn.
 
+### 4.5 `f11` — the skills block, six fields
+
+Retail's block is `{ f6, f9, f12, f13, f15, f16 }` **in ascending order**, and every field is conditional — retail omits
+one rather than sending zero. Measured across the 11 units in the four `10307` fixtures (P452):
+
+| Field | Wire | Content | Source |
+|---|---|---|---|
+| `f6` | len-delim, packed u32 | the doll's skill ids, `dollId*10000 + {0101,0401,0501,0701,0801}` when unlevelled; levelled suffixes (`0403`, `0502`) and two extra 9-digit ids once the skill-upgrade system is used | doll skill table (upgrades not implemented) |
+| `f9` | varint | the weapon's **trait/armament at her break level** | `WeaponBreakData[weapon, break_num].skill` — `5104331` = "Vestal Suspire" |
+| `f11` | varint | a **boost-stat** skill (`4003xxxx`: "Attack +2 %", "Electric critical damage +0.4 %") | not sent by us; source unestablished |
+| `f12` | len-delim varint | `10000002` constant | constant |
+| `f13` | varint | the weapon's **imprint** skill, **only when the weapon is that doll's own** | `BattleWeaponData.IHDKEPFCNJB`; gate `weaponId == dollId*10+3` |
+| `f15` | message `{1 buff, 2 value, 3 0}` | the attachment **set** battle buff | `ModSetEffects` (only `531`×3 → `1011`/`500` mapped) |
+| `f16` | len-delim, packed u32 | the weapon's **effect** skill | `BattleWeaponData.IADBOPNDJMN`, omitted when the weapon declares none |
+
+**The trait is break-levelled.** `5104031` is Guiding Glory +15 % at break 1 and `5104036` is +30 % at break 6; the
+captured unit wearing that weapon at break 6 carries `f9 = 5104036`. `f9` and `f11.f6` must therefore be resolved from the
+**same** break level or the record contradicts itself.
+
+**The trait's clauses stack additively.** Faye on `Hestia` (Physical +10 %, plus +10 % within 3 tiles) measured 1236 at
+≥4 tiles and 1348 at ≤3 tiles: `1348/1236 = 1.0906` against `1.20/1.10 = 1.0909`. A multiplicative reading predicts 1360
+and is excluded.
+
 ---
 
 ## 5. What the emulator sends today
 
 | Field | Retail 3.0 | Ours | Gap |
 |---|---|---|---|
-| `f11` skills | `dollId*10000 + {0101,0401,0501,0701,0801}`, `f9` 5110091, `f12` 10000002 | same, generated per doll | **parity** |
+| `f11` skills | `f6` skill ids + **`f9` trait, `f11` boost stat, `f12`**, `f13` imprint, `f15` set buff, `f16` effect — six conditional fields, ascending | same list, with `f9`/`f13`/`f16` now resolved per weapon from the tables (**P452**); `f11` still absent | **parity except `f11`** — the boost-stat skill has no source yet (§4.5) |
 | `f30` | **13** sub-fields (f5, 6×f6, 4×f9, f10, f11) | **13 — byte-identical to retail except `f11.f1`** | **fixed in P380** |
 | `f30.f8` (universal keys) | one entry per filled slot: `{uid, keyId, dollId}` | **filled from `PublicTalentSkillItems` + uids** | **wired in P381** |
 | `f30.f6` (fixed / expansion) | 6 slots, retail ids in no key family | empty | open — nothing to project |
@@ -458,15 +481,11 @@ carry `ccc = 7` overall.
    family); our fixed keys are 92xxxx (`Phaetusa 1060 → 921060`). The id space does not match, and `f6` sits in the camp
    record beside `f3`, where one wrong byte emptied the battlefield (P380). Needs a capture tying an equipped fixed key
    to a known `TalentKeyData` row.
-4. **`f9` — four attachment slots — sent empty, and BLOCKED upstream** (P427–P428). The shape is now decoded from a
-   retail fixture: each slot is `{f1 slotId, f2 modId, f3 uid, f4, f6, f7 uid}`, **`f2` = `WeaponModData.Id`** (4/4 ids
-   exist in the 782-row table and in no other `Mod*` field), `f1` is per-instance, `f3`/`f7` are 64-bit uid-scale, and
-   `f30.f11.f8` mirrors the four `f1` values. The **stat path is unsourced**: all 27 `Mod*` tables were scanned for a
-   `PropertyData` reference and only the 7-row `WeaponModPackageData` qualifies, so the attachment stat is derived
-   (base + rank + refine + calibration), not stored. **The real blocker is `11068 CS_GunWeaponModBelong`** — equip /
-   unequip — which has **no handler** (`refitting-room.md` §1.5, MISSING) and is the only path that fills
-   `Weapons.EquippedModIds`. With no equip possible in game there is no controlled pair and no `f22` delta to derive
-   from. Order: implement `11068`, confirm a doll can wear one attachment, then take the pair (none / one / removed).
+4. **CLOSED (P429–P436) — `f30.f9`, the four attachment slots.** `11068` was implemented and the equip persists; the
+   slots are filled from `Weapons.EquippedModIds` with `{f1 instance, f2 WeaponModData.Id, f3 roll, f6 = 1}` and
+   `f30.f11.f8` mirrors the four `f1`s. The stat path is server-side arithmetic, not a table: `value × (1 + suit/1000)`
+   per roll word. `f9` itself carries no stats (P435) — the numbers live in `f22`. Still unidentified: `f9.f4` (power id)
+   and `f9.f7` (calibration vector), which retail sends and we omit; neither has a source in any table we own.
 5. **`f52` / `f59` / `f60`** in the nested gun record. Decoded shapes only: `f52` = the Peak key id (`920000 + gunId`),
    `f59` = an id not yet identified, `f60` = a key uid. None carry stats; all three are ring bookkeeping.
 6. **`f62` / `f30.f11.f1`** is a computed per-doll score. Next action: find the formula or accept `DollScore` (current,
@@ -554,6 +573,9 @@ carry `ccc = 7` overall.
 | **P415** | **REGRESSION FIX: the key-state import crashed the key list, so NO keys rendered.** `ImportFromGuns` asked EF per key with `FirstOrDefault`; a query does not see `Add()`ed-but-unsaved entities, so two dolls holding the same key produced two rows and `SaveChanges` hit `23505 duplicate key … IX_PublicTalentKeys_AccountUid_KeyId`. It ran at the top of `CS_PublicTalentSkillItems`, so the throw suppressed the whole reply — no Common Key, no Affinity Key. Fixed: the import tracks a `Dictionary<uint, PublicTalentKeyEntity>` seeded from the DB and updated as it adds, merging richest-value; the import **and** `Build`'s state load are wrapped in try/catch so nothing in the migration path can stop the list being served. **Data cost, stated plainly:** the original word `9939041525258` (attr 30/29/9) was destroyed by P413's stray-trim; only `7690` (Groza) and `11038217608714` (Welrod) survive, both key `901017`, and the import keeps the larger — it must be re-evolved once | build 0 errors, server up; **verification = operator relog** |
 | **P416** | **`f23` is now retail-shaped — and the bytes match exactly.** Decoded from four retail units / three dolls / three levels: `f23` = `{101: f22[2] MaxHp, 102: f22[6] Ap, 103: f22[8] WillValue, 105: 3 Potential}` — the mirror is exact and unconditional, and `105` reads **3 on all four**. `BuildStatMap` now returns `(Map, Values)` so the caller reuses the numbers it already computed; `BuildInheritMap` emits `f23`; `SendStageIntoRaw` sends it instead of `LenDelim(23, [])`. Encoding doll 1035 reproduces the capture **byte for byte** (`0a05086510cb23…`), which is the strongest check available without a live capture | build 0 errors, server up; **not yet observed in a battle** |
 | **P417** | **`f51` (helix mask) added — plus a correction: the affinity STATS were never missing.** The operator asked why the affinity key counts as open when Groza's stats rise correctly with it; both are true of different things — affinity numbers come from `LovePropertyGroupData` → `f22` (P394, **working and confirmed in game**), while `f52`/`f59`/`f60` are key-ring bookkeeping. Retail's nested gun record decodes as: `f51` `ff7f` = mask **16383**, `f52` `cb9b38` = **921035** (Peak key id, `920000 + gunId`), `f59` `bbcd37` = 927419, `f60` = a key uid — **none carry stats**. `f51` was absent from `BuildRecordTail`; now sent from `DollTalentMask.Build` as a packed varint, matching retail's three shapes (`9a0302ff7f` / `ff3f` for 8191 / **omitted** when nothing is activated) | build 0 errors, server up; **not yet observed in a battle** |
+
+| **P418–P451** | the per-doll stat chain closed (**P418–P426**), attachments equipped and priced server-side (**P427–P436**), the effect layer traced to the `f15` battle buff (**P437–P449**), the set buff captured from retail and implemented (**P450–P451**) | see `audit/06-phases-241-332.md` — each phase records its own evidence; this table resumes here |
+| **P452** | **the skills block (`f11`) is three table lookups, not three unknowns**: `f9 = WeaponBreakData[weapon, break].skill`, `f16 = BattleWeaponData.IADBOPNDJMN`, `f13 = BattleWeaponData.IHDKEPFCNJB` gated on `weaponId == dollId*10+3`. 11/11 retail fixtures reproduced exactly; Faye on `Hestia` measured stability **2 → 3** and damage **1236 → 1348** — trait and effect both live, clauses stacking **additively** | **verified in game (operator) + byte-exact fixture replica + live wire `f9/f13/f16`** |
 
 ---
 
