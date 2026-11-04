@@ -1000,6 +1000,18 @@ namespace NTRSimulator.GameServer.Handlers
             {
                 weaponDefinition = weapon.WeaponId;
 
+                // P441 EXPERIMENT (temporary, env-gated): swap the weapon DEFINITION the camp record announces while
+                // `f22` stays untouched. If the battle card's damage moves, the simulation reads this field and a weapon
+                // effect has somewhere to live; if only the displayed weapon name changes, the sim is fed by `f22` alone
+                // and no record field can ever deliver a trait. Remove once the question is answered.
+                if (ulong.TryParse(Environment.GetEnvironmentVariable("NTR_WEAPON_OVERRIDE"), out ulong overrideId) &&
+                    overrideId != 0)
+                {
+                    Log.Warning("StageInto: WEAPON OVERRIDE active — f11.f2 {Real} -> {Override} (f22 untouched)",
+                        weaponDefinition, overrideId);
+                    weaponDefinition = overrideId;
+                }
+
                 GunWeaponData? weaponRow = tableService.GetTable<GunWeaponData>()
                     .FirstOrDefault(row => row.Id == weapon.WeaponId);
                 if (weaponRow is not null &&
@@ -1026,6 +1038,13 @@ namespace NTRSimulator.GameServer.Handlers
                     // thing the card reads for the weapon. So f3 = the weapon's level and f6 = its break/refine count,
                     // both taken from the save row. One build answers it.
                     VarintField(3, (ulong)Math.Max(weapon?.Level ?? 1, 1)),
+                    // P441 EXPERIMENT (temporary, env-gated): `f11.f5` is the only weapon-block field retail sends that
+                    // we never have, and it appears on just 2 of 4 captured tier-5 weapons with a value in no table —
+                    // the shape of a per-instance WEAPON EFFECT value rather than a lookup key. Feeding it the captured
+                    // number tells us whether the client applies weapon effects from this field at all. Remove once
+                    // answered.
+                    ulong.TryParse(Environment.GetEnvironmentVariable("NTR_WEAPON_EFFECT"), out ulong weaponEffect) &&
+                    weaponEffect != 0 ? VarintField(5, weaponEffect) : [],
                     VarintField(6, (ulong)Math.Max(weapon?.BreakTimes ?? 1, 1)),
                     // P439: retail's weapon block carries the weapon's RARITY here, and only for higher-grade weapons —
                     // every captured tier-5 unit reads `f11.f7 = 5`, the one tier-3 unit omits the field entirely, and the
