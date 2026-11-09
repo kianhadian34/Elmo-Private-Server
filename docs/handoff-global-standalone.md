@@ -454,8 +454,9 @@ grep 'StageInto raw:' <server log>        # then decode both with tools/gf2cap
 > retail session. Always resolve by path first and kill by **PID**:
 > `Get-Process NTRSimulator,GF2_Exilium,launcher | Select Id,ProcessName,Path`, then
 > `Stop-Process -Id <ours>`. The launcher itself is safe — it is hardcoded to the standalone path and
-> rejects any `steamapps` path (`launcher/src/main.rs:28,36`) — but the *watchdog* restarts it whenever
-> `GF2_Exilium.exe` is running, so a killed standalone client comes back within ~1 s.
+> rejects any `steamapps` path (`launcher/src/main.rs:28,36`) — but the *watchdog* restarts it whenever the
+> **standalone** client is running, so a killed standalone client comes back within ~1 s. Since P478 the
+> watchdog matches the executable **path**, not the image name, so the Steam client no longer triggers it.
 
 ## PREVIOUS WORKSTREAM — Growth Data flowers + universal key evolution (2026-11-02, P378/P377 verified in game)
 
@@ -1337,8 +1338,9 @@ payout were removed in P342 — every rolled attachment is kept.)*
   `scripts\launch-client.cmd`. Never start `GF2_Exilium.exe` directly.
 * `launcher.exe` does two jobs: it **starts** the game and injects, then **watches** and re-injects on every relaunch.
   A resident launcher therefore covers close/reopen by itself (`relaunch detected: pid … Injected daiyan.dll into pid …`).
-* If it is killed, `scripts/launcher-watchdog.vbs` (logon task `NTRSimulator Launcher`) repairs it **only while the game
-  is running**, within ~1 s, and logs to `%LOCALAPPDATA%\NTRSimulator\launcher-watchdog.log`. It deliberately does not
+* If it is killed, `scripts/launcher-watchdog.vbs` (logon task `NTRSimulator Launcher`) repairs it **only while our
+  standalone client is running** — matched by **executable path**, because Steam's retail build shares the image name
+  (P478) — within ~1 s, and logs to `%LOCALAPPDATA%\NTRSimulator\launcher-watchdog.log`. It deliberately does not
   start a launcher when no game is running, because starting the launcher *also starts the game*.
 * Before playing: `scripts\verify-client-patch.cmd` → expects `RESULT: OK`. It fails when no launcher/watchdog is
   running, when the game runs without `daiyan.dll`, or when `GameAssembly.dll` / `GF2_Exilium.exe` no longer match
