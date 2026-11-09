@@ -15,21 +15,22 @@ in a live probe, capture or table row · `[INFERRED]` a conclusion from those, n
 
 ---
 
-## 1. Scope and the standing decision
+## 1. Scope — battle is fully wired
 
-Battle is **deliberately unwired past its base line**. Weapons and level already reach combat (§5); the
-per-doll systems — Neural Helix, keys, attachments, affinity, Covenant, Remoulding Pattern — do not, and
-that is the operator's decision: they are to be connected in one final pass once the subsystems are
-finished.
+Everything a doll carries now reaches combat. The unit record is assembled per doll from tables and account state:
+level and Neural Expansion, the equipped weapon (flat, %, crit damage, **Effect**, **Trait**, imprint), the Neural
+Helix, affinity and its key, the Covenant, the Remoulding Pattern, the worn attachments and their set buff, the
+**Vanguard-class dispatch buff**, and **all four key rings** — fixed, Common, Expansion and affinity.
 
-Do not treat the refitting room disagreeing with a battle as a bug. It is that decision showing.
+So a disagreement between the refitting room and the battle card is a **bug**, not a standing decision. Three were found
+and fixed in P476/P477: a key's baked stat was projected nowhere, the affinity ring was not scanned, and the dispatch
+buff was handed to every level-60 doll. The `StatMap` log line prints every input, so a residual names itself.
 
-> **Correction (2026-11-02).** `docs/handoff-global-standalone.md:78-79` says
-> `BuildStatMap` builds `f22` from `GunData.f40 → PropertyData` **alone**. That is wrong and it
-> understates what ships: `StageHandler.BuildStatMap` also applies a level curve to three attributes and
-> adds the equipped weapon's attack (`StageHandler.cs:309-332`), and `BuildRecordTail` writes the equipped
-> weapon's definition into `f30.f11.f2` (`:390-405`). What is genuinely excluded is the five per-doll
-> systems above — not level and not the weapon.
+> **Historical (P380), kept for the record.** This section used to read "battle is deliberately unwired past its base
+> line … the per-doll systems do not reach combat, by the operator's decision", and it also asserted that `f22` came from
+> `GunData.f40 → PropertyData` alone. Both were true of the P380 build and were overtaken by P390–P406 (helix, affinity,
+> Covenant, pattern), P429–P436 (attachments), P452 (weapon effect/trait/imprint) and P472–P477 (all four key rings).
+> Do not restore that wording from an older phase log.
 
 ---
 
@@ -137,7 +138,7 @@ Measured on **11 retail units** across four captures (`gf2cap dump --raw`, plus 
 | Sub-field | Wire | Content | Constant? |
 |---|---|---|---|
 | `f5` | varint | **36** | **yes — 11/11** |
-| `f6` ×6 | len 0 | fixed-key slots, empty unless a fixed key is equipped | slot count |
+| `f6` ×6 | len 0 | **Growth Data plugin slots** (`PluginData` ids when filled — P462), empty here because nothing installs plugins | slot count |
 | `f9` ×4 | len 0 | **attachment slots — 3.0 only**, absent from the 2.7 shape | slot count |
 | `f10` | 4 B | `ef 02 8f 02` | **yes — 11/11** |
 | `f11` | message | `f1` = doll score (see `f62`), `f2` = equipped weapon **stc id**, `f3` = 1, `f6` = 1, `f8` ×4 = per-attachment contributions | per doll |
@@ -157,7 +158,9 @@ Measured on **11 retail units** across four captures (`gf2cap dump --raw`, plus 
 | 4 | `911001 … 911083` (65 keys) | affinity | `f59`/`f60` of the doll record |
 
 Retail's `f30.f6` carries ids that are in **none** of these families (`985302`, `985101`, `995101` are not
-`TalentKeyData` rows at all), so `f6` is a separate system and this server leaves it empty.
+`TalentKeyData` rows at all). P462 found what they are: **`PluginData` rows** — Growth Data plugins (Ovule Leaf γ, Ovule
+Root γ, Onslaught – Heaven Blossom γ) — so `f6` is the Remoulding Pattern's camp-record twin, not a key system. This
+server leaves it empty because nothing installs plugins.
 
 `f8` entry shape, measured on the 3-keys and level-60 fixtures:
 
@@ -256,15 +259,15 @@ and is excluded.
 | `f11` skills | `f6` skill ids + **`f9` trait, `f11` boost stat, `f12`**, `f13` imprint, `f15` set buff, `f16` effect — six conditional fields, ascending | same list, with `f9`/`f13`/`f16` now resolved per weapon from the tables (**P452**) and `f12` complete for all three key rings (**P476**); `f11` still absent | **parity except `f11`** — the boost-stat skill has no source yet (§4.5) |
 | `f30` | **13** sub-fields (f5, 6×f6, 4×f9, f10, f11) | **13 — byte-identical to retail except `f11.f1`** | **fixed in P380** |
 | `f30.f8` (universal keys) | one entry per filled slot: `{uid, keyId, dollId}` | **filled from `PublicTalentSkillItems` + uids** | **wired in P381** |
-| `f30.f6` (fixed / expansion) | 6 slots, retail ids in no key family | empty | open — nothing to project |
+| `f30.f6` (Growth Data plugins, P462) | 6 slots, `PluginData` ids (`985302` / `985101` / `995101`) | empty | parked — nothing installs plugins (`RemouldPluginUids` all zero) |
 | `f30.f9` (attachments) | 4 slots `{f1 instance, f2 modId, f3 base roll, f4, f6, f7}` | **sent since P431**, now with `f1` = the attachment instance (P434) | **not a stat carrier** — sending the instance changed nothing in battle (P435); the card's numbers come from `f22` only |
 | `f30.f11` | f1 score, f2 weapon, f3, f6, **4× f8** | f1 = 1, f2 weapon, **f3 = `Weapons.Level`, f6 = `BreakTimes`** since P432 | f3/f6 were hardcoded 1; retail's 1s came from an unlevelled-weapon account, so the role was never measured. Confirmation pending one battle (card must print 60) |
 | `f62` | = `f30.f11.f1`, a per-doll score | `1`, from the same constant | open (§6) |
 | `f41` | **removed in 3.0** | removed | **fixed in P380** |
 | `f22` | 26–27 entries | **17** — 14 flat stats plus `29/30/33`, which the card ignores | P383 added the three; P385 proved them inert on the card |
-| `f23` | 4 entries | empty | open |
-| `f52`, `f59`, `f60` | only when keys / affinity key are equipped | always `[0]` | blocker 2 |
-| `f51` | conditional (helix mask) | absent | blocker 2 |
+| `f23` | 4 entries | `{101: f22[2], 102: f22[6], 103: f22[8], 105: 3}` — **byte-identical to retail** (P416) | **wired** |
+| `f52`, `f59`, `f60` | `f52` only while the Expansion key is installed; `f59`/`f60` while an affinity key is | **real values, not zeros** — `f52 = PeakKey(...) ?? 0`, `f59` = the type-4 key id, `f60` = its instance uid (P374/P417) | **wired** |
+| `f51` | conditional (helix mask) | packed varint from `DollTalentMask.Build`, **omitted when nothing is activated** (P417) | **wired** |
 | `f3` | point coordinates | hardcoded `(0.0, 0.0, 0.0)` | **before P380** |
 | `f11 auto`, `f21 formation_id` | **only on auto/sweep** | omitted | **correct — do not add** |
 
@@ -311,7 +314,15 @@ each source carries its own percentage:
 | Defense | 553.00 | — | 216.28 | 113.00 | 49.70 | 231.00 | 1162.98 | **1163** |
 | Health | 1981.00 | — | 1064.44 | 306.00 | 162.60 | 616.00 | 4130.04 | **4131** |
 
-The game's header row agrees (`1181 / 4131 / 1163`). We send **276 / 964 / 269** — five of the six terms are absent.
+The game's header row agrees (`1181 / 4131 / 1163`). At P380 we sent **276 / 964 / 269** — five of the six terms absent;
+that payload is history: P390–P406 wired weapon, helix, affinity, Covenant and pattern, and P401/P409 verified the card
+equals the room (and P477 closed the last key-side gaps).
+
+> **Status of this section.** §6 is the **discovery record** (P380–P436), kept because each dead end is evidence. The
+> model that actually ships is the formula in
+> [`handoff-combat-and-deployment.md`](handoff-combat-and-deployment.md) §2 — `ceil((base + flats) × (1 + Σ%))` with the
+> level curve and the expansion grants. Where an older sentence here says a term is missing or a payload is short, read
+> it as the state at that phase, not as the current behaviour.
 
 **The level curve is in our own tables** (P389): `GunLevelExpData` carries a `PropertyId` = `100000 + level`, and that
 `PropertyData` row holds the per-mille multiplier in **`f2`/`f3`/`f5` only** — Pow, MaxHp, ShieldArmor — running
@@ -331,8 +342,8 @@ P388), which models the same game and validates its model in game:
 - "Basic Doll" is **per-doll level-N data**; the simulator stores the level-60 value (Vector 748 / 1819 / 569) and
   does **not** model the growth curve.
 
-The only missing piece is that growth: Groza's Basic Doll is 539 / 553 / 1981 at level 60, and one `View Details`
-panel on a level-1 doll gives the other end of the curve.
+The last piece at the time was that growth — closed later by P398 (the base block is data), P423 (Neural Expansion grants
+flats) and P426 (levels 1–60 verified 33/33), so what Groza's panel showed is now reproduced exactly.
 
 ### A record slot feeds the map — but the card only prints some of it
 
@@ -477,17 +488,20 @@ carry `ccc = 7` overall.
    it on Faye (a Vanguard) and P447/P448 gated it on level 60, which gave it to every maxed doll — Qiongjiu (Sentinel)
    was reading +23 attack / +56 health / +19 defence her own panel never showed. Now gated on `GunData.Duty == 2`.
    What is still open is the *assignment* side of the room, not the buff.
-3. **`f6` — six fixed-key slots — sent empty.** Retail's ids there are `985302 / 985101 / 995101` (a 98xxxx/99xxxx
-   family); our fixed keys are 92xxxx (`Phaetusa 1060 → 921060`). The id space does not match, and `f6` sits in the camp
-   record beside `f3`, where one wrong byte emptied the battlefield (P380). Needs a capture tying an equipped fixed key
-   to a known `TalentKeyData` row.
-4. **CLOSED (P429–P436) — `f30.f9`, the four attachment slots.** `11068` was implemented and the equip persists; the
-   slots are filled from `Weapons.EquippedModIds` with `{f1 instance, f2 WeaponModData.Id, f3 roll, f6 = 1}` and
-   `f30.f11.f8` mirrors the four `f1`s. The stat path is server-side arithmetic, not a table: `value × (1 + suit/1000)`
-   per roll word. `f9` itself carries no stats (P435) — the numbers live in `f22`. Still unidentified: `f9.f4` (power id)
-   and `f9.f7` (calibration vector), which retail sends and we omit; neither has a source in any table we own.
-5. **`f52` / `f59` / `f60`** in the nested gun record. Decoded shapes only: `f52` = the Peak key id (`920000 + gunId`),
-   `f59` = an id not yet identified, `f60` = a key uid. None carry stats; all three are ring bookkeeping.
+3. **CLOSED as a key question (P462) — `f6` is not fixed keys.** The six slots hold the doll's **Growth Data plugin**
+   ids (`PluginData`: `985302` Ovule Leaf γ, `985101` Ovule Root γ, `995101` Onslaught – Heaven Blossom γ), the camp-record
+   twin of `gun.f55 grass_group.plugin_uids` — not any `TalentKeyData` family, which is why the id spaces never matched.
+   The slots stay empty because nothing installs plugins (`RemouldPluginUids` is `{0,0,0,0,0,0}`); wiring it is the parked
+   Remoulding Pattern system, and it must not double-count the hardcoded `231/231/616` (audit P462).
+4. **CLOSED (P429–P463) — `f30.f9`, the four attachment slots.** `11068` is implemented and the equip persists; the slots
+   carry all seven captured fields `{f1 instance, f2 WeaponModData.Id, f3 roll, f4 suit power id, f5 piece level, f6 = 1,
+   f7 calibration vector}` (P454/P463) and `f30.f11.f8` mirrors the four `f1`s. The stat path is server-side arithmetic,
+   not a table: `value × (1 + suit/1000)` per roll word — and `f7` is descriptive, measured not double-counted. `f9` itself
+   carries no stats (P435): the numbers live in `f22`.
+5. **`f52` / `f59` / `f60`** in the nested gun record — all three are ring bookkeeping and none carries stats. `f52` is
+   the Expansion (Peak) key id, and retail's own captures send it as **0** even with keys installed (P468); `f59`/`f60`
+   are the **affinity key's** id and instance uid (`INKGHGACOKA` / `HMKBFECHGJD`), which is what paints the affinity ring
+   (P374/P417). The server sends them from `Guns`.
 6. **`f62` / `f30.f11.f1`** is a computed per-doll score. Next action: find the formula or accept `DollScore` (current,
    never observed to matter).
 7. **The 20701–20713 battle channel** has no handlers. Not needed for PvE; would be needed for any server-validated battle.
