@@ -3,27 +3,37 @@
 **Read this first; it is the short version.** The long form is [`Combat-and-deployment.md`](Combat-and-deployment.md);
 the phase-by-phase history is [`audit/`](audit/README.md). This page is what a new session needs to resume in one read.
 
-| | |
-|---|---|
-| **State as of** | Phase 475, branch `main`, tree clean, 0 ahead / 0 behind (`86e6395` = code, `77820b5` = this docs pass) |
-| **Running build** | P475 (`f6` skills + **module tail**, core `f6` grade, `f31` class, `f12` key skills). `dotnet build NTRSimulator.sln` → **0 errors** |
-| **Server** | up, `GameServer listening on port 7001`, 0 errors; launched with `scripts\run-server-global-3.0.cmd` |
-| **Client** | Darkwinter standalone, launched with `scripts\launch-client.cmd`; connected to 7001 |
-| **Bottom line** | **Doll stats, attachments, all 16 set effects, weapon effect/trait/imprint and fixed keys all work and are verified in game.** Nothing in combat is known-broken. What remains is coverage no one has tested (dispatch system, battle channel, Growth Data plugins) and one unexplained `f12` tail. |
+| | | |
+|---|---|---|
+| **State as of** | Phase 477 — **code and docs complete, verified in game; uncommitted** |
+| **Running build** | P477 build 4 (`f12` all rings · dispatch gated to **Vanguard** · key baked stats projected, owner resolved per key family, affinity keys scaled by `LoveTalentKeyData`). `dotnet build NTRSimulator.sln` → **0 errors**, 78 warnings |
+| **Server** | up since `07:43:33`, `GameServer listening on port 7001`, Kestrel `443`/`80`, **0** errors; launched with `scripts\run-server-global-3.0.cmd` |
+| **Client** | Darkwinter standalone, relaunched `07:43:24`; SDK handshake 200 at `07:43:43` |
+| **Bottom line** | **P477 is closed and verified in game.** Qiongjiu's pre-combat panel and in-battle card now read the same numbers — **2047 / 3965 / 1123, crit 30.0 %, crit damage 129.5 %** — with (a) the dispatch buff correctly withheld from her (Sentinel), (b) her own Common key's +5.0 % crit and (c) her affinity key's **+4.5 %** crit damage / attack / health (3.0 % base × 1.50 at the affinity cap). The only battle-only line is `Out-of-Turn Damage +7.0 %`, which is the key's passive. |
 
 ### Resume here
 
-P468–P475 closed fixed keys. The mechanism is worth knowing before touching this block again:
+P468–P476 closed the key work. The mechanism, in the order it must be read:
 
 | part | field | what it does |
 |---|---|---|
-| presentation | core **`f42`** | lists the installed keys — makes the client *draw* them |
-| execution | skills **`f12`** | `10000002` + each installed key's `BattleSkillId` — makes the client *run* them |
+| presentation | core **`f42`** / **`f43`** / **`f52`** | lists the installed keys — fixed ring, Common ring, Expansion key. Makes the client *draw* them |
+| execution | skills **`f12`** | `10000002` + one `BattleSkillId` per installed key: fixed ring → **Expansion ×2** → Common ring (P472 for the fixed ring, **P476 for the rest**) |
 | modification | skills **`f6`** tail | the **module** skills that turn "modify Guide to Victory" into reality — `GunGradeData[gunId*100+grade].f5` + the `ReplaceSkillData` replacement's own module |
 
-All three are required; one alone changes nothing. Verified end to end in game (P472 index key, P475 the two skill-modifying keys).
+All three are required; one alone changes nothing. **All three are now verified in game** — P472 the index key (Confectance 3 → 6), P475 the two skill-modifying keys, **P476 the Expansion and Common rings** (the Common key's passive measured on the same doll: 2306 without, 2632 with). The record reproduces retail's bytes for the Common ring.
 
-**Next, pick one:** the unexplained `f12` tail (`xxxxxx908`/`907` ids — likely universal-key skills); fortification-driven ability levels (`…0403`-style ids from `GunGradeData`, a real system, not a test lever); Growth Data plugins (`f30.f6`, operator-parked); Dispatch Room (operator-parked); the battle channel (only if battles ever become server-validated).
+**Next, in this order:**
+
+1. **The Vanguard positive case is unverified** — deploy **Faye `1043`** (Duty 2): she must log `dispatch=16` and read
+   +23 attack / +56 health / +19 defence over her room. No Vanguard exists in the account today, so the class gate has
+   only been proven in the negative direction.
+2. **Name `f32`** — Groza's affinity key `911017` carries `{f29, f30, f32}` and `f32` is the one attribute this map does
+   not know. It is logged as unmodelled and **not sent**; naming it needs `ClientInspect --consts "ProtoObject.Property"`
+   (the P383 path), then `KeyBakedAttributes` gains it.
+3. Then pick one workstream: fortification-driven ability levels (`GunGradeData.f4` holds the levelled `…0403` ids and
+   the skills block still hardcodes the base set), Growth Data plugins (`f30.f6`), the Dispatch Room's assignment side,
+   or the battle channel (only if battles ever become server-validated).
 
 ---
 
@@ -36,7 +46,8 @@ All three are required; one alone changes nothing. Verified end to end in game (
 | Weapon flat + weapon % | **works** | Soppo's card 1502/881/3008 vs room 1501.20/880.95/3007.20 |
 | Neural Helix flats + 12 % global | **works** | Groza, tree `1005`; gated on a helix existing |
 | Affinity (love) flats | **works** | Groza 77/306/113, exact |
-| Common / Universal keys (crit, crit dmg, %) | **works** | key evolution is account state, `PublicTalentKeys` |
+| Keys — Common / Universal (crit, crit dmg, %) | **works, verified in game** | two sources, both projected into `f22`: the **evolution rows** in `PublicTalentKeys` (`attr << 8 \| level`, 0.5 %/level) and each key's **baked** `TalentKeyData.PropertyId` row, own-key only. P477: Qiongjiu's crit **30.0 %** = 20 base + 5 row + 5 baked |
+| Keys — **affinity ring** (`f59`/`f60`) | **works, verified in game** | the block is `PropertyData[8200005]` = 3.0 % crit dmg / attack / health, **scaled by `LoveTalentKeyData`** — `(1 + f2/100)`, so **×1.50 at the affinity cap = 4.5 %**. P477: card and room both read 129.5 % crit dmg and 2047 attack |
 | Remoulding Pattern flats | **works** | constant 231/231/616 at `RemouldIdx >= 60` |
 | Covenant 5 % | **works** | `PercentBaseline = 50` per-mille |
 | Attachments — **equip** (`11068`) | **works** | realised into `Weapons.EquippedModIds`; **survives relog** (the worn state rides `GunWeaponLite.WeaponMods` in `SC_GunWeapons`, `ProtoExtensions.cs:150`); P429/P430 | 
@@ -45,7 +56,7 @@ All three are required; one alone changes nothing. Verified end to end in game (
 
 | `f30.f9` — the four attachment slots | **complete: all seven captured fields** | per slot `{f1 instance, f2 definition, f3 roll, f4 suit power id, f5 piece level, f6 = 1, f7 calibration vector}` in retail's order (P454/P463). `f4` carries the set (`WeaponMods.Field5`); `f7` carries the calibration (`Field7`) and is **descriptive only** — the card still equals the room to the ceil (2578.27 → 2579), so the `× (1 + suit/1000)` in `BuildStatMap` is not duplicated. `f5` is wired but empty: nothing writes `WeaponMods.Level` (`11058` changes rolls and suit). The slots never carried attachment **stats** — those live in `f22` (P435) **A muzzle never carries a set** (slot 54/44, absent 292/292 in retail): `ModSetEffects.CarriesSet` enforces it, withholds `f4` on such a piece and logs a warning if the row was stamped — three such rows exist (`20314453`, `20312453`, `20113453`, all power 8). Verified: two slot-53 pieces (Sight + Link) plus a muzzle reads **2/3** on the panel and the log prints `no set is complete`, so `f15` is withheld |
 
-| Fixed keys | **works, verified in game** | three parts, all required: core `f42` lists the installed keys (display), skills-block **`f12`** lists their `BattleSkillId`s (execution), and the tail of skills-block **`f6`** lists the MODULE ids that make a "modify skill X" key real — `GunGradeData[gunId*100+grade].f5` plus the `ReplaceSkillData` replacement's own module (Qiongjiu: `102705001, 102704011, 102704033` + `102705111`). Abilities stay at base ids; levelled skills belong to fortification, never to a test |
+| Fixed keys | **works, verified in game** | three parts, all required: core `f42` lists the installed keys (display), skills-block **`f12`** lists their `BattleSkillId`s (execution), and the tail of skills-block **`f6`** lists the MODULE ids that make a "modify skill X" key real — `GunGradeData[gunId*100+grade].f5` plus the `ReplaceSkillData` replacement's own module (Qiongjiu: `102705001, 102704011, 102704033` + `102705111`). Abilities stay at base ids; levelled skills belong to fortification, never to a test. **Since P476 `f12` also carries the Common ring (`f43`, the universal keys of any doll) and the Expansion key twice — 4/4 retail units**, and both were read in a battle that session: the Expansion key fires, and the Common key's passive measured **2306 → 2632** on the same doll |
 
 
 
@@ -147,15 +158,23 @@ and `ModPowerBySuitPlanIdData` is the Target Study selector that decides which p
 game: stability 2 → 3 and damage 1236 → 1348 for Faye on `Hestia`. **No capture was needed** — the four committed `10307`
 fixtures were enough once the ids were traced to their tables. Detail: audit P452.
 
-**2. CLOSED (P472/P475) — fixed keys.** Three fields, all required, all table-sourced: core **`f42`** (which keys are
-installed), skills-block **`f12`** (`10000002` + each key's `TalentKeyData.BattleSkillId`), and the **module tail** of the
-skills block's `f6` (`GunGradeData[gunId*100+grade].f5` plus the modules riding with each `ReplaceSkillData` replacement).
-Retail Qiongjiu: `f12 = 10000002, 10270902, 10270905, 10270906` and `f6` tail `102705001, 102704011, 102704033, 102705111`.
-`f30.f6` is **not** involved — that is the Growth Data plugin array and still holds `92xxxx`/`985xxx` ids. Verified in
-game: `202701` +3 Confectance Index (3 → 6) and both skill-modifying keys. Detail: audit P472, P475.
+**2. CLOSED (P472/P475), extended in P476 — fixed keys, and now every key.** Three fields, all required, all
+table-sourced: core **`f42`** (which keys are installed), skills-block **`f12`** (`10000002` + each key's
+`TalentKeyBattleSkillData[<key>].BattleSkillId`), and the **module tail** of the skills block's `f6`
+(`GunGradeData[gunId*100+grade].f5` plus the modules riding with each `ReplaceSkillData` replacement).
+Retail Qiongjiu: `f12 = 10000002, 10270902, 10270905, 10270906` and `f6` tail `102705001, 102704011, 102704033,
+102705111`. `f30.f6` is **not** involved — that is the Growth Data plugin array and still holds `92xxxx`/`985xxx` ids.
+Verified in game: `202701` +3 Confectance Index (3 → 6) and both skill-modifying keys. Detail: audit P472, P475.
+**P476 closed the field's remaining question:** `f12` carries the **Common ring** (`f43`) and the **Expansion key
+twice** as well, 4/4 retail units, executed against the live tables (our Common-ring bytes are byte-identical to
+retail's). Three open threads from it: a doll with **two Expansion keys** is not representable (one boolean, one derived
+id); the `908` duplicate's mechanism is a hypothesis (Expansion and Peak rings both resolving to `920000 + dollId`);
+and `SpTalentKeyData`'s seven `…909` skills have never been seen in `f12`.
 
-**3. Dispatch Room — parked by the operator.** The panel counts `16/16/48` that our `f22` omits, so a doll's card reads
-~17 low against her room. Options recorded in `Combat-and-deployment.md` §9; do not act without the operator's call.
+**3. CLOSED (P477) — the Dispatch Room line.** The `16/16/48` is the **Vanguard-class** Dispatch Buff (its own panel
+reads "Vanguard Doll Attack Up +16.00 / Health Up +48.00 / Defense Up +16.00"), gated on `GunData.Duty == 2`. P433 measured
+it on Faye — a Vanguard, the only class that has it — and P447/P448's `Level >= 60` gate handed it to every maxed doll,
+Qiongjiu included, until P477. What remains unimplemented is the room's **assignment** side, not the buff.
 
 **4. `f62` / `f30.f11.f1` per-doll score** — formula unknown, currently `1`. Equipment-independent. Never observed to
 matter. `f52`/`f59`/`f60` are ring bookkeeping, same low value.

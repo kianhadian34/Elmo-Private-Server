@@ -122,12 +122,13 @@ namespace NTRSimulator.GameServer.Handlers
                 if (resolved is not null) weaponSkills[gun] = resolved.Value;
             }
 
-            // P472: the installed fixed keys' battle skills — the ids the skills block's `f12` carries after the
-            // `10000002` constant. Without them a fixed key is display state only: the core's `f42` shows the key, but
-            // nothing the simulation can execute. Measured on four retail units (see TalentKeyClaims.FixedKeySkillBytes).
+            // P476: the skill ids of EVERY installed key — fixed (`f42`), the Expansion key (twice, as retail sends it)
+            // and the Common ring (`f43`). P472 wired the fixed ring only, which made a fixed key execute but left a
+            // Common or Expansion key rendering perfectly and doing nothing. Measured on four retail units; the
+            // shape lives in `TalentKeyClaims.InstalledKeySkillBytes`.
             Dictionary<uint, byte[]> keySkills = deployed
                 .Where(entry => gunsById.ContainsKey(entry.Gun))
-                .ToDictionary(entry => entry.Gun, entry => TalentKeyClaims.FixedKeySkillBytes(tableService, gunsById[entry.Gun]));
+                .ToDictionary(entry => entry.Gun, entry => TalentKeyClaims.InstalledKeySkillBytes(tableService, gunsById[entry.Gun]));
 
             // P473: the doll's five skill ids, with `ReplaceSkillData` applied when she carries fixed keys — a key that
             // "modifies Guide to Victory" does it by swapping in a different skill id, and the record's f6 is what decides
@@ -453,9 +454,13 @@ namespace NTRSimulator.GameServer.Handlers
             // set/boost effect that is still unidentified and is recorded as open in P433, not guessed here.
             (ulong Pow, ulong MaxHp, ulong Armor) attachment = AttachmentFlats(uid, gun);
 
-            // P448: dispatch flats are gated (see the switch below); hoisted so the log prints the EFFECTIVE value rather than
-            // the constant — P447's `dispatch=16` on a Lv.1 doll read as if it had been applied when it had not.
-            (ulong Pow, ulong MaxHp, ulong Armor) dispatch = gun.Level >= 60 ? DispatchFlats : (0UL, 0UL, 0UL);
+            // P477: the dispatch buff is CLASS-scoped, not level-scoped. The Dispatch Buff panel (Lv.1) reads
+            // "Vanguard Doll Attack Up +16.00 / Health Up +48.00 / Defense Up +16.00", so only Vanguard dolls carry it.
+            // P447/P448 gated on level 60, which handed it to every maxed doll: Qiongjiu (Sentinel, `GunData.Duty` 4)
+            // was reading +16/+48/+16 that her own panel never shows, while Faye (Duty 2) is the doll whose panel has
+            // the line. Class comes from `GunData.Duty`: 2 = Vanguard (Faye 1043, Koleda 1079, Zhaohui 1050),
+            // 4 = Sentinel (Qiongjiu 1027, Clukay 1052, Mosin 1033, Nikketa 1055) — three known dolls per class.
+            (ulong Pow, ulong MaxHp, ulong Armor) dispatch = IsVanguard(gun) ? DispatchFlats : (0UL, 0UL, 0UL);
 
             // P436: the attachment's percentage attributes — crit rate (9), crit damage (10) and the attack boost
             // (29) that multiplies the attack base. All three are tenths of a percent, the same unit the map uses.
@@ -497,10 +502,8 @@ namespace NTRSimulator.GameServer.Handlers
                     // 181+27 / 426+43 / 140+14 at level 20, and the same sum reproduces Groza at 60 to the point.
                     double scaled = Math.Ceiling(value * levelFactor);
 
-                    // P447: dispatch flats are NOT universal — Faye (L60) shows `Dispatch Room 16 / 48 / 16` in her
-                    // panel, Sharkry (L1) shows no dispatch line at all, and adding it unconditionally put Sharkry's
-                    // card 17 attack / 50 HP above her room. Gated on level 60 (P448 moved the value above so the log
-                    // reports what was actually used); the real rule is the Dispatch Room system, still unimplemented.
+                    // P447/P477: dispatch flats are NOT universal and NOT level-gated — the Dispatch Buff panel scopes
+                    // them to Vanguard-class dolls, which is what `dispatch` already reflects (0 for every other class).
                     scaled += attributeId switch
                     {
                         1 => expansion.Pow + weapon.Attack + helix.Pow + love.Pow + pattern.Pow
@@ -646,22 +649,36 @@ namespace NTRSimulator.GameServer.Handlers
         /// own `ProtoObject.Property` enum (P383, read with `ClientInspect --consts`). A key row can target any
         /// of the other 122 ids, but this map only carries those five plus the flat stats from `PropertyData`.
         /// </para>
+        /// <para>
+        /// Two sources feed it, and they are different fields: the key's **evolution rows** (account state, P382/P414)
+        /// and the key's **baked stat** (`TalentKeyData.PropertyId`, wired in P477 — it was read by nothing before).
+        /// </para>
         /// </remarks>
         private Dictionary<int, ulong> KeyPercentBonuses(uint uid, GunEntity gun)
         {
             Dictionary<int, ulong> bonuses = [];
 
+            // Coverage is tracked PER KEY: an attribute a key's own evolution rows already carry must not be added a
+            // second time from that same key's baked row — but it must never block another key's baked stat. Qiongjiu
+            // wears her own key (baked crit +5.0) beside a borrowed one whose rows carry crit +5.0, and her panel
+            // reads 10.0 %: a single doll-wide set suppressed her +5.0 and the card read 25 % (measured 21:10:39).
+            Dictionary<uint, HashSet<int>> coveredByKey = [];
+
+            // (1) The Common ring's evolution rows — account-level state, keyed by the key id itself (P414). Resolved
+            // from the slot's key id rather than the uid: the id is what the panel shows and what the state is under.
             for (int slot = 0; slot < gun.PublicTalentSkillItems.Length; slot++)
             {
                 uint keyId = gun.PublicTalentSkillItems[slot];
-                if (keyId == 0 || slot >= gun.PublicTalentSkillItemsUid.Length) continue;
+                if (keyId == 0) continue;
 
-                ulong keyUid = gun.PublicTalentSkillItemsUid[slot];
-                if (keyUid == 0) continue;
-
-                // P414: the key's evolution is an account-level property of an inventory item, not the doll's.
-                ulong state = PublicTalentKeyStore.Get(db, uid, PublicTalentKeyStore.KeyIdOf(keyUid));
+                ulong state = PublicTalentKeyStore.Get(db, uid, keyId);
                 if (state == 0) continue;
+
+                if (!coveredByKey.TryGetValue(keyId, out HashSet<int>? covered))
+                {
+                    covered = [];
+                    coveredByKey[keyId] = covered;
+                }
 
                 for (int row = 0; row < 3; row++)
                 {
@@ -672,10 +689,129 @@ namespace NTRSimulator.GameServer.Handlers
                     if (rowLevel == 0 || attributeId is not (9 or 10 or 29 or 30 or 33)) continue;
 
                     bonuses[attributeId] = bonuses.GetValueOrDefault(attributeId) + (ulong)(rowLevel * 5);
+                    covered.Add(attributeId);
+                }
+            }
+
+            // (2) The key's OWN baked stat (P477). `TalentKeyData.PropertyId` is a `PropertyData` row carrying one or
+            // more percentage attributes in the same tenths the map uses — Qiongjiu's `901027 → 8000006 = {f9: 50}` is
+            // her key's +5.0 % crit, her affinity key `911027 → 8200005 = {f10: 30, f29: 30, f30: 30}` is +3.0 % crit
+            // damage / attack / health. Nothing read this field before P477.
+            //
+            // **All four rings count** — private (fixed), public (Common), the Expansion key and the affinity ring
+            // (`Gun.LoveTalentSkillItem`). The affinity ring was the one P477's first cut missed, which is exactly the
+            // panel/card divergence the operator reported: the room counts the key, the card did not.
+            //
+            // Three rules, all measured on the operator's panels (audit P477):
+            //   * only the doll's OWN key bakes — its owner is `f9` on fixed/peak keys and `f15` on Common/affinity;
+            //   * never double-count one key's own row — coverage is per key, see above;
+            //   * an affinity (type-4) key's block scales with the doll's affinity level, see below.
+            foreach (uint keyId in InstalledKeyIds(gun))
+            {
+                TalentKeyData? key = tableService.GetTable<TalentKeyData>()
+                    .FirstOrDefault(row => row.TalentKeyId == keyId);
+
+                // The owning doll lives in **two different fields depending on the key family** — measured across all 677
+                // rows: fixed (202xxx) and peak (921xxx) keys carry it in `f9` (`GunId`, present on those families only),
+                // while Common (901xxx) and affinity (911xxx) keys carry it in **f15** (`KFBFCHJACGB`) with `f9` empty.
+                // Gating on `f9` alone — this phase's first two builds — silently rejected every Common and affinity
+                // key, which is exactly why neither the Common key's crit nor the affinity key's three stats appeared.
+                uint owner = key is null
+                    ? 0
+                    : key.KFBFCHJACGB != 0 ? key.KFBFCHJACGB : key.GunId.FirstOrDefault();
+
+                if (key is null || key.PropertyId == 0) continue;
+
+                if (owner != gun.GunId)
+                {
+                    // A universal key minted by another doll gives its rows only, never its baked stat (P477). Said out
+                    // loud so the rule can be checked from a battle log instead of inferred.
+                    Log.Information(
+                        "StatMap: gun {Gun} key {Key} baked property {Property} belongs to doll {Owner} — not applied",
+                        gun.GunId, keyId, key.PropertyId, owner);
+                    continue;
+                }
+
+                PropertyData? property = tableService.GetTable<PropertyData>()
+                    .FirstOrDefault(row => row.Id == key.PropertyId);
+
+                if (property is null) continue;
+
+                Dictionary<int, ulong> fields = ReadVarintFields(property.ToByteArray());
+                HashSet<int> covered = coveredByKey.GetValueOrDefault(keyId) ?? [];
+                List<string> applied = [];
+                List<string> skipped = [];
+
+                // P477: an **affinity key's** block scales with the doll's affinity level. `LoveTalentKeyData` is the
+                // ladder — level 5 → 10, 6 → 20, 7 → 30, 8 → 40, 9 → 50 — and the key's stats are multiplied by
+                // (1 + f2/100). At the level-9 cap that is ×1.50, so Qiongjiu's 3.0 % block reads 4.5 %, which is
+                // exactly the 1.5-point gap her panel showed (crit dmg 129.5, hp boost 26.5, attack 2047).
+                // Only the type-4 (affinity) family scales; the Common, fixed and Expansion keys do not.
+                ulong scalePercent = 100;
+
+                if (key.TalentKeyType == 4)
+                {
+                    LoveTalentKeyData? love = tableService.GetTable<LoveTalentKeyData>()
+                        .FirstOrDefault(row => row.Id == gun.LoveLevel);
+
+                    if (love is not null) scalePercent += love.OFEGFHPELJE;
+                }
+
+                foreach ((int field, ulong value) in fields.Where(pair => pair.Key != 1 && pair.Value != 0))
+                {
+                    if (!KeyBakedAttributes.Contains(field))
+                    {
+                        skipped.Add($"{field}={value}");
+                        continue;
+                    }
+
+                    if (covered.Contains(field)) continue;
+
+                    ulong scaled = (value * scalePercent + 50) / 100;
+                    bonuses[field] = bonuses.GetValueOrDefault(field) + scaled;
+                    applied.Add(scalePercent == 100 ? $"{field}+{scaled}" : $"{field}+{scaled}(x{scalePercent / 100.0:0.00})");
+                }
+
+                if (applied.Count > 0)
+                {
+                    Log.Information(
+                        "StatMap: gun {Gun} key {Key} baked property {Property} -> [{Applied}] (affinity level {Love})",
+                        gun.GunId, keyId, key.PropertyId, string.Join(",", applied), gun.LoveLevel);
+                }
+
+                // A key can carry an attribute this map does not model (Groza's affinity key has field 32). Reported,
+                // never sent: an attribute whose meaning we cannot source must not go on the wire (P428's rule).
+                if (skipped.Count > 0)
+                {
+                    Log.Information("StatMap: gun {Gun} key {Key} property {Property} carries unmodelled [{Skipped}]",
+                        gun.GunId, keyId, key.PropertyId, string.Join(",", skipped));
                 }
             }
 
             return bonuses;
+        }
+
+        /// <summary>The attribute ids a key's baked `PropertyData` row may carry — all in tenths of a percent.</summary>
+        private static readonly int[] KeyBakedAttributes = [9, 10, 29, 30, 33];
+
+        /// <summary>Every key id installed on a doll — all four rings — without duplicates.</summary>
+        /// <remarks>
+        /// Fixed `f42`, Common `f43`, the Expansion key (`f52`) and the **affinity ring** (`Gun.LoveTalentSkillItem`,
+        /// painted through `f59`/`f60`). The affinity ring was missing from P477's first cut and that is exactly the
+        /// divergence the operator reported: the room counted the key, the battle card did not.
+        /// </remarks>
+        private IEnumerable<uint> InstalledKeyIds(GunEntity gun)
+        {
+            HashSet<uint> seen = [];
+
+            foreach (uint keyId in gun.PrivateTalentSkillItems.Concat(gun.PublicTalentSkillItems))
+            {
+                if (keyId != 0 && seen.Add(keyId)) yield return keyId;
+            }
+
+            if (gun.LoveTalentSkillItem != 0 && seen.Add(gun.LoveTalentSkillItem)) yield return gun.LoveTalentSkillItem;
+
+            if (TalentKeyClaims.PeakKey(tableService, gun) is uint peak && seen.Add(peak)) yield return peak;
         }
 
         /// <summary>
@@ -922,11 +1058,23 @@ namespace NTRSimulator.GameServer.Handlers
 
         /// <summary>
         /// The Dispatch Room's flat contribution, as the refitting room's own `View Details` panel prints it:
-        /// **16 attack · 48 health · 16 defence** on every doll measured, independent of level, gear or the room's
-        /// state — the same 16/16/48 triple the combat record has been noted as omitting since P424. Adding it makes
-        /// the panel's Health (2646) and Defence (928.20) totals reconcile to the decimal (P433).
+        /// **16 attack · 48 health · 16 defence** — but only on **Vanguard-class** dolls (P477).
         /// </summary>
+        /// <remarks>
+        /// The Dispatch Buff panel states the scope itself: at Lv.1 it reads "Vanguard Doll Attack Up +16.00 /
+        /// Vanguard Doll Health Up +48.00 / Vanguard Doll Defense Up +16.00". P433 measured the triple on Faye and
+        /// P447/P448 gated it on level 60, which was wrong in both directions: it handed the buff to Qiongjiu
+        /// (Sentinel) and withheld it from any Vanguard below the cap. `GunData.Duty` is the class — 2 Vanguard,
+        /// 4 Sentinel — verified on three dolls per class (audit P477).
+        /// </remarks>
         private static readonly (ulong Pow, ulong MaxHp, ulong Armor) DispatchFlats = (16, 48, 16);
+
+        /// <summary>`GunData.Duty` of the Vanguard class — the only class the Dispatch Buff applies to.</summary>
+        private const int VanguardDuty = 2;
+
+        /// <summary>True when the doll's class is Vanguard, i.e. the Dispatch Buff applies to her.</summary>
+        private bool IsVanguard(GunEntity gun) =>
+            tableService.GetTable<GunData>().FirstOrDefault(row => row.Id == gun.GunId)?.Duty == VanguardDuty;
 
         /// <summary>
         /// The worn attachments' flat contribution — the `Weapon Attachment` line of the refitting room's panel.

@@ -233,7 +233,7 @@ one rather than sending zero. Measured across the 11 units in the four `10307` f
 | `f6` | len-delim, packed u32 | the doll's skill ids, `dollId*10000 + {0101,0401,0501,0701,0801}` when unlevelled; levelled suffixes (`0403`, `0502`) and two extra 9-digit ids once the skill-upgrade system is used | doll skill table (upgrades not implemented) |
 | `f9` | varint | the **Weapon Effect** line at her break level — the boxed text on the weapon panel | `WeaponBreakData[weapon, break_num].skill` — `5104331` = "Vestal Suspire" |
 | `f11` | varint | a **boost-stat** skill (`4003xxxx`: "Attack +2 %", "Electric critical damage +0.4 %") | not sent by us; source unestablished |
-| `f12` | len-delim varint | `10000002` constant | constant |
+| `f12` | len-delim varint | `10000002` + one `BattleSkillId` per installed key: fixed ring → **Expansion ×2** → Common ring (4/4 units, P476) | `TalentKeyBattleSkillData[<key>]` |
 | `f13` | varint | the weapon's **imprint** skill, **only when the weapon is that doll's own** | `BattleWeaponData.IHDKEPFCNJB`, gated on `GunData.f24` (her exclusive weapon) — **not** on the `dollId*10+3` id shape, which 7 dolls do not follow (P453) |
 | `f9` (slot) | `f4` | the piece's **suit power id** = which set it belongs to (`WeaponMods.Field5`), omitted when 0 (the muzzles) | retail sends it on every sights slot; **sent since P454** |
 | `f15` | message `{1 buff, 2 value, 3 0}` | the attachment **set** battle buff | `ModSetEffects`: count worn pieces by power id → `ModPowerEffectData[power].power_skill` (`{3: skill}`), all **16** sets |
@@ -253,7 +253,7 @@ and is excluded.
 
 | Field | Retail 3.0 | Ours | Gap |
 |---|---|---|---|
-| `f11` skills | `f6` skill ids + **`f9` trait, `f11` boost stat, `f12`**, `f13` imprint, `f15` set buff, `f16` effect — six conditional fields, ascending | same list, with `f9`/`f13`/`f16` now resolved per weapon from the tables (**P452**); `f11` still absent | **parity except `f11`** — the boost-stat skill has no source yet (§4.5) |
+| `f11` skills | `f6` skill ids + **`f9` trait, `f11` boost stat, `f12`**, `f13` imprint, `f15` set buff, `f16` effect — six conditional fields, ascending | same list, with `f9`/`f13`/`f16` now resolved per weapon from the tables (**P452**) and `f12` complete for all three key rings (**P476**); `f11` still absent | **parity except `f11`** — the boost-stat skill has no source yet (§4.5) |
 | `f30` | **13** sub-fields (f5, 6×f6, 4×f9, f10, f11) | **13 — byte-identical to retail except `f11.f1`** | **fixed in P380** |
 | `f30.f8` (universal keys) | one entry per filled slot: `{uid, keyId, dollId}` | **filled from `PublicTalentSkillItems` + uids** | **wired in P381** |
 | `f30.f6` (fixed / expansion) | 6 slots, retail ids in no key family | empty | open — nothing to project |
@@ -472,12 +472,11 @@ carry `ccc = 7` overall.
    than only through a cumulative class-5 sum. Six further dolls confirm the rule at 60 (and one at 30). The three fitted
    growth constants and the `f7` "attack growth tier" are **deleted** — the tier was a proxy for the grant sum, which is
    also why ATK looked like it grew at a different rate per doll, and the ±1 of P407–P418 was this term rounded.
-2. **The Dispatch Room line — 16 / 16 / 48 — is on the panel but not in our `f22`** (P424). It is constant on both dolls
-   measured and the client supplies it itself (`DispatchHandler` answers `CS_GetDispatchInfo` with an empty list and
-   `StageHandler` has no dispatch term, per the operator's exclusion). The gap is `× 1.05` ≈ **17 / 17 / 50** on every
-   doll's card versus her room. **Operator decision required:** add the constant to the flats so card and room agree, or
-   keep the map honest to "dispatch is not implemented" and accept the card reading low. Two dolls is also thin evidence
-   that the value is universal — a third panel at a different account state would confirm it is a flat baseline.
+2. **CLOSED (P477) — the Dispatch Room line.** The panel's 16 / 16 / 48 belongs to **Vanguard-class dolls only**: the
+   Dispatch Buff panel itself reads "Vanguard Doll Attack Up +16.00 / Health Up +48.00 / Defense Up +16.00". P433 measured
+   it on Faye (a Vanguard) and P447/P448 gated it on level 60, which gave it to every maxed doll — Qiongjiu (Sentinel)
+   was reading +23 attack / +56 health / +19 defence her own panel never showed. Now gated on `GunData.Duty == 2`.
+   What is still open is the *assignment* side of the room, not the buff.
 3. **`f6` — six fixed-key slots — sent empty.** Retail's ids there are `985302 / 985101 / 995101` (a 98xxxx/99xxxx
    family); our fixed keys are 92xxxx (`Phaetusa 1060 → 921060`). The id space does not match, and `f6` sits in the camp
    record beside `f3`, where one wrong byte emptied the battlefield (P380). Needs a capture tying an equipped fixed key
@@ -494,8 +493,19 @@ carry `ccc = 7` overall.
 7. **The 20701–20713 battle channel** has no handlers. Not needed for PvE; would be needed for any server-validated battle.
 8. **5 stage messages unhandled** (§2.1). `10317 CS_StageOp` carries an `NBCOP` battle-op envelope, the only *action*
    channel in the proto — worth a probe if a battle ever needs to report actions.
-9. **Fixed keys contribute nothing in battle** — `StageHandler` never reads `PrivateTalentSkillItems`. They work in the
-   refitting room only. Same id-space blocker as item 3.
+9. **CLOSED (P472/P475/P476) — fixed keys contribute nothing in battle.** The claim was true until P472: `StageHandler`
+   never read the key rings into the record's skills block. `f12` now carries `10000002` + the battle skill of every
+   installed key — fixed ring, the Expansion key twice, then the Common ring — and the `f6` tail carries the modules a
+   skill-modifying key needs. **Verified in game:** Confectance Index 3 → 6 (P472), both modifying keys (P475), and in
+   P476 the Expansion key fires and the Common key's passive applies — out-of-turn damage **2306 → 2632** with the key
+   installed vs removed, same doll. Detail: audit P472, P475, P476.
+10. **CLOSED (P477) — a key's baked stat never reached `f22`.** `TalentKeyData.PropertyId` is now projected for **all
+    four rings** (fixed, Common, Expansion, **affinity**): the key's own `PropertyData` row contributes its percentage
+    attributes (9/10/29/30/33) on top of the evolution rows, gated to the doll's own key (owner is `f9` on fixed/peak
+    keys, `f15` on Common/affinity), with coverage tracked per key. Affinity keys additionally scale by
+    `LoveTalentKeyData` — `(1 + f2/100)`, **×1.50 at the affinity cap**, so `911027`'s 3.0 % block reads **4.5 %**.
+    Each applied stat is logged with its multiplier; an attribute the map cannot name (`f32` on Groza's `911017`) is
+    logged **and not sent**. **Verified in game:** card = room (2047 / 3965 / 1123, 30.0 % / 129.5 %). Detail: audit P477.
 
 ---
 
@@ -577,6 +587,8 @@ carry `ccc = 7` overall.
 
 | **P418–P451** | the per-doll stat chain closed (**P418–P426**), attachments equipped and priced server-side (**P427–P436**), the effect layer traced to the `f15` battle buff (**P437–P449**), the set buff captured from retail and implemented (**P450–P451**) | see `audit/06-phases-241-332.md` — each phase records its own evidence; this table resumes here |
 | **P452** | **the skills block (`f11`) is three table lookups, not three unknowns**: `f9 = WeaponBreakData[weapon, break].skill`, `f16 = BattleWeaponData.IADBOPNDJMN`, `f13 = BattleWeaponData.IHDKEPFCNJB` gated on `weaponId == dollId*10+3`. 11/11 retail fixtures reproduced exactly; Faye on `Hestia` measured stability **2 → 3** and damage **1236 → 1348** — trait and effect both live, clauses stacking **additively** | **verified in game (operator) + byte-exact fixture replica + live wire `f9/f13/f16`** |
+| **P476** | **`f12` carries every installed key, not just the fixed ring.** Decoded from four retail units: fixed keys (`f42`, ring order) → the **Expansion key twice** → the Common ring (`f43`, ring order), every id `TalentKeyBattleSkillData[<key>].BattleSkillId`. The affinity family is falsified as a source (0 of 65 type-4 keys has a battle skill); the `908` pair is structural (4/4 dolls, `f52` absent on all four), not the rare two-expansion-key case. `InstalledKeySkillBytes` replaces the fixed-only builder; `NTR_KEY_SKILLS=0\|fixed` bisect it. Executed against the live tables: Qiongjiu `1027` → `10270905, 10270902, 10270903, 10270908, 10270908`, and a Common-ring doll's bytes are **identical to retail's** | **verified in game** — Expansion key fires; Common key renders and applies (**2306 without → 2632 with** the key, same doll). The record logged exactly the predicted rings. Two findings recorded, not fixed: a key's baked stat is projected nowhere (item 10), and the uplift is 14.1 % against the key's stated 7 % (audit P476 §4b) |
+| **P477** | **the dispatch buff is Vanguard-class only, and a key's baked stat reaches `f22`.** The Dispatch Buff panel scopes the 16/48/16 to "Vanguard Doll" lines; `GunData.Duty` 2 = Vanguard (Faye, Koleda, Zhaohui) and 4 = Sentinel (Qiongjiu, Clukay, Mosin, Nikketa). P447/P448's `Level >= 60` gate was wrong in both directions. `KeyPercentBonuses` now also reads `TalentKeyData.PropertyId → PropertyData` for **all four rings** — own key only, per-key coverage, owner resolved from `f9` (fixed/peak) or `f15` (Common/affinity) — and **scales affinity keys by `LoveTalentKeyData`** (`(1 + f2/100)`, ×1.50 at the affinity cap) | **verified in game** — Qiongjiu's pre-combat panel and battle card read the same five numbers (**2047 / 3965 / 1123, 30.0 % / 129.5 %**); the log prints each applied stat with its multiplier and names the foreign key it refuses |
 
 ---
 

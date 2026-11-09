@@ -5,14 +5,17 @@
 > 2026-10-29). Claims below written before P241 remain *2.7-era* where they describe message shapes or in-game
 > behaviour; re-verify ids against the running build rather than trusting the phrasing.
 
-Last updated: 2026-11-04 (after Phase 452). **Combat & deployment now has its own one-page resume document:
+Last updated: 2026-11-04 (after Phase 476). **Combat & deployment now has its own one-page resume document:
 [`handoff-combat-and-deployment.md`](handoff-combat-and-deployment.md) — read that first for anything in the battle
-path.** Headline: the doll stat formula is finished and verified end to end (`ceil(level-1 stat × curve(level)/1000 +
-Σ Neural Expansion grants)`, then `× (1 + Σ%)`), proven **11 for 11 / 33 of 33 exact** on a pre-registered ladder across
-levels 1–60 and all five expansion classes; the three fitted growth constants are deleted. **Attachments can be
-equipped, survive a relog and now change the refitting room's stats** (P429/P430 — the room's numbers are the *client*
-computing over our instance record, so there is no server-side stat table to find); what remains is `f30.f9` in the
-battle record, where the room is the oracle. Dispatch is parked by the operator.
+path.** The combat block's latest phase is **P476**: the camp record's `f12` now carries the battle skill of **every
+installed key** — fixed ring, the Expansion key twice, and the Common ring — matching retail on 4/4 units and
+reproducing retail's bytes exactly for the Common ring. Headline: the doll stat formula is finished and verified end to
+end (`ceil(level-1 stat × curve(level)/1000 + Σ Neural Expansion grants)`, then `× (1 + Σ%)`), proven **11 for 11 / 33
+of 33 exact** on a pre-registered ladder across levels 1–60 and all five expansion classes; the three fitted growth
+constants are deleted. **Attachments can be equipped, survive a relog and now change the refitting room's stats**
+(P429/P430 — the room's numbers are the *client* computing over our instance record, so there is no server-side stat
+table to find); what remains is `f30.f9` in the battle record, where the room is the oracle. Dispatch is parked by the
+operator.
 
 **Latest (P452) — the weapon trait and effect work in battle.** The camp unit's skills block (`f11`) is three table
 lookups, not three unknowns: `f9 = WeaponBreakData[weapon, break_num].skill` (the trait **at her break level** — the
@@ -1438,6 +1441,10 @@ Remoulder. The `2.7 -> 3.0.5400`
 migration is done and login-verified (P241); the ordered playbook for the next client patch is
 [`docs/client-migration.md`](client-migration.md).
 ## Where things stand
+
+> **Historical — P264 era.** The two bullets below record the repository state as it was when this section was written;
+> the current state is in this file's header and in [`handoff-combat-and-deployment.md`](handoff-combat-and-deployment.md).
+> Everything after the bullets is the phase narrative up to P264, kept as history.
 
 - Repo `C:\Personal Programs\NTRSimulator-main`, branch `main`, HEAD **`44760bc` (P263 — a universal key lives in
   one ring)**; push status **not re-verified**. The tooling phase (**P264**) is in the working tree, uncommitted.

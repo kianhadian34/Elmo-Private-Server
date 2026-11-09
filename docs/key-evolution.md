@@ -58,6 +58,39 @@ both simpler and safer than modelling the arithmetic server-side — the renderi
 | write | `PublicTalentHandler.HandlePublicTalentItemLevelUp` — resolves the doll from the uid (`uid >> 20`), reassigns the dictionary (mutating it writes no `UPDATE`), echoes the request |
 | read | `PublicTalentHandler.Build` puts the stored word on each `PublicSkillItem.locked` — it used to be a hard-coded `0`, which is why rows 2 and 3 always read "Unknown" |
 
+## Battle wiring
+
+A key's **evolution** is its stat arrays; a key's **battle skill** is a different field entirely, and it is what makes
+an installed key *do* something. The mapping is `TalentKeyBattleSkillData[<key>].BattleSkillId`, sent in the camp
+record's skills block as `f12` (after the `10000002` constant).
+
+Since **P476** that list carries every installed key, in retail's order: fixed ring (`f42`) → the Expansion key twice →
+the Common ring (`f43`). Practical consequence: **evolving a key is not what activates it — installing it is.** A
+Common Key that has been evolved but sits in the account list contributes nothing to a battle record; install it in a
+doll's ring and its passive executes. Affinity keys are the exception: the type-4 family carries no battle skill at all
+(0 of 65 rows), so an affinity ring never contributes to `f12`.
+
+**Verified in game (P476):** Qiongjiu's Expansion key fires; her Common Key (`901027`) renders in the ring and its
+passive applies — out-of-turn damage **2306 without the key → 2632 with it**, same doll, one variable, with the record
+logging `common[10270907]` and then `common[]`. The measured uplift is 14.1 % against the key's own text of 7 %
+(`暴击提高 5%; 自身行动回合外造成伤害提高 7%`); the record sends the skill once, so the doubling is not ours — recorded
+as unexplained in audit P476 §4b.
+
+**A key's baked stat is now projected too (P477).** `TalentKeyData[901027].f5 = 8000006` →
+`PropertyData[8000006].f9 = 50` is `+5.0 %` crit — the half of the panel's 10 % that no evolution row supplies. Nothing
+read `TalentKeyData.PropertyId` before P477. Three rules keep it honest:
+
+* **all four rings count** — fixed, Common, Expansion and the affinity ring (`Gun.LoveTalentSkillItem`);
+* **only the doll's own key bakes** — the owner is `f9 GunId` on fixed/peak keys but `f15` on Common/affinity keys
+  (asking one field silently dropped every Common and affinity key);
+* **an affinity key's block scales with the doll's affinity** — `LoveTalentKeyData` (5→10 … 9→50) multiplies it by
+  `(1 + f2/100)`, so at the level-9 cap a 3.0 % key reads **4.5 %**.
+
+Verified in game (P477): Qiongjiu's pre-combat panel and in-battle card agree to the point — 2047 / 3965 / 1123,
+30.0 % crit, 129.5 % crit damage.
+
+Detail: audit P472 (fixed ring), P475 (the module tail a "modify skill" key needs), P476 (all three rings).
+
 ## Verification
 
 | criterion | result |

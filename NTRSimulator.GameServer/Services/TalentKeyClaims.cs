@@ -1,5 +1,6 @@
 using NTRSimulator.Common.Table;
 using NTRSimulator.Database.Entities;
+using Serilog;
 
 namespace NTRSimulator.GameServer.Services
 {
@@ -387,16 +388,125 @@ namespace NTRSimulator.GameServer.Services
             tables.GetTable<TalentKeyData>().Any(row => row.TalentKeyId == keyId && row.TalentKeyType == keyType);
 
         /// <summary>
-        /// The skill ids of a doll's installed **fixed** keys, in ring order, already varint-encoded — what the camp
+        /// How many times retail lists an installed **Expansion (Peak)** key's skill in `f12`. Measured at 2 on all
+        /// four keyed units of the 3.0 battle fixture, with `f52` absent on every one of them (P476).
+        /// </summary>
+        /// <remarks>
+        /// The duplication is <b>structural, not per-account</b>: four dolls of four different elements carry their own
+        /// `<dollId>0908` skill exactly twice while `f42` holds only their three fixed keys and `f52` is not sent at
+        /// all — so the second entry cannot be the same key arriving from the fixed ring, and it is not gated on
+        /// `f52`. The most likely reading is that the Expansion ring and the Peak ring both resolve to
+        /// `920000 + dollId` and the client concatenates both lists; that is a hypothesis, not a measurement, and the
+        /// count lives here so a future phase can change it in one place.
+        ///
+        /// A doll with <b>two</b> Expansion keys (an operator-confirmed edge case, rare) would send the same skill
+        /// twice as well, because both keys resolve through the same `TalentKeyData` row. The record therefore
+        /// cannot distinguish the two cases, and this server's account model — one boolean and one derived key id —
+        /// cannot represent two anyway. Recorded as open in the audit, not silently modelled.
+        /// </remarks>
+        private const int ExpansionKeySkillRepeats = 2;
+
+        /// <summary>
+        /// The skill ids of **every installed key**, in retail's order, already varint-encoded — what the camp
         /// record's skills block carries in `f12` after the `10000002` constant.
         /// </summary>
         /// <remarks>
-        /// **Measured on four retail units (P472).** Doll 1035 with keys `203505 / 203502 / 203504` sends
+        /// <para>
+        /// **Measured on four retail units (P472 for the fixed ring, P476 for the whole shape).** The order is
+        /// fixed keys (`f42`, ring order) → the Expansion key twice → the Common ring (`f43`, ring order), and every
+        /// entry is `TalentKeyBattleSkillData[<key>].BattleSkillId`. Doll 1013, 3.0 fixture:
+        /// </para>
+        /// <code>
+        /// f42 = 201301, 201304, 201302        f43 = 901054, 901027, 901069
+        /// f12 = 10000002, 10130901, 10130906, 10130905,   ← the three fixed keys
+        ///                10130908, 10130908,              ← the Expansion key (921013), twice
+        ///                10540907, 10270907, 10690907     ← the three Common keys of f43, in order
+        /// </code>
+        /// <para>
+        /// All four units follow it exactly (1035, 1013, 1056, 1042) — the `907` ids are the keys of other dolls,
+        /// because a Common Key is universal: `f43` holds them no matter who minted them, and the record must carry
+        /// their skills for the same reason.
+        /// </para>
+        /// <para>
+        /// <b>The key id is display state; the skill id here is what the simulation executes.</b> A key that renders
+        /// perfectly and does nothing is the signature of a missing entry, not of a missing key: the core's `f42`/
+        /// `f43`/`f52` paint the rings, this list makes them run.
+        /// </para>
+        /// <para>
+        /// <b>Affinity keys never appear here.</b> The type-4 family (65 rows, `911xxx`) carries no `BattleSkillId` at
+        /// all in this build — 0 of 65 have one — so an affinity key cannot contribute to `f12` by construction, and
+        /// the second `908` entry is not one (P476 checked it).
+        /// </para>
+        /// <para>
+        /// Nothing is de-duplicated: retail emits one entry per installed key, and the Expansion key twice. A
+        /// repeated skill is harmless to the client and dropping one would be a record that disagrees with retail.
+        /// </para>
+        /// <para>
+        /// <c>NTR_KEY_SKILLS=0</c> restores the pre-P472 bare constant; <c>NTR_KEY_SKILLS=fixed</c> restores the
+        /// fixed-ring-only shape from P472. Both exist for bisection, not as features.
+        /// </para>
+        /// </remarks>
+        public static byte[] InstalledKeySkillBytes(ITableService tables, GunEntity gun)
+        {
+            string mode = (Environment.GetEnvironmentVariable("NTR_KEY_SKILLS") ?? string.Empty).Trim();
+
+            if (mode == "0") return [];
+            if (mode.Equals("fixed", StringComparison.OrdinalIgnoreCase)) return FixedKeySkillBytes(tables, gun);
+
+            // `TalentKeyBattleSkillData` is the explicit key → battle-skill map: one row per key id (677 in this build),
+            // with the skill present on 521. It agrees with `TalentKeyData.f6` on all 521 and is used here because a
+            // row without a skill is then explicit rather than a sentinel zero.
+            Dictionary<uint, uint> skills = tables.GetTable<TalentKeyBattleSkillData>()
+                .Where(row => row.BattleSkillId != 0)
+                .ToDictionary(row => row.TalentKeyId, row => row.BattleSkillId);
+
+            List<uint> fixedSkills = [];
+            foreach (uint keyId in gun.PrivateTalentSkillItems)
+            {
+                // No type filter: the client routes an Expansion key down the private message too (`IsFixedKeyOf`
+                // accepts it), so a `921xxx` id can legitimately sit in this ring and must still resolve.
+                if (keyId != 0 && skills.TryGetValue(keyId, out uint skill)) fixedSkills.Add(skill);
+            }
+
+            List<uint> expansionSkills = [];
+            if (PeakKey(tables, gun) is uint expansionKey && skills.TryGetValue(expansionKey, out uint expansionSkill))
+            {
+                for (int repeat = 0; repeat < ExpansionKeySkillRepeats; repeat++) expansionSkills.Add(expansionSkill);
+            }
+
+            List<uint> commonSkills = [];
+            foreach (uint keyId in gun.PublicTalentSkillItems)
+            {
+                if (keyId != 0 && skills.TryGetValue(keyId, out uint skill)) commonSkills.Add(skill);
+            }
+
+            List<uint> all = [.. fixedSkills, .. expansionSkills, .. commonSkills];
+
+            if (all.Count == 0) return [];
+
+            Log.Information(
+                "StageInto: f12 keys — gun {Gun} fixed[{Fixed}] expansion[{Expansion}] common[{Common}] -> [{All}]",
+                gun.GunId,
+                string.Join(",", fixedSkills),
+                expansionSkills.Count == 0 ? string.Empty : $"{expansionSkills[0]} x{expansionSkills.Count}",
+                string.Join(",", commonSkills),
+                string.Join(",", all));
+
+            List<byte> bytes = [];
+            foreach (uint skill in all) bytes.AddRange(Varint(skill));
+
+            return [.. bytes];
+        }
+
+        /// <summary>
+        /// The skill ids of a doll's installed **fixed** keys only, in ring order — the P472 shape, kept as the
+        /// `NTR_KEY_SKILLS=fixed` bisection path and as the record of what was measured first.
+        /// </summary>
+        /// <remarks>
+        /// Measured on four retail units (P472): doll 1035 with keys `203505 / 203502 / 203504` sends
         /// `f12 = 10000002, 10050904, 10050905, 10050902, …`, and those three ids are exactly
-        /// `TalentKeyData[<key>].BattleSkillId`. 1013, 1056 and 1042 follow the same rule; a doll with no fixed keys
-        /// (1009) sends the bare constant — which is what this server always sent, and why a fixed key rendered on the
-        /// doll but never fired in battle. The **key id** in the core's `f42` is display state; the **skill id here** is
-        /// what the simulation executes.
+        /// `TalentKeyData[<key>].BattleSkillId`. It is <b>not</b> what retail sends in full — see
+        /// <see cref="InstalledKeySkillBytes"/> for the Expansion and Common entries this method omits.
         /// </remarks>
         public static byte[] FixedKeySkillBytes(ITableService tables, GunEntity gun)
         {
