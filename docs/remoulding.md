@@ -146,13 +146,16 @@ server never sent the field until P481, which is why a flower equipped, rendered
 `StageInto: f11 boost skills — gun N [40030013,…]`. Retail's per-doll tail (5–6 ids) is still unidentified and is
 deliberately not written.
 
-**The tail is the pattern's Master Entries (P482), and it is not small.** `MasterEntryData` is a catalogue in six plant
+**The tail is the pattern's Master Entries (P482), and it is not small.** In game the panel is called **Imagoform** — six
+rows, `Embryo / Seedling / Sprout / Shoot / Bud / Blossom`, each printing its stat values (`f4`, e.g. Blossom `3 · 18 · 8`
+= `[3,0,18,8]`). `MasterEntryData` is that catalogue in six plant
 tiers — Embryo `10001–10055`, Seedling `20001–20067`, Sprout `30010–30055`, Shoot `40001–40067`, Bud `50001–50067`,
 Blossom `60001–60067` — each row carrying one boost skill in `f6` and a pattern-level threshold in `f8`
 (10 / 20 / 30 / 45 / 60; Embryo has none). A doll owns **one entry per tier**, which is why retail's lists end with 5–6
 `4000/4001/4002xxxx` ids after the `4003xxxx` plugin run. The passives are real stats — e.g. gun 1056's entries are
 `+8 % Attack`, `+4 % Attack & max HP`, `+10 %` vs Stability Break, `+12 %` single-target — so every doll here is currently
-short them.
+short them. The panel's numbers pin the **tier**, not the entry: nine or ten catalogue rows share each tier's `f4` and
+differ only in effect, which the tile shows on its own tooltip.
 
 **Not yet implemented: the per-doll entry selection.** The catalogue is readable; the assignment is not — no table keys a
 doll to entries, `Guns` has no column for them (`RemouldCoreLevel`, `RemouldIdx`, `RemouldPluginUids` only), and the
