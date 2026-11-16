@@ -1353,9 +1353,52 @@ namespace NTRSimulator.GameServer.Handlers
                 LenDelim(50, [0x08, 0x01]),
                 talentMask == 0 ? [] : LenDelim(51, Varint(talentMask)),
                 LenDelim(52, [0]),
+                // P479: `f55` is the doll's REMOULDING PATTERN — the camp record's twin of `Gun.grass_group`
+                // `{ f1 idx, f2 plugin uids, f3 core_level }`. Retail carries it on all four captured units
+                // (idx 45/60/60/1, core 14/34/13/37); without it the battle UI prints the same
+                // "Unlocks after reaching Level 55" hint the refitting room printed before P376.
+                LenDelim(55, BuildPatternBlock(gun)),
                 LenDelim(59, [0]),
                 LenDelim(60, [0]),
                 VarintField(62, DollScore));
+        }
+
+        /// <summary>
+        /// The doll's Remoulding Pattern as the camp record carries it (`f55`) — `{ f1 idx, f2 plugin uids, f3 core_level }`.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// **Measured on the four retail units of `golden/msg_10307_3.0-5388.bin`**: the core carries `f55` on every one
+        /// of them — `f1` 45 / 60 / 60 / 1, `f2` six packed instance uids (54 bytes), `f3` 14 / 34 / 13 / 37. It is the
+        /// same `GrassGroup` message the roster sends as `Gun.f55`, and it is what the battle UI reads before it will
+        /// draw the pattern screen: with no block the client prints the static Growth Data hint instead
+        /// ("Unlocks after reaching Level 55"), which is exactly the room's pre-P376 symptom.
+        /// </para>
+        /// <para>
+        /// The six slots are written positionally **while any is filled**, the same rule the roster uses
+        /// (`ProtoExtensions`): an all-zero list reads as "no data" and the client keeps the previous ring. A doll with
+        /// no pattern at all — `idx`, `core_level` and every slot zero — gets **no field**, which is how retail omits it.
+        /// </para>
+        /// </remarks>
+        private byte[] BuildPatternBlock(GunEntity gun)
+        {
+            bool anyPlugin = gun.RemouldPluginUids.Any(pluginUid => pluginUid != 0);
+
+            if (gun.RemouldIdx == 0 && gun.RemouldCoreLevel == 0 && !anyPlugin) return [];
+
+            List<byte[]> parts = [VarintField(1, gun.RemouldIdx)];
+
+            if (anyPlugin)
+            {
+                parts.Add(LenDelim(2, Concat(gun.RemouldPluginUids.Select(Varint).ToArray())));
+            }
+
+            parts.Add(VarintField(3, gun.RemouldCoreLevel));
+
+            Log.Information("StageInto: f55 pattern — gun {Gun} idx {Idx} core {Core} plugins [{Plugins}]",
+                gun.GunId, gun.RemouldIdx, gun.RemouldCoreLevel, string.Join(",", gun.RemouldPluginUids));
+
+            return Concat(parts.ToArray());
         }
 
         /// <summary>

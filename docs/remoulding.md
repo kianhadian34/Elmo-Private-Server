@@ -112,7 +112,25 @@ these handlers.**
 
 ---
 
-## 5. Still not implemented
+## 5. The combat side — `f55` in the camp record
+
+The room reads `Gun.grass_group` from the login roster. **Combat reads the camp unit record**, and that record carried no
+pattern block until P479 — so opening the pattern screen in battle printed the same static "Unlocks after reaching Level
+55" hint the room printed before P376.
+
+Retail's camp core carries `f55` on every captured unit (`golden/msg_10307_3.0-5388.bin`):
+
+```
+f55 { f1 = idx (45 / 60 / 60 / 1), f2 = six packed plugin instance uids (54 B), f3 = core level (14 / 34 / 13 / 37) }
+```
+
+`StageHandler.BuildPatternBlock` emits the same three fields from `RemouldIdx`, `RemouldPluginUids` and
+`RemouldCoreLevel`; slots stay positional while any is filled, and a doll with no pattern gets no field at all. The log
+line `StageInto: f55 pattern — gun N idx .. core .. plugins [..]` reports it per deploy.
+
+---
+
+## 6. Still not implemented
 
 | id | message | state |
 |---:|---|---|

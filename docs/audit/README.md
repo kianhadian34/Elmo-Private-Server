@@ -15,9 +15,9 @@ both copies are kept, because both were written.
 | [`03-phases-100-149.md`](03-phases-100-149.md) | 100–149 | 42 |
 | [`04-phases-150-199.md`](04-phases-150-199.md) | 150–176 | 23 |
 | [`05-phases-200-240.md`](05-phases-200-240.md) | 205–240 | 24 |
-| [`06-phases-241-332.md`](06-phases-241-332.md) | 241–478 | 228 |
+| [`06-phases-241-332.md`](06-phases-241-332.md) | 241–479 | 229 |
 
-Total: **402 chapter headings** across the six era files — 50 + 35 + 42 + 23 + 24 + 228, counted with `grep -cE '^#{1,2} Phases? '` (the plural matters: `06` has one `## Phases 250–257` chapter). Recounted 2026-11-09 at Phase 478; 374 when this file was re-split at Phase 451.
+Total: **403 chapter headings** across the six era files — 50 + 35 + 42 + 23 + 24 + 229, counted with `grep -cE '^#{1,2} Phases? '` (the plural matters: `06` has one `## Phases 250–257` chapter). Recounted 2026-11-09 at Phase 479; 374 when this file was re-split at Phase 451.
 `grep -cE '^#{1,2} Phase '` and recounted 2026-11-01 at Phase 373. The counts include the duplicate-numbered chapters (19,
 108, 110, 165), because both copies were written, which is why they exceed the number of distinct phase numbers. The `06`
 file mixes `#` and `##` chapter headings (everything from Phase 358 on is `#`), so a `^## (Phase|Phases)` count reads
@@ -450,6 +450,7 @@ file mixes `#` and `##` chapter headings (everything from Phase 358 on is `#`), 
 | **476** | **`f12` carries EVERY installed key, not just the fixed ring: fixed (`f42`) → the Expansion key twice → the Common ring (`f43`), on 4/4 retail units. The affinity family is falsified as a source (0 of 65 type-4 keys has a battle skill); the expansion duplicate is structural, not the rare two-expansion-key case. Executed against the live tables — our common-ring bytes are byte-identical to retail's** | **13746** |
 | **477** | **the dispatch buff is VANGUARD-class only (`GunData.Duty` 2), not level-60 — its own panel reads "Vanguard Doll Attack/Health/Defense Up"; Qiongjiu is a Sentinel and was reading +23/+56/+19 she never had. And a key's baked stat (`TalentKeyData.PropertyId`) now reaches `f22`, own-key only, never double-counted against the evolution rows. Proven by the fixed-keys-only run, where dispatch was the *only* residual on all three stats and every percentage matched to the hundredth** | **13893** |
 | **478** | **the launcher watchdog matched an IMAGE NAME, so opening Steam's retail client started the patched standalone client alongside it.** Steam's build is also `GF2_Exilium.exe`, and `launcher.exe` always `CreateProcessA`s its own target rather than attaching. Fixed to match the executable **path**, with the foreign client logged once and a `/selftest` hook. Proven both ways: a stand-in `GF2_Exilium.exe` outside the install starts nothing; our client still classifies as `standalone=1` | **14057** |
+| **479** | **the Remoulding Pattern reaches combat: the camp core's `f55` was never sent.** Retail's unit record carries `GrassGroup {f1 idx, f2 packed plugin uids, f3 core level}` on all four captured units (idx 45/60/60/1, core 14/34/13/37); ours jumped from `f52` to `f59`, so the battle screen printed "Unlocks after reaching Level 55" on a Lv.60 doll. `BuildPatternBlock` emits the same three fields from the doll row, slots positional while any is filled, omitted when there is no pattern | **14120** |
 
 *Maintenance rule (Phase 478 cleanup): **one row per phase**, ordered by phase number, and the **Line column is
 generated from the headings** in `06-phases-241-332.md` — never hand-edited. The recompute is

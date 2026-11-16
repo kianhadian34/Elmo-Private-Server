@@ -125,7 +125,7 @@ camp    { f1 = side, f2 = unit*, f7 = len 0 }
 unit    { f1 = <record> }
 record  { f1 core, f2 deploy point, f3 "(x, y, z)", f11 skills, f22 stats, f23 mirror, f24 index }
 core    { f1 gun id, f2 timestamp, f3 level, f4 exp, f5 costume, f6?, f30 talents, f31,
-          f42, f43, f45, f50, f51?, f62 }
+          f42, f43, f45, f50, f51?, f52, f55 pattern, f59/f60, f62 }
 ```
 
 Structure identical across **2.0 / 2.7 / 3.0** `[VERIFIED-EXTERNAL]` audit `06:1776-1786`. Only the contents
@@ -268,6 +268,7 @@ and is excluded.
 | `f23` | 4 entries | `{101: f22[2], 102: f22[6], 103: f22[8], 105: 3}` — **byte-identical to retail** (P416) | **wired** |
 | `f52`, `f59`, `f60` | `f52` only while the Expansion key is installed; `f59`/`f60` while an affinity key is | **real values, not zeros** — `f52 = PeakKey(...) ?? 0`, `f59` = the type-4 key id, `f60` = its instance uid (P374/P417) | **wired** |
 | `f51` | conditional (helix mask) | packed varint from `DollTalentMask.Build`, **omitted when nothing is activated** (P417) | **wired** |
+| `f55` | `GrassGroup { f1 idx, f2 plugin uids, f3 core level }` | **sent since P479** from `RemouldIdx` / `RemouldPluginUids` / `RemouldCoreLevel`; slots positional while any is filled, field omitted for a doll with no pattern | **wired** — the block the battle UI needs before it will draw the pattern screen |
 | `f3` | point coordinates | hardcoded `(0.0, 0.0, 0.0)` | **before P380** |
 | `f11 auto`, `f21 formation_id` | **only on auto/sweep** | omitted | **correct — do not add** |
 
@@ -602,6 +603,7 @@ carry `ccc = 7` overall.
 | **P452** | **the skills block (`f11`) is three table lookups, not three unknowns**: `f9 = WeaponBreakData[weapon, break].skill`, `f16 = BattleWeaponData.IADBOPNDJMN`, `f13 = BattleWeaponData.IHDKEPFCNJB` gated on `weaponId == dollId*10+3`. 11/11 retail fixtures reproduced exactly; Faye on `Hestia` measured stability **2 → 3** and damage **1236 → 1348** — trait and effect both live, clauses stacking **additively** | **verified in game (operator) + byte-exact fixture replica + live wire `f9/f13/f16`** |
 | **P476** | **`f12` carries every installed key, not just the fixed ring.** Decoded from four retail units: fixed keys (`f42`, ring order) → the **Expansion key twice** → the Common ring (`f43`, ring order), every id `TalentKeyBattleSkillData[<key>].BattleSkillId`. The affinity family is falsified as a source (0 of 65 type-4 keys has a battle skill); the `908` pair is structural (4/4 dolls, `f52` absent on all four), not the rare two-expansion-key case. `InstalledKeySkillBytes` replaces the fixed-only builder; `NTR_KEY_SKILLS=0\|fixed` bisect it. Executed against the live tables: Qiongjiu `1027` → `10270905, 10270902, 10270903, 10270908, 10270908`, and a Common-ring doll's bytes are **identical to retail's** | **verified in game** — Expansion key fires; Common key renders and applies (**2306 without → 2632 with** the key, same doll). The record logged exactly the predicted rings. Two findings recorded, not fixed: a key's baked stat is projected nowhere (item 10), and the uplift is 14.1 % against the key's stated 7 % (audit P476 §4b) |
 | **P477** | **the dispatch buff is Vanguard-class only, and a key's baked stat reaches `f22`.** The Dispatch Buff panel scopes the 16/48/16 to "Vanguard Doll" lines; `GunData.Duty` 2 = Vanguard (Faye, Koleda, Zhaohui) and 4 = Sentinel (Qiongjiu, Clukay, Mosin, Nikketa). P447/P448's `Level >= 60` gate was wrong in both directions. `KeyPercentBonuses` now also reads `TalentKeyData.PropertyId → PropertyData` for **all four rings** — own key only, per-key coverage, owner resolved from `f9` (fixed/peak) or `f15` (Common/affinity) — and **scales affinity keys by `LoveTalentKeyData`** (`(1 + f2/100)`, ×1.50 at the affinity cap) | **verified in game** — Qiongjiu's pre-combat panel and battle card read the same five numbers (**2047 / 3965 / 1123, 30.0 % / 129.5 %**); the log prints each applied stat with its multiplier and names the foreign key it refuses |
+| **P479** | **the Remoulding Pattern reaches combat: the camp core's `f55`.** Retail's unit record carries `f55 = {f1 idx, f2 packed plugin uids, f3 core level}` on all four captured units; ours jumped from `f52` to `f59`, so the battle UI printed "Unlocks after reaching Level 55" on a Lv.60 doll. `BuildPatternBlock` emits the same three fields from the doll row, slots positional while any is filled, omitted when there is no pattern | build **0 errors**; **awaiting one deploy** — log must read `f55 pattern — gun … idx 60 core 19`, and the battle pattern screen must open (six empty sockets; nothing installs plugins yet) |
 
 ---
 
