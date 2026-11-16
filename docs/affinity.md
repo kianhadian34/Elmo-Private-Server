@@ -160,13 +160,14 @@ The ring on the doll's hand renders as well (operator, 2026-11-02).
 - **`SC_LoveLevelUpdate` (21805)**: never sent by us, never observed. The roster push is what repaints.
 - **The bar at level 9**: `LoveLevelData` has no next requirement, so the client may render a strange band. Not read
   back yet.
-- **Stats are client-side**: the doll record has no stat vector (`curr_property` exists only on `DarkZonePlayer`), so the
-  affinity bonuses are derived by the client from `LovePropertyGroupByGunIdData → PropertyData` using `Gun.love`. The
-  refitting room shows them; the battle camp stats (`StageHandler`'s f22 map) do **not** include them.
-- **Battle wiring is deferred by decision, not overlooked.** The operator's plan is to wire every per-doll system into
-  combat in one pass **at the very end** (weapons, helix, keys, affinity, covenant together), so nothing is being pushed
-  into the camp unit while subsystems are still moving. Do not "fix" the gap in a subsystem phase; it is a scope
-  decision recorded in the handoff.
+- **Stats are table-derived and the server projects them.** The doll record has no stat vector (`curr_property` exists
+  only on `DarkZonePlayer`), so both sides read the same rows: the client derives the panel's line from
+  `LovePropertyGroupByGunIdData → PropertyData` using `Gun.love`, and `StageHandler.BuildStatMap` reads them too
+  (`LoveFlats`, P394) — plus the **affinity key's** block since P477, scaled by `LoveTalentKeyData`. Verified: Groza
+  `77 / 306 / 113` exact, and Qiongjiu's card equals her room (`2047 / 3965 / 1123`).
+- **Battle wiring is closed.** The "one final pass" the operator planned ran through P390–P406 (helix, affinity,
+  Covenant, pattern), P429–P436 (attachments), P452 (weapon effect/trait/imprint) and P472–P477 (all four key rings).
+  Nothing in this subsystem is withheld from the camp record any more; if the room and the card disagree, that is a bug.
 
 ---
 

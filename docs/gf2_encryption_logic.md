@@ -340,7 +340,7 @@ seq     length    enc   body...
         high=0  low=212
 ```
 
-High byte is **0**, so the length already looks like “`00` + one useful byte `D4`”.  
+High byte is **0**, so the length already looks like “`00` + one useful byte `D4`”.
 Client with the old logic can read **only the last length byte** (`D4` = 212) and get the right size.
 
 ### Large packet (body ≥ 256) — the problem

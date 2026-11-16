@@ -170,7 +170,6 @@ locked" observation (P232) is explained by timing: her ids were not in the map y
   that changed is the map, not the dorm payload. Do not run that A/B.
 - Nothing here needed a table edit, and none was made (P231's black screen still stands as the reason not to try).
 
-
 ---
 
 ## 6. The displayed doll

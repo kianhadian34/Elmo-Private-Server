@@ -153,7 +153,8 @@ they contain a retail account's uid, doll records and inventory. See
 ## Upstream README
 
 Reproduced from `kianhadian34/Elmopserver@1226493f`, unchanged apart from the
-trailing newline:
+trailing newline and one dead image: the block keeps its `fox` image reference
+verbatim, but this baseline does not carry that file (`docs/fox.png`).
 
 ```markdown
 # NTRSimulator

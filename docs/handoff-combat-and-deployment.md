@@ -3,8 +3,8 @@
 **Read this first; it is the short version.** The long form is [`Combat-and-deployment.md`](Combat-and-deployment.md);
 the phase-by-phase history is [`audit/`](audit/README.md). This page is what a new session needs to resume in one read.
 
-| | | |
-|---|---|---|
+| | |
+|---|---|
 | **State as of** | Phase 477 — **committed at `dd42495`**, verified in game |
 | **Running build** | P477 — `f12` all rings · dispatch gated to **Vanguard** · key stats projected for all four rings (owner resolved per family, affinity block scaled). `dotnet build NTRSimulator.sln` → **0 errors**, 78 warnings |
 | **Server** | up — `GameServer listening on port 7001`, Kestrel `443`/`80`, **0** errors; started with `scripts\run-server-global-3.0.cmd` |
@@ -50,21 +50,14 @@ All three are required; one alone changes nothing. **All three are now verified 
 | Keys — **affinity ring** (`f59`/`f60`) | **works, verified in game** | the block is `PropertyData[8200005]` = 3.0 % crit dmg / attack / health, **scaled by `LoveTalentKeyData`** — `(1 + f2/100)`, so **×1.50 at the affinity cap = 4.5 %**. P477: card and room both read 129.5 % crit dmg and 2047 attack |
 | Remoulding Pattern flats | **works** | constant 231/231/616 at `RemouldIdx >= 60` |
 | Covenant 5 % | **works** | `PercentBaseline = 50` per-mille |
-| Attachments — **equip** (`11068`) | **works** | realised into `Weapons.EquippedModIds`; **survives relog** (the worn state rides `GunWeaponLite.WeaponMods` in `SC_GunWeapons`, `ProtoExtensions.cs:150`); P429/P430 | 
+| Attachments — **equip** (`11068`) | **works** | realised into `Weapons.EquippedModIds`; **survives relog** (the worn state rides `GunWeaponLite.WeaponMods` in `SC_GunWeapons`, `ProtoExtensions.cs:150`); P429/P430 |
 | Attachments — **stats, room and battle** | **works, verified** | computed server-side into `f22`: `value × (1 + suit/1000)` per roll word (attrs 1/2/4 flats, 9/10/29/30/33 percentages). Faye 1742/929/2646/45 %/160 % (P436); Sharkry 469/455/1231 at Lv.1 with uncalibrated mods (P447) |
 | Attachments — **set effect** | **works; all 16 sets audited, 3 seen live — CLOSED (P461/P467)** | the set is the piece's **suit power id** (`WeaponMods.Field5`), resolved through `ModPowerEffectData.power_skill` (`{3: skill}`, one 3-piece tier per set). P461 audited every power: 16/16 resolve a skill whose own text agrees with the set's name, plans 102–117 contiguous. Live: Sharkry 3 × power 8 → `1011` (Burn), 604 → 723; Tololo 3 × power 12 → `1015` (Hydro); Groza 3 × power 3 → `1003` (Phase Strike, P467). `531` was a slot group, not a set (P454). **Edge:** plans 201/301 map to powers 17–33 with no effect row — a drop carrying them completes nothing (logged), which is correct but silent to the player |
-
 | `f30.f9` — the four attachment slots | **complete: all seven captured fields** | per slot `{f1 instance, f2 definition, f3 roll, f4 suit power id, f5 piece level, f6 = 1, f7 calibration vector}` in retail's order (P454/P463). `f4` carries the set (`WeaponMods.Field5`); `f7` carries the calibration (`Field7`) and is **descriptive only** — the card still equals the room to the ceil (2578.27 → 2579), so the `× (1 + suit/1000)` in `BuildStatMap` is not duplicated. `f5` is wired but empty: nothing writes `WeaponMods.Level` (`11058` changes rolls and suit). The slots never carried attachment **stats** — those live in `f22` (P435) **A muzzle never carries a set** (slot 54/44, absent 292/292 in retail): `ModSetEffects.CarriesSet` enforces it, withholds `f4` on such a piece and logs a warning if the row was stamped — three such rows exist (`20314453`, `20312453`, `20113453`, all power 8). Verified: two slot-53 pieces (Sight + Link) plus a muzzle reads **2/3** on the panel and the log prints `no set is complete`, so `f15` is withheld |
-
 | Fixed keys | **works, verified in game** | three parts, all required: core `f42` lists the installed keys (display), skills-block **`f12`** lists their `BattleSkillId`s (execution), and the tail of skills-block **`f6`** lists the MODULE ids that make a "modify skill X" key real — `GunGradeData[gunId*100+grade].f5` plus the `ReplaceSkillData` replacement's own module (Qiongjiu: `102705001, 102704011, 102704033` + `102705111`). Abilities stay at base ids; levelled skills belong to fortification, never to a test. **Since P476 `f12` also carries the Common ring (`f43`, the universal keys of any doll) and the Expansion key twice — 4/4 retail units**, and both were read in a battle that session: the Expansion key fires, and the Common key's passive measured **2306 → 2632** on the same doll |
-
-
-
-
 | Weapon **Effect** (`f9`) / **Trait** (`f16`) / imprint (`f13`) | **works, verified in game** | The client's panel labels them the other way round from our pre-P457 wording: the boxed **Weapon Effect** is `f9` (`WeaponBreakData[weapon, break].skill`) and the popup **Trait** is `f16` (`BattleWeaponData.IADBOPNDJMN`); the imprint is `f13`, sent only for a doll's own weapon — gated on `GunData.f24` — and the panel renders an Imprint block only then. Live — **Weapon Effects (5 classes)**: Hestia distance, Planeta on-kill, Papa-Figo HP-threshold (1158 vs 1007 = ×1.15), QBZ-191 on-buff, plus the unconditional case. **Traits (4 classes)**: Hestia stability 2 → 3, Papa-Figo range +1, QBZ-191 random buff at full HP, Pluma Edge +1 Confectance on an active attack. **Goal A closed at P459**: guarantee is the mapping + 9 observed classes, not a measurement of every trait — ledgers in audit P457 §3, P458 §2, decision in P459 |
-
 | Attachment set bonus (`Burn Boost` 3/3) | **works, verified** | the client does not compute set effects — the server sends them. Sharkry (Burn) **604 → 723** with the set (P450/P451); all **16** sets now derive from the piece's power id (P454). Element matters: a Physical doll cannot show a Burn set |
-| Dispatch Room | **constant sent, system parked** | the room's own 16 / 48 / 16 flat is now in `f22` (`DispatchFlats`); the dispatch *system* (assignments, the 16/16/48 panel) is not implemented and stays parked by the operator |
+| Dispatch Room | **buff wired, assignments parked** | the 16 / 48 / 16 flat is a **Vanguard-class** Dispatch Buff (`GunData.Duty == 2`, P477) and is in `f22` for those dolls only; the room's *assignment* system is not implemented |
 | Battle channel 20701–20713 | **open** | only needed for server-validated battles |
 
 ---
@@ -126,7 +119,8 @@ her on the wrong doll for two phases.
 | `NTRSimulator.GameServer/Handlers/DispatchHandler.cs` | answers `CS_GetDispatchInfo` with an **empty list** |
 
 Database (`ntrsimulator`): `Guns` (`GunId, Level, GunClass, Grade, WeaponId, LoveLevel, RemouldId, KeyStates, …`) ·
-`Weapons` · `WeaponMods` (11 rows, **not projected anywhere**) · `PublicTalentKeys` · `Items` · `Accounts`.
+`Weapons` (the worn state lives in `EquippedModIds`) · `WeaponMods` (the attachment bag; projected into `f30.f9` and
+priced into `f22`) · `PublicTalentKeys` (key evolution) · `Items` · `Accounts`.
 Credentials are in `NTRSimulator/appsettings.json`.
 
 ---

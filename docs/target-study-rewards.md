@@ -114,7 +114,6 @@ alone, so 84 of each stage's 168 entries were rows retail never owns. `target-st
 `f15`-bearing rows only: **84 attachments per stage**. If the regeneration sanity check reports 168 again, the filter was
 dropped.
 
-
 `110201`–`110204` (the stage's `f19` reward ids) are **items**, and their `ItemData` row is literally named
 `Item_Icon_WeaponPartScope_RandomBox_5` — an **icon name only**. Missions grant attachments directly; there is no box
 opening step. Anything that reintroduces a box step is wrong.
@@ -166,7 +165,6 @@ appear only on a later login.
 
 For a campaign stage the same field carries only `drop {}` — `1a 00` — which is what this server sends for every stage
 including Target Study, and why the tiles were missing.
-
 
 1. **`SC_SimCombatWeaponModAssignedDrop` (20067), empty.** Retail sends a 0-byte reply; omitting it leaves the request
    unpaired and the client waits.
@@ -286,7 +284,6 @@ Sanity checks that must hold (they did on 2026-10-31, after the client update to
     at the same weights as the tier-5 family the pool uses — 30/12 for `27101`, 36/12 `27201`, 27/12 `27301`, 12/6 `27401`.
     The committed pool has only ever held tier 5. *Next action:* one retail clear showing a slot-43 attachment, or evidence
     they come from elsewhere, before widening the filter.
-
 
 ---
 

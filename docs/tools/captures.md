@@ -30,7 +30,7 @@ Log fixtures (added P280, in `tools/captures/logs/`):
 | Do two different exceptions stay two signatures? | same | `…Parameter name: index` and `System.ArgumentException` are separate groups |
 | What does a silently-refused combat entry look like? | `logs/server-stageinto-silent.log` | `CS_StageInto` 2, `SC_StageInto` 0 |
 | What does a retry storm look like in Serilog? | same | `ClientDataUpload` 6 requests, 0 responses |
-| What does a partial answer look like? | same | `StageRecord` 9 CS vs 4 SC
+| What does a partial answer look like? | same | `StageRecord` 9 CS vs 4 SC |
 
 | If you need… | Capture | Phase | Note |
 |---|---|---|---|

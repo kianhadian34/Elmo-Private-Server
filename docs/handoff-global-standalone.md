@@ -13,9 +13,10 @@ reproducing retail's bytes exactly for the Common ring. Headline: the doll stat 
 end (`ceil(level-1 stat × curve(level)/1000 + Σ Neural Expansion grants)`, then `× (1 + Σ%)`), proven **11 for 11 / 33
 of 33 exact** on a pre-registered ladder across levels 1–60 and all five expansion classes; the three fitted growth
 constants are deleted. **Attachments can be equipped, survive a relog and now change the refitting room's stats**
-(P429/P430 — the room's numbers are the *client* computing over our instance record, so there is no server-side stat
-table to find); what remains is `f30.f9` in the battle record, where the room is the oracle. Dispatch is parked by the
-operator.
+(P429/P430 — the room's numbers are the *client* computing over our instance record; the battle card gets them from
+`f22`, which the server computes, P435/P436); `f30.f9` carries the worn instances. Dispatch is no longer "parked" as a
+stat: the 16/48/16 is a **Vanguard-class** buff and is gated on `GunData.Duty == 2` (P477); only the Dispatch Room's
+*assignment* side remains unimplemented.
 
 **Latest (P452) — the weapon trait and effect work in battle.** The camp unit's skills block (`f11`) is three table
 lookups, not three unknowns: `f9 = WeaponBreakData[weapon, break_num].skill` (the trait **at her break level** — the
@@ -741,12 +742,13 @@ now share `DollUnlockSections` instead of carrying their own copies.
 to tell "no data" from "wrong data" on any UI screen.
 
 **Any future grant path** (mail, compensation, event reward) must push both messages — the rule is in the builder's
-`<remarks>` and in the skill's `references/talent-state.md`.
+`<remarks>` and in the `gf2-exilium-server` skill's `references/talent-state.md` (outside this repository).
 
 ## CONTINUE HERE — 2026-11-01 (P363: Target Study — all four categories now award attachments)
 
-**Full record: audit `06-phases-241-332.md` P363 (index row 363).** Verified on the wire; the operator has not yet cleared a
-mission in game on this build.
+**Full record: audit `06-phases-241-332.md` P363 (index row 363).** Verified on the wire at the time; the operator had not
+yet cleared a mission in game on that build — **since then clears have been exercised**, and P466's 128-attachment audit
+came from a fresh Target Study clear after the starter reset.
 
 **Cause.** `Data/target-study-pools.json` held only `27101–27108` (AR & SG). `TargetStudyPools.Roll` returns 0 for a stage with
 no pool and the builder breaks on 0, so the other 24 missions ran, recorded the clear, granted the ordinary item and dropped
@@ -770,8 +772,6 @@ not defects, and neither blocks play.
    ~45 % and `300064` ~9 % per clear. Changing it alters rewards, so it waits for the operator's go-ahead (doc §8.10).
 2. **The tier-4 half of every package is unused** (slot 43/44, `f3 = 4`): the pool has only ever held tier 5. Needs one retail
    clear showing a slot-43 attachment before the filter is widened (doc §8.11).
-
-
 
 ## CONTINUE HERE — 2026-10-31 (P362: Lock Plan catalogue **FIXED** — login must not send `11062`)
 
@@ -1432,7 +1432,6 @@ Full backup with a **proven** restore: `scratch/p153/ntr-FULL-20261030-1253.dump
 --if-exists`; verified by restoring into a scratch DB → guns=2, items=22, weapons=52). Full dump means a plain
 `pg_dump -f` cannot be replayed over a live schema — always `-Fc` + `pg_restore`.
 
-
 **Current workstream: tooling.** [`tools/README.md`](../tools/README.md) is the index and
 [`docs/tools/`](tools/README.md) is the documentation. The capture arming tool
 (`python tools/capture/capture.py probe|arm|mark|status|stop|self-test`) refuses invalid sessions before they are
@@ -1670,7 +1669,6 @@ python scripts/make-starter-snapshot.py          # regenerates scripts/starter-a
 called with `gData.Id` (the doll id) and the client resolves the weapon's owner through it. A row id there leaves the
 weapon screen showing `TEXTNAME` instead of the doll's name.
 
-
 ## Restarting game + server (the loop to use for every test)
 
 Every change needs the server restarted, and the client relaunched through the launcher so the hook
@@ -1747,7 +1745,6 @@ Rules that save time:
   of universal keys, live repaint — is real server behaviour and was verified in game.
 
 _Full detail: `docs/neural-helix.md` §12 (status banner) and §13; audit Phase 262._
-
 
 1. ~~**Banner disappears by itself after rendering.**~~ **Closed in P131** — the cause was the server
    clock, not the cumulative payload: `SC_Sync.timestamp` is seconds, the heartbeat sent milliseconds.

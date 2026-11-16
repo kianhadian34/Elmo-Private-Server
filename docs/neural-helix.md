@@ -421,7 +421,6 @@ label, same live stat contribution, after a fresh login.
   activation in the same session; and the `2.7` client, where the field is presumably identical but was not
   re-tested.
 
-
 ---
 
 ## 8. Verified vs inferred
