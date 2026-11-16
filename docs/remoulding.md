@@ -146,6 +146,21 @@ server never sent the field until P481, which is why a flower equipped, rendered
 `StageInto: f11 boost skills — gun N [40030013,…]`. Retail's per-doll tail (5–6 ids) is still unidentified and is
 deliberately not written.
 
+**The tail is the pattern's Master Entries (P482), and it is not small.** `MasterEntryData` is a catalogue in six plant
+tiers — Embryo `10001–10055`, Seedling `20001–20067`, Sprout `30010–30055`, Shoot `40001–40067`, Bud `50001–50067`,
+Blossom `60001–60067` — each row carrying one boost skill in `f6` and a pattern-level threshold in `f8`
+(10 / 20 / 30 / 45 / 60; Embryo has none). A doll owns **one entry per tier**, which is why retail's lists end with 5–6
+`4000/4001/4002xxxx` ids after the `4003xxxx` plugin run. The passives are real stats — e.g. gun 1056's entries are
+`+8 % Attack`, `+4 % Attack & max HP`, `+10 %` vs Stability Break, `+12 %` single-target — so every doll here is currently
+short them.
+
+**Not yet implemented: the per-doll entry selection.** The catalogue is readable; the assignment is not — no table keys a
+doll to entries, `Guns` has no column for them (`RemouldCoreLevel`, `RemouldIdx`, `RemouldPluginUids` only), and the
+client never transmits them (`CS_GunRemouldingCoreBelong` 11160 exists but is never sent; the core messages carry only
+level/idx). The unit of data is the **pattern tile** `{tier, entry id, level}` — the same object the room's six sockets
+draw and the same one the `231 / 231 / 616` flat will derive from (P483). Store it first; then `f11`'s suffix and the
+flats come out of one model.
+
 ---
 
 ## 6. Still not implemented

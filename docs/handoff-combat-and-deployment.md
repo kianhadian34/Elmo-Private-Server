@@ -5,7 +5,7 @@ the phase-by-phase history is [`audit/`](audit/README.md). This page is what a n
 
 | | |
 |---|---|
-| **State as of** | Phase 481 — **P477/P479/P480/P481 committed and verified in game; next is the `f11` tail or the pattern's own `f22` flat** |
+| **State as of** | Phase 482 — **P477/P479/P480/P481 verified in game; P482 decoded the `f11` tail (Master Entries) and is blocked on data; P483 (pattern flats) is the documented next phase** |
 | **Running build** | P481 — `f12` all rings · dispatch gated to **Vanguard** · key stats for all four rings · camp `f55` pattern · `f30.f6` plugin instances · **`f11` plugin boost skills**. `dotnet build NTRSimulator.sln` → **0 errors**, 78 warnings |
 | **Server** | up — `GameServer listening on port 7001`, Kestrel `443`/`80`, **0** errors; started with `scripts\run-server-global-3.0.cmd` |
 | **Client** | Darkwinter standalone, started with `scripts\launch-client.cmd`; SDK handshake answers 200 (`/configs/5`, `/zone/*`) |
@@ -52,6 +52,8 @@ All three are required; one alone changes nothing. **All three are now verified 
 | Remoulding Pattern — **combat block** (`f55`) | **works, verified in game** | the camp core carries `GrassGroup {f1 idx, f2 plugin uids, f3 core level}`; the level-55 bubble is gone (P479) |
 | Remoulding Pattern — **plugin slots** (`f30.f6`) | **wired (P480)** | six positional `{f1 `PluginData` id, f2 packed rolls, f3 instance uid}` from `RemouldingDefaults.Inventory` |
 | Remoulding Pattern — **plugin effect** (`f11`) | **works, verified in game** | each plugin roll is a `FeaturesEntryData` id whose `SkillId` (`40030013` = Attack Boost Lv.3, +2 %) is packed into the skills block's `f11`; retail carries 44–72 B there. P481: card **2047 → 2088 (▲, +41)** = `2047 × 1.02` |
+| Remoulding Pattern — **Master Entries** (`f11` tail) | **decoded, not implemented (P482)** | retail's list continues after the plugin run with 5–6 `4000/4001/4002xxxx` ids — one `MasterEntryData` passive per plant tier (Embryo…Blossom, thresholds 10/20/30/45/60): `+8 % Attack`, `+4 % Attack & max HP`, `−5 %` damage taken, etc. **Every doll is short these.** No table/column/message carries the selection; the fix is a per-doll pattern-tile store `{tier, entry id, level}` |
+| Remoulding Pattern — **flats** (`f22`) | **hardcoded (P483, next)** | `231 / 231 / 616` at `RemouldIdx >= 60`, invariant to core level; derives from the same six tiles, so it is built with the tile store |
 | Covenant 5 % | **works** | `PercentBaseline = 50` per-mille |
 | Attachments — **equip** (`11068`) | **works** | realised into `Weapons.EquippedModIds`; **survives relog** (the worn state rides `GunWeaponLite.WeaponMods` in `SC_GunWeapons`, `ProtoExtensions.cs:150`); P429/P430 |
 | Attachments — **stats, room and battle** | **works, verified** | computed server-side into `f22`: `value × (1 + suit/1000)` per roll word (attrs 1/2/4 flats, 9/10/29/30/33 percentages). Faye 1742/929/2646/45 %/160 % (P436); Sharkry 469/455/1231 at Lv.1 with uncalibrated mods (P447) |

@@ -15,9 +15,9 @@ both copies are kept, because both were written.
 | [`03-phases-100-149.md`](03-phases-100-149.md) | 100–149 | 42 |
 | [`04-phases-150-199.md`](04-phases-150-199.md) | 150–176 | 23 |
 | [`05-phases-200-240.md`](05-phases-200-240.md) | 205–240 | 24 |
-| [`06-phases-241-332.md`](06-phases-241-332.md) | 241–481 | 231 |
+| [`06-phases-241-332.md`](06-phases-241-332.md) | 241–483 | 233 |
 
-Total: **405 chapter headings** across the six era files — 50 + 35 + 42 + 23 + 24 + 231, counted with `grep -cE '^#{1,2} Phases? '` (the plural matters: `06` has one `## Phases 250–257` chapter). Recounted 2026-11-16 at Phase 481; 374 when this file was re-split at Phase 451.
+Total: **407 chapter headings** across the six era files — 50 + 35 + 42 + 23 + 24 + 233, counted with `grep -cE '^#{1,2} Phases? '` (the plural matters: `06` has one `## Phases 250–257` chapter). Recounted 2026-11-16 at Phase 483; 374 when this file was re-split at Phase 451.
 `grep -cE '^#{1,2} Phase '` and recounted 2026-11-01 at Phase 373. The counts include the duplicate-numbered chapters (19,
 108, 110, 165), because both copies were written, which is why they exceed the number of distinct phase numbers. The `06`
 file mixes `#` and `##` chapter headings (everything from Phase 358 on is `#`), so a `^## (Phase|Phases)` count reads
@@ -453,6 +453,8 @@ file mixes `#` and `##` chapter headings (everything from Phase 358 on is `#`), 
 | **479** | **the Remoulding Pattern reaches combat: the camp core's `f55` was never sent.** Retail's unit record carries `GrassGroup {f1 idx, f2 packed plugin uids, f3 core level}` on all four captured units (idx 45/60/60/1, core 14/34/13/37); ours jumped from `f52` to `f59`, so the battle screen printed "Unlocks after reaching Level 55" on a Lv.60 doll. `BuildPatternBlock` emits the same three fields from the doll row, slots positional while any is filled, omitted when there is no pattern | **14120** |
 | **480** | **the pattern's plugin slots (`f30.f6`) are instances, not ids.** Retail writes `{f1 PluginData id, f2 packed rolls (2–3), f3 instance uid, f4 optional gun id}` per slot, six slots; ours were six empty messages since P380, so an equipped flower had an instance in `f55.f2` and nothing to resolve it from — the card did not move. `BuildPluginSlots` fills them from `RemouldingDefaults.Inventory`. Plugin **stats** are still unmodelled: the `f22` pattern flat is the constant `231/231/616` | **14178** |
 | **481** | **a plugin's effect is the skills block's `f11`, and its source is `FeaturesEntryData`.** A plugin's rolls are `FeaturesEntryData` ids (`1400103` Attack Boost Lv.3, `2200202` Freezing Smite Lv.2, `2401001` Headhunter Lv.1) and each row carries a `4003xxxx` boost skill (`40030013`, `40032022`, `40031101`). Retail ships them as a packed `f11` (44–72 B on all four units, `40030013` among them); this server never sent the field — the last "no source" in the skills block. `BuildBoostSkills` writes one skill per plugin roll; retail's per-doll tail is left out | **14248** |
+| **482** | **the `f11` tail is the pattern's Master Entries.** `MasterEntryData` is a six-tier catalogue (Embryo/Seedling/Sprout/Shoot/Bud/Blossom, thresholds 10/20/30/45/60); each row's `f6` is one boost skill and a doll owns one entry per tier — retail lists read `3333… 12202` (plugin run, then entry run). The passives are real stats (gun 1056: +8 % Attack, +4 % Attack & max HP, +10 % vs Stability Break, +12 % single-target). **Blocked on data:** the selection is per-doll state with no table, no `Guns` column and no client message | **14333** |
+| **483** (planned) | **the pattern's own flats — `231 / 231 / 616` is hardcoded.** Same missing object as 482: the six pattern tiles. Measurement defined (core 19 → core 20 in the room, read the pattern line twice); to be done after the tile store exists | **14415** |
 
 *Maintenance rule (Phase 478 cleanup): **one row per phase**, ordered by phase number, and the **Line column is
 generated from the headings** in `06-phases-241-332.md` — never hand-edited. The recompute is
