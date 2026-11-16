@@ -5,17 +5,18 @@
 > 2026-10-29). Claims below written before P241 remain *2.7-era* where they describe message shapes or in-game
 > behaviour; re-verify ids against the running build rather than trusting the phrasing.
 
-Last updated: 2026-11-04 (after Phase 476). **Combat & deployment now has its own one-page resume document:
+Last updated: 2026-11-09 (after Phase 478). **Combat & deployment now has its own one-page resume document:
 [`handoff-combat-and-deployment.md`](handoff-combat-and-deployment.md) — read that first for anything in the battle
-path.** The combat block's latest phase is **P476**: the camp record's `f12` now carries the battle skill of **every
-installed key** — fixed ring, the Expansion key twice, and the Common ring — matching retail on 4/4 units and
-reproducing retail's bytes exactly for the Common ring. Headline: the doll stat formula is finished and verified end to
-end (`ceil(level-1 stat × curve(level)/1000 + Σ Neural Expansion grants)`, then `× (1 + Σ%)`), proven **11 for 11 / 33
-of 33 exact** on a pre-registered ladder across levels 1–60 and all five expansion classes; the three fitted growth
-constants are deleted. **Attachments can be equipped, survive a relog and now change the refitting room's stats**
-(P429/P430 — the room's numbers are the *client* computing over our instance record; the battle card gets them from
-`f22`, which the server computes, P435/P436); `f30.f9` carries the worn instances. Dispatch is no longer "parked" as a
-stat: the 16/48/16 is a **Vanguard-class** buff and is gated on `GunData.Duty == 2` (P477); only the Dispatch Room's
+path.** The combat block closed at **P477**: the camp record's `f12` carries the battle skill of **every** installed key
+— fixed ring, the Expansion key twice, and the Common ring — matching retail on 4/4 units and reproducing retail's bytes
+exactly for the Common ring (P476), and every key's **stat block** now reaches `f22` (P477: own key only, affinity block
+scaled ×1.50 at the affinity cap, dispatch buff gated to Vanguard dolls). Headline: the doll stat formula is finished and
+verified end to end (`ceil(level-1 stat × curve(level)/1000 + Σ Neural Expansion grants)`, then `× (1 + Σ%)`), proven
+**11 for 11 / 33 of 33 exact** on a pre-registered ladder across levels 1–60 and all five expansion classes; the three
+fitted growth constants are deleted. **Attachments can be equipped, survive a relog and now change the refitting room's
+stats** (P429/P430 — the room's numbers are the *client* computing over our instance record; the battle card gets them
+from `f22`, which the server computes, P435/P436); `f30.f9` carries the worn instances. Dispatch is no longer "parked" as
+a stat: the 16/48/16 is a **Vanguard-class** buff and is gated on `GunData.Duty == 2` (P477); only the Dispatch Room's
 *assignment* side remains unimplemented.
 
 **Latest (P452) — the weapon trait and effect work in battle.** The camp unit's skills block (`f11`) is three table
