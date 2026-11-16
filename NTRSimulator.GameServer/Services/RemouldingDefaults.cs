@@ -39,6 +39,35 @@ namespace NTRSimulator.GameServer.Services
         /// <summary>Core level every doll carries. Retail's maxed doll carries `core_level 19`.</summary>
         public const uint CoreLevel = 19;
 
+        /// <summary>The Imagoform tiers in panel order — the six plant stages of `MasterEntryData`.</summary>
+        public static readonly string[] ImagoTiers = ["Embryo", "Seedling", "Sprout", "Shoot", "Bud", "Blossom"];
+
+        /// <summary>
+        /// The Imagoform entry each tier carries, per doll — the pattern's six Master Entries (`f11`'s entry run).
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// **Captured, not computed (P484).** The entry is per-doll state that nothing in this project can source: no table
+        /// assigns entries to a doll, `Guns` has no column for them, and the client never transmits them
+        /// (`CS_GunRemouldingCoreBelong` 11160 is never sent). The only witness is the room's Imagoform tooltip, so this
+        /// holds only dolls whose six rows were actually read, and an entry is written to `f11` only when the doll's
+        /// Imago Factor meets that row's requirement vector.
+        /// </para>
+        /// <para>
+        /// Qiongjiu `1027`, read 2026-11-16 off `Vanguard Core – Qiuhua`:
+        /// Embryo `10019` "damage to Burn-debuffed enemies +5 %",
+        /// Seedling `20017` "physical and phase damage taken −5 %",
+        /// Sprout `30019` "Burn damage dealt +5 %",
+        /// Shoot `40017` "+10 % vs targets at ≤50 % HP",
+        /// Bud `50017` "**Attack +8 %**",
+        /// Blossom `60017` "after a crit, 3 fixed stability damage, 2×/turn".
+        /// </para>
+        /// </remarks>
+        public static readonly Dictionary<uint, uint[]> Imagoform = new()
+        {
+            [1027] = [10019, 20017, 30019, 40017, 50017, 60017],
+        };
+
         /// <summary>Slot count in `grass_group.plugin_uids` (the panel draws six).</summary>
         public const int Slots = 6;
 

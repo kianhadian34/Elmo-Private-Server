@@ -1389,8 +1389,12 @@ namespace NTRSimulator.GameServer.Handlers
         /// nothing in the fight: it was the one field of the block with "no source" since P452.
         /// </para>
         /// <para>
-        /// Only the plugin contribution is written. Retail's lists also carry a per-doll tail (`40010200`, `40020040`,
-        /// `40020080`, …) whose source is not identified; inventing an entry there would be the P428 mistake.
+        /// **The entry run is the pattern's Imagoform (P484).** Retail's list continues with one `MasterEntryData` passive
+        /// per plant tier — Embryo, Seedling, Sprout, Shoot, Bud, Blossom — and those are **gated**: an entry only applies
+        /// when the doll's Imago Factor (the class nodes its equipped plugins contribute) meets the entry's requirement
+        /// vector in `MasterEntryData.f4`. The operator's Qiongjiu reads factor `0·4·1·0` against Embryo's `[0,5,0,2]`
+        /// (5 Vanguard + 2 Sentinel), so none of her six entries are active and none may be written. The factor and the
+        /// per-tier verdict are logged so the shortfall is visible.
         /// </para>
         /// </remarks>
         private byte[] BuildBoostSkills(GunEntity gun)
@@ -1417,11 +1421,92 @@ namespace NTRSimulator.GameServer.Handlers
 
             if (applied.Count > 0)
             {
-                Log.Information("StageInto: f11 boost skills — gun {Gun} [{Skills}]",
+                Log.Information("StageInto: f11 boost skills — gun {Gun} plugins [{Skills}]",
                     gun.GunId, string.Join(",", applied));
             }
 
+            if (RemouldingDefaults.Imagoform.TryGetValue(gun.GunId, out uint[]? tiers))
+            {
+                uint[] factor = ImagoNodes(gun);
+                List<uint> active = [];
+                List<string> verdicts = [];
+
+                for (int tier = 0; tier < tiers.Length && tier < RemouldingDefaults.ImagoTiers.Length; tier++)
+                {
+                    MasterEntryData? row = tableService.GetTable<MasterEntryData>()
+                        .FirstOrDefault(candidate => candidate.Id == tiers[tier]);
+
+                    if (row is null || row.SkillId == 0) continue;
+
+                    bool met = ImagoGateMet(factor, row);
+
+                    if (met)
+                    {
+                        bytes.AddRange(Varint(row.SkillId));
+                        active.Add(row.SkillId);
+                    }
+
+                    verdicts.Add($"{RemouldingDefaults.ImagoTiers[tier]} {row.SkillId}{(met ? "" : " SHORT")}");
+                }
+
+                Log.Information(
+                    "StageInto: f11 imago — gun {Gun} factor U{A} V{B} S{C} N{D}; [{Verdicts}]; active [{Active}]",
+                    gun.GunId, factor[1], factor[2], factor[3], factor[4],
+                    string.Join(", ", verdicts), string.Join(",", active));
+            }
+
             return [.. bytes];
+        }
+
+        /// <summary>
+        /// The doll's Imago Factor — the class nodes its equipped plugins contribute, indexed by `type` (1–4).
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// A plugin roll is a `FeaturesEntryData` row whose `type` is the class — **1** the unnamed blue class, **2**
+        /// Vanguard, **3** Support, **4** Sentinel — and whose level is the nodes it contributes. The sum is what the room's
+        /// Imago Factor readout prints and what a flower's own header shows: the Glaciate flower's rolls `1400103`
+        /// (type 4, Lv.3), `2200202` (type 2, Lv.2) and `2401001` (type 4, Lv.1) sum to **▲2 · 🔥4**, exactly the pair its
+        /// header displayed, and the operator's Frost Halo (▲4 ⬢1) is the same sum against `0·4·1·0`.
+        /// </para>
+        /// </remarks>
+        private uint[] ImagoNodes(GunEntity gun)
+        {
+            uint[] counts = new uint[5];
+
+            foreach (ulong pluginUid in gun.RemouldPluginUids)
+            {
+                if (pluginUid == 0) continue;
+                if (RemouldingDefaults.Find(pluginUid) is not { } plugin) continue;
+
+                foreach (uint roll in plugin.Rolls)
+                {
+                    FeaturesEntryData? entry = tableService.GetTable<FeaturesEntryData>()
+                        .FirstOrDefault(row => row.Id == roll);
+
+                    if (entry is null || entry.Type is 0 or > 4) continue;
+
+                    counts[entry.Type] += entry.JDKOMJEPPFI;
+                }
+            }
+
+            return counts;
+        }
+
+        /// <summary>
+        /// Whether the doll's factor covers an entry's requirement vector (`MasterEntryData.f4`, one slot per class).
+        /// </summary>
+        private static bool ImagoGateMet(uint[] factor, MasterEntryData row)
+        {
+            for (int slot = 0; slot < row.HJLHOAKFLHB.Count; slot++)
+            {
+                uint need = row.HJLHOAKFLHB[slot];
+
+                if (need == 0) continue;
+                if (slot + 1 >= factor.Length || factor[slot + 1] < need) return false;
+            }
+
+            return true;
         }
 
         /// <summary>
