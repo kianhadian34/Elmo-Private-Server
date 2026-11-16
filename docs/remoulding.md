@@ -138,6 +138,14 @@ positional while any slot is filled, and logs `StageInto: f30.f6 plugins — gun
 whether that constant already counts the plugins is the double-count question P462 left open — it needs a controlled
 pair (flower on / off) with the room and the card read at each step.
 
+**The plugin's actual effect is the skills block's `f11` (P481).** A plugin's rolls are `FeaturesEntryData` ids —
+`1400103` "Attack Boost" Lv.3, `2200202` "Freezing Smite" Lv.2, `2401001` "Headhunter" Lv.1 — and each row carries a
+`4003xxxx` boost skill in its field 11. Retail sends those as a **packed `f11`** in the camp unit's skills block; the
+server never sent the field until P481, which is why a flower equipped, rendered, and did nothing in the fight.
+`StageHandler.BuildBoostSkills` now writes one skill per plugin roll and logs
+`StageInto: f11 boost skills — gun N [40030013,…]`. Retail's per-doll tail (5–6 ids) is still unidentified and is
+deliberately not written.
+
 ---
 
 ## 6. Still not implemented

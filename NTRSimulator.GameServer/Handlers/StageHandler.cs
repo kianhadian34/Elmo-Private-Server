@@ -137,7 +137,14 @@ namespace NTRSimulator.GameServer.Handlers
                 .Where(entry => gunsById.ContainsKey(entry.Gun))
                 .ToDictionary(entry => entry.Gun, entry => BuildSkillList(gunsById[entry.Gun]));
 
-            SendStageIntoRaw(connection, requestSequence, stage, deployed, request, statMaps, recordTails, pointCoords, ownedGuns, setBuffs, weaponSkills, keySkills, skillLists);
+            // P481: the boost-stat skills the equipped Growth Data plugins grant — the skills block's `f11`. A plugin's
+            // rolls are `FeaturesEntryData` ids and each row carries its own boost skill; without this field a flower
+            // renders in the pattern screen and changes nothing in the fight.
+            Dictionary<uint, byte[]> boostSkills = deployed
+                .Where(entry => gunsById.ContainsKey(entry.Gun))
+                .ToDictionary(entry => entry.Gun, entry => BuildBoostSkills(gunsById[entry.Gun]));
+
+            SendStageIntoRaw(connection, requestSequence, stage, deployed, request, statMaps, recordTails, pointCoords, ownedGuns, setBuffs, weaponSkills, keySkills, boostSkills, skillLists);
         }
 
         /// <summary>
@@ -192,7 +199,7 @@ namespace NTRSimulator.GameServer.Handlers
         /// </remarks>
 
         /// <summary>Builds and sends <c>SC_StageInto</c> with the camps field spliced in by hand.</summary>
-        private static void SendStageIntoRaw(Connection connection, ushort requestSequence, StageBattle stage, List<(uint Point, uint Gun)> deployed, CS_StageInto request, Dictionary<uint, (byte[] Map, Dictionary<int, ulong> Values)> statMaps, Dictionary<uint, byte[]> recordTails, Dictionary<uint, string> pointCoords, GunEntity[] ownedGuns, Dictionary<uint, byte[]> setBuffs, Dictionary<uint, WeaponBattleSkills.Resolved> weaponSkills, Dictionary<uint, byte[]> keySkills, Dictionary<uint, byte[]> skillLists)
+        private static void SendStageIntoRaw(Connection connection, ushort requestSequence, StageBattle stage, List<(uint Point, uint Gun)> deployed, CS_StageInto request, Dictionary<uint, (byte[] Map, Dictionary<int, ulong> Values)> statMaps, Dictionary<uint, byte[]> recordTails, Dictionary<uint, string> pointCoords, GunEntity[] ownedGuns, Dictionary<uint, byte[]> setBuffs, Dictionary<uint, WeaponBattleSkills.Resolved> weaponSkills, Dictionary<uint, byte[]> keySkills, Dictionary<uint, byte[]> boostSkills, Dictionary<uint, byte[]> skillLists)
         {
             byte[] stageBytes = stage.ToByteArray();
 
@@ -261,6 +268,9 @@ namespace NTRSimulator.GameServer.Handlers
                     // to Victory become 1027051x / 1027071x once her keys are installed, exactly as retail's record shows).
                     LenDelim(6, skillLists.GetValueOrDefault(unknown.GunId) ?? []),
                     weaponSkillsOff || skills.WeaponEffect == 0 ? VarintField(9, 5110091) : VarintField(9, skills.WeaponEffect),
+                    // P481: `f11` — the boost-stat skills the equipped Growth Data plugins grant, packed. Retail's lists
+                    // are 44–72 B of `4003xxxx` ids; this is what makes a flower's "Attack +2 %" real in the fight.
+                    boostSkills.GetValueOrDefault(unknown.GunId) is { Length: > 0 } boost ? LenDelim(11, boost) : [],
                     // P472: `f12` is the constant followed by one skill id per installed FIXED key (retail 1035:
                     // 10000002, 10050904, 10050905, 10050902, …). This is the field that lets a fixed key's passive
                     // execute at all — the key id in the core's f42 only renders it.
@@ -1364,6 +1374,54 @@ namespace NTRSimulator.GameServer.Handlers
                 LenDelim(59, [0]),
                 LenDelim(60, [0]),
                 VarintField(62, DollScore));
+        }
+
+        /// <summary>
+        /// The boost-stat skills granted by the doll's equipped Growth Data plugins — the skills block's `f11`.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// **This is where a plugin's effect lives (P481).** A plugin's rolls are `FeaturesEntryData` ids — the operator's
+        /// flower is `1400103` "Attack Boost" Lv.3, `2200202` "Freezing Smite" Lv.2 and `2401001` "Headhunter" Lv.1 — and
+        /// each row carries its own boost skill in `f11`: `40030013`, `40032022`, `40031101`. Retail's skills block sends
+        /// them as a **packed list in field 11** — unit 1013 carries 72 bytes / 18 ids and `40030013` is one of them.
+        /// This server never sent `f11` at all, which is why an equipped flower rendered in the pattern screen and did
+        /// nothing in the fight: it was the one field of the block with "no source" since P452.
+        /// </para>
+        /// <para>
+        /// Only the plugin contribution is written. Retail's lists also carry a per-doll tail (`40010200`, `40020040`,
+        /// `40020080`, …) whose source is not identified; inventing an entry there would be the P428 mistake.
+        /// </para>
+        /// </remarks>
+        private byte[] BuildBoostSkills(GunEntity gun)
+        {
+            List<byte> bytes = [];
+            List<uint> applied = [];
+
+            foreach (ulong pluginUid in gun.RemouldPluginUids)
+            {
+                if (pluginUid == 0) continue;
+                if (RemouldingDefaults.Find(pluginUid) is not { } plugin) continue;
+
+                foreach (uint roll in plugin.Rolls)
+                {
+                    FeaturesEntryData? entry = tableService.GetTable<FeaturesEntryData>()
+                        .FirstOrDefault(row => row.Id == roll);
+
+                    if (entry is null || entry.SkillId == 0) continue;
+
+                    bytes.AddRange(Varint(entry.SkillId));
+                    applied.Add(entry.SkillId);
+                }
+            }
+
+            if (applied.Count > 0)
+            {
+                Log.Information("StageInto: f11 boost skills — gun {Gun} [{Skills}]",
+                    gun.GunId, string.Join(",", applied));
+            }
+
+            return [.. bytes];
         }
 
         /// <summary>
