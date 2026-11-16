@@ -5,8 +5,8 @@ the phase-by-phase history is [`audit/`](audit/README.md). This page is what a n
 
 | | |
 |---|---|
-| **State as of** | Phase 479 — **P477 committed at `dd42495` and verified; P479 (`f55` pattern) in the working tree, awaiting one deploy** |
-| **Running build** | P479 — `f12` all rings · dispatch gated to **Vanguard** · key stats for all four rings · **camp `f55` pattern block**. `dotnet build NTRSimulator.sln` → **0 errors**, 78 warnings |
+| **State as of** | Phase 480 — **P477 committed at `dd42495` and verified; P479 verified in game; P480 (`f30.f6` plugin slots) in the working tree, awaiting one deploy** |
+| **Running build** | P480 — `f12` all rings · dispatch gated to **Vanguard** · key stats for all four rings · camp `f55` pattern · **`f30.f6` plugin instances**. `dotnet build NTRSimulator.sln` → **0 errors**, 78 warnings |
 | **Server** | up — `GameServer listening on port 7001`, Kestrel `443`/`80`, **0** errors; started with `scripts\run-server-global-3.0.cmd` |
 | **Client** | Darkwinter standalone, started with `scripts\launch-client.cmd`; SDK handshake answers 200 (`/configs/5`, `/zone/*`) |
 | **Bottom line** | **P477 is closed and verified in game.** Qiongjiu's pre-combat panel and in-battle card now read the same numbers — **2047 / 3965 / 1123, crit 30.0 %, crit damage 129.5 %** — with (a) the dispatch buff correctly withheld from her (Sentinel), (b) her own Common key's +5.0 % crit and (c) her affinity key's **+4.5 %** crit damage / attack / health (3.0 % base × 1.50 at the affinity cap). The only battle-only line is `Out-of-Turn Damage +7.0 %`, which is the key's passive. |
@@ -49,7 +49,8 @@ All three are required; one alone changes nothing. **All three are now verified 
 | Keys — Common / Universal (crit, crit dmg, %) | **works, verified in game** | two sources, both projected into `f22`: the **evolution rows** in `PublicTalentKeys` (`attr << 8 \| level`, 0.5 %/level) and each key's **baked** `TalentKeyData.PropertyId` row, own-key only. P477: Qiongjiu's crit **30.0 %** = 20 base + 5 row + 5 baked |
 | Keys — **affinity ring** (`f59`/`f60`) | **works, verified in game** | the block is `PropertyData[8200005]` = 3.0 % crit dmg / attack / health, **scaled by `LoveTalentKeyData`** — `(1 + f2/100)`, so **×1.50 at the affinity cap = 4.5 %**. P477: card and room both read 129.5 % crit dmg and 2047 attack |
 | Remoulding Pattern flats | **works** | constant 231/231/616 at `RemouldIdx >= 60` |
-| Remoulding Pattern — **combat block** (`f55`) | **wired (P479), awaiting one deploy** | the camp core now carries `GrassGroup {f1 idx, f2 plugin uids, f3 core level}` from the doll row; without it the battle screen printed "Unlocks after reaching Level 55" on a Lv.60 doll |
+| Remoulding Pattern — **combat block** (`f55`) | **works, verified in game** | the camp core carries `GrassGroup {f1 idx, f2 plugin uids, f3 core level}`; the level-55 bubble is gone (P479) |
+| Remoulding Pattern — **plugin slots** (`f30.f6`) | **wired (P480), stats unmodelled** | six positional `{f1 `PluginData` id, f2 packed rolls, f3 instance uid}` from `RemouldingDefaults.Inventory`; the pattern's `f22` flat is still the constant `231/231/616`, so a flower's own stats are not yet priced |
 | Covenant 5 % | **works** | `PercentBaseline = 50` per-mille |
 | Attachments — **equip** (`11068`) | **works** | realised into `Weapons.EquippedModIds`; **survives relog** (the worn state rides `GunWeaponLite.WeaponMods` in `SC_GunWeapons`, `ProtoExtensions.cs:150`); P429/P430 |
 | Attachments — **stats, room and battle** | **works, verified** | computed server-side into `f22`: `value × (1 + suit/1000)` per roll word (attrs 1/2/4 flats, 9/10/29/30/33 percentages). Faye 1742/929/2646/45 %/160 % (P436); Sharkry 469/455/1231 at Lv.1 with uncalibrated mods (P447) |

@@ -1289,8 +1289,11 @@ namespace NTRSimulator.GameServer.Handlers
 
             byte[] talents = Concat(
                 VarintField(5, 36),
-                LenDelim(6, []), LenDelim(6, []), LenDelim(6, []),
-                LenDelim(6, []), LenDelim(6, []), LenDelim(6, []),
+                // P480: the six Growth Data slots are the doll's INSTALLED PATTERN PLUGINS, and retail writes the whole
+                // instance per slot — `{f1 stc id, f2 packed rolls, f3 instance uid}` — not a bare definition id. They
+                // were six empty messages here since P380, which is why an equipped flower rendered in `f55.f2` but had
+                // nothing in the battle record to resolve it from.
+                BuildPluginSlots(gun),
                 BuildKeySlots(gun),
                 BuildAttachmentSlots(uid, weapon),
                 LenDelim(10, [0xEF, 0x02, 0x8F, 0x02]),
@@ -1399,6 +1402,66 @@ namespace NTRSimulator.GameServer.Handlers
                 gun.GunId, gun.RemouldIdx, gun.RemouldCoreLevel, string.Join(",", gun.RemouldPluginUids));
 
             return Concat(parts.ToArray());
+        }
+
+        /// <summary>
+        /// The six Growth Data slots of the camp record's talent block (`f30.f6`) — one entry per installed plugin,
+        /// positional while any slot is filled.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// **Shape measured on the four retail units (P480).** Every entry is a message, not a bare id:
+        /// `{ f1 = the plugin definition (`PluginData` id, `985302` …), f2 = its packed roll ids (2 or 3), f3 = the
+        /// instance uid }`, plus an optional `f4` (a gun id) on some entries. This server sent six **empty** messages
+        /// from P380 to P479, so an equipped flower reached the record only as `f55.f2` (the instance) and the battle
+        /// had no definition or rolls to resolve it from — which is exactly what the operator saw: the flower equipped,
+        /// the record carrying its uid, and nothing taking effect.
+        /// </para>
+        /// <para>
+        /// Empty slots stay empty **messages**, not omitted entries: the record has always carried six positional slots
+        /// and the panel draws six circles, so the position is part of the data.
+        /// </para>
+        /// </remarks>
+        private byte[] BuildPluginSlots(GunEntity gun)
+        {
+            List<byte[]> slots = [];
+            List<string> installed = [];
+
+            for (int slot = 0; slot < RemouldingDefaults.Slots; slot++)
+            {
+                ulong pluginUid = slot < gun.RemouldPluginUids.Length ? gun.RemouldPluginUids[slot] : 0;
+
+                if (pluginUid == 0)
+                {
+                    slots.Add(LenDelim(6, []));
+                    continue;
+                }
+
+                if (RemouldingDefaults.Find(pluginUid) is not { } plugin)
+                {
+                    Log.Warning("StageInto: plugin {Plugin} in slot {Slot} is not in the inventory — slot left empty",
+                        pluginUid, slot + 1);
+                    slots.Add(LenDelim(6, []));
+                    continue;
+                }
+
+                slots.Add(LenDelim(6, Concat(
+                    VarintField(1, plugin.StcId),
+                    plugin.Rolls.Length == 0
+                        ? []
+                        : LenDelim(2, Concat(plugin.Rolls.Select(roll => Varint(roll)).ToArray())),
+                    VarintField(3, pluginUid))));
+
+                installed.Add($"slot{slot + 1}:{plugin.StcId}/uid{pluginUid}");
+            }
+
+            if (installed.Count > 0)
+            {
+                Log.Information("StageInto: f30.f6 plugins — gun {Gun} [{Slots}]",
+                    gun.GunId, string.Join(" ", installed));
+            }
+
+            return Concat(slots.ToArray());
         }
 
         /// <summary>

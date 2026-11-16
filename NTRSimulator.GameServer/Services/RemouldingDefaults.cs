@@ -528,6 +528,23 @@ namespace NTRSimulator.GameServer.Services
             Inventory.Any(entry => entry.Id == pluginUid);
 
         /// <summary>
+        /// The captured definition and rolls behind one instance uid, or <c>null</c> when the uid is not an instance.
+        /// </summary>
+        /// <remarks>
+        /// Used by the camp record's `f30.f6`: retail writes `{f1 stc id, f2 rolls, f3 uid}` per installed slot, and the
+        /// rolls are what the client resolves a plugin's stats from (P480).
+        /// </remarks>
+        public static (uint StcId, uint[] Rolls)? Find(ulong pluginUid)
+        {
+            foreach ((ulong id, uint stcId, int star, uint[] rolls) in Inventory)
+            {
+                if (id == pluginUid) return (stcId, rolls);
+            }
+
+            return null;
+        }
+
+        /// <summary>
         /// Builds the plugin list the panel draws: every captured instance, with `gun_id` set on the copies installed in
         /// a doll's pattern slot.
         /// </summary>

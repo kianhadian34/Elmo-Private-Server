@@ -128,6 +128,16 @@ f55 { f1 = idx (45 / 60 / 60 / 1), f2 = six packed plugin instance uids (54 B), 
 `RemouldCoreLevel`; slots stay positional while any is filled, and a doll with no pattern gets no field at all. The log
 line `StageInto: f55 pattern — gun N idx .. core .. plugins [..]` reports it per deploy.
 
+**The other half is `f30.f6` (P480).** That is not a definition id — retail writes the whole plugin instance per slot,
+six slots, `{f1 = `PluginData` id, f2 = packed roll ids (2–3), f3 = instance uid, f4 = an optional gun id}`. The server
+sent six empty messages from P380 to P479, so an equipped flower had an instance in `f55.f2` and nothing to resolve it
+from. `StageHandler.BuildPluginSlots` now fills the slots from `RemouldingDefaults.Inventory` (`Find(uid)` → stc + rolls),
+positional while any slot is filled, and logs `StageInto: f30.f6 plugins — gun N [slot5:…/uid…]`.
+
+**Plugin stats are still not modelled.** The pattern's own contribution to `f22` is the hardcoded `231 / 231 / 616`, and
+whether that constant already counts the plugins is the double-count question P462 left open — it needs a controlled
+pair (flower on / off) with the room and the card read at each step.
+
 ---
 
 ## 6. Still not implemented
