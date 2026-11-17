@@ -18,8 +18,11 @@
 | Supply / Target Study | [`target-study-rewards.md`](target-study-rewards.md) |
 | dorm, gacha, client migration | [`dorm.md`](dorm.md), [`gacha-and-banners.md`](gacha-and-banners.md), [`client-migration.md`](client-migration.md) |
 
-**State as of 2026-11-16 (P489)**
+**State as of 2026-11-16 (P490)**
 
+- **Renamed in P490** — `ElmoSimulator.sln` / `ElmoSimulator.exe`, namespaces `ElmoSimulator.*`, env prefix
+  `ELMO_*`, patcher `goon-patcher-0.2.0` injecting `goon.dll`, database `elmosimulator`. The checkout folder keeps its
+  old name; this log and the audit keep the old name as history.
 - **Stat model settled** — `ceil(level-1 stat × curve/1000 + Σ Neural Expansion grants)` then `× (1 + Σ %)`, verified
   **33 of 33** across levels 1–60 and all five expansion classes (P388–P402); the fitted growth constants are deleted.
 - **Camp record** — `f30` 13 sub-fields, `f41` gone, `f62 = f30.f11.f1` (P380); `f23` mirrors `f22` (P416); `f51` is the
