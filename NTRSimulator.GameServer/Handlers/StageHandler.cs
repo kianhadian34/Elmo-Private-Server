@@ -440,10 +440,12 @@ namespace NTRSimulator.GameServer.Handlers
             // of its own — Groza's four tiers sum to 77 / 306 / 113, which is exactly what the panel prints.
             (ulong Pow, ulong MaxHp, ulong Armor) love = LoveFlats(gun);
 
-            // P402: the pattern flats belong to a MAXED pattern (RemouldIdx 60), not to the doll — both verified dolls
-            // print 231 / 231 / 616 and one of them carries no plugins at all.
+            // P486: the pattern flat is the doll's own **core row**, not a constant. `CoreData[core].f6/f7/f8` carry the
+            // core's stat block: Qiuhua's core 19 (33 / 88 / 33) is where the old 231 / 616 / 231 came from, and
+            // Qiongjiu's core 4 (35 / 97 / 32) prints **245 / 679 / 224** in the room — both are the row × 7 at
+            // `Lv.60/60`. The old constants were Qiuhua's values, the same core bug P485 fixed in `f55.f3`.
             (ulong Pow, ulong MaxHp, ulong Armor) pattern = gun.RemouldIdx >= GunBaseStats.MaxPatternIndex
-                ? (GunBaseStats.PatternPow, GunBaseStats.PatternMaxHp, GunBaseStats.PatternArmor)
+                ? PatternFlats(gun.RemouldCoreLevel)
                 : (0UL, 0UL, 0UL);
 
             // P423: the missing term. Neural Expansion does not only raise the level cap — each class bought grants
@@ -1512,7 +1514,34 @@ namespace NTRSimulator.GameServer.Handlers
         }
 
         /// <summary>
-        /// The doll's Remoulding Pattern as the camp record carries it (`f55`) — `{ f1 idx, f2 plugin uids, f3 core_level }`.
+        /// The pattern's flat contribution — the doll's `CoreData` row scaled to the pattern level.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// The room's header prints these three numbers directly: Qiongjiu's core 4 shows `⚔ 245  ♥ 679  🛡 224`, which is
+        /// `CoreData[4]`'s `f6 / f7 / f8` (`35 / 97 / 32`) × 7, and Qiuhua's core 19 (`33 / 88 / 33`) × 7 is the
+        /// `231 / 616 / 231` this server used to hardcode for every doll.
+        /// </para>
+        /// <para>
+        /// **The ×7 is measured, not derived.** Every doll here carries `RemouldIdx 60` (`Lv.60/60`), and both cores
+        /// observed at that level scale by exactly 7; how the factor varies below 60 is untested, so the multiplier is
+        /// the one open input. A core that is missing falls back to the old constants rather than dropping the term.
+        /// </para>
+        /// </remarks>
+        private (ulong Pow, ulong MaxHp, ulong Armor) PatternFlats(uint coreId)
+        {
+            CoreData? core = tableService.GetTable<CoreData>().FirstOrDefault(row => row.Id == coreId);
+
+            return core is null
+                ? (GunBaseStats.PatternPow, GunBaseStats.PatternMaxHp, GunBaseStats.PatternArmor)
+                : (core.HCGJDLNNBBI * PatternLevelScale, core.OJAAGLEKDLK * PatternLevelScale, core.KHFMEBJCBKN * PatternLevelScale);
+        }
+
+        /// <summary>The `Lv.60/60` multiplier the pattern's core row is scaled by — measured on two cores, see `PatternFlats`.</summary>
+        private const ulong PatternLevelScale = 7;
+
+        /// <summary>
+        /// The doll's Remoulding Pattern as the camp record carries it (`f55`) — `{ f1 idx, f2 plugin uids, f3 core_id }`.
         /// </summary>
         /// <remarks>
         /// <para>
