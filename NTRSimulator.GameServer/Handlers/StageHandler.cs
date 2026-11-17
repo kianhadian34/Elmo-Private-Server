@@ -1450,7 +1450,7 @@ namespace NTRSimulator.GameServer.Handlers
                         active.Add(row.SkillId);
                     }
 
-                    verdicts.Add($"{RemouldingDefaults.ImagoTiers[tier]} {row.SkillId}{(met ? "" : " SHORT")}");
+                    verdicts.Add($"{RemouldingDefaults.ImagoTiers[tier]} {row.SkillId}{(met ? "" : " SHORT" + ImagoDeficit(factor, row))}");
                 }
 
                 Log.Information(
@@ -1511,6 +1511,29 @@ namespace NTRSimulator.GameServer.Handlers
             }
 
             return true;
+        }
+
+        /// <summary>
+        /// What a tier is still short of, as `(U1,N2)` — the classes are `f4`'s slots in order (U, Vanguard, Support,
+        /// Sentinel), which is the order the Imago Factor prints them in.
+        /// </summary>
+        private static string ImagoDeficit(uint[] factor, MasterEntryData row)
+        {
+            string[] names = ["U", "V", "S", "N"];
+            List<string> missing = [];
+
+            for (int slot = 0; slot < row.HJLHOAKFLHB.Count && slot < names.Length; slot++)
+            {
+                uint need = row.HJLHOAKFLHB[slot];
+
+                if (need == 0) continue;
+
+                uint have = slot + 1 < factor.Length ? factor[slot + 1] : 0;
+
+                if (have < need) missing.Add($"{names[slot]}{need - have}");
+            }
+
+            return missing.Count == 0 ? "" : $"({string.Join(",", missing)})";
         }
 
         /// <summary>
