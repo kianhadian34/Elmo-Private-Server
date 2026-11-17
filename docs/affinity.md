@@ -164,7 +164,8 @@ The ring on the doll's hand renders as well (operator, 2026-11-02).
   only on `DarkZonePlayer`), so both sides read the same rows: the client derives the panel's line from
   `LovePropertyGroupByGunIdData → PropertyData` using `Gun.love`, and `StageHandler.BuildStatMap` reads them too
   (`LoveFlats`, P394) — plus the **affinity key's** block since P477, scaled by `LoveTalentKeyData`. Verified: Groza
-  `77 / 306 / 113` exact, and Qiongjiu's card equals her room (`2047 / 3965 / 1123`).
+  `77 / 306 / 113` exact, and Qiongjiu's card equals her room — `2047 / 3965 / 1123` when this was measured (P477), now
+  `2068 / 4045 / 1114` since the pattern flats became her own core row (P486).
 - **Battle wiring is closed.** The "one final pass" the operator planned ran through P390–P406 (helix, affinity,
   Covenant, pattern), P429–P436 (attachments), P452 (weapon effect/trait/imprint) and P472–P477 (all four key rings).
   Nothing in this subsystem is withheld from the camp record any more; if the room and the card disagree, that is a bug.

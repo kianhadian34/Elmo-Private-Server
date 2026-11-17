@@ -87,7 +87,8 @@ read `TalentKeyData.PropertyId` before P477. Three rules keep it honest:
   `(1 + f2/100)`, so at the level-9 cap a 3.0 % key reads **4.5 %**.
 
 Verified in game (P477): Qiongjiu's pre-combat panel and in-battle card agree to the point — 2047 / 3965 / 1123,
-30.0 % crit, 129.5 % crit damage.
+30.0 % crit, 129.5 % crit damage. (Those three numbers moved to **2068 / 4045 / 1114** at P486 when the pattern flats
+became the doll's own core row; the card-equals-room property is what this entry records.)
 
 Detail: audit P472 (fixed ring), P475 (the module tail a "modify skill" key needs), P476 (all three rings).
 

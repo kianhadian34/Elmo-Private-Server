@@ -9,7 +9,8 @@ an error.
 This page is the inventory: **what is implemented, what is only canned data, what is missing**, with the file that owns each
 answer. Deep material lives in the companion documents it links to.
 
-Written 2026-11-01 (audit P364) against client `3.0.5400.15024.28917.3300`, server `HEAD` after `07a2d5a`.
+Written 2026-11-01 (audit P364) against client `3.0.5400.15024.28917.3300`; statuses re-checked against source and
+corrected 2026-11-16 (P489) — the Pattern Remoulder is closed, and one row that said `11191` was missing contradicted §1.3.
 
 ---
 
@@ -44,7 +45,7 @@ a shape retail does not send (usually empty); **MISSING** = no override exists, 
 | — | unlock gate (not a message) | `PlayerCounterHandler` counter section 6 + `DollConditionCounters` | **VERIFIED** — `SC_CountSection` achievement map |
 | — | relog restore (not a message) | `Services/DollTalentMask.cs` → `Gun.DKKBDFJPOOA` (f51) | **VERIFIED** |
 | 11187 | `CS_GunSpTalentLvUp` | — | **MISSING** |
-| 11191 | `CS_PublicTalentItemLevelUp` | — | **MISSING** |
+| 11191 | `CS_PublicTalentItemLevelUp` | `PublicTalentHandler.HandlePublicTalentItemLevelUp` | **VERIFIED** (P377) — this is the universal-key evolution, listed in full at §1.3; the earlier "missing" note here was wrong |
 | 11148/11150/11152/11154 | lock-plan editing (attachments) | `GunWeaponHandler` / `LockGunWeaponHandler` | **VERIFIED** (P347–P362) |
 
 Full record: [`neural-helix.md`](neural-helix.md). The **Common Key node `#-02` is FIXED (P366)** — when every spine
@@ -106,7 +107,7 @@ Drops and the reward chain: [`target-study-rewards.md`](target-study-rewards.md)
 |---:|---|---|---|
 | 11162 → 11163 | `CS/SC_GunRemouldingPlugins` | `GunHandler.HandleGunRemouldingPlugins` | **VERIFIED** (P376) — the account's captured Growth Data instances, `gunId` set on installed copies |
 | 11171 → 11172 | `CS/SC_GetGunRemouldingPluginLockPlan` | `GunHandler.HandleGetGunRemouldingPluginLockPlan` (`:1190`) | **PLACEHOLDER** — `DJNPEOFHKHD = { COFDFFJMNMA = false }`, no rows |
-| 11158 → 11159 | `CS_GunRemouldingCoreLvUp` (**Max Level**) | `GunHandler.HandleGunRemouldingCoreLvUp` | **VERIFIED** (P376) — clamped to the caps, never lowered, **uncharged** (the payload carries no price) |
+| 11158 → 11159 | `CS_GunRemouldingCoreLvUp` (**Max Level**) | `GunHandler.HandleGunRemouldingCoreLvUp` | **VERIFIED** (P376) — only the pattern level (`idx`) moves, clamped to 60 and never lowered; `core_level` is **not** written back because `f55.f3` is a core id (P485). **Uncharged** (the payload carries no price) |
 | 11160 → 11161 | `CS_GunRemouldingCoreBelong` | — | **MISSING** — never sent by the client unasked; `grass_group.f3` is a per-doll core id assigned at login (P485) |
 | 11164 → 11165 | `CS_GunRemouldingPluginBelong` (**install / swap / uninstall a plugin**) | `GunHandler.HandleGunRemouldingPluginBelong` | **VERIFIED** (P376) — `slot` is **1…6** on the wire, one copy in one slot across dolls |
 | 11167 | `CS_GunRemouldingPluginDecompose` | — | **MISSING** |
@@ -117,11 +118,13 @@ Drops and the reward chain: [`target-study-rewards.md`](target-study-rewards.md)
 | 11181 → 11182 | `CS_GunRemouldingPluginBatchBelong` (**Remove All / Quick Equip**) | `GunHandler.HandleGunRemouldingPluginBatchBelong` | **VERIFIED** (P376) — empty uid list clears, populated fills from slot 1 |
 | 11197 | `CS_GunTransform` | — | **MISSING** |
 
-**Consequence (updated P376):** the pattern slot unlocks (its gate was the doll record's `grass_group`, not a level), the
-panel lists the account's Growth Data instances, and install / swap / uninstall / Remove All / Quick Equip all work and
-repaint. What still hangs the client: core belong (11160), decompose (11167), the lock pair (11169/11173), the lock plan
-(11171 placeholder, 11175/11177/11179) and `GunTransform` (11197). Detail: [`remoulding.md`](remoulding.md). The earlier note that retail "sends no core state at login"
-(P-2xx) is consistent with 11160 being the only core message and never being sent by us.
+**Consequence (closed P479–P489).** The slot unlocks (its gate is the doll record's `grass_group`, not a level), the panel
+lists the account's Growth Data instances — **430 captured, 375 distinct variants, expanded to 640 copies at
+`FlowerStar = 4`** — and install / swap / uninstall / Remove All / Quick Equip all work and repaint. The *combat* side is
+finished too: the equipped instances travel in `f30.f6`, their skills in `f11`, and the Imagoform entries unlock on the
+Imago Factor (see [`remoulding.md`](remoulding.md)). What still hangs the client here: decompose (11167), the lock pair
+(11169/11173), the lock plan (11171 placeholder, 11175/11177/11179) and `GunTransform` (11197). `11160` needs no handler —
+`grass_group.f3` is assigned per doll at login (P485).
 
 ---
 
@@ -149,8 +152,8 @@ rather than a hang (`DGBJPKONJHD(UInt16, IMessage)` in the stack is the packet d
 | 1 | Attachments → details | ~~**Calibrate** spins for ever~~ **fixed in P367** | 11073 now answers (11074 with the re-rolled vector) and the dialog's Confirm/Restore are handled too; the roll is uniform 100 %–200 % by operator request |
 | 2 | Attachments → weapon | ~~**Equip** spins for ever~~ **fixed in P429, confirmed across relog in P430** | 11068 `CS_GunWeaponModBelong` had no handler; it now resolves the weapon and instance, writes `Weapons.EquippedModIds` and echoes, and the worn state comes back at login through `GunWeaponLite.WeaponMods`. The panel's stats move with the attachment because the client computes them (P430) |
 | 3 | Weapons | dismantle / break / evolution / polarization / compose all silent | 11024, 11029, 11033, 11034, 11036/11038, 11040 unimplemented |
-| 4 | Pattern Remoulder | 41 unowned plugins, every action hangs | 41 hardcoded entries + 12 unimplemented messages (§1.6) |
-| 5 | Neural Helix | `GunSpTalentLvUp` (11187) and `PublicTalentItemLevelUp` (11191) hang | unimplemented. The `#-02` Common Key node itself is no longer open — fixed in P366 |
+| 4 | Pattern Remoulder | **closed (P479–P489)** — install, swap, Remove All, Quick Equip, Max Level and the whole combat side work; the remaining hangs are decompose, the lock family and `GunTransform` | 11167, 11169/11173, 11171 (placeholder), 11175/11177/11179, 11197 unimplemented (§1.6). `11160` needs no handler — `f3` is a core id assigned at login (P485) |
+| 5 | Neural Helix | `GunSpTalentLvUp` (11187) hangs | unimplemented. `PublicTalentItemLevelUp` (11191) **is** implemented — that row above was stale (§1.3, P377). The `#-02` Common Key node is closed too — fixed in P366 |
 | 6 | Dolls | ~~dorm poses stay padlocked above their printed level~~ **CLOSED in P373** | the gate was **`SC_CountSection` type Achievement → rewards** (`docs/dorm.md` §5). Every pose now renders unlocked on an account whose dolls are all **level 1** (operator, 2026-11-01); the printed level was only the hint for an absent id. The counter family stays eliminated (`docs/player-counters.md` §5.7) |
 
 ---
@@ -160,12 +163,14 @@ rather than a hang (`DGBJPKONJHD(UInt16, IMessage)` in the stack is the packet d
 **Verified** in game by the operator at some point in the record: roster, levelling, expansion, Helix activation + relog
 restore, key installation/uninstallation (three rings), weapon level-up, attachment list, padlock toggle, Lock Plan
 (catalogue, rules, switch), attachment calibration and Extreme Calibration, **attachment equip (P429, wire + save)**,
-Target Study drops in all four categories, **every dorm pose (P373)**.
+Target Study drops in all four categories, **every dorm pose (P373)**, and the **Growth Data install / swap / Remove All /
+Quick Equip plus the Imagoform panel (P376, P488)**.
 
 **Inventory claims on this page** (which ids have a handler) are **verified from the source**, not by clicking: they come from
 `grep -r "override void Handle<Name>" NTRSimulator.GameServer/Handlers`, and the ids from
 `NTRSimulator.Common.Proto/tcp/GF2Deobfuscated.cs`. A `MISSING` row is a prediction that the click hangs — cheap to confirm
-by attempting it once per panel.
+by attempting it once per panel. Re-checked against `HEAD` at P489: `11191` had been listed as missing while §1.3 already
+had it verified (now corrected), and every other `MISSING` row in §1 still has no `Handle…` override.
 
-**Not verified:** whether retail's Pattern Remoulder actually shows the 41 captured plugins for this account (the capture
-came from a developed retail account, so the ids are plausible but the ownership is not ours).
+**Plugin ownership:** the captured Growth Data inventory came from a **developed retail account**, so the ids are retail's
+and are shipped here as the account's inventory by decision (`RemouldingDefaults`), not claimed as this account's own drops.
