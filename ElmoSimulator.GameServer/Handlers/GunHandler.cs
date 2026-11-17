@@ -28,6 +28,11 @@ namespace ElmoSimulator.GameServer.Handlers
         {
             if (connection.Account == null) return;
 
+            // P495: the room level must reach the client **before** the roster, because the deployment screen's stat
+            // card is computed client-side and its Dispatch Room term needs that level. Only answering
+            // `CS_ControlRoomInfo` left the card built without it until the room was opened.
+            connection.Send(ControlRoomHandler.BuildInfo());
+
             SC_Guns scGuns = new SC_Guns();
 
             foreach (GunEntity gun in inventoryService.GetPlayerInventory<GunEntity>(connection.Account.Uid))

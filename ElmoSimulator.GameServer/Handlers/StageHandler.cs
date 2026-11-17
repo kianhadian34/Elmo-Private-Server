@@ -472,7 +472,12 @@ namespace ElmoSimulator.GameServer.Handlers
             // was reading +16/+48/+16 that her own panel never shows, while Faye (Duty 2) is the doll whose panel has
             // the line. Class comes from `GunData.Duty`: 2 = Vanguard (Faye 1043, Koleda 1079, Zhaohui 1050),
             // 4 = Sentinel (Qiongjiu 1027, Clukay 1052, Mosin 1033, Nikketa 1055) — three known dolls per class.
-            (ulong Pow, ulong MaxHp, ulong Armor) dispatch = IsVanguard(gun) ? DispatchFlats : (0UL, 0UL, 0UL);
+            // P495: the Dispatch Buff is a **per-class ladder**, not one Vanguard block. `PropertyData[510000 + level]`
+            // carries attack for all four classes (f83 Bulwark, f85 Vanguard, f87 Support, f89 Sentinel), health
+            // (f91–f97) and defence (f99–f105). Lv.1 fills only the Vanguard fields — 16 / 48 / 16 — which is why the
+            // buff looked class-exclusive; at Lv.36 every class has a value. A class with no fields gets nothing, so the
+            // low-level behaviour is carried by the data instead of by a gate.
+            (ulong Pow, ulong MaxHp, ulong Armor) dispatch = DispatchFlats(gun);
 
             // P436: the attachment's percentage attributes — crit rate (9), crit damage (10) and the attack boost
             // (29) that multiplies the attack base. All three are tenths of a percent, the same unit the map uses.
@@ -1119,14 +1124,39 @@ namespace ElmoSimulator.GameServer.Handlers
         /// (Sentinel) and withheld it from any Vanguard below the cap. `GunData.Duty` is the class — 2 Vanguard,
         /// 4 Sentinel — verified on three dolls per class (audit P477).
         /// </remarks>
-        private static readonly (ulong Pow, ulong MaxHp, ulong Armor) DispatchFlats = (16, 48, 16);
+        /// <summary>
+        /// The Dispatch Buff's flat contribution for this doll's class, read from the level ladder
+        /// (`PropertyData[510000 + level]`, see `DispatchDefaults`).
+        /// </summary>
+        /// <remarks>
+        /// The class comes from `GunData.Duty` — **1 Bulwark, 2 Vanguard, 3 Support, 4 Sentinel** — which is the same
+        /// ordering the ladder's fields use. Fields absent from a row (every non-Vanguard class at Lv.1) read as 0, so a
+        /// low dispatch level grants nothing to those classes without a separate rule.
+        /// </remarks>
+        private (ulong Pow, ulong MaxHp, ulong Armor) DispatchFlats(GunEntity gun)
+        {
+            int duty = tableService.GetTable<GunData>().FirstOrDefault(row => row.Id == gun.GunId)?.Duty ?? 0;
 
-        /// <summary>`GunData.Duty` of the Vanguard class — the only class the Dispatch Buff applies to.</summary>
-        private const int VanguardDuty = 2;
+            (int Attack, int Health, int Armor) slots = duty switch
+            {
+                1 => (83, 91, 99),   // Bulwark  / guard
+                2 => (85, 93, 101),  // Vanguard / scout
+                3 => (87, 95, 103),  // Support  / assist
+                4 => (89, 97, 105),  // Sentinel / suppress
+                _ => (0, 0, 0),
+            };
 
-        /// <summary>True when the doll's class is Vanguard, i.e. the Dispatch Buff applies to her.</summary>
-        private bool IsVanguard(GunEntity gun) =>
-            tableService.GetTable<GunData>().FirstOrDefault(row => row.Id == gun.GunId)?.Duty == VanguardDuty;
+            if (slots.Attack == 0) return (0UL, 0UL, 0UL);
+
+            PropertyData? ladder = tableService.GetTable<PropertyData>()
+                .FirstOrDefault(row => row.Id == DispatchDefaults.LevelPropertyBase + DispatchDefaults.Level);
+
+            if (ladder is null) return (0UL, 0UL, 0UL);
+
+            Dictionary<int, ulong> values = ReadVarintFields(ladder.ToByteArray());
+
+            return (values.GetValueOrDefault(slots.Attack), values.GetValueOrDefault(slots.Health), values.GetValueOrDefault(slots.Armor));
+        }
 
         /// <summary>
         /// The worn attachments' flat contribution — the `Weapon Attachment` line of the refitting room's panel.
