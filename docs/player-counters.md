@@ -228,7 +228,8 @@ inventory exists to spend.
 **Consequence worth stating:** `HandleGunTalentLvUp` is still implemented and still does not validate that the player
 holds the key or meets the requirement. Any node the client offers can be activated. That is a missing-rule problem,
 not a data problem, and it is the reason unearned keys can appear at all — a proper implementation has to consume the
-key item and refuse nodes whose condition is unmet, which depends on the condition work in P231 that is still open.
+key item and refuse nodes whose condition is unmet — the condition side is now settled (P373's `SC_CountSection`
+achievement map), so the remaining gap is only the **key-ownership** rule.
 
 > **Correction (2026-11-01, audit P228/P238/P364).** This paragraph describes the state **before** the validation landed.
 > `HandleGunTalentLvUp` now checks, in order: the node exists in `SquadTalentGroupData`; it belongs to the doll's own tree
