@@ -5,7 +5,7 @@ the phase-by-phase history is [`audit/`](audit/README.md). This page is what a n
 
 | | |
 |---|---|
-| **State as of** | Phase 490 — **project renamed to `ElmoSimulator` / Goon Patcher (`goon.dll`), DB `elmosimulator`; the Remoulding Pattern is complete and verified end to end** |
+| **State as of** | Phase 490 — **project renamed to `ElmoSimulator` / Goon Patcher (`goon.dll`), DB `elmosimulator`; the Refitting Room and combat render on the renamed stack; the Remoulding Pattern is complete and verified end to end** |
 | **Running build** | P489 — `f12` all rings · dispatch gated to **Vanguard** · key stats for all four rings · camp `f55` pattern · `f30.f6` plugin instances · **`f11` plugin boost skills** · **Imagoform entries from `CoreData`, gated on the class-node factor** · **per-doll core id, 65/67 resolved with aliases** · **pattern flats from the core row × 7**. `dotnet build ElmoSimulator.sln` → **0 errors**, 78 warnings |
 | **Server** | up — `GameServer listening on port 7001`, Kestrel `443`/`80`, **0** errors; started with `scripts\run-server-global-3.0.cmd` |
 | **Client** | Darkwinter standalone, started with `scripts\launch-client.cmd`; SDK handshake answers 200 (`/configs/5`, `/zone/*`) |
