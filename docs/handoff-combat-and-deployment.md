@@ -9,11 +9,11 @@ the phase-by-phase history is [`audit/`](audit/README.md). This page is what a n
 | **Running build** | P489 — `f12` all rings · dispatch gated to **Vanguard** · key stats for all four rings · camp `f55` pattern · `f30.f6` plugin instances · **`f11` plugin boost skills** · **Imagoform entries from `CoreData`, gated on the class-node factor** · **per-doll core id, 65/67 resolved with aliases** · **pattern flats from the core row × 7**. `dotnet build NTRSimulator.sln` → **0 errors**, 78 warnings |
 | **Server** | up — `GameServer listening on port 7001`, Kestrel `443`/`80`, **0** errors; started with `scripts\run-server-global-3.0.cmd` |
 | **Client** | Darkwinter standalone, started with `scripts\launch-client.cmd`; SDK handshake answers 200 (`/configs/5`, `/zone/*`) |
-| **Bottom line** | **The Remoulding Pattern is closed end to end (P479–P488).** A flower now contributes its instance (`f30.f6`), its `4003xxxx` skill (`f11`, duplicates apply once) and its class nodes; the six Imagoform entries come from `CoreData` and unlock only when the **Imago Factor** covers `MasterEntryData.f4`; the pattern block carries the doll's own **core id** (`f55.f3`) and its flats are the core row × 7 (`f22`). Qiongjiu at six flowers: `U5 V12 S0 N17` → `6/6`, card **2275 / 4045 / 1114**. Earlier work still holds: P477 (dispatch buff Vanguard-only, key stats in `f22`) and P476 (`f12` ring order). |
+| **Bottom line** | **The Remoulding Pattern is closed end to end (P479–P489).** A flower now contributes its instance (`f30.f6`), its `4003xxxx` skill (`f11`, duplicates apply once) and its class nodes; the six Imagoform entries come from `CoreData` and unlock only when the **Imago Factor** covers `MasterEntryData.f4`; the pattern block carries the doll's own **core id** (`f55.f3`) and its flats are the core row × 7 (`f22`). Qiongjiu at six flowers: `U5 V12 S0 N17` → `6/6`, card **2275 / 4045 / 1114**. The core matcher resolves **65/67** dolls with `CoreAliases` for romanisation drift (P489), and every correction is logged. Earlier work still holds: P477 (dispatch buff Vanguard-only, key stats in `f22`) and P476 (`f12` ring order). |
 
 ### Resume here
 
-**The Remoulding Pattern is closed (P479–P488).** Its chain, in the order it must be read:
+**The Remoulding Pattern is closed (P479–P489).** Its chain, in the order it must be read:
 
 | part | field | what it does |
 |---|---|---|

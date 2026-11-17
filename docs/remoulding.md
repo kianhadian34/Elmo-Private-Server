@@ -2,7 +2,7 @@
 
 The doll's **Remoulding Pattern** — the "Vanguard Core" screen behind the Refitting Room's pattern slot: its level, the six
 plugin slots, the **Imago Factor**, the **Imagoform** stages and the stats they contribute. Written 2026-11-02 (P376);
-rewritten 2026-11-16 after P479–P488 closed the combat side.
+rewritten 2026-11-16 after P479–P489 closed the combat side.
 
 > **Status: complete and verified in game, end to end.** The room draws the pattern, names the doll's own core, gates the
 > six Imagoform entries on class nodes and prints `6/6` when covered; the battle record carries the pattern block (`f55`),
@@ -44,7 +44,7 @@ needs a migration and nothing outside `RemouldingDefaults` reads it. Treat it as
 
 `CoreData` has one row per doll (`1` Papasha … `4` **Qiongjiu** … `19` **Qiuhua** … `60` Welrod). The row is matched to the
 doll by icon tail (`RemouldingPattern_Core_<Type>_<Doll>.png`) against `GunData.en_name` (`QiongjiuSSR`) — **65 of 67**
-urls resolve, four of them through `CoreAliases` because the two tables romanise the name differently (`Macqiato` →
+names resolve, four of them through `CoreAliases` because the two tables romanise the name differently (`Macqiato` →
 `Makiatto`, `Clukay` → `Klukai`, `Mishty` → `Mechty`, `Dusevnyj` → `Dushevnaya`). The suffix is stripped **one rarity token
 at a time**, never with a blind `EndsWith("SSR")` — that test also matches `"NemesisSR"` and used to eat the doll's last
 letter (P489). Unresolved dolls (`CharolicSR`, `BiyocaSSR`) are logged by name at boot rather than silently keeping a stale
