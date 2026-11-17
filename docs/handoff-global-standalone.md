@@ -51,7 +51,7 @@
 
 Everything from here down is the chronological log, newest first where the phases allow it.
 
-**Latest (P381): blocker 2 started.** The camp record's equipment block has three arrays; only the
+**P381 — blocker 2 started.** The camp record's equipment block has three arrays; only the
 universal-key one has both a known shape and a database source, and it is wired —
 `f30.f8 = {f1 instance uid, f2 TalentKeyData id, f3 the doll it is bound to}`, one entry per filled slot,
 absent when the ring is empty. Groza `1017` holds `901017` (uid `12682136551742619545`), so a battle that
@@ -60,14 +60,14 @@ deploys her must carry `42 12 08 99 ff f6 fc 83 80 80 80 b0 01 10 99 ff 36 18 f9
 because an attachment slot needs per-instance values no table carries. Detail: audit P381;
 [`Combat-and-deployment.md`](Combat-and-deployment.md) §4.1.
 
-**Latest (P416) — `f23` is now retail-shaped, and the bytes match exactly.** The camp unit's second stat map was sent
+**P416 — `f23` is now retail-shaped, and the bytes match exactly.** The camp unit's second stat map was sent
 empty. Decoded from four retail units across three dolls and three levels, it is an exact mirror of `f22`:
 `{101: f22[2] MaxHp, 102: f22[6] Ap, 103: f22[8] WillValue, 105: 3 Potential}` — unconditional, and `105` reads **3 on
 all four**. `BuildStatMap` now returns `(Map, Values)` so the caller reuses the numbers it already computed;
 `BuildInheritMap` emits `f23`; `SendStageIntoRaw` sends it. Encoding doll 1035 reproduces the capture **byte for byte**.
 First combat/deployment work since P409 — old open item 4 is closed.
 
-**Latest (P415) — REGRESSION FIX: the key-state import crashed the key list.** `ImportFromGuns`
+**P415 — REGRESSION FIX: the key-state import crashed the key list.** `ImportFromGuns`
 asked EF per key with `FirstOrDefault`, and a query does not see `Add()`ed-but-unsaved entities — two dolls holding the
 same key produced two rows, and `SaveChanges` hit `23505 duplicate key … IX_PublicTalentKeys_AccountUid_KeyId`. Because
 it ran at the top of `CS_PublicTalentSkillItems`, the throw suppressed the whole reply: no Common Key, no Affinity Key.
@@ -79,7 +79,7 @@ stop the list being served.
 `7690` (Groza) and `11038217608714` (Welrod) survive, both key `901017`, and the import keeps the larger. The key must be
 evolved once more.
 
-**Latest (P414) — the architectural fix: key evolution is ACCOUNT state.** `GunEntity.KeyStates` stored an inventory item's state on a doll — the doll is a
+**P414 — the architectural fix: key evolution is ACCOUNT state.** `GunEntity.KeyStates` stored an inventory item's state on a doll — the doll is a
 *location*, not an owner — and every bug in P410–P413 was compensation for that placement. New table
 **`PublicTalentKeys`** (`KeyId`, `State numeric(20,0)`, `AccountUid`, **unique on `(AccountUid, KeyId)`**), migration
 `20261103090702_AddPublicTalentKeyState` (applied at startup), and `PublicTalentKeyStore` with `Load`/`Get`/`Set` plus
@@ -87,7 +87,7 @@ evolved once more.
 `Belong2` reply and `KeyPercentBonuses` all read/write the account row. **One key, one evolution — enforced by a database
 constraint, not by id arithmetic.**
 
-**Latest (P413) — the move reply hard-coded `Locked = 0`.** `HandleGunPublicTalentSkillItemBelong2`
+**P413 — the move reply hard-coded `Locked = 0`.** `HandleGunPublicTalentSkillItemBelong2`
 (`GunHandler.cs:1220`) **does exist** and performs the move correctly — P412's "no handler" claim came from a grep piped
 through `head -6` that truncated the handler off the list; compiling caught the duplicate (`CS0111`). The real defect is
 one literal in the reply: `Public1 = { …, Locked = 0 }`, so every move told the client the key had never been evolved and
@@ -95,7 +95,7 @@ the panel repainted at default regardless of what the database held. Fixed to
 `Locked = TalentKeyClaims.StateOn(gun, uid)`, and `TransferState(roster, gun, …)` now runs before the slot is written so
 the word lands on the doll holding the key (keeping `KeyPercentBonuses` right in battle too).
 
-**Latest (P412) — BUG FIX third pass: the uid names the MINTING doll.** The DB showed the *same* key id
+**P412 — BUG FIX third pass: the uid names the MINTING doll.** The DB showed the *same* key id
 with *different* values on two dolls — Groza `{…: 7690}` (partial, attr 30 only) and Soppo `{…: 9939041525258}` (full).
 `12682136551742619545` = `0xB00000003F9DBF99` decodes to **gunId 1017 / keyId 901017** *always*, because 901017 is Groza's
 own Common Key and the client re-sends that id wherever the key is installed. Level-ups routed to Groza while the panel
@@ -106,7 +106,7 @@ Fix: state keyed by **key id alone**; `ResolveHolder` routes a level-up to the d
 owned entries) so the damaged save displays correctly with **no migration**; level-up trims stale copies. `StateOn`
 keeps the P410/P411 shapes as fallbacks.
 
-**Latest (P411) — BUG FIX second pass.** P410 didn't fix an already-broken save, and its migration had an id bug. The DB
+**P411 — BUG FIX second pass.** P410 didn't fix an already-broken save, and its migration had an id bug. The DB
 after the repro showed the key installed on **Soppo (1076)** while the evolution sat on **Groza (1017)**.
 `TransferState` searched for the legacy id with the high half **zeroed** (`0x000000003F9DBF99`) while the save carries
 `0xB00000003F9DBF99` — the `0xB0…` family marker must be preserved. It now takes the family from the incoming id and
@@ -117,7 +117,7 @@ key's state onto the doll that holds it. Dry-run on the real values: Groza `{0xB
 Soppo `{0xB0000000000DBF99: 9939041525258}`, rows attr 30/29/9 all level 10. Wire proof of the symptom: the post-move
 reply carried **no `locked` field** — exactly what renders as `3.0%` plus two `Unknown` rows.
 
-**Latest (P410) — a universal key's evolution follows the KEY, not the doll.** Reported: evolve a Common Key,
+**P410 — a universal key's evolution follows the KEY, not the doll.** Reported: evolve a Common Key,
 move it to another doll, upgrades drop. `TalentKeyClaims.InstanceId` packs the **doll id** into bits 20–51 (needed to
 route `CS_PublicTalentItemLevelUp`) and `GunEntity.KeyStates` was keyed by that doll-scoped id — so the same key on
 another doll minted a different id and read back 0. **Wire id unchanged**; new `StateId()` clears bits 20–51 leaving
@@ -125,14 +125,14 @@ another doll minted a different id and read back 0. **Wire id unchanged**; new `
 `KeyPercentBonuses` read canonical with a doll-scoped fallback so existing saves migrate, and `TransferState()` moves the
 evolution onto the new doll on install.
 
-**Latest (P409) — OPERATOR CONFIRMED: combat and refitting room agree. Combat-stats workstream CLOSED.** The chain is
+**P409 — OPERATOR CONFIRMED: combat and refitting room agree. Combat-stats workstream CLOSED.** The chain is
 computed entirely from tables — no per-doll data, no hand-filled table — so the whole roster and any doll added in a
 future patch are covered by the same three expressions. ATK base is accurate to **±1** (the `pow`-rounding floor of
 P408); MaxHp, ShieldArmor, weapon flat + %, helix, affinity, pattern and covenant are exact. Dispatch out of scope by
 instruction. Five dolls verified covering helix/no-helix, 4★/5★, %/no-% weapons and tiers 400/600/900 — **every branch
 of `BuildStatMap` exercised against real game data**.
 
-**Latest (P408) — THE CAUSE of the last point: the game multiplies a FRACTIONAL Pow we can't read.** With `K = 8.68`
+**P408 — THE CAUSE of the last point: the game multiplies a FRACTIONAL Pow we can't read.** With `K = 8.68`
 held fixed, solving for the `pow` each verified base actually needs gives offsets of **−0.07 / +0.04 / +0.18 / +0.34 /
 +0.25** — every one inside ±0.5, the exact signature of a decimal rounded to an integer. Our tables are protobuf
 varints, so the fractional input is simply not there.
@@ -145,7 +145,7 @@ regardless of parameter count.
 **Consequence: more dolls and the unmeasured tiers cannot help. Only the client binary can.** No code change — the
 constants are provably optimal for integer inputs.
 
-**Latest (P407) — Welrod sets the precision floor: ±1 point and no better.** Welrod = doll `1063`, tier **600** (no new
+**P407 — Welrod sets the precision floor: ±1 point and no better.** Welrod = doll `1063`, tier **600** (no new
 tier), identified by **HP 3479.70 / DEF 973.35 exact**; her weapon `PropertyData[41175] = { Pow 45, PowPercent 150 }`
 confirms the weapon path a third time. But tier 600 now holds **three** dolls whose admissible constants are **disjoint**
 — Groza (8.6774, 8.6935], Soppo (8.6907, 8.7010], Welrod (8.7013, 8.7143] — so **no** (base, perTier) pair fits all
@@ -155,13 +155,13 @@ the rest exact); **constants left unchanged**.
 **Consequence:** measuring tiers 500/700/800 would **not** make the model exact — the residual is per-doll, not
 per-tier. That work is now optional rather than "the last gap".
 
-**Latest (P426) — THE LADDER CAME BACK 11 FOR 11.** A prediction table written *before* the data (P425) was checked
+**P426 — THE LADDER CAME BACK 11 FOR 11.** A prediction table written *before* the data (P425) was checked
 against eleven in-game cards: Faye `1043` at levels 25 / 30 / 35 / 40 / 45 / 50 / 55 / 60 **and all three expansion
 steps**. **33 of 33 figures exact, zero residual.** That confirms levels 21–29 and 31–59, and — for the first time — the
 class-3 (`+34/+53/+17`), class-4 (`+40/+63/+21`) and class-5 (`+46/+73/+24`) grant rows **individually**, not merely as a
 cumulative sum through a level-60 doll. Levels 1–60 are now closed end to end.
 
-**Latest (P423) — NEURAL EXPANSION IS THE MISSING TERM; THE FITTED CONSTANTS ARE GONE.** The operator named it: expanding
+**P423 — NEURAL EXPANSION IS THE MISSING TERM; THE FITTED CONSTANTS ARE GONE.** The operator named it: expanding
 a doll raises its level cap **and** grants a flat stat block. Source chain, all from the shipped tables —
 `GunData.f35` (class group) → `GunClassData[group][class].PropertyId` → `PropertyData[f2 Pow, f3 MaxHp, f5 Armor]` —
 summed over every class bought, added **after** the level multiplier:
@@ -180,7 +180,7 @@ and `8.1202` are **deleted**. The `f7` "attack growth tier" was a **proxy** for 
 like it grew at a different rate for every doll; the ±1 of P407–P418 was the same term rounded. `G(L)` from P418–P422
 does not exist.
 
-**Latest (P406) — VERIFIED IN GAME.** Soppo's battle card reads **1502 / 881 / 3008** against her refitting room's
+**P406 — VERIFIED IN GAME.** Soppo's battle card reads **1502 / 881 / 3008** against her refitting room's
 1501.20 / 880.95 / 3007.20 — the exact P405 prediction — and the log for that battle reads
 `%ATK=200 helix=0 love=120 pattern=231 weapon=56`, i.e. **20 % = weapon 15 % + covenant 5 %**, the branch that was
 broken until P405. She is the first doll to exercise the weapon-percentage path.
@@ -189,7 +189,7 @@ broken until P405. She is the first doll to exercise the weapon-percentage path.
 percentage-free weapons, and growth tiers 400 / 600 / 900 — **every branch of `BuildStatMap` has been exercised in a live
 battle**.
 
-**Latest (P405) — Soppo settles the tier question AND exposes a weapon bug.** Doll `1076`, L1 97/240/62, tier **600** —
+**P405 — Soppo settles the tier question AND exposes a weapon bug.** Doll `1076`, L1 97/240/62, tier **600** —
 the **same tier as Groza but 5★ against her 4★** — and the two admit a **common** constant `(8.690722, 8.693548]`. Two
 dolls of different rarity sharing one tier **kills the rarity hypothesis**; `f7` survives, and its range halves again
 (`5.51e-5…1.014e-4 → 5.90e-5…8.85e-5`; constants now base **8.647735**, perTier **7.40e-05**).
@@ -200,7 +200,7 @@ returns both.
 
 All four dolls exact: Groza 1181/4131/1163 · Nemesis 1116/2654/828 · Phaetusa 1262/3057/911 · Soppo 1502/3008/881.
 
-**Latest (P404) — THE PER-DOLL ATTACK GROWTH IS `f7`.** The doll's `PropertyData` row
+**P404 — THE PER-DOLL ATTACK GROWTH IS `f7`.** The doll's `PropertyData` row
 carries a growth tier in **field 7** (six values across the roster: 400/500/600/700/800/900). Groza 600 → 539,
 Nemesis 400 → 703, Phaetusa 900 → 802. Solving `ceil(stat × (base + perTier × f7))` over all three returns `perTier`
 **non-zero for Pow** but **exactly zero for MaxHp and ShieldArmor** — which is why ATK was the only stat whose growth
@@ -216,7 +216,7 @@ All three verified dolls still exact. **Open:** three dolls bound but do not pin
 `5.51e-05 … 1.014e-04`, worth ≤2 points). Decisive test: a **tier-400** doll such as `1034` or `1070` — this model says
 **841–842**, a rarity split says **846**.
 
-**Latest (P403) — superseded by P404.** Phaetusa is doll `1060` (**5★**, L1
+**P403 — superseded by P404.** Phaetusa is doll `1060` (**5★**, L1
 92/245/65) with a base block of 802/1989/528. Her **HP 1989 ✓** and **DEF 528 ✓** fall exactly inside the 4★
 intervals, but **Pow 802 is unreachable** — the 4★ Pow interval caps at 8.679 (→ 799) while she needs
 `(8.706522, 8.717391]`. Disjoint intervals ⇒ **rarity splits Pow only**. `GunData` field 15 is the discriminator
@@ -226,7 +226,7 @@ All three verified dolls now exact: Groza 539/1981/553, Nemesis 703/1656/463, Ph
 **Caveat, stated plainly:** the 5★ Pow constant rests on **one** doll — ±0.4 % (±3 points at 800) until a second
 5★ confirms it. It is the only number in the chain built from a single observation.
 
-**Latest (P402) — THE BASE CURVE, FROM TWO DOLLS.** Nemesis's panel identifies her as doll `1008` (81/204/57 →
+**P402 — THE BASE CURVE, FROM TWO DOLLS.** Nemesis's panel identifies her as doll `1008` (81/204/57 →
 703/1656/463, the only match among all 67) and turns the level curve into three **measured** constants:
 
 ```
@@ -241,7 +241,7 @@ Two more facts from the same screenshots: the Remoulding Pattern is a **maxed-pa
 dolls — Nemesis has no plugins at all), and the helix's 12 % must apply **only when a helix exists** (Nemesis prints
 5 % Covenant-only; Groza 17 %). **All 67 dolls now compute — no per-doll table, no hand-filling.**
 
-**Latest (P401) — VERIFIED IN GAME. THE BATTLE CARD EQUALS THE REFITTING ROOM.** Groza reads **1181 / 1163 / 4131**
+**P401 — VERIFIED IN GAME. THE BATTLE CARD EQUALS THE REFITTING ROOM.** Groza reads **1181 / 1163 / 4131**
 against the room's 1180.53 / 1162.98 / 4130.04 (its ceil), with crit 20 % / 120 %, mobility 6, stability reduction
 60 %. The `StatMap` log for the same battle shows `helix=131 love=77 pattern=231 weapon=31` and
 `%ATK=170 %HP=270 %DEF=170` — every term the reconciled one. **The combat-stats blocker is closed for a fully-equipped
@@ -255,7 +255,7 @@ Initial 539/1981/553  +  weapon 31  +  helix 131/349/97  +  love 77/306/113  +  
 Remaining scope: base-block and pattern anchors exist for **one doll only** — others still use `level-1 × curve`,
 ~25 % low on Attack at 60. Dispatch stays excluded by instruction.
 
-**Latest (P400) — THE HELIX INDEX BUG, found from the log and fixed.** A `StatMap` log line now prints the `f22` actually
+**P400 — THE HELIX INDEX BUG, found from the log and fixed.** A `StatMap` log line now prints the `f22` actually
 sent; in a live battle the card read **1367 / 1378 / 4165** while the log showed `helix=290 %HP=320` — both impossible
 under the table sums of 131 and 270. Cause: `HelixBonuses` keyed each node's `PropertyData` row with `PointId % 1000`,
 the index **within its group** (1..3), not the node's place in the tree. Tree `1005` has eight nodes with index 1 and
@@ -264,7 +264,7 @@ three each with 2 and 3, so eight collapsed onto row `8100501` and three each on
 exactly. Fixed to the node's **ordinal** sorted by point id — the same ordering `DollTalentMask` uses. Card →
 **1181 / 4131 / 1163**, %HP → 270.
 
-**Latest (P398) — THE CHAIN CLOSES.** The Unit Information panel shows 539 / 1981 / 553 is Groza's **base stat block**,
+**P398 — THE CHAIN CLOSES.** The Unit Information panel shows 539 / 1981 / 553 is Groza's **base stat block**,
 not a derived value. All **1,572 tables** were scanned: no row contains that triple, and no row contains the pattern's
 231 with 616 — **both are client-computed**. They are now recorded as per-doll data in
 `NTRSimulator.GameServer/Services/GunBaseStats.cs` (anchor + pattern) and added to the map:
@@ -277,7 +277,7 @@ against the panel's 1180.53 / 4130.04 / 1162.98 — **exact to the ceil**, which
 Limitation: anchored for **one** doll; every other doll still falls back to `level-1 × curve` (~25 % low on ATK at 60).
 Dispatch remains excluded by instruction.
 
-**Latest (P396) — THE MODEL IS FULLY RECONCILED.** Read the panel as the formula's **output**: Initial (the "Basic
+**P396 — THE MODEL IS FULLY RECONCILED.** Read the panel as the formula's **output**: Initial (the "Basic
 Doll" line, used **raw**) + Flat (weapon + helix + affinity + pattern, raw) × (1 + 17/27/17 %):
 
 - ATK: (539 + 470) × 1.17 = **1180.53** ✓
@@ -289,44 +289,44 @@ Three for three, no residual. The helix line is **flat + its % share** (131 + 12
 **P395's covenant divisor is retracted** — the 5 % was always inside Σ — and removed from the code. Single remaining
 error: our Initial is **431** (62 × 6.95), the game's is **539**; the Initial is not `base × levelCurve`.
 
-**Latest (P395): Covenant is a percentage, not a flat.** Each panel total divided by its own multiplier gives a
+**P395 — Covenant is a percentage, not a flat.** Each panel total divided by its own multiplier gives a
 pre-% sum (1009.00 / 3252.00 / 994.00), and the Covenant line is **exactly 0.0500** of it on all three stats — so it
 is self-referential and divides out (`/ (1 − 0.05)`) rather than adding a 5 % line. Card → **826 / 3143 / 842**. This
 also exposes the last gap: the pre-% sums need ~339 more ATK and ~901 more HP than our flats supply, both **larger**
 than the pattern's displayed 231/616 — so the pattern line is displayed after the multiplier too, like the helix.
 That per-line display scaling is the final unknown.
 
-**Latest (P394): affinity projected and exact.** `LovePropertyGroupData[GunId]` row ids are themselves `PropertyData`
+**P394 — affinity projected and exact.** `LovePropertyGroupData[GunId]` row ids are themselves `PropertyData`
 ids (`6551<gunId><tier>`); Groza's four tiers sum to **77 Pow / 306 MaxHp / 113 Armor** — precisely her panel's
 "Affinity" line, no scale applied. Note the tier count is **per doll** (4 rows), not the affinity level (9), so love 9
 and love 4 pay the same. **Dispatch is excluded by instruction** — not implemented here, so it must not contribute.
 Card → **784 / 2986 / 800**. Remaining: the covenant flat and the remolding pattern.
 
-**Latest (P393): the percentages are sourced and exact — 17 % / 17 % / 27 %.** The operator's in-game Boost panels
+**P393 — the percentages are sourced and exact — 17 % / 17 % / 27 %.** The operator's in-game Boost panels
 decompose to `Neural Helix 12 % + Covenant 5 %` on Attack and Defense, `Neural Helix 22 % + Covenant 5 %` on Health.
 The helix's own node rows already carry the extra +10 % MaxHp, and `PercentBaseline = 50` is the Covenant line — so a
 single new constant, `HelixGlobalPercent = 120`, reproduces all three totals exactly. Card → **694 / 2598 / 667**.
 The percentage half of the model is now exact; only the flats (affinity, remolding pattern, dispatch) remain.
 
-**Latest (P392): the stat map is multiplicative** — `ceil((base × curve + flats) × (1 + Σ%))`, per the operator. A
+**P392 — the stat map is multiplicative** — `ceil((base × curve + flats) × (1 + Σ%))`, per the operator. A
 contribution's percentage comes from **every** system, not only its own — which is why 131 of helix flat prints as
 252.08 and 430.9 of Basic Doll prints as 539. Solving the panel gives **99.1 % / 102.0 % / 104.2 %** for ATK/HP/DEF,
 one consistent ≈2.0× that the additive reading never produced. The missing ~90 % must come from affinity, covenant,
 pattern, weapon sub-stats and dispatch as **percentages**, not flats — which is why adding flats one at a time never
 converged. Card now ≈ **623 / 2352 / 599**.
 
-**Latest (P391): helix flats are projected.** Tree id is `SquadTalentGunData.SquadTalentTreeId` — Groza's is `1005`,
+**P391 — helix flats are projected.** Tree id is `SquadTalentGunData.SquadTalentTreeId` — Groza's is `1005`,
 **not** her GunId — and each stat node owns `PropertyData[8000000 + treeId × 100 + nodeIndex]`, six per tree. Her six
 nodes sum to **131 Pow / 349 MaxHp / 97 Armor / +10 % MaxHp** and now ride in `f22`, so the card should read
 **≈ 593 / 2045 / 570**. The panel's helix line for those same nodes is 252 / 1064 / 216 — ratios 1.92 / 3.05 / 2.23,
 i.e. the client scales **per stat**, and that scale is the next thing to identify.
 
-**Latest (P390): the level curve is wired.** `LevelFactor()` in `StageHandler.cs` reads `PropertyData[100000 + level]`
+**P390 — the level curve is wired.** `LevelFactor()` in `StageHandler.cs` reads `PropertyData[100000 + level]`
 and `BuildStatMap` scales attrs 1/2/4 with it — Groza's battle card should now read **≈ 462 / 1696 / 473** instead of
 276 / 964 / 269. Build 0 errors, server on 7001, client relaunched; **the card has not been re-read in game yet.** The
 ≈1.17 residual is deliberately not baked in — it would double-count the helix once that term is projected.
 
-**Latest (P389): the level curve was in our own tables.** `GunLevelExpData` (60 rows) carries a `PropertyId` =
+**P389 — the level curve was in our own tables.** `GunLevelExpData` (60 rows) carries a `PropertyId` =
 `100000 + level`, and that `PropertyData` row holds the multiplier **per-mille in `f2`/`f3`/`f5` only** — Pow, MaxHp
 and ShieldArmor — running **1000 at level 1 → 6950 at level 60**. `LevelPropertyData` never references the family, so
 searching by table name never found it. Our old curve (3.95× at level 60) is wrong by 3×; the table says **6.95×**,
@@ -334,7 +334,7 @@ on the same three attributes the old code scaled. Residual on "Basic Doll" is 1.
 1.17 is within 0.5 % of the helix's `1.12 × 1.05` — i.e. the panel line is probably post-percentage. Detail: audit
 P389; [`Combat-and-deployment.md`](Combat-and-deployment.md) §6.
 
-**Latest (P388): the stat model, from the operator's DPS simulator.** `C:\Personal Programs\Girls Frontline 2
+**P388 — the stat model, from the operator's DPS simulator.** `C:\Personal Programs\Girls Frontline 2
 Simulation` (read-only) implements the same game's stats and validates them in game: `finalStat = ceil((base + flat)
 × (1 + pct))` at **one** final-stat point, a **flat bucket per source** (weapon, dispatch, remolder, neural helix,
 affinity, attachments, cooking), and the percentage applied **per source** — including the universal helix
@@ -343,7 +343,7 @@ Doll" there is per-doll level-N data (Vector 748/1819/569 at 60); the simulator 
 so that remains our single unknown. **Target for Groza's `f22` 1/2/4: 1181 / 4131 / 1163** (we send 276 / 964 / 269).
 Detail: audit P388; [`Combat-and-deployment.md`](Combat-and-deployment.md) §6.
 
-**Latest (P387): retraction of P386, and the real stat model.** The operator's `View Details` panel decomposes each
+**P387 — retraction of P386, and the real stat model.** The operator's `View Details` panel decomposes each
 stat **additively** — Basic Doll + Weapon + Neural Helix + Affinity + Covenant + Remolding Pattern — and sums
 exactly (Attack 539 + 31 + 252.08 + 77 + 50.45 + 231 = 1180.53). That shows P386's table row (2726 / 745 / 8284) is
 **some other entity's block**, so P386 is **reverted**. What we now know for certain: "Basic Doll" is 539 / 553 /
@@ -360,7 +360,7 @@ multiplied by an invented `1 + 0.05 × (level − 1)` from a 2.7 client. P214 ha
 dolls still sit 1.6–1.9× above their own per-level row — a class/grade/gear term, untouched. Detail: audit P386;
 [`Combat-and-deployment.md`](Combat-and-deployment.md) §6.
 
-**Latest (P385): the card prints the attribute, it does not apply the percentage.** With `29:50 30:50 33:50`
+**P385 — the card prints the attribute, it does not apply the percentage.** With `29:50 30:50 33:50`
 provably in the payload, Groza's card still printed Attack 276 / HP 964 / Defence 269 — attrs `1/2/4` verbatim. So
 P383's game-code change is **inert on the card**, and the same `level × 5` arithmetic only worked for crit damage
 because it landed on attr 10, which the card does print. Combat Effectiveness moves with the doll record
@@ -368,7 +368,7 @@ because it landed on attr 10, which the card does print. Combat Effectiveness mo
 Attack/HP/Defence the final numbers must be written into `1/2/4`**, which makes the flat scale the whole remaining
 gap. Detail: audit P385; [`Combat-and-deployment.md`](Combat-and-deployment.md) §6.
 
-**Latest (P384): the stat formula, from the operator.** `ATK/HP/DEF = (Initial + Flat) × (1 + %)`, rounded up —
+**P384 — the stat formula, from the operator.** `ATK/HP/DEF = (Initial + Flat) × (1 + %)`, rounded up —
 which maps straight onto P383's ids: Initial `1/2/4`, Flat `225/226/227`, % `29/30/33`. So `f22` carries
 **components** and the panel computes; "the panel prints the map verbatim" was wrong and is corrected in the hub
 page. Two gaps fall out of the captured data: the flat scale steps from 5.5–7.1× `PropertyData` at level ≤20 to
@@ -376,7 +376,7 @@ page. Two gaps fall out of the captured data: the flat scale steps from 5.5–7.
 dolls carry 79–96 % against our 5 % baseline, so the baseline describes an unequipped doll only. Detail: audit
 P384; [`Combat-and-deployment.md`](Combat-and-deployment.md) §6.
 
-**Latest (P383): every `f22` attribute has a name.** `tools/ClientInspect` gained `--consts`, which prints a
+**P383 — every `f22` attribute has a name.** `tools/ClientInspect` gained `--consts`, which prints a
 type's literal fields, and the client's `ProtoObject.Property` enum (127 ids) came out of metadata in one
 command — so `29/30/33` are `PowPercent` / `MaxHpPercent` / `ShieldArmorPercent`, `87–91` is elemental mastery,
 and the "one family per doll" block (`201–224`) is the doll's **class** block, not elements. `29/30/33` are now
@@ -384,7 +384,7 @@ sent with their measured baseline of 50 (5.0 %), plus the key's rows. The open q
 **does the panel apply percentages, or print the flat stats alone?** Detail: audit P383;
 [`Combat-and-deployment.md`](Combat-and-deployment.md) §4.2.
 
-**Latest (P382): the key's stats now ride in `f22`.** Sending the key in `f30.f8` was necessary but not
+**P382 — the key's stats now ride in `f22`.** Sending the key in `f30.f8` was necessary but not
 sufficient — with it present the battle panel still printed **120.0 %** crit damage while the refitting room
 showed **125.0 %**, because the room computes its own numbers and the **battle prints `f22` verbatim**. A key's
 `Guns.KeyStates` word is three 16-bit rows of `attributeId << 8 | level` (`0x1D0A0A0A1E0A` = attr 30/10/29,
