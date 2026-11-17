@@ -2,39 +2,30 @@ using ElmoSimulator.Common.Networking;
 using ElmoSimulator.Common.Proto;
 using ElmoSimulator.Common.Table;
 using ElmoSimulator.GameServer.Services;
-using Serilog;
 
 namespace ElmoSimulator.GameServer.Handlers
 {
-    public sealed class ControlRoomHandler(IInventoryService inventoryService, ITableService tableService) : ControlRoomHandlerBase
+    public sealed class ControlRoomHandler : ControlRoomHandlerBase
     {
         /// <summary>
-        /// Answers the room record, then **re-sends the roster** — the order the client itself uses is the reason the
-        /// deployment preview was short a whole buff (P497).
+        /// Answers the room record — the only thing this handler does, after two failed experiments.
         /// </summary>
         /// <remarks>
         /// <para>
-        /// Login order, measured from the log: the client asks for `CS_Guns` (11100) first and only asks for
-        /// `CS_ControlRoomInfo` (22000) a second later. The deployment screen's card is built from roster data, so the
-        /// card is already computed — without the Dispatch Room term — before the level exists, and stays that way for
-        /// the rest of the session while the room dialog (which recomputes on open) shows the buff correctly. Pushing the
-        /// room record ahead of the roster did not help: the client discards an unsolicited one and uses its own reply.
+        /// **P497** re-sent the roster from here, on the theory that the deployment preview snapshots each doll while
+        /// building the roster and would pick the level up if the roster arrived second. **P499** went further and held
+        /// the roster back 2500 ms so the client's own `CS_ControlRoomInfo` reply landed first (it does — the log shows
+        /// `Received 22000` before `Sending 11101`). Neither moved the preview: 2068 / 4045 / 1114 on Qiongjiu and
+        /// 1158 / 2552 / 912 on Faye, unchanged.
         /// </para>
         /// <para>
-        /// So the level arrives second and the roster arrives again after it. If the card is rebuilt from the roster,
-        /// the second one carries the level and the preview matches the room.
+        /// So the preview is not a level-0 snapshot and not an ordering artifact. It computes the doll from roster data
+        /// and adds no Dispatch Room term at all; the room dialog (which reads this record on open) and the battle
+        /// record both include it. See P496/P497/P499 for every channel ruled out.
         /// </para>
         /// </remarks>
-        public override void HandleControlRoomInfo(CS_ControlRoomInfo request, Connection connection)
-        {
+        public override void HandleControlRoomInfo(CS_ControlRoomInfo request, Connection connection) =>
             connection.Send(BuildInfo());
-
-            if (connection.Account is null) return;
-
-            connection.SendAutoEncrypted(GunHandler.BuildRoster(connection, inventoryService, tableService));
-            Log.Information("ControlRoomInfo: uid {Uid} level {Level}, roster re-sent after the room record",
-                connection.Account.Uid, DispatchDefaults.Level);
-        }
 
         /// <summary>
         /// The room's state record — answered on request and pushed at login (P495).
