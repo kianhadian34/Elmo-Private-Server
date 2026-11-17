@@ -1,4 +1,4 @@
-# `tools/` — tracked tooling for NTRSimulator
+# `tools/` — tracked tooling for ElmoSimulator
 
 **Status:** structure established 2026-10-29 (Phase 264). **Six of seven tools are built and verified** —
 `capture` (P267), `gf2cap` (P271), `ntrtables` (P279), `ntrlog` (P280), `coverage` (P281), `replay` (P282).

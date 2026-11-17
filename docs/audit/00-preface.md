@@ -1,5 +1,11 @@
 # NTRSimulator — Global (GFL2 Exilium) Compatibility Audit
 
+> **Naming:** this archive was written under the project's original name. Every chapter from P002 to P489 says
+> **`NTRSimulator`**, **`daiyan-patcher`** and **`NTR_*`** environment variables; the project is now
+> **`ElmoSimulator`** (`ElmoSimulator.sln`, namespaces `ElmoSimulator.*`), the patcher is **Goon Patcher**
+> (`goon-patcher-0.2.0`, injecting **`goon.dll`**) and the env prefix is **`ELMO_*`**. Phase 490 performed the
+> rename; the historical text below is deliberately unchanged.
+
 **Audit type:** read-only, evidence-gathering only. No source files changed, no files deleted,
 no database operations performed, no credentials copied. This document is the only addition.
 

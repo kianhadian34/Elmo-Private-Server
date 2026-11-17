@@ -1,4 +1,4 @@
-' Ensure exactly ONE daiyan launcher is resident, started with no console window.
+' Ensure exactly ONE goon launcher is resident, started with no console window.
 '
 ' launcher.exe is console-subsystem, so Start-Process -WindowStyle Minimized still leaves a taskbar window;
 ' WshShell.Run window style 0 sets SW_HIDE and hides it for real.
@@ -12,7 +12,7 @@
 Set sh = CreateObject("WScript.Shell")
 Set svc = GetObject("winmgmts:\\.\root\cimv2")
 
-launcher = "C:\Personal Programs\NTRSimulator-main\daiyan-patcher-0.2.0\target\release\launcher.exe"
+launcher = "C:\Personal Programs\NTRSimulator-main\goon-patcher-0.2.0\target\release\launcher.exe"
 
 If CountLaunchers() > 0 Then
     WScript.Quit 0

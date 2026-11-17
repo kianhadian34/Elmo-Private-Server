@@ -314,8 +314,8 @@ def load_names() -> dict[int, str]:
     """id → message name, from the generated protobuf enum plus MsgId.cs. Metadata only."""
     names: dict[int, str] = {}
     patterns = [
-        os.path.join(REPO, "NTRSimulator.Common.Proto", "**", "GF2Deobfuscated.cs"),
-        os.path.join(REPO, "NTRSimulator.Common", "Protocol", "MsgId.cs"),
+        os.path.join(REPO, "ElmoSimulator.Common.Proto", "**", "GF2Deobfuscated.cs"),
+        os.path.join(REPO, "ElmoSimulator.Common", "Protocol", "MsgId.cs"),
     ]
     import glob
     for pattern in patterns:
@@ -482,7 +482,7 @@ def proto_schema() -> dict[str, dict[int, tuple[str, str, str]]]:
     kept only when its line sits directly inside the message that is currently open.
     """
     import glob
-    paths = [p for p in glob.glob(os.path.join(REPO, "NTRSimulator.Common.Proto", "protos", "*.proto"))
+    paths = [p for p in glob.glob(os.path.join(REPO, "ElmoSimulator.Common.Proto", "protos", "*.proto"))
              if os.path.isfile(p)]
     if not paths:
         return {}

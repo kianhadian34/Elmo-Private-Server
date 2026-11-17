@@ -5,7 +5,7 @@ using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
 using System.Reflection.PortableExecutable;
 
-namespace NTRSimulator.ClientInspect;
+namespace ElmoSimulator.ClientInspect;
 
 /// <summary>
 /// Finds which types in a Unity client assembly use a given member, text or constant.

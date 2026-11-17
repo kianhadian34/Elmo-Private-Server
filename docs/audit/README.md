@@ -1,5 +1,11 @@
 ﻿# Audit archive — index
 
+> **Naming:** this archive was written under the project's original name. Every chapter from P002 to P489 says
+> **`NTRSimulator`**, **`daiyan-patcher`** and **`NTR_*`** environment variables; the project is now
+> **`ElmoSimulator`** (`ElmoSimulator.sln`, namespaces `ElmoSimulator.*`), the patcher is **Goon Patcher**
+> (`goon-patcher-0.2.0`, injecting **`goon.dll`**) and the env prefix is **`ELMO_*`**. Phase 490 performed the
+> rename; the historical text below is deliberately unchanged.
+
 The single-file audit (`docs/global-compatibility-audit.md`, 20,708 lines) is now split by phase era.
 The split is **byte-faithful**: 15,855 non-blank lines, 0 missing, 0 extra, original order preserved —
 only chapter headings were normalised to `## Phase N — title`.

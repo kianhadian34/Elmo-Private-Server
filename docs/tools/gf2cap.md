@@ -74,7 +74,7 @@ These are settled and must not be re-derived. Sources are given so a disagreemen
 |---|---|---|
 | Main header | `[seq u16 LE @0][bodyLen u16 BE @2][enc u8 @4][body]` — `bodyLen` covers the body only, not the header | `docs/gf2_encryption_logic.md`, `MainMessage.cs` |
 | Length mask | when `enc > 0`, XOR bytes 2–3 with `[enc, 0]` before reading BE | same |
-| **`enc` value** | **`enc = bodyLen >> 8`** — `MainMessageHeader.ComputeEncryptionByte`, `NTRSimulator.Common/Protocol/MainMessage.cs:110`. The `bodyLen / 255` formula still printed in `docs/gf2_encryption_logic.md` is **wrong** and is refuted by that document's own examples (audit P10). The doc is being corrected in the same change as this page | P10, P205 |
+| **`enc` value** | **`enc = bodyLen >> 8`** — `MainMessageHeader.ComputeEncryptionByte`, `ElmoSimulator.Common/Protocol/MainMessage.cs:110`. The `bodyLen / 255` formula still printed in `docs/gf2_encryption_logic.md` is **wrong** and is refuted by that document's own examples (audit P10). The doc is being corrected in the same change as this page | P10, P205 |
 | Client quirk | when `enc == 0` the client reads only the low length byte, so any body ≥ 256 B **must** be sent with `enc > 0` | P205 |
 | Packet | `[msgId u16 LE][payloadLen u16 LE][payload]`, repeated, tiling the body exactly | P227 |
 | Payload | protobuf, no per-packet encryption. Bool-**map** wire patching (`ProtobufGameWireSerializer`) affects payload bytes only | `gf2_encryption_logic.md` |

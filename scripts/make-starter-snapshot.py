@@ -29,13 +29,13 @@ os.makedirs(TMP, exist_ok=True)
 
 PSQL = r"C:/Program Files/PostgreSQL/16/bin/psql.exe"
 
-cfg = open(os.path.join(REPO, "NTRSimulator", "appsettings.json"), encoding="utf-8-sig").read()
+cfg = open(os.path.join(REPO, "ElmoSimulator", "appsettings.json"), encoding="utf-8-sig").read()
 parts = dict(
     (p.split("=", 1)[0].strip(), p.split("=", 1)[1].strip())
     for p in re.search(r'"Postgres"\s*:\s*"([^"]+)"', cfg).group(1).split(";")
     if "=" in p
 )
-PW, USER, DB = parts.get("Password"), parts.get("Username", "postgres"), parts.get("Database", "ntrsimulator")
+PW, USER, DB = parts.get("Password"), parts.get("Username", "postgres"), parts.get("Database", "elmosimulator")
 HOST = parts.get("Host", "127.0.0.1")
 
 
@@ -109,7 +109,7 @@ verify_cols = ",\n       ".join(f'(SELECT count(*) FROM "{t}") AS {t.lower()}' f
 script = f"""-- Starter account snapshot — generated from the live database on {datetime.date.today()}.
 -- Restores uid 1 to exactly the state documented in docs/handoff-global-standalone.md.
 -- Regenerate:  python scripts/make-starter-snapshot.py
--- Run:         psql -U postgres -h 127.0.0.1 -d ntrsimulator -f scripts/starter-account.sql
+-- Run:         psql -U postgres -h 127.0.0.1 -d elmosimulator -f scripts/starter-account.sql
 --
 -- Every table carrying an AccountUid column is wiped and restored here, discovered from the column rather
 -- than a hardcoded list, and the stage history is captured inline (no side-car seed script): an account with

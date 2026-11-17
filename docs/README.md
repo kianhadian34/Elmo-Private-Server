@@ -131,12 +131,12 @@ table row, or an in-game observation with the screen it came from.
 
 | Script | What it does | Notes |
 |---|---|---|
-| `scripts\run-server-global-3.0.cmd` | starts the 3.0 server (clears `HTTPS_PROXY`/`HTTP_PROXY`/`ALL_PROXY`, sets `NTR_STC_VERSION=1199858`) | the **only** correct launcher for this client; the 2.7 script advertises wrong versions |
-| `scripts\launch-client.cmd` | ensures exactly one hidden daiyan launcher is running | wraps `launch-client-hidden.vbs` |
+| `scripts\run-server-global-3.0.cmd` | starts the 3.0 server (clears `HTTPS_PROXY`/`HTTP_PROXY`/`ALL_PROXY`, sets `ELMO_STC_VERSION=1199858`) | the **only** correct launcher for this client; the 2.7 script advertises wrong versions |
+| `scripts\launch-client.cmd` | ensures exactly one hidden goon launcher is running | wraps `launch-client-hidden.vbs` |
 | `scripts\launch-client-hidden.vbs` | starts `launcher.exe` with `WshShell.Run(..., 0, False)` so no console window appears; quits if one already runs | starting the launcher **also starts the game** |
-| `scripts\launcher-watchdog.vbs` | every 1 s: if the **standalone** client is running — matched by executable **path**, not image name (Steam's build is also `GF2_Exilium.exe`, P478) — and no `launcher.exe` exists, start the launcher so it injects | repair-only; does nothing when no game runs. Logs to `%LOCALAPPDATA%\NTRSimulator\launcher-watchdog.log`, including a line when it ignores a foreign client. `cscript scripts\launcher-watchdog.vbs /selftest` prints what the filter sees |
-| scheduled task `NTRSimulator Launcher` | runs the watchdog at logon (`wscript.exe //nologo`, auto-restart on failure) | the reason a killed launcher heals within ~1 s |
-| `scripts\verify-client-patch.cmd` | **run before playing**: launcher present, watchdog present, game carries `daiyan.dll`, binaries match `artifacts/client-baseline.txt` | `RESULT: OK` or the exact line that failed |
+| `scripts\launcher-watchdog.vbs` | every 1 s: if the **standalone** client is running — matched by executable **path**, not image name (Steam's build is also `GF2_Exilium.exe`, P478) — and no `launcher.exe` exists, start the launcher so it injects | repair-only; does nothing when no game runs. Logs to `%LOCALAPPDATA%\ElmoSimulator\launcher-watchdog.log`, including a line when it ignores a foreign client. `cscript scripts\launcher-watchdog.vbs /selftest` prints what the filter sees |
+| scheduled task `ElmoSimulator Launcher` | runs the watchdog at logon (`wscript.exe //nologo`, auto-restart on failure) | the reason a killed launcher heals within ~1 s |
+| `scripts\verify-client-patch.cmd` | **run before playing**: launcher present, watchdog present, game carries `goon.dll`, binaries match `artifacts/client-baseline.txt` | `RESULT: OK` or the exact line that failed |
 | `scripts\weapon-coverage.py` | **run after touching the weapon record**: proves all 194 weapon definitions resolve and that the id space is consistent across `GunWeaponData` / `BattleWeaponData` / `ItemData` | `RESULT: OK`, exit 0; writes `artifacts/weapon-coverage.csv` (P453) |
 | `scripts\reset-starter.cmd` | backup → starter account → 666-row stage baseline → verify counts | any new account-scoped table must be added to `starter-account.sql` |
 

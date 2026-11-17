@@ -1,4 +1,4 @@
-# Message names from NTRSimulator.Common.Proto/protos/GF2_deobfuscated.proto
+# Message names from ElmoSimulator.Common.Proto/protos/GF2_deobfuscated.proto
 # The .proto is gitignored (generated from the client); this index keeps coverage reproducible.
 # Regenerate with: python tools/coverage/coverage.py index
 SC_LobbyPlantDress

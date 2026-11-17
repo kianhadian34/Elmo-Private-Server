@@ -34,7 +34,7 @@ bld/
 [Ll]ogs/
 
 # Raphael.Tcp.Tools generated output (TcpOutDir)
-NTRSimulator.Common.Proto/tcp/
+ElmoSimulator.Common.Proto/tcp/
 
 
 # Visual Studio 2015/2017 cache/options directory
@@ -378,10 +378,10 @@ official_client_log
 ps_client_log
 instant_gacha_log
 
-# Protobuf source files (NTRSimulator.Common.Proto folder name also matches *.proto on Windows)
+# Protobuf source files (ElmoSimulator.Common.Proto folder name also matches *.proto on Windows)
 **/*.proto
-!NTRSimulator.Common.Proto/
-NTRSimulator.Common.Proto/**/*.proto
+!ElmoSimulator.Common.Proto/
+ElmoSimulator.Common.Proto/**/*.proto
 
 temp/
 
@@ -412,9 +412,9 @@ target/
 
 # Rust build output. The workspace's own .gitignore covers /target too;
 # these are a root-level safety net.
-daiyan-patcher-0.2.0/target/
-daiyan-patcher-0.2.0/**/*.rlib
-daiyan-patcher-0.2.0/**/*.rmeta
+goon-patcher-0.2.0/target/
+goon-patcher-0.2.0/**/*.rlib
+goon-patcher-0.2.0/**/*.rmeta
 
 # Local configuration overrides and secrets — never commit these.
 appsettings.Development.json

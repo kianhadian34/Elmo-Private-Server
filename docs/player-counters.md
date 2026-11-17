@@ -139,7 +139,7 @@ have to be pushed by us at login, not answered on demand.
 `counter.Params.value` (34 for Groza, 60 for Nemesis, 1 for Krolik) unreachable from our code. Added `int32 value = 2;`
 and confirmed the build regenerates `tcp/GF2Deobfuscated.cs` with `ValueFieldNumber = 2` / `public int Value`.
 
-**Shared emitter.** New `NTRSimulator.GameServer/Services/DollConditionCounters.cs`:
+**Shared emitter.** New `ElmoSimulator.GameServer/Services/DollConditionCounters.cs`:
 
 - `ConditionsByDoll(ITableService)` walks the client's own `DormFormationData`, takes each row's `unlockType`
   (field 14, singular `uint`) and its doll id (field 3, `ALGACOIICPI`), and keeps the pairs where the id decomposes to
@@ -151,7 +151,7 @@ and confirmed the build regenerates `tcp/GF2Deobfuscated.cs` with `ValueFieldNum
 **Call sites.** `PlayerCounterHandler` now delegates to the helper for its request path, and `LoginHandler.HandleLogin`
 pushes a `SC_PlayerCounterSync` containing the condition counters after `SC_MomentFetch`.
 
-**Build:** `dotnet build NTRSimulator.sln` → 0 errors. Server up, 2 listeners, 0 errors.
+**Build:** `dotnet build ElmoSimulator.sln` → 0 errors. Server up, 2 listeners, 0 errors.
 
 ### 5.5 — first push of synthetic condition counters (failed)
 

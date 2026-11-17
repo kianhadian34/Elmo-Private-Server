@@ -1,6 +1,6 @@
 # GF2 main-message encryption and length encoding
 
-This document describes how the GF2 client and NTRSimulator encode **main messages** on the game TCP socket, with emphasis on the **encryption byte** and **body-length** fields. Payload protobuf bytes are not encrypted by this mechanism — only the 2-byte length field in the 5-byte main header is XOR-masked when the encryption byte is non-zero.
+This document describes how the GF2 client and ElmoSimulator encode **main messages** on the game TCP socket, with emphasis on the **encryption byte** and **body-length** fields. Payload protobuf bytes are not encrypted by this mechanism — only the 2-byte length field in the 5-byte main header is XOR-masked when the encryption byte is non-zero.
 
 ## Wire format overview
 
@@ -32,14 +32,14 @@ TCP data is a stream of **main messages**. Each main message contains one or mor
 
 \* After XOR decode when `encryptionByte > 0`.
 
-## Server implementation (NTRSimulator)
+## Server implementation (ElmoSimulator)
 
 Relevant code:
 
-- `NTRSimulator.Common/Protocol/MainMessage.cs` — encode/decode main header
-- `NTRSimulator.Common/Protocol/BasePacket.cs` — inner packet header (always LE length)
-- `NTRSimulator.Common/Utils/Crypto.cs` — `XorCrypt`
-- `NTRSimulator.Common/Networking/Connection.cs` — `Send`, `Send(encryptionByte, ...)`, `SendEncrypted`
+- `ElmoSimulator.Common/Protocol/MainMessage.cs` — encode/decode main header
+- `ElmoSimulator.Common/Protocol/BasePacket.cs` — inner packet header (always LE length)
+- `ElmoSimulator.Common/Utils/Crypto.cs` — `XorCrypt`
+- `ElmoSimulator.Common/Networking/Connection.cs` — `Send`, `Send(encryptionByte, ...)`, `SendEncrypted`
 
 ### Writing a main message header
 
@@ -74,13 +74,13 @@ if (encryptionFlag > 0)
 ushort bodyLength = BinaryPrimitives.ReadUInt16BigEndian(lengthBytes);
 ```
 
-NTRSimulator’s **server-side reader** always uses full 16-bit BE (with optional XOR). The **game client** does not — see below.
+ElmoSimulator’s **server-side reader** always uses full 16-bit BE (with optional XOR). The **game client** does not — see below.
 
 ## Encryption byte formula — **corrected in P264**
 
 > **Correction, measured.** This section previously stated `encryptionByte = floor(bodyLength / 255)`. The rule the
 > code and the client actually use is **`encryptionByte = bodyLength >> 8`**
-> (`MainMessageHeader.ComputeEncryptionByte`, `NTRSimulator.Common/Protocol/MainMessage.cs:110`). The `/255` form
+> (`MainMessageHeader.ComputeEncryptionByte`, `ElmoSimulator.Common/Protocol/MainMessage.cs:110`). The `/255` form
 > is wrong: it was fitted to log lines whose lengths happen to agree under both formulas, and the two diverge as
 > soon as the high byte and `n / 255` disagree (2,553 → `>>8` = 9, `/255` = 10).
 >
@@ -189,7 +189,7 @@ This is **not** a limit on inner packet payload size. The same session parses ot
 
 ### Encryption byte > 0 (XOR length)
 
-When `encryptionByte > 0`, the client XOR-decodes bytes 2–3 with `[encryptionByte, 0]`, then reads uint16 **BE** — matching NTRSimulator’s server logic.
+When `encryptionByte > 0`, the client XOR-decodes bytes 2–3 with `[encryptionByte, 0]`, then reads uint16 **BE** — matching ElmoSimulator’s server logic.
 
 Example from logs — `MsgScStageRecord` (10321), body 264 bytes:
 
@@ -292,7 +292,7 @@ Sequence id: most responses reuse the client’s current sequence; `MsgScSync` a
 
 ## Related: protobuf bool-map patching
 
-Separate from encryption: `ProtobufGameWireSerializer` patches protobuf so bool **map** entries include explicit `false` varints. That affects payload **content** size, not main-header length encoding. See `NTRSimulator.Common/Utils/ProtobufGameWireSerializer.cs`.
+Separate from encryption: `ProtobufGameWireSerializer` patches protobuf so bool **map** entries include explicit `false` varints. That affects payload **content** size, not main-header length encoding. See `ElmoSimulator.Common/Utils/ProtobufGameWireSerializer.cs`.
 
 ## Checklist when adding large responses
 
@@ -303,10 +303,10 @@ Separate from encryption: `ProtobufGameWireSerializer` patches protobuf so bool 
 
 ## References in repo
 
-- `NTRSimulator.Common/Protocol/MainMessage.cs`
-- `NTRSimulator.Common/Protocol/BasePacket.cs`
-- `NTRSimulator.Common/Networking/Connection.cs`
-- `NTRSimulator.GameServer/Handlers/GunHandler.cs` — conditional `Send(1, scGuns)`
+- `ElmoSimulator.Common/Protocol/MainMessage.cs`
+- `ElmoSimulator.Common/Protocol/BasePacket.cs`
+- `ElmoSimulator.Common/Networking/Connection.cs`
+- `ElmoSimulator.GameServer/Handlers/GunHandler.cs` — conditional `Send(1, scGuns)`
 - Log comparisons: `client_log_without_extra_gun`, `client_log_with_extra_gun.log`, `server_log_without_extra_gun`, `server_log_with_extra_gun.log`
 
 ---

@@ -1,7 +1,7 @@
 -- Starter account snapshot — generated from the live database on 2026-10-31.
 -- Restores uid 1 to exactly the state documented in docs/handoff-global-standalone.md.
 -- Regenerate:  python scripts/make-starter-snapshot.py
--- Run:         psql -U postgres -h 127.0.0.1 -d ntrsimulator -f scripts/starter-account.sql
+-- Run:         psql -U postgres -h 127.0.0.1 -d elmosimulator -f scripts/starter-account.sql
 --
 -- Every table carrying an AccountUid column is wiped and restored here, discovered from the column rather
 -- than a hardcoded list, and the stage history is captured inline (no side-car seed script): an account with

@@ -40,7 +40,7 @@ except ImportError:  # pragma: no cover
     raise SystemExit(2)
 
 DEFAULT_TABLES = os.environ.get(
-    "NTR_TABLE_DIR",
+    "ELMO_TABLE_DIR",
     r"F:\Exilium Standalone Global\GF2Exilium\GF2 Game\GF2_Exilium_Data\LocalCache\Data\Table",
 )
 

@@ -1,6 +1,6 @@
 # Client migration and patch day — taking the server from one game patch to the next
 
-The playbook for moving `NTRSimulator` onto a newer client build, and for answering the question that comes
+The playbook for moving `ElmoSimulator` onto a newer client build, and for answering the question that comes
 first on every patch: **does new content need server work, or is it just data?**
 
 Written from the `2.7.4330` → `3.0.5400` migration (P241–P242, 2026‑10‑29) — the only one performed end to
@@ -112,10 +112,10 @@ Known values: CN `0x05D72000`, Haoplay 2.0 `0x04E81000`, standalone 2.7 `0x05740
 
 ---
 
-## 3. The patcher (daiyan) — the silent failure
+## 3. The patcher (goon) — the silent failure
 
-`daiyan` selects a hook profile **strictly by `SizeOfImage`** (`daiyan/src/rvas.rs:161`). A build it does not
-know matches nothing, **no hooks are installed**, and the launcher still prints `Injected daiyan.dll` —
+`goon` selects a hook profile **strictly by `SizeOfImage`** (`goon/src/rvas.rs:161`). A build it does not
+know matches nothing, **no hooks are installed**, and the launcher still prints `Injected goon.dll` —
 indistinguishable from success.
 
 **Symptom:** server logs `listeners: 2`, `errors: 0`, then **zero packets**; the client holds
@@ -146,14 +146,14 @@ How the 3.0 values were found, and why they are trustworthy:
   `SetRequestHeader` prologue;
 * both candidates are preceded by `CC` padding — function starts, not mid‑body coincidences.
 
-Then add the profile (`daiyan/src/rvas.rs`) with `policy: HostPolicy::GlobalMicaUs` for the standalone build,
-the new `image_size` constant (`daiyan/src/util.rs`), register it in `PROFILES`, and widen the exhaustive tests
+Then add the profile (`goon/src/rvas.rs`) with `policy: HostPolicy::GlobalMicaUs` for the standalone build,
+the new `image_size` constant (`goon/src/util.rs`), register it in `PROFILES`, and widen the exhaustive tests
 that iterate profiles.
 
 ```bash
 cargo test --workspace        # 41 + 20 assertions
 cargo build --release
-# deploy: copy target/release/daiyan.dll next to GF2_Exilium.exe (the launcher does not do this)
+# deploy: copy target/release/goon.dll next to GF2_Exilium.exe (the launcher does not do this)
 ```
 
 **Hooks are live when** the emulator receives the SDK handshake — `POST /configs/5`, `GET /zone/gatelist`,
@@ -170,14 +170,14 @@ the 3.0 profile; `scripts/run-server-global.cmd` is the 2.7 one, and pairing the
 produces a **force‑update box** rather than a login.
 
 ```
-NTR_CLIENT_VERSION=3.0.5400.0.0     NTR_GAME_CLIENT_VERSION=3.0.5400
-NTR_CODE_RES_VERSION=3.0.5400       NTR_STC_VERSION=1199858
-NTR_RES_VERSION=3.0.5400.15024.28917
-NTR_BINARY_VERSION=3.0.5400.3300
-NTR_MUST_UPDATE_CLIENT=14631.28279  NTR_MUST_UPDATE_BIN=3201  NTR_MUST_UPDATE_STC=1181802
+ELMO_CLIENT_VERSION=3.0.5400.0.0     ELMO_GAME_CLIENT_VERSION=3.0.5400
+ELMO_CODE_RES_VERSION=3.0.5400       ELMO_STC_VERSION=1199858
+ELMO_RES_VERSION=3.0.5400.15024.28917
+ELMO_BINARY_VERSION=3.0.5400.3300
+ELMO_MUST_UPDATE_CLIENT=14631.28279  ELMO_MUST_UPDATE_BIN=3201  ELMO_MUST_UPDATE_STC=1181802
 ```
 
-`NTR_STC_VERSION` is the one that decides **which table set the server loads** — a stale value is why a new
+`ELMO_STC_VERSION` is the one that decides **which table set the server loads** — a stale value is why a new
 weapon would "not work" (§0.1).
 
 ### Fetch them, never synthesise them
@@ -209,7 +209,7 @@ a CDN or missing‑pack fault. Emptied `MUST_UPDATE_*` values are also wrong on 
 numbers.
 
 `CodeResVersion` must match the directory the client has:
-`LocalCache/Data/ClientRes_Windows/3.0.5400/` ⇒ `NTR_CODE_RES_VERSION=3.0.5400`.
+`LocalCache/Data/ClientRes_Windows/3.0.5400/` ⇒ `ELMO_CODE_RES_VERSION=3.0.5400`.
 
 Known‑good milestones: client log `二进制版本号是3.0.5400.3300 是否审核中 False`; no
 `ShowForceUpdateMessageBox`; no `LuaPack DownLoadFailed!`; `CS_Login` (10001) arrives.
@@ -226,13 +226,13 @@ room" — were the same thing, because the rotation started at `2026-10-29 16:30
 
 ```python
 import time
-now = int(time.time())      # or the pinned NTR_SERVER_TIME
+now = int(time.time())      # or the pinned ELMO_SERVER_TIME
 # per row: start = f7, end = f8
 print(time.strftime("%Y-%m-%d %H:%M", time.localtime(start)), "->",
       time.strftime("%Y-%m-%d %H:%M", time.localtime(end)), "live:", start <= now <= end)
 ```
 
-Fix without touching the host clock: `set NTR_SERVER_TIME=1793349000` (2026‑10‑30 12:00) — with that pin,
+Fix without touching the host clock: `set ELMO_SERVER_TIME=1793349000` (2026‑10‑30 12:00) — with that pin,
 Welrod, Faelynn and their banners appeared with no other change (P242).
 
 Do **not** conclude "the tables are broken" before this comparison. Tried and inert on this migration:
@@ -248,7 +248,7 @@ server‑side `SC_GachaList` with a curated list (the client never asks — P145
 | `<install>/GF2 Game/GF2_Exilium_Data/LocalCache/Data/Table/<region>/*.bytes` | **the client** | the region copy is what renders (P147) |
 | `<install>/.../LocalCache/Data/Table/*.bytes` (root) | the server's download copies | edits here do **not** change the client |
 | `ClientRes_Windows/<version>/Codes/StaticTable.dll.bytes` | the client | compiled table blob |
-| `NTRSimulator/bin/Debug/net8.0/Resources/Tables/` | the server | **not in git**; back it up before staging |
+| `ElmoSimulator/bin/Debug/net8.0/Resources/Tables/` | the server | **not in git**; back it up before staging |
 
 **Schema drift check** — compare the set of *field numbers* per table, not row counts. Measured 2.7 → 3.0:
 schemas identical except `GunData` gained field 72 (unknown fields are ignored by the typed classes); row counts
@@ -280,7 +280,7 @@ region set over it, keeping server‑only extras; rebuild and read the table‑l
 Hardcoded ids and flags do not survive a patch:
 
 ```bash
-grep -rn "1077\|1078\|168001\|ServedBanners" --include=*.cs NTRSimulator.GameServer/
+grep -rn "1077\|1078\|168001\|ServedBanners" --include=*.cs ElmoSimulator.GameServer/
 ```
 
 Found and fixed in this migration:
@@ -327,11 +327,11 @@ Anything not observed by the user in game stays **unverified** in the write‑up
 
 | Layer | Rollback |
 |---|---|
-| Patcher | revert `daiyan/src/{rvas,util}.rs`, `cargo build --release`, redeploy `daiyan.dll` |
+| Patcher | revert `goon/src/{rvas,util}.rs`, `cargo build --release`, redeploy `goon.dll` |
 | Server code | `git revert <commit>` (migration changes are committed individually) |
 | Server tables | `Resources/Tables` backup (not in git — verify the backup exists **before** staging) |
 | Client tables | `.orig-backup` files written next to each patched table |
-| Clock | remove `NTR_SERVER_TIME` from the launch script |
+| Clock | remove `ELMO_SERVER_TIME` from the launch script |
 | Versions | switch back to `scripts/run-server-global.cmd` **only** with a matching client |
 
 ---

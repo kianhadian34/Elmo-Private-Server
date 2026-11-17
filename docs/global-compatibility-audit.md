@@ -1,4 +1,4 @@
-# NTRSimulator — Global (GFL2 Exilium) Compatibility Audit
+# ElmoSimulator — Global (GFL2 Exilium) Compatibility Audit
 
 **This document has been split.** The 20,708-line single file became six files under
 [`docs/audit/`](audit/README.md), indexed by phase era:

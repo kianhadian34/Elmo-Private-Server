@@ -10,8 +10,8 @@ This is the beginner-account copy of `docs/login-lobby-packet-order.md`, generat
 Sources:
 
 - `e:/documents/Decompiling/Extracted/GF2/frida_gf2/beginner_acc_official.js`
-- `NTRSimulator.PcapParser/bin/Debug/net8.0/Resources/Packets/beginner_acc.json`
-- `NTRSimulator.Common/Protocol/MsgId.cs`
+- `ElmoSimulator.PcapParser/bin/Debug/net8.0/Resources/Packets/beginner_acc.json`
+- `ElmoSimulator.Common/Protocol/MsgId.cs`
 
 ## Official Beginner Account Order
 

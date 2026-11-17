@@ -192,16 +192,16 @@ including Target Study, and why the tiles were missing.
 
 | File | Role |
 |---|---|
-| `NTRSimulator.GameServer/Services/TargetStudyPools.cs` | loads the drop table, `Roll(stage)` for an attachment, `RollItems(stage)` for ordinary items, weighted picks |
-| `NTRSimulator.GameServer/Data/target-study-pools.json` | generated table: `{ "<stage>": { "mods": [{stc, weight, set, slot}], "items": [{id, count, weight}] } }` — **32 stages** since P363, 1,176 attachment entries |
+| `ElmoSimulator.GameServer/Services/TargetStudyPools.cs` | loads the drop table, `Roll(stage)` for an attachment, `RollItems(stage)` for ordinary items, weighted picks |
+| `ElmoSimulator.GameServer/Data/target-study-pools.json` | generated table: `{ "<stage>": { "mods": [{stc, weight, set, slot}], "items": [{id, count, weight}] } }` — **32 stages** since P363, 1,176 attachment entries |
 | `scripts/make-target-study-pools.py` | **the generator** (P363): reads `StageData`/`DropPackageData`/`WeaponModData`, refuses unless it reproduces the committed AR & SG stages, writes all 32 (`--write`) |
-| `NTRSimulator.GameServer/Services/TargetStudyDropBuilder.cs` | the single builder for both a clear and a raid: `DropsPerClear = 16`, every roll kept as an instance with `relate`, one ordinary item, `drop_type 2` + `drop_type 7` |
-| `NTRSimulator.GameServer/Handlers/SimCombatHandler.cs` | `HandleSimCombatWeaponModAssignedDrop` — records the suit plan from `HDABMJHKFIE` and answers 20067; it grants nothing (P334/P339) |
-| `NTRSimulator.GameServer/Handlers/SimCombatWeekHandler.cs` | serves `Data/simcombat-week.bin` verbatim (1,005 B retail payload) |
-| `NTRSimulator.GameServer/Data/simcombat-week.bin` | retail's `SC_SimCombatWeekInfo` body, extracted from `tools/captures/steam3.0-target-study.pcap` |
-| `NTRSimulator.GameServer/Handlers/GuildHandler.cs` | supply list: one entry per **`GuildSupplyCData`** row (25 = 5 categories × 5 tiers, `801001…900005`) |
-| `NTRSimulator.GameServer/Handlers/PlanHandler.cs` | `default:` answers an empty `SC_Plan` (kills the spinner) |
-| `NTRSimulator.GameServer/Handlers/StageRecordUniverses.cs` | `41` → four ranges, `27101–27108`, `27201–27208`, `27301–27308`, `27401–27408` (P340) |
+| `ElmoSimulator.GameServer/Services/TargetStudyDropBuilder.cs` | the single builder for both a clear and a raid: `DropsPerClear = 16`, every roll kept as an instance with `relate`, one ordinary item, `drop_type 2` + `drop_type 7` |
+| `ElmoSimulator.GameServer/Handlers/SimCombatHandler.cs` | `HandleSimCombatWeaponModAssignedDrop` — records the suit plan from `HDABMJHKFIE` and answers 20067; it grants nothing (P334/P339) |
+| `ElmoSimulator.GameServer/Handlers/SimCombatWeekHandler.cs` | serves `Data/simcombat-week.bin` verbatim (1,005 B retail payload) |
+| `ElmoSimulator.GameServer/Data/simcombat-week.bin` | retail's `SC_SimCombatWeekInfo` body, extracted from `tools/captures/steam3.0-target-study.pcap` |
+| `ElmoSimulator.GameServer/Handlers/GuildHandler.cs` | supply list: one entry per **`GuildSupplyCData`** row (25 = 5 categories × 5 tiers, `801001…900005`) |
+| `ElmoSimulator.GameServer/Handlers/PlanHandler.cs` | `default:` answers an empty `SC_Plan` (kills the spinner) |
+| `ElmoSimulator.GameServer/Handlers/StageRecordUniverses.cs` | `41` → four ranges, `27101–27108`, `27201–27208`, `27301–27308`, `27401–27408` (P340) |
 | `tools/captures/steam3.0-target-study.pcap` | the capture every number above comes from |
 
 `SupplyData` (8 rows: 80001/80002, 80011/80012, 80021/80022, 80031/80032) is the **dorm/expedition** table — it was used
@@ -296,11 +296,11 @@ scripts\verify-client-patch.cmd          # expect RESULT: OK
 
 # the ladder is part of the starter snapshot since P341, so a reset keeps all 32 cleared.
 # this script is for re-unlocking in place, without regenerating the snapshot:
-psql -U postgres -d ntrsimulator -f scripts/unlock-target-study.sql
+psql -U postgres -d elmosimulator -f scripts/unlock-target-study.sql
 ```
 
 ```sql
--- after a clear (password: NTRSimulator/appsettings.json → ConnectionStrings:Postgres)
+-- after a clear (password: ElmoSimulator/appsettings.json → ConnectionStrings:Postgres)
 SELECT COUNT(*) FROM "WeaponMods";
 SELECT "WeaponModId" FROM "WeaponMods" ORDER BY "Id" DESC LIMIT 4;
 SELECT "ItemId", "Count" FROM "Items" WHERE "ItemId" IN (200, 300003, 300064);

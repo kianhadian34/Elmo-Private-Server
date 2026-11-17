@@ -28,16 +28,16 @@ from dataclasses import dataclass, field
 from typing import Any
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
-MSGID = os.path.join(REPO, "NTRSimulator.Common", "Protocol", "MsgId.cs")
-PROTO = os.path.join(REPO, "NTRSimulator.Common.Proto", "protos", "GF2_deobfuscated.proto")
+MSGID = os.path.join(REPO, "ElmoSimulator.Common", "Protocol", "MsgId.cs")
+PROTO = os.path.join(REPO, "ElmoSimulator.Common.Proto", "protos", "GF2_deobfuscated.proto")
 # The .proto is gitignored (generated from the client), so a committed name index is the fallback that
 # makes coverage reproducible on a fresh clone. Regenerate with `coverage index`.
 PROTO_INDEX = os.path.join(os.path.dirname(os.path.abspath(__file__)), "proto-messages.txt")
-# `NTRSimulator.Common.Proto/tcp/` is gitignored as well (generated), so the routing map needs the same
+# `ElmoSimulator.Common.Proto/tcp/` is gitignored as well (generated), so the routing map needs the same
 # treatment: a committed index of "<MsgId member> <HandleXxx method>" lines.
 ROUTING_INDEX = os.path.join(os.path.dirname(os.path.abspath(__file__)), "routing.txt")
-TCP = os.path.join(REPO, "NTRSimulator.Common.Proto", "tcp", "GF2DeobfuscatedTcp.cs")
-HANDLERS = os.path.join(REPO, "NTRSimulator.GameServer", "Handlers")
+TCP = os.path.join(REPO, "ElmoSimulator.Common.Proto", "tcp", "GF2DeobfuscatedTcp.cs")
+HANDLERS = os.path.join(REPO, "ElmoSimulator.GameServer", "Handlers")
 
 
 class Refused(Exception):
@@ -98,8 +98,8 @@ def parse_proto(path: str) -> list[str]:
 
 
 ATTR_RE = re.compile(
-    r"PacketHandlerAttribute\(\s*global::NTRSimulator\.Common\.Protocol\.MsgId\.(\w+)"
-    r"(?:\s*,\s*global::NTRSimulator\.Common\.Protocol\.MsgId\.(\w+))?\s*\)")
+    r"PacketHandlerAttribute\(\s*global::ElmoSimulator\.Common\.Protocol\.MsgId\.(\w+)"
+    r"(?:\s*,\s*global::ElmoSimulator\.Common\.Protocol\.MsgId\.(\w+))?\s*\)")
 METHOD_AFTER_RE = re.compile(
     r"PacketHandlerAttribute\([^\n]*\n\s*(?:\[[^\]\n]*\]\s*)*public\s+(?:virtual|override)\s+"
     r"[\w<>.,\s]+?\s+(\w+)\s*\(")
@@ -278,7 +278,7 @@ def cmd_index(args) -> int:
         overrides: dict[str, str] = {}
         entries = parse_tcp(TCP, overrides)
         with open(ROUTING_INDEX, "w", encoding="utf-8", newline="\n") as fh:
-            fh.write("# [PacketHandler] routing from NTRSimulator.Common.Proto/tcp/GF2DeobfuscatedTcp.cs\n")
+            fh.write("# [PacketHandler] routing from ElmoSimulator.Common.Proto/tcp/GF2DeobfuscatedTcp.cs\n")
             fh.write("# The tcp folder is gitignored (generated); this index keeps coverage reproducible.\n")
             fh.write("# Regenerate with: python tools/coverage/coverage.py index\n")
             for e in entries:
@@ -325,7 +325,7 @@ def cmd_index(args) -> int:
         print(f"{fields_index}: {rows} field declaration(s)")
 
     with open(PROTO_INDEX, "w", encoding="utf-8", newline="\n") as fh:
-        fh.write("# Message names from NTRSimulator.Common.Proto/protos/GF2_deobfuscated.proto\n")
+        fh.write("# Message names from ElmoSimulator.Common.Proto/protos/GF2_deobfuscated.proto\n")
         fh.write("# The .proto is gitignored (generated from the client); this index keeps coverage reproducible.\n")
         fh.write("# Regenerate with: python tools/coverage/coverage.py index\n")
         for n in names:
@@ -408,8 +408,8 @@ def verify(verbose: bool = True) -> int:
           proto_for_member("MsgCsLogin") == "CS_Login" and proto_for_member("MsgScSync") == "SC_Sync"
           and proto_for_member("MsgNone") is None)
 
-    sample = ('x\n[global::NTRSimulator.Common.Packets.PacketHandlerAttribute('
-              'global::NTRSimulator.Common.Protocol.MsgId.MsgCsLogin)]\n'
+    sample = ('x\n[global::ElmoSimulator.Common.Packets.PacketHandlerAttribute('
+              'global::ElmoSimulator.Common.Protocol.MsgId.MsgCsLogin)]\n'
               'public virtual void HandleLogin(CS_Login req) { }\n')
     meths = METHOD_AFTER_RE.findall(sample)
     check("attribute pairs with its method", meths == ["HandleLogin"], str(meths))
@@ -421,8 +421,8 @@ def verify(verbose: bool = True) -> int:
         os.makedirs(hdir, exist_ok=True)
         with open(os.path.join(hdir, "DemoHandler.cs"), "w", encoding="utf-8", newline="\n") as fh:
             fh.write("public sealed class DemoHandler { public override void HandleLogin(CS_Login r) { } }")
-        attr = ("[global::NTRSimulator.Common.Packets.PacketHandlerAttribute("
-                "global::NTRSimulator.Common.Protocol.MsgId.{0})]\n")
+        attr = ("[global::ElmoSimulator.Common.Packets.PacketHandlerAttribute("
+                "global::ElmoSimulator.Common.Protocol.MsgId.{0})]\n")
         with open(tcp_tmp, "w", encoding="utf-8", newline="\n") as fh:
             fh.write(attr.format("MsgCsLogin") + "public virtual void HandleLogin(CS_Login r) { }\n")
             fh.write(attr.format("MsgCsLogout") + "public virtual void HandleLogout(CS_Logout r) { }\n")

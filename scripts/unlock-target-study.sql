@@ -15,7 +15,7 @@
 -- Re-run after `scripts\reset-starter.cmd` — that script restores the starter snapshot and drops these rows.
 --
 --   export PATH="/c/Program Files/PostgreSQL/16/bin:$PATH"
---   psql -U postgres -d ntrsimulator -f scripts/unlock-target-study.sql
+--   psql -U postgres -d elmosimulator -f scripts/unlock-target-study.sql
 
 \set uid 1
 

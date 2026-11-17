@@ -18,7 +18,7 @@ namespace ClientIL
     /// <para>
     /// Invoked from the injected native shim (`tools/IlProbe`) via `mono_runtime_invoke`. Writes
     /// `il.txt` (`Type::Method HEX`), plus `dumper.log` with counts so a failed run is diagnosable.
-    /// Output directory comes from `NTR_IL_DUMP`, falling back to the path below.
+    /// Output directory comes from `ELMO_IL_DUMP`, falling back to the path below.
     /// </para>
     /// </remarks>
     public static class Dumper
@@ -27,7 +27,7 @@ namespace ClientIL
 
         public static void Run()
         {
-            string directory = Environment.GetEnvironmentVariable("NTR_IL_DUMP");
+            string directory = Environment.GetEnvironmentVariable("ELMO_IL_DUMP");
 
             if (string.IsNullOrEmpty(directory)) directory = DefaultOutput;
 

@@ -15,9 +15,9 @@ set "HTTPS_PROXY="
 set "HTTP_PROXY="
 set "ALL_PROXY="
 
-cd /d "%~dp0..\daiyan-patcher-0.2.0\target\release"
+cd /d "%~dp0..\goon-patcher-0.2.0\target\release"
 if not exist launcher.exe (
-    echo launcher.exe not found - build daiyan-patcher first.
+    echo launcher.exe not found - build goon-patcher first.
     exit /b 1
 )
 launcher.exe %*

@@ -6,7 +6,7 @@ the phase-by-phase history is [`audit/`](audit/README.md). This page is what a n
 | | |
 |---|---|
 | **State as of** | Phase 489 — **the Remoulding Pattern is complete and verified end to end; the core matcher now resolves 65/67 dolls (Nemesis and Makiatto fixed, two unowned dolls logged as unmatched)** |
-| **Running build** | P489 — `f12` all rings · dispatch gated to **Vanguard** · key stats for all four rings · camp `f55` pattern · `f30.f6` plugin instances · **`f11` plugin boost skills** · **Imagoform entries from `CoreData`, gated on the class-node factor** · **per-doll core id, 65/67 resolved with aliases** · **pattern flats from the core row × 7**. `dotnet build NTRSimulator.sln` → **0 errors**, 78 warnings |
+| **Running build** | P489 — `f12` all rings · dispatch gated to **Vanguard** · key stats for all four rings · camp `f55` pattern · `f30.f6` plugin instances · **`f11` plugin boost skills** · **Imagoform entries from `CoreData`, gated on the class-node factor** · **per-doll core id, 65/67 resolved with aliases** · **pattern flats from the core row × 7**. `dotnet build ElmoSimulator.sln` → **0 errors**, 78 warnings |
 | **Server** | up — `GameServer listening on port 7001`, Kestrel `443`/`80`, **0** errors; started with `scripts\run-server-global-3.0.cmd` |
 | **Client** | Darkwinter standalone, started with `scripts\launch-client.cmd`; SDK handshake answers 200 (`/configs/5`, `/zone/*`) |
 | **Bottom line** | **The Remoulding Pattern is closed end to end (P479–P489).** A flower now contributes its instance (`f30.f6`), its `4003xxxx` skill (`f11`, duplicates apply once) and its class nodes; the six Imagoform entries come from `CoreData` and unlock only when the **Imago Factor** covers `MasterEntryData.f4`; the pattern block carries the doll's own **core id** (`f55.f3`) and its flats are the core row × 7 (`f22`). Qiongjiu at six flowers: `U5 V12 S0 N17` → `6/6`, card **2275 / 4045 / 1114**. The core matcher resolves **65/67** dolls with `CoreAliases` for romanisation drift (P489), and every correction is logged. Earlier work still holds: P477 (dispatch buff Vanguard-only, key stats in `f22`) and P476 (`f12` ring order). |
@@ -118,18 +118,18 @@ her on the wrong doll for two phases.
 
 | file | what it owns |
 |---|---|
-| `NTRSimulator.GameServer/Handlers/StageHandler.cs` | `BuildStatMap` (the formula) · `ExpansionFlats` · `LevelFactor` · `HelixBonuses` · `KeyPercentBonuses` · `LoveFlats` · `BuildRecordTail` (`f30`, `f23`, `f51`) · `ParseBirthPoints` · `SendStageInto` |
-| `NTRSimulator.GameServer/Services/GunBaseStats.cs` | the old pattern flats (`231/616/231`, `MaxPatternIndex = 60`) — now only a **fallback** for a doll with no core (P486); the growth constants were removed in P423 |
-| `NTRSimulator.GameServer/Services/TalentKeyClaims.cs` | key ownership (`ResolveHolder`, `StateAcross`, `StateOn`) · **`FixedKeySkillBytes`** (`f12`) · **`ReplacementSkill`** + **`ReplacementModules`** (`ReplaceSkillData`) · **`GradeModules`** (`GunGradeData`) |
-| `NTRSimulator.GameServer/Services/WeaponBattleSkills.cs` | `f9` (`WeaponBreakData[weapon, break].skill`), `f16` (`IADBOPNDJMN`), `f13` (`IHDKEPFCNJB`, own weapon only — gated on `GunData.f24`) |
-| `NTRSimulator.GameServer/Handlers/GunHandler.cs` | `HandleGunClassUpdate` = **Neural Expansion** (cap + `GunClass`); charges `GunClassData.ItemCost` |
-| `NTRSimulator.GameServer/Handlers/PublicTalentHandler.cs` | key install/move/level-up, holder routing |
-| `NTRSimulator.GameServer/Handlers/DispatchHandler.cs` | answers `CS_GetDispatchInfo` with an **empty list** |
+| `ElmoSimulator.GameServer/Handlers/StageHandler.cs` | `BuildStatMap` (the formula) · `ExpansionFlats` · `LevelFactor` · `HelixBonuses` · `KeyPercentBonuses` · `LoveFlats` · `BuildRecordTail` (`f30`, `f23`, `f51`) · `ParseBirthPoints` · `SendStageInto` |
+| `ElmoSimulator.GameServer/Services/GunBaseStats.cs` | the old pattern flats (`231/616/231`, `MaxPatternIndex = 60`) — now only a **fallback** for a doll with no core (P486); the growth constants were removed in P423 |
+| `ElmoSimulator.GameServer/Services/TalentKeyClaims.cs` | key ownership (`ResolveHolder`, `StateAcross`, `StateOn`) · **`FixedKeySkillBytes`** (`f12`) · **`ReplacementSkill`** + **`ReplacementModules`** (`ReplaceSkillData`) · **`GradeModules`** (`GunGradeData`) |
+| `ElmoSimulator.GameServer/Services/WeaponBattleSkills.cs` | `f9` (`WeaponBreakData[weapon, break].skill`), `f16` (`IADBOPNDJMN`), `f13` (`IHDKEPFCNJB`, own weapon only — gated on `GunData.f24`) |
+| `ElmoSimulator.GameServer/Handlers/GunHandler.cs` | `HandleGunClassUpdate` = **Neural Expansion** (cap + `GunClass`); charges `GunClassData.ItemCost` |
+| `ElmoSimulator.GameServer/Handlers/PublicTalentHandler.cs` | key install/move/level-up, holder routing |
+| `ElmoSimulator.GameServer/Handlers/DispatchHandler.cs` | answers `CS_GetDispatchInfo` with an **empty list** |
 
-Database (`ntrsimulator`): `Guns` (`GunId, Level, GunClass, Grade, WeaponId, LoveLevel, RemouldId, KeyStates, …`) ·
+Database (`elmosimulator`): `Guns` (`GunId, Level, GunClass, Grade, WeaponId, LoveLevel, RemouldId, KeyStates, …`) ·
 `Weapons` (the worn state lives in `EquippedModIds`) · `WeaponMods` (the attachment bag; projected into `f30.f9` and
 priced into `f22`) · `PublicTalentKeys` (key evolution) · `Items` · `Accounts`.
-Credentials are in `NTRSimulator/appsettings.json`.
+Credentials are in `ElmoSimulator/appsettings.json`.
 
 ---
 
@@ -223,9 +223,9 @@ matter. `f52`/`f59`/`f60` are ring bookkeeping, same low value.
 
 ```bash
 # build + restart (server must be stopped first or the copy fails with MSB3027, which looks like a compile error)
-powershell -NoProfile -Command "Get-Process NTRSimulator -EA SilentlyContinue | Stop-Process -Force"
+powershell -NoProfile -Command "Get-Process ElmoSimulator -EA SilentlyContinue | Stop-Process -Force"
 mkdir -p <scratch>/<phase>
-cd "C:/Personal Programs/NTRSimulator-main" && dotnet build NTRSimulator.sln -v q --nologo
+cd "C:/Personal Programs/NTRSimulator-main" && dotnet build ElmoSimulator.sln -v q --nologo
 ./scripts/run-server-global-3.0.cmd > <scratch>/<phase>/server.log 2>&1 &
 ./scripts/launch-client.cmd                     # agent launches the client; never ask the operator to
 ```

@@ -4,7 +4,7 @@ REM
 REM Run this BEFORE playing. Three independent things are checked, because an unpatched client silently reaches the
 REM retail update servers and can replace the binaries we depend on:
 REM   1. a launcher.exe is running (it is a resident watcher; zero of them means the next game start is unpatched)
-REM   2. the game, if running, actually has daiyan.dll loaded
+REM   2. the game, if running, actually has goon.dll loaded
 REM   3. GameAssembly.dll / GF2_Exilium.exe / table versions still hash to the recorded baseline
 REM      (the baseline file is pipe-separated data only: hash^|bytes^|relative path)
 
@@ -27,7 +27,7 @@ if errorlevel 1 (
 echo == watchdog ==
 powershell -NoProfile -Command "$w = Get-CimInstance Win32_Process -Filter \"Name='wscript.exe'\" | Where-Object { $_.CommandLine -like '*launcher-watchdog*' }; if ($w) { exit 0 } else { exit 1 }" 2>nul
 if errorlevel 1 (
-    echo   NOT RUNNING  - start it: schtasks /Run /TN "NTRSimulator Launcher"
+    echo   NOT RUNNING  - start it: schtasks /Run /TN "ElmoSimulator Launcher"
     set FAIL=1
 ) else (
     echo   running
@@ -38,12 +38,12 @@ tasklist /FI "IMAGENAME eq GF2_Exilium.exe" 2>nul | "%FIND%" /I "GF2_Exilium.exe
 if errorlevel 1 (
     echo   not running
 ) else (
-    tasklist /FI "IMAGENAME eq GF2_Exilium.exe" /M 2>nul | "%FIND%" /I "daiyan.dll" >nul
+    tasklist /FI "IMAGENAME eq GF2_Exilium.exe" /M 2>nul | "%FIND%" /I "goon.dll" >nul
     if errorlevel 1 (
-        echo   RUNNING WITHOUT daiyan.dll  - close it and relaunch through the launcher
+        echo   RUNNING WITHOUT goon.dll  - close it and relaunch through the launcher
         set FAIL=1
     ) else (
-        echo   running with daiyan.dll
+        echo   running with goon.dll
     )
 )
 

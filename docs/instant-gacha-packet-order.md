@@ -10,8 +10,8 @@ This note tracks the official instant-gacha capture. Login/startup batches are i
 Sources:
 
 - `instant_gacha_log`
-- `NTRSimulator.PcapParser/bin/Debug/net8.0/Resources/Packets/instant_gacha.json`
-- `NTRSimulator.Common/Protocol/MsgId.cs`
+- `ElmoSimulator.PcapParser/bin/Debug/net8.0/Resources/Packets/instant_gacha.json`
+- `ElmoSimulator.Common/Protocol/MsgId.cs`
 
 ## Gacha-Relevant Order
 

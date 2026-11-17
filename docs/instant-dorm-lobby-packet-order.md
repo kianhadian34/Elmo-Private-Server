@@ -10,10 +10,10 @@ This note tracks the official 3D dorm / dorm lobby capture. The capture path was
 Sources:
 
 - `client_log_instant_dorm_lobby.log`
-- `NTRSimulator.PcapParser/bin/Debug/net8.0/Resources/Packets/instant_dorm_lobby.json`
-- `NTRSimulator.PcapParser/bin/Debug/net8.0/Resources/Packets/instant_lobby_char_special_event.json` (lobby char skin special AVG duo event; see below)
-- `NTRSimulator.PcapParser/bin/Debug/net8.0/Resources/full_features.json` (cross-reference for `MsgCsLobbyWatchAvgDuo` story-id bodies)
-- `NTRSimulator.Common/Protocol/MsgId.cs`
+- `ElmoSimulator.PcapParser/bin/Debug/net8.0/Resources/Packets/instant_dorm_lobby.json`
+- `ElmoSimulator.PcapParser/bin/Debug/net8.0/Resources/Packets/instant_lobby_char_special_event.json` (lobby char skin special AVG duo event; see below)
+- `ElmoSimulator.PcapParser/bin/Debug/net8.0/Resources/full_features.json` (cross-reference for `MsgCsLobbyWatchAvgDuo` story-id bodies)
+- `ElmoSimulator.Common/Protocol/MsgId.cs`
 
 ## High-Level Shape
 
@@ -365,7 +365,7 @@ The capture does not include interactions inside the dorm after landing. It only
 
 Separate capture for: login, reach lobby, immediately trigger a **character skin special cutscene** (AVG duo) tied to a pulled lobby costume.
 
-Source: `NTRSimulator.PcapParser/bin/Debug/net8.0/Resources/Packets/instant_lobby_char_special_event.json`
+Source: `ElmoSimulator.PcapParser/bin/Debug/net8.0/Resources/Packets/instant_lobby_char_special_event.json`
 
 Cross-reference: `full_features.json` seq 311–316 shows the same interact type with populated `MsgCsLobbyWatchAvgDuo` story-id lists.
 

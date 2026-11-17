@@ -60,7 +60,7 @@ Ids computed from `MsgId.cs` (never quote one without recomputing: the enum auto
 members that name no `message` in `GF2_deobfuscated.proto`, so "implement a handler" is not the fix for any of them —
 there is nothing to parse. Do not add handlers for those ids.
 
-Payloads (`NTRSimulator.Common.Proto/protos/GF2_deobfuscated.proto`):
+Payloads (`ElmoSimulator.Common.Proto/protos/GF2_deobfuscated.proto`):
 
 ```proto
 message CS_DormInfo {}                       // empty request
@@ -79,7 +79,7 @@ message CS_EnterDorm   { uint32 gun_id = 1; }
 
 ## 3. What each handler does
 
-`NTRSimulator.GameServer/Handlers/DormHandler.cs` — one class, four overrides.
+`ElmoSimulator.GameServer/Handlers/DormHandler.cs` — one class, four overrides.
 
 | line | handler | behaviour | what it does not do |
 |---:|---|---|---|
@@ -97,7 +97,7 @@ same account carries casual outfits (`1008 → 1100804`, `1025 → 1102501`, `10
 
 ## 4. The dorm tables
 
-All under `NTRSimulator/bin/Debug/net8.0/Resources/Tables/` (root set, not per locale).
+All under `ElmoSimulator/bin/Debug/net8.0/Resources/Tables/` (root set, not per locale).
 
 | table | rows | what it carries | used by |
 |---|---:|---|---|
@@ -132,7 +132,7 @@ requirement is **not** a level comparison; it is the hint printed for an id miss
 
 ### What the server sends today
 
-`NTRSimulator.GameServer/Services/DollUnlockSections.cs:43` adds, for every owned doll:
+`ElmoSimulator.GameServer/Services/DollUnlockSections.cs:43` adds, for every owned doll:
 
 1. her **dorm id** (`GunData.POBHEFFJGOP[0]`), `DollUnlockSections.cs:70`;
 2. every **pose condition id** — `DollConditionCounters.ConditionsByDoll` (`DollConditionCounters.cs:71`) walks

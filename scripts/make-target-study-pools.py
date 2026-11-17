@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate `NTRSimulator.GameServer/Data/target-study-pools.json` from the client's own tables.
+"""Generate `ElmoSimulator.GameServer/Data/target-study-pools.json` from the client's own tables.
 
 The Target Study ladder is four categories x eight missions (271xx AR&SG, 272xx SMG&MG,
 273xx RF&BLD, 274xx HG). Each stage's `StageData.f18` names drop packages; a package row in
@@ -34,7 +34,7 @@ sys.path.insert(0, str(REPO / "tools" / "ntrtables"))
 import ntrtables as T  # noqa: E402
 
 DEFAULT_TABLE = Path(r"F:/Exilium Standalone Global/GF2Exilium/GF2 Game/GF2_Exilium_Data/LocalCache/Data/Table")
-OUT = REPO / "NTRSimulator.GameServer" / "Data" / "target-study-pools.json"
+OUT = REPO / "ElmoSimulator.GameServer" / "Data" / "target-study-pools.json"
 
 CATEGORIES = {271: "AR&SG", 272: "SMG&MG", 273: "RF&BLD", 274: "HG"}
 STAGES_PER_CATEGORY = 8

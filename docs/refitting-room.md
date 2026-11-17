@@ -167,8 +167,8 @@ Target Study drops in all four categories, **every dorm pose (P373)**, and the *
 Quick Equip plus the Imagoform panel (P376, P488)**.
 
 **Inventory claims on this page** (which ids have a handler) are **verified from the source**, not by clicking: they come from
-`grep -r "override void Handle<Name>" NTRSimulator.GameServer/Handlers`, and the ids from
-`NTRSimulator.Common.Proto/tcp/GF2Deobfuscated.cs`. A `MISSING` row is a prediction that the click hangs — cheap to confirm
+`grep -r "override void Handle<Name>" ElmoSimulator.GameServer/Handlers`, and the ids from
+`ElmoSimulator.Common.Proto/tcp/GF2Deobfuscated.cs`. A `MISSING` row is a prediction that the click hangs — cheap to confirm
 by attempting it once per panel. Re-checked against `HEAD` at P489: `11191` had been listed as missing while §1.3 already
 had it verified (now corrected), and every other `MISSING` row in §1 still has no `Handle…` override.
 

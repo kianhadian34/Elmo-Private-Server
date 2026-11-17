@@ -1,7 +1,7 @@
-# NTRSimulator — GF2 Exilium Global private server
+# ElmoSimulator — GF2 Exilium Global private server
 
 A server emulator for *Girls' Frontline 2: Exilium*, targeting the **Global** client
-build `2.0.3936.0.14631`, together with `daiyan-patcher` — a Rust DLL that identifies
+build `2.0.3936.0.14631`, together with `goon-patcher` — a Rust DLL that identifies
 the loaded client build, verifies every hook site's bytes, and then redirects the
 client's SDK traffic to a server running on localhost.
 
@@ -36,23 +36,23 @@ Relationship to that commit, exactly:
 | Included here, byte-identical | 252 |
 | Included here, modified | 2 — `.gitignore` (ignore rules appended), `README.md` (this file) |
 | Deliberately excluded | 3 — `.idea/` (IDE state; upstream tracked it, this baseline does not) |
-| New work in this repository | 16 — the `daiyan-patcher-0.2.0/` workspace (15) and `docs/global-compatibility-audit.md` |
+| New work in this repository | 16 — the `goon-patcher-0.2.0/` workspace (15) and `docs/global-compatibility-audit.md` |
 
 ## Layout
 
 | Path | Purpose |
 |---|---|
-| `NTRSimulator/` | Host bootstrap, shared startup, `appsettings.json` |
-| `NTRSimulator.GameServer/` | Game protocol handlers |
-| `NTRSimulator.SDKServer/` | Kestrel HTTPS SDK endpoints (default `:443`) |
-| `NTRSimulator.Database/` | EF Core model and migrations |
-| `NTRSimulator.Common/` | Protocol definitions, `MsgId` table, session manager |
-| `NTRSimulator.Command/` | In-game command dispatcher |
-| `NTRSimulator.Common.Table/`, `NTRSimulator.Common.Proto/` | Generated table / Proto support |
-| `NTRSimulator.PcapParser/` | Packet capture inspection |
+| `ElmoSimulator/` | Host bootstrap, shared startup, `appsettings.json` |
+| `ElmoSimulator.GameServer/` | Game protocol handlers |
+| `ElmoSimulator.SDKServer/` | Kestrel HTTPS SDK endpoints (default `:443`) |
+| `ElmoSimulator.Database/` | EF Core model and migrations |
+| `ElmoSimulator.Common/` | Protocol definitions, `MsgId` table, session manager |
+| `ElmoSimulator.Command/` | In-game command dispatcher |
+| `ElmoSimulator.Common.Table/`, `ElmoSimulator.Common.Proto/` | Generated table / Proto support |
+| `ElmoSimulator.PcapParser/` | Packet capture inspection |
 | `docs/` | Protocol notes, [`docs/tools/`](docs/tools/README.md) (one page per tool) and the phase-by-phase record under [`docs/audit/`](docs/audit/README.md) |
 | `tools/` | Tracked tooling — one sub-folder per tool, plus [`tools/captures/`](tools/captures/README.md) (the committed capture fixtures and golden payloads) |
-| `daiyan-patcher-0.2.0/` | Rust DLL: build-gated hook patcher |
+| `goon-patcher-0.2.0/` | Rust DLL: build-gated hook patcher |
 
 ## Requirements
 
@@ -68,7 +68,7 @@ build:
 
 - **The `.proto` sources come from a package, not from git.** `GoogIe.Protobuf 0.1.8` ships
   `content/protos/GF2_deobfuscated.proto` and `content/table_protos/GF2_table_deobfuscated.proto`, and its
-  build target copies them into `NTRSimulator.Common.Proto/` during the build. They are absent from the
+  build target copies them into `ElmoSimulator.Common.Proto/` during the build. They are absent from the
   tree because `.gitignore` excludes `**/*.proto` — by design, not a defect.
 - **The NuGet feed is readable without credentials.** `https://git.ely.my.id/api/packages/RaphaeI/nuget/index.json`
   served `GoogIe.Protobuf 0.1.8` anonymously when tested here; `NuGet.Config` is sufficient as written.
@@ -76,15 +76,15 @@ build:
   the `Protobuf` glob is evaluated before it, so the first `dotnet build` fails with
   `CS0234: The type or namespace name 'Proto' does not exist`. The second build succeeds.
 
-Observed on this machine (SDK 8.0.426, Windows 11, PostgreSQL 16.15): `dotnet build NTRSimulator.sln` exited
-0 with 0 errors and 78 warnings and produced all nine assemblies; a first run created the `ntrsimulator`
+Observed on this machine (SDK 8.0.426, Windows 11, PostgreSQL 16.15): `dotnet build ElmoSimulator.sln` exited
+0 with 0 errors and 78 warnings and produced all nine assemblies; a first run created the `elmosimulator`
 database and applied 17 migrations. That is a record of one environment, not a guarantee for every clean
 clone — `PcapDotNet 0.10.1` is .NET Framework only (`NU1701`), and `DotNetZip 1.16.0` carries a known
 advisory (`NU1903`).
 
 The patcher workspace is self-contained by comparison. With the toolchain listed above it
-compiles successfully; the most recent build (`cargo build -p daiyan --release`) produced
-`daiyan-patcher-0.2.0/target/release/daiyan.dll`.
+compiles successfully; the most recent build (`cargo build -p goon --release`) produced
+`goon-patcher-0.2.0/target/release/goon.dll`.
 
 ## Security notice
 
@@ -113,8 +113,8 @@ instead of silently accepting any certificate.
 
 Other points to be aware of:
 
-- **The database password is a placeholder.** `NTRSimulator/appsettings.json` and
-  `NTRSimulator.SDKServer/appsettings.json` both contain
+- **The database password is a placeholder.** `ElmoSimulator/appsettings.json` and
+  `ElmoSimulator.SDKServer/appsettings.json` both contain
   `Username=postgres;Password=password`. It is kept unchanged in this baseline so the
   tree stays comparable to upstream, and it is **unsafe outside local development**.
   Replace it before the server is exposed to anything other than localhost.
@@ -143,8 +143,8 @@ they contain a retail account's uid, doll records and inventory. See
 
 | Claim | Status |
 |---|---|
-| Server builds | **Verified** — `dotnet build NTRSimulator.sln` exits 0, 0 errors (re-run 2026-10-24, 77 warnings); first run applied 17 migrations |
-| Patcher builds | **Verified** — `cargo build -p daiyan --release` exits 0 |
+| Server builds | **Verified** — `dotnet build ElmoSimulator.sln` exits 0, 0 errors (re-run 2026-10-24, 77 warnings); first run applied 17 migrations |
+| Patcher builds | **Verified** — `cargo build -p goon --release` exits 0 |
 | Unit tests | 61 `#[test]` functions across the workspace (15 `rvas`, 23 `util`, 20 `launcher`, 3 `modules`; counted, not executed in the latest pass). The earlier "41 passed" run predates the launcher tests |
 | Hook RVAs and signatures match both client binaries | Verified statically (independent PE parser; 4/4 sites after the TLS site was removed, 6/6 before) |
 | Patcher behaves correctly at runtime | **Verified in practice** — `launcher.exe` verifies target/working dir/dll, injects once, and the patched client logs in (P127 onwards) |
@@ -157,7 +157,7 @@ trailing newline and one dead image: the block keeps its `fox` image reference
 verbatim, but this baseline does not carry that file (`docs/fox.png`).
 
 ```markdown
-# NTRSimulator
+# ElmoSimulator
 
 ## Server Emulator for a certain NTR game
 
@@ -166,18 +166,18 @@ verbatim, but this baseline does not carry that file (`docs/fox.png`).
 ## Requirements
 - .NET 8 SDK
 - PostgreSQL
-- [daiyan-patcher](https://github.com/raphaeIl/daiyan-patcher/releases)
+- [goon-patcher](https://github.com/raphaeIl/goon-patcher/releases)
 - CN Game Client is REQUIRED
 
 ## Installation Tutorial
 1. Clone the repo.
-2. Set `ConnectionStrings:Postgres` in `NTRSimulator/appsettings.json` (skip this step if your postgres password is "password")
+2. Set `ConnectionStrings:Postgres` in `ElmoSimulator/appsettings.json` (skip this step if your postgres password is "password")
 3. `build`
 
 ## Running
 
 1. Start the Server
-2. Download the latest [daiyan-patcher](https://github.com/raphaeIl/daiyan-patcher) (`daiyan.dll` + `launcher.exe`) and place them in the game folder (`GF2Exilium\GF2 Game\`)
+2. Download the latest [goon-patcher](https://github.com/raphaeIl/goon-patcher) (`goon.dll` + `launcher.exe`) and place them in the game folder (`GF2Exilium\GF2 Game\`)
 3. Run `launcher.exe` as administrator
 
 ## Common Issues

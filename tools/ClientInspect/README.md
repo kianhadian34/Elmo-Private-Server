@@ -65,4 +65,4 @@ The `.dll.bytes` assemblies are reflection stubs — that is why their bodies lo
 (`Awake`, `Update`, `get_`, `System`, `Manager`, `Node`, `Key`, `Talent` — 18 checks, all 0).
 
 So: no static path exists to this client's code. The only remaining surface is the IL2CPP API
-(`il2cpp_*` exports of `GameAssembly.dll`) at runtime, which is what `daiyan-patcher-0.2.0` already uses.
+(`il2cpp_*` exports of `GameAssembly.dll`) at runtime, which is what `goon-patcher-0.2.0` already uses.

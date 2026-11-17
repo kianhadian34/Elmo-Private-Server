@@ -11,8 +11,8 @@ Sources:
 
 - `official_client_log`
 - `ps_client_log`
-- `NTRSimulator.PcapParser/bin/Debug/net8.0/Resources/Packets/gacha.json`
-- `NTRSimulator.Common/Protocol/MsgId.cs`
+- `ElmoSimulator.PcapParser/bin/Debug/net8.0/Resources/Packets/gacha.json`
+- `ElmoSimulator.Common/Protocol/MsgId.cs`
 
 ## Official Server Order
 

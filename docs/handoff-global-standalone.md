@@ -267,7 +267,7 @@ exactly. Fixed to the node's **ordinal** sorted by point id — the same orderin
 **P398 — THE CHAIN CLOSES.** The Unit Information panel shows 539 / 1981 / 553 is Groza's **base stat block**,
 not a derived value. All **1,572 tables** were scanned: no row contains that triple, and no row contains the pattern's
 231 with 616 — **both are client-computed**. They are now recorded as per-doll data in
-`NTRSimulator.GameServer/Services/GunBaseStats.cs` (anchor + pattern) and added to the map:
+`ElmoSimulator.GameServer/Services/GunBaseStats.cs` (anchor + pattern) and added to the map:
 
 - ATK (539 + 470) × 1.17 = **1181**
 - HP (1981 + 1271) × 1.27 = **4131**
@@ -431,9 +431,9 @@ inventing semantics for them is the failure mode this project keeps paying for.
 
 ```
 # 1. stop the server ONLY — it is what locks bin/Debug/net8.0
-powershell -NoProfile -Command "Get-Process NTRSimulator -EA SilentlyContinue | Select Id,Path"
+powershell -NoProfile -Command "Get-Process ElmoSimulator -EA SilentlyContinue | Select Id,Path"
 # 2. build
-dotnet build NTRSimulator.sln
+dotnet build ElmoSimulator.sln
 # 3. start the server, wait ~16 s, then confirm the listeners and zero errors
 scripts\run-server-global-3.0.cmd
 # 4. the client is launched by the agent; a battle still has to be started by hand
@@ -447,7 +447,7 @@ grep 'StageInto raw:' <server log>        # then decode both with tools/gf2cap
 > (`F:\Exilium Standalone Global\GF2Exilium\GF2 Game\GF2_Exilium.exe`) share the name `GF2_Exilium`.
 > `taskkill /IM GF2_Exilium.exe` or `Stop-Process -Name GF2_Exilium` kills **both**, including someone's
 > retail session. Always resolve by path first and kill by **PID**:
-> `Get-Process NTRSimulator,GF2_Exilium,launcher | Select Id,ProcessName,Path`, then
+> `Get-Process ElmoSimulator,GF2_Exilium,launcher | Select Id,ProcessName,Path`, then
 > `Stop-Process -Id <ours>`. The launcher itself is safe — it is hardcoded to the standalone path and
 > rejects any `steamapps` path (`launcher/src/main.rs:28,36`) — but the *watchdog* restarts it whenever the
 > **standalone** client is running, so a killed standalone client comes back within ~1 s. Since P478 the
@@ -797,7 +797,7 @@ P360 corrected six messages → four instances.
 — push the list twice instead (P333/P362).
 
 **Stack state (2026-10-31, 20:35):** build 0 errors / 81 warnings, server up on the 3.0 profile (gate `200`, 0
-`[ERR]`/`[FTL]`), standalone client patched (`daiyan.dll` loaded — verified by process **path**; a Steam/Haoplay session
+`[ERR]`/`[FTL]`), standalone client patched (`goon.dll` loaded — verified by process **path**; a Steam/Haoplay session
 running alongside is normal and is never an injection target). `WeaponMods` currently holds **16 rows** — one clear, 13 at
 power 8 + 3 at power 0 — after the deliberate inventory clear (backup
 `artifacts/backups/weaponmods-p358-20261031-203134.dump`). The operator's plan is intact: uid 1, `autoLock true`, row 8
@@ -1335,17 +1335,17 @@ payout were removed in P342 — every rolled attachment is kept.)*
 * Start the game **through the patcher** — desktop shortcut **`GF2 Exilium (Patched)`**, or
   `scripts\launch-client.cmd`. Never start `GF2_Exilium.exe` directly.
 * `launcher.exe` does two jobs: it **starts** the game and injects, then **watches** and re-injects on every relaunch.
-  A resident launcher therefore covers close/reopen by itself (`relaunch detected: pid … Injected daiyan.dll into pid …`).
-* If it is killed, `scripts/launcher-watchdog.vbs` (logon task `NTRSimulator Launcher`) repairs it **only while our
+  A resident launcher therefore covers close/reopen by itself (`relaunch detected: pid … Injected goon.dll into pid …`).
+* If it is killed, `scripts/launcher-watchdog.vbs` (logon task `ElmoSimulator Launcher`) repairs it **only while our
   standalone client is running** — matched by **executable path**, because Steam's retail build shares the image name
-  (P478) — within ~1 s, and logs to `%LOCALAPPDATA%\NTRSimulator\launcher-watchdog.log`. It deliberately does not
+  (P478) — within ~1 s, and logs to `%LOCALAPPDATA%\ElmoSimulator\launcher-watchdog.log`. It deliberately does not
   start a launcher when no game is running, because starting the launcher *also starts the game*.
 * Before playing: `scripts\verify-client-patch.cmd` → expects `RESULT: OK`. It fails when no launcher/watchdog is
-  running, when the game runs without `daiyan.dll`, or when `GameAssembly.dll` / `GF2_Exilium.exe` no longer match
+  running, when the game runs without `goon.dll`, or when `GameAssembly.dll` / `GF2_Exilium.exe` no longer match
   `artifacts/client-baseline.txt`.
 * An unpatched launch **reaches the retail updater**. On 2026-10-30 that replaced 5,281 resource files and moved the
   table version to `1199858`. The binaries survived and the drop table was identical after re-derivation, but the server
-  had been advertising `1199366`, which pulled the client backwards — `NTR_STC_VERSION` is now `1199858`.
+  had been advertising `1199366`, which pulled the client backwards — `ELMO_STC_VERSION` is now `1199858`.
 
 **Open, in priority order**
 
@@ -1369,7 +1369,7 @@ scripts\reset-starter.cmd -SkipBackup
 It is a wrapper around `scripts/starter-account.sql` that cannot be forgotten half-way:
 
 1. writes `artifacts/backups/pre-reset-<timestamp>.dump` (**custom format** — restore with
-   `pg_restore --clean --if-exists -d ntrsimulator <file>`; a plain `pg_dump -f` cannot be replayed over a live schema),
+   `pg_restore --clean --if-exists -d elmosimulator <file>`; a plain `pg_dump -f` cannot be replayed over a live schema),
 2. applies `scripts/starter-account.sql`, which wipes every account-scoped table and re-inserts the snapshot **taken
    2026-10-31** (see *What the starter account contains* below),
 3. the snapshot carries the stage history **inline** — 698 rows, the 666-row retail baseline plus the 32 Target Study
@@ -1392,7 +1392,7 @@ FK constraint, and it is the table that silently stopped being reset (P306).
 
 **Where the feature stands.** `StageRecords` exists in PostgreSQL (10 columns, unique `(AccountUid, StageId)`,
 migration `20261030093738_AddStageRecords` recorded in `__EFMigrationsHistory`) and
-`IStageRecordService` (`NTRSimulator.Database/Services/StageRecordService.cs`) is registered with
+`IStageRecordService` (`ElmoSimulator.Database/Services/StageRecordService.cs`) is registered with
 `GetForAccount` / `GetForStage` / `RecordClear`. **The table is empty and nothing calls the service**, so
 `SC_StageRecord` still answers from the per-type constants in `StageHandler.HandleStageRecord` — behaviour is
 unchanged from P287.
@@ -1402,7 +1402,7 @@ nothing and is indistinguishable from the canned behaviour, so it cannot be veri
 
 1. Find the clear handler — `StageHandler` has **no** `HandleStageResult` (only `StageStart`, `StageInto`,
    `StageExit`, `StageRecord`):
-   `grep -rn "CS_StageResult" --include=*.cs NTRSimulator.GameServer/Handlers`
+   `grep -rn "CS_StageResult" --include=*.cs ElmoSimulator.GameServer/Handlers`
 2. Inject `IStageRecordService` there (constructor injection, same shape as `IInventoryService`) and call
    `RecordClear(...)` from the result payload. `FirstPassTime` is write-once by design.
 3. Then switch `HandleStageRecord`: resolve `type` → stage ids via `ITableService`, answer `record` (singular)
@@ -1413,18 +1413,18 @@ nothing and is indistinguishable from the canned behaviour, so it cannot be veri
 **Four traps that cost phases 289–292 and will bite again:**
 
 - **`dotnet ef` is installed** at `$HOME/.dotnet/tools` (10.0.14); `export PATH="$PATH:$HOME/.dotnet/tools"` first.
-- **Scaffold only with `-s NTRSimulator.Database`.** With `-s NTRSimulator` EF boots `Program.Main`, the
+- **Scaffold only with `-s ElmoSimulator.Database`.** With `-s ElmoSimulator` EF boots `Program.Main`, the
   design-time host build fails, and it silently scaffolds against an **empty model** — a full-schema migration
   that recreates every table and fails at startup with `42P07`.
-- **Exactly one `IDesignTimeDbContextFactory` may exist** (`NTRSimulator.Database/Core/NTRSimulatorDbContextFactory.cs`).
-  A second one gives `An item with the same key has already been added. Key: …NTRSimulatorDbContext`.
+- **Exactly one `IDesignTimeDbContextFactory` may exist** (`ElmoSimulator.Database/Core/ElmoSimulatorDbContextFactory.cs`).
+  A second one gives `An item with the same key has already been added. Key: …ElmoSimulatorDbContext`.
 - **Every scaffold re-emits `CreateTable("GachaProgress")`** + its index + the `Down` drops. Delete those
   statements by hand before applying (see the `<remarks>` in the `AddStageRecords` migration), and check
   `git status --short` afterwards: a failed scaffold rewrites
-  `NTRSimulator.Database/Migrations/NTRSimulatorDbContextModelSnapshot.cs`, which must be reverted or it corrupts
+  `ElmoSimulator.Database/Migrations/ElmoSimulatorDbContextModelSnapshot.cs`, which must be reverted or it corrupts
   every later scaffold.
 
-**Safe state to resume from:** server up (2 listeners, 0 errors), clock `NTR_SERVER_TIME=1793349000`
+**Safe state to resume from:** server up (2 listeners, 0 errors), clock `ELMO_SERVER_TIME=1793349000`
 (2026-10-30 12:00), starter account intact (2 dolls, 52 weapons, 22 items), 45 character + 45 weapon banners live.
 Full backup with a **proven** restore: `scratch/p153/ntr-FULL-20261030-1253.dump` (`pg_restore --clean
 --if-exists`; verified by restoring into a scratch DB → guns=2, items=22, weapons=52). Full dump means a plain
@@ -1457,7 +1457,7 @@ migration is done and login-verified (P241); the ordered playbook for the next c
   `scripts/run-server-global.cmd` and `scripts/run-client.cmd`. The Global env vars are mandatory — without them
   the server advertises the CN build and the client fails the pack download.
 - **Account `uid 1`**: level 60, 26 dolls at the last login (27 after two ten-pulls on banner `197001`), all
-  **104 costumes** and **327 costume accessories** granted at login (`NTR_ALL_COSTUMES=0` disables).
+  **104 costumes** and **327 costume accessories** granted at login (`ELMO_ALL_COSTUMES=0` disables).
 - **Gacha**: the rail serves **86 banners** (one per character and one per weapon, re-runs closed in P153), each
   drawn from the client's own `GachaData` table — 211 rows read, per-banner pools and featured ids.
 - **Known limitation**: the accessory combination (Headwear/Top/Legwear) resets to the costume default on each
@@ -1485,14 +1485,14 @@ TLS: the listener must present the `CN=127.0.0.1` certificate with `SAN IP:127.0
 (thumbprint `2AA9B1C6B03814C7477D729B6DB9AC1074BF3B9B`, trusted in `CurrentUser\Root`), because the patcher
 installs no certificate bypass — see P159.
 
-Env for the standalone run: `NTR_CLIENT_VERSION=2.7.4330.0.0`, `NTR_GAME_CLIENT_VERSION=2.7.4330`,
-`NTR_STC_VERSION=1186541`, `NTR_CODE_RES_VERSION=2.7.4330`,
-`NTR_RES_VERSION=2.7.4330.14886.28279`, `NTR_BINARY_VERSION=2.7.4330.3201`,
-`NTR_MUST_UPDATE_CLIENT=14631.28279`, `NTR_MUST_UPDATE_BIN=3201`, `NTR_MUST_UPDATE_STC=1181802`,
-`NTR_RES_CDN`/`NTR_RES_OSS=https://gf2-us-cdn.sunborngame.com/prod`.
+Env for the standalone run: `ELMO_CLIENT_VERSION=2.7.4330.0.0`, `ELMO_GAME_CLIENT_VERSION=2.7.4330`,
+`ELMO_STC_VERSION=1186541`, `ELMO_CODE_RES_VERSION=2.7.4330`,
+`ELMO_RES_VERSION=2.7.4330.14886.28279`, `ELMO_BINARY_VERSION=2.7.4330.3201`,
+`ELMO_MUST_UPDATE_CLIENT=14631.28279`, `ELMO_MUST_UPDATE_BIN=3201`, `ELMO_MUST_UPDATE_STC=1181802`,
+`ELMO_RES_CDN`/`ELMO_RES_OSS=https://gf2-us-cdn.sunborngame.com/prod`.
 
-Client tree: `F:/Exilium Standalone Global/GF2Exilium/GF2 Game`. DB: PostgreSQL 16, `ntrsimulator`,
-password in `NTRSimulator/appsettings.json`. Client log: `GF2_Exilium_Data/LocalCache/Log/*.bin_c1`
+Client tree: `F:/Exilium Standalone Global/GF2Exilium/GF2 Game`. DB: PostgreSQL 16, `elmosimulator`,
+password in `ElmoSimulator/appsettings.json`. Client log: `GF2_Exilium_Data/LocalCache/Log/*.bin_c1`
 (UTF-16LE).
 
 ## Tooling — captures, decoding, and where tools live
@@ -1635,8 +1635,8 @@ state the account was in when the snapshot was taken (captured 2026-10-28). Run 
 
 ```bash
 export PATH="/c/Program Files/PostgreSQL/16/bin:$PATH"
-export PGPASSWORD=$(python -c "import json,re;print(re.search(r'Password=([^;]+)',json.load(open('NTRSimulator/appsettings.json'))['ConnectionStrings']['Postgres'],re.I).group(1))")
-psql -U postgres -d ntrsimulator -f scripts/starter-account.sql
+export PGPASSWORD=$(python -c "import json,re;print(re.search(r'Password=([^;]+)',json.load(open('ElmoSimulator/appsettings.json'))['ConnectionStrings']['Postgres'],re.I).group(1))")
+psql -U postgres -d elmosimulator -f scripts/starter-account.sql
 ```
 
 The script deletes every account-scoped row for uid 1 and re-inserts the snapshot with **explicit row ids**
@@ -1674,12 +1674,12 @@ re-injects. These exact commands are proven on this host; run them in this order
 ```bash
 # 1. stop everything (MSYS_NO_PATHCONV keeps PowerShell seeing native paths)
 export MSYS_NO_PATHCONV=1
-powershell -NoProfile -Command "Get-Process GF2_Exilium,launcher,NTRSimulator -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id \$_.Id -Force }"
+powershell -NoProfile -Command "Get-Process GF2_Exilium,launcher,ElmoSimulator -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id \$_.Id -Force }"
 sleep 3
 
 # 2. build (with the processes stopped, otherwise the DLLs are locked and you get CS errors)
 export PATH="/c/Program Files/dotnet:$PATH"
-cd "C:/Personal Programs/NTRSimulator-main" && dotnet build NTRSimulator.sln | grep -E 'error CS|Build succeeded|Error\(s\)'
+cd "C:/Personal Programs/NTRSimulator-main" && dotnet build ElmoSimulator.sln | grep -E 'error CS|Build succeeded|Error\(s\)'
 
 # 3. start the server as a TRACKED BACKGROUND PROCESS (never with a bare `&`)
 #    terminal(background=true, command='bash "$HOME/AppData/Local/hermes/cache/scratch/p133/start-server.sh" <logpath>')
@@ -1689,8 +1689,8 @@ import ssl,urllib.request
 ctx=ssl.create_default_context(); ctx.check_hostname=False; ctx.verify_mode=ssl.CERT_NONE
 print(urllib.request.urlopen('https://127.0.0.1/zone/gatelist?version=2.7.4330.0.0&type_id=3&game_channel_id=5', timeout=10, context=ctx).status)"
 
-# 4. relaunch the client (launcher watches for the process and injects daiyan.dll)
-cd "C:/Personal Programs/NTRSimulator-main/daiyan-patcher-0.2.0/target/release"
+# 4. relaunch the client (launcher watches for the process and injects goon.dll)
+cd "C:/Personal Programs/NTRSimulator-main/goon-patcher-0.2.0/target/release"
 ./launcher.exe > "<logpath>" 2>&1 &
 sleep 8 && grep -c Injected "<logpath>"     # must print 1
 ```
@@ -1720,7 +1720,7 @@ Rules that save time:
    **seconds**; the 30 s heartbeat sent **milliseconds**, so the client's server clock jumped ~1007×
    on the first heartbeat and every schedule window closed at once. The clock is now pinned in
    `StaticConfig.ServerTimeUnix` (`1779518860` = 2026-05-23, four days inside the advertised banner
-   window), used by both the login bundle and `SyncHandler`; `NTR_SERVER_TIME` overrides, `/timewarp`
+   window), used by both the login bundle and `SyncHandler`; `ELMO_SERVER_TIME` overrides, `/timewarp`
    still wins. Verified in game: banners persist.
 6. **Gacha distribution (P132)** — character banners now draw at the disclosed **base** rates (Elite
    0.6 %, Standard doll 3 %, Standard weapon 3 %), the 10th access re-normalises over the three
@@ -1763,8 +1763,8 @@ _Full detail: `docs/neural-helix.md` §12 (status banner) and §13; audit Phase 
    `item_num = 1` was what made the grid paint it as a real grant (NEW, no chip). Verified in game: chip
    renders, no NEW label, in both the reveal and the grid. Remaining sub-item: the 8th-plus-copy piece
    conversion (`tran_items { 47: 18 }`) is not modelled yet.
-7. **Gacha sprawl** — `NTR_GACHA_MINIMAL=1` still suppresses the ~19-message side-effect batch, and
-   `NTR_GACHA_COUNTERS` is still off.
+7. **Gacha sprawl** — `ELMO_GACHA_MINIMAL=1` still suppresses the ~19-message side-effect batch, and
+   `ELMO_GACHA_COUNTERS` is still off.
 8. **Accessory selection does not survive a relaunch — ACCEPTED as-is (P160).** All costumes and accessories
    are unlocked (P154/P155) and the doll's outfit persists across restarts (P156), but the three accessory
    slots (Headwear / Top / Legwear) come back as the costume's default combination. The client never reads the
@@ -1790,7 +1790,7 @@ _Full detail: `docs/neural-helix.md` §12 (status banner) and §13; audit Phase 
    `BattleDirector`, a string logged every frame, appears in none of the 34 assemblies. The runtime code lives
    in the `*_HUDll.u` hot-update payloads. This also voids P158's "0 methods reference costume_parts" claim as
    evidence; the live experiments remain the support for the accessory limitation.
-0b. **Future dolls: modelled, clock-gated, and the gate stops at Cecilia (P243).** `NTR_SERVER_TIME` is
+0b. **Future dolls: modelled, clock-gated, and the gate stops at Cecilia (P243).** `ELMO_SERVER_TIME` is
    pinned to **1793349000 (2026-10-30 12:00)** — one day past the rotation start. Stepping further shows
    Koleda `1079`, Asteria `1080` (unowned, fully modelled) and Cecilia `1082`, but **Eagletta `1081`,
    Agent `1083` and Colphne Doppelgaenger `1084` never appear at any date up to +210 days**, and the order
@@ -1799,7 +1799,7 @@ _Full detail: `docs/neural-helix.md` §12 (status banner) and §13; audit Phase 
    Full record: `docs/audit/06-phases-241-332.md` P243 and `docs/doll-release-order.md`.
 
 0a. **Content gates on 3.0.5400 are date-driven (P242).** New dolls/banners appear only when the server
-   clock is inside the table window; `scripts/run-server-global-3.0.cmd` pins `NTR_SERVER_TIME=1793349000`
+   clock is inside the table window; `scripts/run-server-global-3.0.cmd` pins `ELMO_SERVER_TIME=1793349000`
    (2026-10-30 12:00) for that reason. Two server defects were also fixed and should be kept regardless:
    `SC_Index` type 10 is now derived from `GunData` × ownership (the literal ended at `1077` and hardcoded the
    old account's flags), and `SC_LobbyGetGunSetting` is pushed at login (the 3.0 client never requests it,
@@ -1892,7 +1892,7 @@ _Full detail: `docs/neural-helix.md` §12 (status banner) and §13; audit Phase 
 
 | Path | Purpose |
 |---|---|
-| `NTRSimulator/bin/Debug/net8.0/NTRSimulator.exe` | server launch (content root must be that folder) |
+| `ElmoSimulator/bin/Debug/net8.0/ElmoSimulator.exe` | server launch (content root must be that folder) |
 | `scratch/p153/scan/` | metadata scanner: which methods reference a *member* by name (validated: 35 hits on the server's own proto dll) |
 | `scratch/p153/scan2/` | same for *types*, e.g. "who references `SC_GunCostumeParts`" (found: nobody) |
 | `scratch/p153/scan3/` | string-literal scanner — **broken** (returns 0 on a control); fix before trusting |
@@ -1915,13 +1915,13 @@ Everything below is verified in game unless marked otherwise. Full reasoning liv
 **The clock gates CONTENT, not just banners — dolls included.** Doll availability on `3.0.5400` is
 date-gated by `SC_Sync.timestamp` exactly like a banner card: with the host clock before the rotation's
 start (`2026-10-29 16:30`) the new dolls were absent from the refitting room in **both** tabs, and no table
-or message change fixed it. `NTR_SERVER_TIME` set past the start made them appear (P242). Check
+or message change fixed it. `ELMO_SERVER_TIME` set past the start made them appear (P242). Check
 `SC_Sync.timestamp` against the table windows **before** touching tables — see the old note below.
 **Do not pin the server clock to make banners behave.** `StaticConfig.ServerTimeUnix` now follows the host
 clock, and that clock **selects the banner rotation**: the client carries the whole shipped schedule and lists
 the entries whose window contains it. Pinning to 2026-05-23 (P131) made banners stop disappearing *and silently
 froze the rotation on that week* — it showed Phaetusa/Alva/Dushevnaya while the live service runs Mityl/Liushih
-on the identical client. `NTR_SERVER_TIME=<epoch>` is the intentional override for choosing a rotation.
+on the identical client. `ELMO_SERVER_TIME=<epoch>` is the intentional override for choosing a rotation.
 
 ### Landed and verified this session
 
@@ -1942,7 +1942,7 @@ on the identical client. `NTR_SERVER_TIME=<epoch>` is the intentional override f
 | 151 | Drops read from the client's own `GachaData` table instead of hand-written lists | `211 banners read`; login map carries 186 counters; `2001 -> 70` / `3001 -> 80` per type |
 | 152 | Character rate-ups: `f30` is a decimal **string**, not a varint — every character banner had `up0` | `pools E8+up1076`; Soppo dropped, roster 22 → 23, pity reset |
 | 153 | Re-runs closed: one card per character/weapon, newest run kept | 186 → 86 cards; `86 featured ids, 0 with >1 card`; server serves 86 |
-| 154 | Every account owns every costume (login-time grant, `NTR_ALL_COSTUMES=0` disables) | `granted all costumes to uid 1 (25 -> 104)`, 0 errors |
+| 154 | Every account owns every costume (login-time grant, `ELMO_ALL_COSTUMES=0` disables) | `granted all costumes to uid 1 (25 -> 104)`, 0 errors |
 | 155 | Costume accessories: separate inventory (`PartsListData`, 327 rows) granted at login, and index type 14 now reports `true` instead of `false` | `granted all costume accessories to uid 1 (0 -> 327)`, 327 distinct ids, 0 errors |
 | 156 | Outfit choice persists: `HandleGunCostume` / `HandleGunCostumeParts` save `Guns.CostumeId` + `CostumeParts` instead of only echoing | build 0 errors, 0 ERR/FTL; costume verified in game |
 | 157 | Accessories after relaunch — **open**. Encoding cracked (4 bits/slot, 1-based, head/top/leg); client never reads `costume_parts` (0 refs in `Assembly-CSharp`) | values `274/275/531/787`; every push ignored; speculative pushes reverted |
@@ -2146,8 +2146,8 @@ and never drive or capture the in-game UI: change, restart, then ask the user to
 
 | Commit/file | What |
 |---|---|
-| `daiyan/src/rvas.rs` | new profile `global-3.0.5400-mica-us` — image `0x05E1C000`, make `0x3E7AB40`, set `0x3E72AF0`, policy `GlobalMicaUs` |
-| `daiyan/src/util.rs` | `IMAGE_SIZE_STANDALONE_GLOBAL_3_0` |
+| `goon/src/rvas.rs` | new profile `global-3.0.5400-mica-us` — image `0x05E1C000`, make `0x3E7AB40`, set `0x3E72AF0`, policy `GlobalMicaUs` |
+| `goon/src/util.rs` | `IMAGE_SIZE_STANDALONE_GLOBAL_3_0` |
 | `scripts/run-server-global-3.0.cmd` | 3.0 version advertisement, empty `MUST_UPDATE_*` |
 
 **Verified this phase:** injection now installs hooks (SDK endpoints `/configs/5`, `/zone/gatelist`,
@@ -2167,7 +2167,7 @@ forces an update prompt. Do not assume the Helix/dorm/remolding findings carry o
 rewritten and condition ids moved.
 
 **Next after this:** ~~stage the 3.0 tables into the server~~ — **done, verified 2026-10-29**: all 1,572 root
-tables in `NTRSimulator/bin/Debug/net8.0/Resources/Tables` are md5-identical to the client's
+tables in `ElmoSimulator/bin/Debug/net8.0/Resources/Tables` are md5-identical to the client's
 `LocalCache/Data/Table` set, `SquadTalent*`, `GunData`, `GunClassData`, `DormFormationData` and
 `TalentKeyData` included. Then re-test each subsystem in game.
 
@@ -2175,7 +2175,7 @@ tables in `NTRSimulator/bin/Debug/net8.0/Resources/Tables` are md5-identical to 
 
 1. Print `SC_Sync.timestamp` and compare it to the window in the table (`GachaData.start/end`, and the
    doll's availability). A rotation that starts later today reads as "everything missing".
-2. `NTR_SERVER_TIME=<epoch>` in `scripts/run-server-global-3.0.cmd` is the lever; no system clock change needed.
+2. `ELMO_SERVER_TIME=<epoch>` in `scripts/run-server-global-3.0.cmd` is the lever; no system clock change needed.
 3. Only then look at tables or messages. This phase burned three layers (banner list, costume table, index
    literal) on a symptom a single clock comparison explains.
 

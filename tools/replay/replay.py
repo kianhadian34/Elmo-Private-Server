@@ -45,7 +45,7 @@ from typing import Any, Iterable
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 CAPTURES = os.path.join(REPO, "tools", "captures")
-MSGID_CS = os.path.join(REPO, "NTRSimulator.Common", "Protocol", "MsgId.cs")
+MSGID_CS = os.path.join(REPO, "ElmoSimulator.Common", "Protocol", "MsgId.cs")
 
 SAFE_REQUESTS = {10105: "CS_Sync"}          # idempotent; used by `verify --live`
 REPLY_TIMEOUT = 8.0

@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 
-namespace NTRSimulator.IlInjector;
+namespace ElmoSimulator.IlInjector;
 
 /// <summary>
 /// Injects `ilprobe.dll` into a running process with the classic CreateRemoteThread + LoadLibraryW sequence.

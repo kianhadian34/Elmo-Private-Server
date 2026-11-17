@@ -1,4 +1,4 @@
-# [PacketHandler] routing from NTRSimulator.Common.Proto/tcp/GF2DeobfuscatedTcp.cs
+# [PacketHandler] routing from ElmoSimulator.Common.Proto/tcp/GF2DeobfuscatedTcp.cs
 # The tcp folder is gitignored (generated); this index keeps coverage reproducible.
 # Regenerate with: python tools/coverage/coverage.py index
 MsgCsAccountCustomize HandleAccountCustomize

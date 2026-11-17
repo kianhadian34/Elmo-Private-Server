@@ -27,7 +27,7 @@ foreach ($tool in @($psql, $pgDump)) {
 }
 
 # Connection details come from the server's own configuration, so there is nothing to keep in sync.
-$settings = Get-Content (Join-Path $root 'NTRSimulator\appsettings.json') -Raw | ConvertFrom-Json
+$settings = Get-Content (Join-Path $root 'ElmoSimulator\appsettings.json') -Raw | ConvertFrom-Json
 $connection = $settings.ConnectionStrings.Postgres
 
 # Npgsql connection strings are semicolon-separated key=value pairs; splitting is safer than a regex here.
@@ -40,7 +40,7 @@ $password = $parts['Password']
 $user     = $parts['Username']
 $database = $parts['Database']
 $hostName = $parts['Host']
-if (-not $password) { throw 'could not read the Postgres password from NTRSimulator/appsettings.json' }
+if (-not $password) { throw 'could not read the Postgres password from ElmoSimulator/appsettings.json' }
 $env:PGPASSWORD = $password
 
 if (-not $SkipBackup) {

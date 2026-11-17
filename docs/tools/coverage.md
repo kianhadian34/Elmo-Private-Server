@@ -40,10 +40,10 @@ The four inputs, in dependency order:
 
 | List | File | What it is |
 |---|---|---|
-| enum | `NTRSimulator.Common/Protocol/MsgId.cs` | 2,294 members; numbering computed, not assumed |
-| proto | `NTRSimulator.Common.Proto/protos/GF2_deobfuscated.proto`, else `tools/coverage/proto-messages.txt` | 3,677 messages; `CS_`/`SC_` prefixes are the addressable ones. **The `.proto` is gitignored** (generated from the client), so the committed index is what a fresh clone reads |
-| routing | `NTRSimulator.Common.Proto/tcp/GF2DeobfuscatedTcp.cs`, else `tools/coverage/routing.txt` | one `[PacketHandler(MsgId.X)]` per RPC on a virtual `Handle*` method; the `tcp/` folder is gitignored, so the committed index carries 960 `<MsgId> <HandleXxx>` pairs |
-| implementation | `NTRSimulator.GameServer/Handlers/*.cs` | which `Handle*` methods are actually `override`n |
+| enum | `ElmoSimulator.Common/Protocol/MsgId.cs` | 2,294 members; numbering computed, not assumed |
+| proto | `ElmoSimulator.Common.Proto/protos/GF2_deobfuscated.proto`, else `tools/coverage/proto-messages.txt` | 3,677 messages; `CS_`/`SC_` prefixes are the addressable ones. **The `.proto` is gitignored** (generated from the client), so the committed index is what a fresh clone reads |
+| routing | `ElmoSimulator.Common.Proto/tcp/GF2DeobfuscatedTcp.cs`, else `tools/coverage/routing.txt` | one `[PacketHandler(MsgId.X)]` per RPC on a virtual `Handle*` method; the `tcp/` folder is gitignored, so the committed index carries 960 `<MsgId> <HandleXxx>` pairs |
+| implementation | `ElmoSimulator.GameServer/Handlers/*.cs` | which `Handle*` methods are actually `override`n |
 
 Exit `0` no gaps · `1` gaps found · `2` refused (missing file, or the enum is not where it should be).
 
@@ -136,7 +136,7 @@ python tools/coverage/coverage.py missing --limit 2000        # candidates
 grep -ho "MsgCs[A-Za-z0-9_]*" scratch/*/server-p*.log | sort -u # names the client really sends
 ```
 
-Then keep only the ids whose `Handle<Name>` is absent from `NTRSimulator.GameServer/Handlers/*.cs`. Two traps:
+Then keep only the ids whose `Handle<Name>` is absent from `ElmoSimulator.GameServer/Handlers/*.cs`. Two traps:
 
 - **Join on `Handle<Name>`.** The override map is keyed by method name; `"StageRecord" in overrides` is false for
   a message that is in fact implemented.

@@ -18,10 +18,10 @@ Set sh = CreateObject("WScript.Shell")
 Set svc = GetObject("winmgmts:\\.\root\cimv2")
 Set fso = CreateObject("Scripting.FileSystemObject")
 
-launcher = "C:\Personal Programs\NTRSimulator-main\daiyan-patcher-0.2.0\target\release\launcher.exe"
+launcher = "C:\Personal Programs\NTRSimulator-main\goon-patcher-0.2.0\target\release\launcher.exe"
 gamePath = "F:\Exilium Standalone Global\GF2Exilium\GF2 Game\GF2_Exilium.exe"
 
-logDir = sh.ExpandEnvironmentStrings("%LOCALAPPDATA%") & "\NTRSimulator"
+logDir = sh.ExpandEnvironmentStrings("%LOCALAPPDATA%") & "\ElmoSimulator"
 logPath = logDir & "\launcher-watchdog.log"
 
 If Not fso.FolderExists(logDir) Then fso.CreateFolder logDir

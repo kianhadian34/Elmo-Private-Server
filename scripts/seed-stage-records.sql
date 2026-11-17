@@ -11,7 +11,7 @@
 -- Idempotent: inserts only the stages an account is missing, so it is safe to re-run and safe on an account
 -- that has already cleared stages (stage 10144 in the current account is kept).
 --
--- Usage: psql -h 127.0.0.1 -U postgres -d ntrsimulator -f scripts/seed-stage-records.sql
+-- Usage: psql -h 127.0.0.1 -U postgres -d elmosimulator -f scripts/seed-stage-records.sql
 
 INSERT INTO "StageRecords"
     ("StageId", "AccountUid", "FirstPassTime", "CompleteChallenges",

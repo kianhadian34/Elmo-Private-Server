@@ -7,7 +7,7 @@
 ## 1. The banner table is client data
 
 The Procurement rail is driven by the **client's own** `us/GachaData.bytes` — not by the server. The server reads the
-same file (`GachaBannerTable.Path`, overridable with `NTR_GACHA_TABLE`) only to know what exists.
+same file (`GachaBannerTable.Path`, overridable with `ELMO_GACHA_TABLE`) only to know what exists.
 
 | | |
 |---|---|

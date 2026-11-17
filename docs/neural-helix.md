@@ -148,10 +148,10 @@ prints for an unsatisfied condition.
 
 ### Fix
 
-`NTRSimulator.GameServer/Handlers/PlayerCounterHandler.cs:3019` — counter section 6 is
+`ElmoSimulator.GameServer/Handlers/PlayerCounterHandler.cs:3019` — counter section 6 is
 `Type.Achievement`; `:3040` writes each doll's condition ids into `Rewards`. The condition set comes
 from `DollConditionCounters.ConditionsByDoll(ITableService)`
-(`NTRSimulator.GameServer/Services/DollConditionCounters.cs:71`).
+(`ElmoSimulator.GameServer/Services/DollConditionCounters.cs:71`).
 
 Commit: `7324a3e` — *"counters: list per-doll helix conditions in the SC_CountSection achievement map —
 unlocks helix nodes (P238)"*.
@@ -195,7 +195,7 @@ was unlocked (we published the condition), the server refused to act on it. Dead
 
 ### Fix
 
-`NTRSimulator.GameServer/Handlers/GunHandler.cs` — a conditioned node is now allowed when its
+`ElmoSimulator.GameServer/Handlers/GunHandler.cs` — a conditioned node is now allowed when its
 condition is one **we publish for that doll** (`DollConditionCounters.ConditionsByDoll`), so client and
 server agree by construction. Unknown conditions are still refused, so the guard did not disappear.
 
@@ -248,8 +248,8 @@ before, in the next login it appears like this."*
 ### A real bug found on the way
 
 `GunEntity.TalentTree` is a `Dictionary<ulong, uint>` persisted as a JSON column through an EF value
-converter (`NTRSimulator.Database/Entities/GunEntity.cs:51`, mapped in
-`NTRSimulatorCoreDbContext` via `ConfigureJsonDictionary`). The handler mutated it in place:
+converter (`ElmoSimulator.Database/Entities/GunEntity.cs:51`, mapped in
+`ElmoSimulatorCoreDbContext` via `ConfigureJsonDictionary`). The handler mutated it in place:
 
 ```csharp
 gun.TalentTree[pointId] = level;   // invisible to EF
@@ -372,7 +372,7 @@ different channel.
 
 ### 7.5 The fix
 
-New `NTRSimulator.GameServer/Services/DollTalentMask.cs` builds the mask from `Gun.TalentTree` plus the
+New `ElmoSimulator.GameServer/Services/DollTalentMask.cs` builds the mask from `Gun.TalentTree` plus the
 doll's tree (`SquadTalentGunData.SquadTalentTreeId` → the tree's points from `SquadTalentGroupData`,
 ordered ascending) and returns `0` when nothing is activated, so the field is **omitted** exactly as retail
 omits it:
@@ -397,7 +397,7 @@ the activation reply. This is one variable.
 | Layer | Check | Result |
 |---|---|---|
 | Algorithm | mask reproduced from the server's tables vs retail's values | `0x1`, `0x13`, `0x3fff`, `0x1fff` — all match |
-| Build | `dotnet build NTRSimulator.sln` | **0 errors**, 80 warnings (the project's usual count) |
+| Build | `dotnet build ElmoSimulator.sln` | **0 errors**, 80 warnings (the project's usual count) |
 | Pre-state | `SC_Guns` on a virgin account | no `DKKBDFJPOOA` at all — correct, nothing activated |
 | Activation | 15:49:04 `GunTalentLvUp: doll 1017 node 1005001001 -> level 1 (1 node(s) unlocked)` | charged: item 2 `999,999,999 → 999,997,999`, item 9006 `→ 999,999,979`, item 9007 untouched — exactly the node's `Cost` |
 | Wire, after relog | 15:49:37 new `CS_Login`; the roster push and `SC_NewGun` carry `"DKKBDFJPOOA": [ 1 ]` | **3 sends**, session-wide |
@@ -612,7 +612,7 @@ In `GunHandler.HandleGunTalentLvUp`, before anything is written:
 A refusal sends **no reply**. That is deliberate: the client marks a node activated only from `FKOIBNPGCME` on
 `SC_GunTalentLvUp`, so staying silent leaves the node untouched rather than granting it.
 
-Build: `dotnet build NTRSimulator.sln` → 0 errors.
+Build: `dotnet build ElmoSimulator.sln` → 0 errors.
 
 ### 4.2 — step 1 verified in game (succeeded)
 
