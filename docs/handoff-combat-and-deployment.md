@@ -5,8 +5,8 @@ the phase-by-phase history is [`audit/`](audit/README.md). This page is what a n
 
 | | |
 |---|---|
-| **State as of** | Phase 488 2014 **the Remoulding Pattern is complete and verified end to end (core id 2192 entries 2192 gate 2192 `f11` skills 2192 `f22` flats); Imagoform 6/6 with six flowers** |
-| **Running build** | P486 — `f12` all rings · dispatch gated to **Vanguard** · key stats for all four rings · camp `f55` pattern · `f30.f6` plugin instances · **`f11` plugin boost skills** · **Imagoform entries from `CoreData`, gated on the class-node factor** · **per-doll core id** · **pattern flats from the core row × 7**. `dotnet build NTRSimulator.sln` → **0 errors**, 78 warnings |
+| **State as of** | Phase 488 — **the Remoulding Pattern is complete and verified end to end (core id, entries, gate, `f11` skills, `f22` flats); Imagoform 6/6 with six flowers** |
+| **Running build** | P488 — `f12` all rings · dispatch gated to **Vanguard** · key stats for all four rings · camp `f55` pattern · `f30.f6` plugin instances · **`f11` plugin boost skills** · **Imagoform entries from `CoreData`, gated on the class-node factor** · **per-doll core id** · **pattern flats from the core row × 7**. `dotnet build NTRSimulator.sln` → **0 errors**, 78 warnings |
 | **Server** | up — `GameServer listening on port 7001`, Kestrel `443`/`80`, **0** errors; started with `scripts\run-server-global-3.0.cmd` |
 | **Client** | Darkwinter standalone, started with `scripts\launch-client.cmd`; SDK handshake answers 200 (`/configs/5`, `/zone/*`) |
 | **Bottom line** | **P477 is closed and verified in game.** Qiongjiu's pre-combat panel and in-battle card now read the same numbers — **2047 / 3965 / 1123, crit 30.0 %, crit damage 129.5 %** — with (a) the dispatch buff correctly withheld from her (Sentinel), (b) her own Common key's +5.0 % crit and (c) her affinity key's **+4.5 %** crit damage / attack / health (3.0 % base × 1.50 at the affinity cap). The only battle-only line is `Out-of-Turn Damage +7.0 %`, which is the key's passive. |
