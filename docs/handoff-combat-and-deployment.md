@@ -28,9 +28,9 @@ Read [`remoulding.md`](remoulding.md) before touching any of it; the two unmeasu
 
 **Next, in this order:**
 
-1. **The Vanguard positive case is unverified** — deploy **Faye `1043`** (Duty 2): she must log `dispatch=16` and read
-   +23 attack / +56 health / +19 defence over her room. No Vanguard exists in the account today, so the class gate has
-   only been proven in the negative direction.
+1. ~~The Vanguard positive case~~ **CLOSED (P491)** — Faye `1043` (`Duty 2`) is in the account and deploys with
+   `dispatch=16`: ATK 1174 / HP 2602 / DEF 929 at `%ATK=50`, i.e. **+17 / +51 / +17** over her un-buffed base, while
+   Qiongjiu (`Duty 4`) logs `dispatch=0`. The gate is proven both ways.
 2. **Name `f32`** — Groza's affinity key `911017` carries `{f29, f30, f32}` and `f32` is the one attribute this map does
    not know. It is logged as unmodelled and **not sent**; naming it needs `ClientInspect --consts "ProtoObject.Property"`
    (the P383 path), then `KeyBakedAttributes` gains it.

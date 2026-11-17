@@ -44,7 +44,7 @@
 |---|---|
 | Dispatch Room **assignment** side | the 16/48/16 buff itself works and is Vanguard-gated (P477); assigning dolls to the room is unimplemented |
 | `f32` | the last unnamed attribute in Groza's affinity key `911017` `{f29, f30, f32}`; logged, not sent |
-| Vanguard dispatch **positive case** | Faye `1043` must log `dispatch=16` and read +23/+56/+19 — never observed, no Vanguard in the account |
+| ~~Vanguard dispatch **positive case**~~ | **CLOSED (P491)** — Faye `1043` deployed with `dispatch=16` (+17/+51/+17 on her card); Qiongjiu stays at `dispatch=0` |
 | `CharolicSR` / `BiyocaSSR` → core pairing | the leftover cores are `krolik` / `belka`; no defensible pairing, so they log as unmatched (P489) |
 | Pattern `×7` below `Lv.60`; `CoreLvUp`'s `core_level` | both unmeasured (P486, §7 of `remoulding.md`) |
 | Stage messages + the 20701–20713 battle channel | unhandled; not needed for PvE |
