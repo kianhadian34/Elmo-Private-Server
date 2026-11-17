@@ -21,7 +21,7 @@ namespace NTRSimulator.GameServer.Services
             var existingGunIds = new HashSet<uint>(account.Guns.Select(g => g.GunId));
             foreach (GunData gData in gunData.Where(d => d.Id != 0 && !existingGunIds.Contains(d.Id)))
             {
-                GunEntity gun = CreateDefault(gData, level: 60);
+                GunEntity gun = CreateDefault(gData, level: 60, tableService);
                 account.Guns.Add(gun);
 
                 uint? defaultWeaponId = GetDefaultWeaponId(gData);
@@ -82,7 +82,7 @@ namespace NTRSimulator.GameServer.Services
             return true;
         }
 
-        public static GunEntity CreateDefault(GunData data, int level)
+        public static GunEntity CreateDefault(GunData data, int level, ITableService tables)
         {
             GunEntity gun = new()
             {
@@ -127,7 +127,7 @@ namespace NTRSimulator.GameServer.Services
 
             // ...and part three: the Remoulding Pattern is capped, because the client gates the whole slot on
             // `grass_group` existing (`RemouldingDefaults`).
-            RemouldingDefaults.Apply(gun);
+            RemouldingDefaults.Apply(gun, tables);
 
             return gun;
         }

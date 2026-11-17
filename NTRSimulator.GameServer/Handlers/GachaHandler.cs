@@ -619,7 +619,7 @@ namespace NTRSimulator.GameServer.Handlers
             GunData? doll = allDolls.FirstOrDefault(d => d.Id == itemId);
             if (doll is null) return;
 
-            GunEntity gun = GunService.CreateDefault(doll, level: 1);
+            GunEntity gun = GunService.CreateDefault(doll, level: 1, tableService);
 
             // Resolve the costume from CostumeData rather than trusting the derived value: the
             // 11<dollid>00 formula is off by one for some dolls (Nagant 1026 -> 1102601, not

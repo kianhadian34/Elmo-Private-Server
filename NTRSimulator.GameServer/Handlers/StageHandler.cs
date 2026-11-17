@@ -1425,7 +1425,9 @@ namespace NTRSimulator.GameServer.Handlers
                     gun.GunId, string.Join(",", applied));
             }
 
-            if (RemouldingDefaults.Imagoform.TryGetValue(gun.GunId, out uint[]? tiers))
+            uint[] tiers = RemouldingDefaults.CoreEntries(tableService, gun.RemouldCoreLevel);
+
+            if (tiers.Length > 0)
             {
                 uint[] factor = ImagoNodes(gun);
                 List<uint> active = [];
@@ -1450,8 +1452,8 @@ namespace NTRSimulator.GameServer.Handlers
                 }
 
                 Log.Information(
-                    "StageInto: f11 imago — gun {Gun} factor U{A} V{B} S{C} N{D}; [{Verdicts}]; active [{Active}]",
-                    gun.GunId, factor[1], factor[2], factor[3], factor[4],
+                    "StageInto: f11 imago — gun {Gun} core {Core} factor U{A} V{B} S{C} N{D}; [{Verdicts}]; active [{Active}]",
+                    gun.GunId, gun.RemouldCoreLevel, factor[1], factor[2], factor[3], factor[4],
                     string.Join(", ", verdicts), string.Join(",", active));
             }
 

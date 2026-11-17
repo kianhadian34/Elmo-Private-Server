@@ -43,30 +43,82 @@ namespace NTRSimulator.GameServer.Services
         public static readonly string[] ImagoTiers = ["Embryo", "Seedling", "Sprout", "Shoot", "Bud", "Blossom"];
 
         /// <summary>
-        /// The Imagoform entry each tier carries, per doll — the pattern's six Master Entries (`f11`'s entry run).
+        /// The doll's Imagoform **core id** — the `CoreData` row that carries her six pattern entries.
         /// </summary>
         /// <remarks>
         /// <para>
-        /// **Captured, not computed (P484).** The entry is per-doll state that nothing in this project can source: no table
-        /// assigns entries to a doll, `Guns` has no column for them, and the client never transmits them
-        /// (`CS_GunRemouldingCoreBelong` 11160 is never sent). The only witness is the room's Imagoform tooltip, so this
-        /// holds only dolls whose six rows were actually read, and an entry is written to `f11` only when the doll's
-        /// Imago Factor meets that row's requirement vector.
+        /// **`grass_group.f3` is a core id, not a level (P485).** Retail's maxed doll `1048` carries `f55.f3 = 19`, and
+        /// `CoreData[19]` is *"Vanguard Core - Qiuhua"* — gun 1048 **is** Qiuhua. This server copied that single value onto
+        /// every doll, so every Imagoform claimed Qiuhua's core and Qiuhua's six entries. The client resolves the core
+        /// straight from this field, which is how the bug surfaced: a Qiongjiu battle tooltip read
+        /// *"Vanguard Core - Qiuhua"*.
         /// </para>
         /// <para>
-        /// Qiongjiu `1027`, read 2026-11-16 off `Vanguard Core – Qiuhua`:
-        /// Embryo `10019` "damage to Burn-debuffed enemies +5 %",
-        /// Seedling `20017` "physical and phase damage taken −5 %",
-        /// Sprout `30019` "Burn damage dealt +5 %",
-        /// Shoot `40017` "+10 % vs targets at ≤50 % HP",
-        /// Bud `50017` "**Attack +8 %**",
-        /// Blossom `60017` "after a crit, 3 fixed stability damage, 2×/turn".
+        /// `CoreData` has one row per doll, and its `f9…f14` **are** the six Master Entries — so the entries were never
+        /// per-account state at all (P482's "no source" was wrong). The row is matched to the doll by the icon tail
+        /// (`RemouldingPattern_Core_&lt;Type&gt;_&lt;Doll&gt;.png`) against `GunData.en_name` (`QiongjiuSSR`): 61 of 61
+        /// dolls present in this build's `GunData` match exactly, and the cores whose dolls are not in the table stay
+        /// unmatched.
         /// </para>
         /// </remarks>
-        public static readonly Dictionary<uint, uint[]> Imagoform = new()
+        public static uint CoreForDoll(ITableService tables, uint gunId) =>
+            CoreMap(tables).TryGetValue(gunId, out uint core) ? core : 0;
+
+        /// <summary>The six `MasterEntryData` ids a core carries, in tier order.</summary>
+        public static uint[] CoreEntries(ITableService tables, uint coreId)
         {
-            [1027] = [10019, 20017, 30019, 40017, 50017, 60017],
-        };
+            CoreData? core = tables.GetTable<CoreData>().FirstOrDefault(row => row.Id == coreId);
+
+            return core is null
+                ? []
+                : [core.JOMBLOKOHIH, core.JFCHDKJCHCD, core.PACICGIMOEG, core.GOLNGDAPPPO, core.IOLFLPDLCDN, core.CPPNJPACFAJ];
+        }
+
+        /// <summary>Doll → core id, built once from `CoreData`'s icons and `GunData`'s English names.</summary>
+        private static Dictionary<uint, uint> CoreMap(ITableService tables)
+        {
+            if (coresByDoll is not null) return coresByDoll;
+
+            Dictionary<string, uint> byIconKey = new(StringComparer.OrdinalIgnoreCase);
+
+            foreach (CoreData core in tables.GetTable<CoreData>())
+            {
+                string icon = core.LDHLHGMFEOF;
+                if (string.IsNullOrEmpty(icon)) continue;
+
+                string file = icon[(icon.LastIndexOf('/') + 1)..];
+
+                if (!file.StartsWith("RemouldingPattern_Core_", StringComparison.OrdinalIgnoreCase)) continue;
+                if (!file.EndsWith(".png", StringComparison.OrdinalIgnoreCase)) continue;
+
+                string tail = file["RemouldingPattern_Core_".Length..^4];
+                int split = tail.IndexOf('_');
+
+                if (split < 0) continue;
+
+                byIconKey[tail[(split + 1)..].Replace("_", string.Empty)] = core.Id;
+            }
+
+            Dictionary<uint, uint> map = [];
+
+            foreach (GunData gun in tables.GetTable<GunData>())
+            {
+                string key = gun.EnName;
+
+                if (string.IsNullOrEmpty(key)) continue;
+
+                if (key.EndsWith("SSR", StringComparison.OrdinalIgnoreCase)) key = key[..^3];
+                else if (key.EndsWith("SR", StringComparison.OrdinalIgnoreCase)) key = key[..^2];
+
+                if (byIconKey.TryGetValue(key, out uint coreId)) map[gun.Id] = coreId;
+            }
+
+            coresByDoll = map;
+
+            return map;
+        }
+
+        private static Dictionary<uint, uint>? coresByDoll;
 
         /// <summary>Slot count in `grass_group.plugin_uids` (the panel draws six).</summary>
         public const int Slots = 6;
@@ -533,7 +585,7 @@ namespace NTRSimulator.GameServer.Services
         }
 
         /// <summary>Raises a doll to the capped pattern state. Returns true when it changed the entity.</summary>
-        public static bool Apply(GunEntity gun)
+        public static bool Apply(GunEntity gun, ITableService tables)
         {
             bool changed = false;
 
@@ -543,9 +595,12 @@ namespace NTRSimulator.GameServer.Services
                 changed = true;
             }
 
-            if (gun.RemouldCoreLevel < CoreLevel)
+            // `RemouldCoreLevel` stores the doll's Imagoform **core id** (`grass_group.f3`) — see `CoreForDoll`.
+            uint core = CoreForDoll(tables, gun.GunId);
+
+            if (core != 0 && gun.RemouldCoreLevel != core)
             {
-                gun.RemouldCoreLevel = CoreLevel;
+                gun.RemouldCoreLevel = core;
                 changed = true;
             }
 

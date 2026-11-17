@@ -129,7 +129,7 @@ namespace NTRSimulator.GameServer.Handlers
 
                 foreach (var defaultGunData in defaultGuns)
                 {
-                    inventoryService.Add<GunEntity>(account.Uid, GunService.CreateDefault(defaultGunData, level: 1));
+                    inventoryService.Add<GunEntity>(account.Uid, GunService.CreateDefault(defaultGunData, level: 1, tableService));
                 }
             }
 
@@ -863,7 +863,7 @@ namespace NTRSimulator.GameServer.Handlers
                 if (AffinityDefaults.ApplyCovenant(gun)) db.SaveChanges();
 
                 // ...and her Remoulding Pattern is capped (the client gates the slot on `grass_group` existing).
-                if (RemouldingDefaults.Apply(gun)) db.SaveChanges();
+                if (RemouldingDefaults.Apply(gun, tableService)) db.SaveChanges();
 
                 roster.Guns.Add(gun.ToProtoGunCharacter(tableService));
             }

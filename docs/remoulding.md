@@ -157,18 +157,18 @@ Blossom `60001–60067` — each row carrying one boost skill in `f6` and a patt
 short them. The panel's numbers pin the **tier**, not the entry: nine or ten catalogue rows share each tier's `f4` and
 differ only in effect, which the tile shows on its own tooltip.
 
-**The entry selection is captured and gated (P484).** The catalogue is readable; the assignment still is not — no table
-keys a doll to entries, `Guns` has no column for them (only `RemouldCoreLevel`, `RemouldIdx`, `RemouldPluginUids`), and
-the client never transmits them (`CS_GunRemouldingCoreBelong` 11160 is never sent). So `RemouldingDefaults.Imagoform`
-holds what the room's tooltips actually printed — Qiongjiu `1027`'s six entries — and nothing for dolls that have not
-been read.
+**The entries come from `CoreData`, one row per doll (P485).** `CoreData` has 67 rows — `1` Papasha … `4` **Qiongjiu** …
+`19` **Qiuhua** — and `f9…f14` of each row **are** her six `MasterEntryData` ids. The core is selected by
+`grass_group.f3`, which is a **core id, not a level**: the field had been carrying the constant `19` on every doll, so
+every Imagoform claimed Qiuhua's core and Qiuhua's six entries. `RemouldingDefaults.CoreForDoll` now resolves each doll's
+own core (icon tail vs `GunData.en_name`, 61/61) and `Apply` writes it at login. There is nothing to capture per doll and
+no per-account entry state.
 
 **The Imago Factor gate.** A plugin roll's `FeaturesEntryData.type` is the class (1 unnamed, **2 Vanguard**, **3 Support**,
 **4 Sentinel**) and its level is the node count, so a doll's factor is the sum over its equipped plugins and matches both
 the flower's own header and the room's `Imago Factor` readout (Glaciate → type2 2 / type4 4; Frost Halo → 4 / 1).
 `MasterEntryData.f4` is a four-slot requirement vector per class; `ImagoGateMet` compares the two and
-`BuildBoostSkills` appends an entry's skill **only** when it passes. Qiongjiu's factor `U0 V4 S1 N0` is short of all six
-tiers, so her list carries no entry skills — which is the correct retail outcome for a doll with one flower equipped.
+`BuildBoostSkills` appends an entry's skill **only** when it passes.
 
 ---
 

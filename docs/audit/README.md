@@ -15,9 +15,9 @@ both copies are kept, because both were written.
 | [`03-phases-100-149.md`](03-phases-100-149.md) | 100–149 | 42 |
 | [`04-phases-150-199.md`](04-phases-150-199.md) | 150–176 | 23 |
 | [`05-phases-200-240.md`](05-phases-200-240.md) | 205–240 | 24 |
-| [`06-phases-241-332.md`](06-phases-241-332.md) | 241–484 | 234 |
+| [`06-phases-241-332.md`](06-phases-241-332.md) | 241–485 | 235 |
 
-Total: **408 chapter headings** across the six era files — 50 + 35 + 42 + 23 + 24 + 234, counted with `grep -cE '^#{1,2} Phases? '` (the plural matters: `06` has one `## Phases 250–257` chapter). Recounted 2026-11-16 at Phase 484; 374 when this file was re-split at Phase 451.
+Total: **409 chapter headings** across the six era files — 50 + 35 + 42 + 23 + 24 + 235, counted with `grep -cE '^#{1,2} Phases? '` (the plural matters: `06` has one `## Phases 250–257` chapter). Recounted 2026-11-16 at Phase 485; 374 when this file was re-split at Phase 451.
 `grep -cE '^#{1,2} Phase '` and recounted 2026-11-01 at Phase 373. The counts include the duplicate-numbered chapters (19,
 108, 110, 165), because both copies were written, which is why they exceed the number of distinct phase numbers. The `06`
 file mixes `#` and `##` chapter headings (everything from Phase 358 on is `#`), so a `^## (Phase|Phases)` count reads
@@ -456,6 +456,7 @@ file mixes `#` and `##` chapter headings (everything from Phase 358 on is `#`), 
 | **482** | **the `f11` tail is the pattern's Master Entries.** `MasterEntryData` is a six-tier catalogue (Embryo/Seedling/Sprout/Shoot/Bud/Blossom, thresholds 10/20/30/45/60); each row's `f6` is one boost skill and a doll owns one entry per tier — retail lists read `3333… 12202` (plugin run, then entry run). The passives are real stats (gun 1056: +8 % Attack, +4 % Attack & max HP, +10 % vs Stability Break, +12 % single-target). **Blocked on data:** the selection is per-doll state with no table, no `Guns` column and no client message | **14333** |
 | **483** (planned) | **the pattern's own flats — `231 / 231 / 616` is hardcoded.** Same missing object as 482: the six pattern tiles. Measurement defined (core 19 → core 20 in the room, read the pattern line twice); to be done after the tile store exists | **14452** |
 | **484** | **Imagoform implemented: the factor is the plugins' class nodes, and the gate refuses all six.** A plugin roll's `FeaturesEntryData.type` is the class (2 Vanguard, 3 Support, 4 Sentinel, 1 unnamed) and its level is the node count — verified twice, against Glaciate's own header (▲2 / type4 4) and against the room's Imago Factor `0·4·1·0` for the equipped Frost Halo (type2 4, type3 1). Qiongjiu's six entries are now exact from the tooltips (`10019`, `20017`, `30019`, `40017`, `50017`, `60017`), and each is gated on `MasterEntryData.f4`; her factor `U0 V4 S1 N0` is short of every tier, so no entry skill is written — correct, not broken | **14495** |
+| **485** | **`grass_group.f3` is a core id, not a core level — the "Qiuhua" bug.** The client names the core from that field; `CoreData[19]` is Qiuhua and gun 1048 **is** Qiuhua, so the retail measurement was right and the label was wrong. The constant `19` had been stamped on every doll, so every Imagoform claimed Qiuhua's core and Qiuhua's six entries — which also falsifies P482/P484: the entries are `CoreData.f9…f14`, one row per doll, never account state. Core is now resolved per doll (61/61 by icon vs `GunData.en_name`), entries read from that row, CoreLvUp no longer writes the field | **14578** |
 
 *Maintenance rule (Phase 478 cleanup): **one row per phase**, ordered by phase number, and the **Line column is
 generated from the headings** in `06-phases-241-332.md` — never hand-edited. The recompute is

@@ -863,14 +863,15 @@ namespace NTRSimulator.GameServer.Handlers
             }
 
             uint pattern = Math.Clamp(request.Idx, 0u, RemouldingDefaults.PatternLevel);
-            uint core = Math.Clamp(request.CoreLevel, 0u, RemouldingDefaults.CoreLevel);
 
             gun.RemouldIdx = Math.Max(gun.RemouldIdx, pattern);
-            gun.RemouldCoreLevel = Math.Max(gun.RemouldCoreLevel, core);
+
+            // `grass_group.f3` is the doll's Imagoform **core id**, not a level (P485): the client names the core from it,
+            // so a request must never overwrite it with a level. Keep whatever `Apply` assigned.
             db.SaveChanges();
 
             Log.Information(
-                "GunRemouldingCoreLvUp: doll {Doll} pattern {Idx} core {Core} (requested {ReqIdx}/{ReqCore}; not charged)",
+                "GunRemouldingCoreLvUp: doll {Doll} pattern {Idx} core-id {Core} (requested {ReqIdx}/{ReqCore}; core id fixed, not charged)",
                 gun.GunId, gun.RemouldIdx, gun.RemouldCoreLevel, request.Idx, request.CoreLevel);
 
             connection.Send(new SC_GunRemouldingCoreLvUp
