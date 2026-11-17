@@ -1,8 +1,11 @@
 # Player counters — the gate behind the dorm poses and the Neural Helix
 
-**Status:** in progress. This document is the working record for the counter work: what we tried, in what order, what
-the evidence was, and whether it worked. Nothing here is written from memory — every claim has the capture, query or
-run that produced it.
+**Status: closed.** The counters are **not** the dorm pose gate (§5.7) — two byte-faithful attempts, including a copy of
+retail's own counter for Groza, failed to move the pose list — so this line of work ended at P373 and the pose gate was
+closed elsewhere. This file is the record of that investigation: what was tried, in what order, what the evidence was, and
+whether it worked. Nothing here is written from memory — every claim has the capture, query or run that produced it.
+Live state for the dorm is [`dorm.md`](dorm.md); the counter sync itself still differs from retail (81 vs 2 per session)
+and is worth filling for reasons unrelated to poses.
 
 Related: `audit/README.md` (P231 has the dorm/pose context), `handoff-global-standalone.md`.
 

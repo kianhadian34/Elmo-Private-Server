@@ -30,7 +30,7 @@ Consequences:
 
 | If you want to… | Read |
 |---|---|
-| run the server and client, or see what currently works | [`handoff-global-standalone.md`](handoff-global-standalone.md) |
+| run the server and client | [`handoff-global-standalone.md`](handoff-global-standalone.md) — the chronological phase log: startup, the launcher/watchdog, and the full history. It is **history, not current state** — each entry is true as of its phase |
 | **work on Combat and deployment — stage messages, the camp unit, battle stats** | **[`handoff-combat-and-deployment.md`](handoff-combat-and-deployment.md) — read this first: one page, the verified stat formula, the code map, the open items in order, and the traps.** Then [`Combat-and-deployment.md`](Combat-and-deployment.md) for the message loop, the 3.0 camp record field by field, and the deployment screen's client-side rules |
 | **work on the Refitting Room — dolls, weapons, attachments, keys, the Pattern Remoulder** | [`refitting-room.md`](refitting-room.md) — the panel-by-panel inventory: what is implemented, what is only canned, and which message ids are missing (they hang the client) |
 | **work on the Dormitory — rooms, poses, outfits, affinity** | [`dorm.md`](dorm.md) — the dorm hub: the six routed messages, the pose gate (**closed in game, P373**), the displayed doll, room skins, and affinity → [`affinity.md`](affinity.md) |
@@ -41,7 +41,7 @@ Consequences:
 | **take the server to a newly patched client — or check whether new content needs server work at all** | [`client-migration.md`](client-migration.md) — the ordered playbook (2.7 → 3.0) **and §0.1: a new doll or weapon is pure data when the table set matches**, with the one-command audit (`scripts/weapon-coverage.py`), the per-doll log line, and the four things a patch can still invalidate |
 | know which dolls are released vs shipped-but-future | [`doll-release-order.md`](doll-release-order.md) |
 | know the current state of the Neural Helix, including what is broken | [`neural-helix.md`](neural-helix.md) |
-| understand the counter/condition plumbing the whole client hangs off | [`player-counters.md`](player-counters.md) |
+| understand the counter/condition plumbing the whole client hangs off | [`player-counters.md`](player-counters.md) — the investigation record (**closed**: counters are not the pose gate), plus the counter payload layout and the remaining 81-vs-2 sync difference |
 | work on **Targeted Study / SimCombat attachments and their drops** | [`target-study-rewards.md`](target-study-rewards.md) — the four-hop reward chain, what the client needs to draw the screen, and what is still unproven |
 | work on doll levels, expansion, class and talent costs | [`doll-levelling.md`](doll-levelling.md) |
 | capture retail traffic (`pktmon`) and decode it | [`how-to-capture.md`](how-to-capture.md) |

@@ -1,62 +1,55 @@
 ﻿# Handoff — Global standalone client (`3.0.5400.15024.28917.3300`)
 
-> **Migration status.** The installed Darkwinter client is `3.0.5400`; login is verified on it (P241) and the
-> server's root table set is now **byte-identical to that client's** (all 1,572 files match, md5, re-checked
-> 2026-10-29). Claims below written before P241 remain *2.7-era* where they describe message shapes or in-game
-> behaviour; re-verify ids against the running build rather than trusting the phrasing.
+> **What this file is.** The chronological session log for the global standalone client — **history**, not state. Each
+> entry is true as of its phase and several were later superseded (P386 was reverted by P387; P482/P484's entry-source
+> conclusion was corrected by P485). **Read the subsystem pages for live state**, never this log.
+>
+> **Migration status.** The installed Darkwinter client is `3.0.5400`; the server's root table set is byte-identical to
+> that client's (all 1,572 files, md5, re-checked 2026-10-29). Anything below written before P241 describes *2.7-era*
+> shapes and must be re-verified against the running build.
 
-Last updated: 2026-11-09 (after Phase 478). **Combat & deployment now has its own one-page resume document:
-[`handoff-combat-and-deployment.md`](handoff-combat-and-deployment.md) — read that first for anything in the battle
-path.** The combat block closed at **P477**: the camp record's `f12` carries the battle skill of **every** installed key
-— fixed ring, the Expansion key twice, and the Common ring — matching retail on 4/4 units and reproducing retail's bytes
-exactly for the Common ring (P476), and every key's **stat block** now reaches `f22` (P477: own key only, affinity block
-scaled ×1.50 at the affinity cap, dispatch buff gated to Vanguard dolls). Headline: the doll stat formula is finished and
-verified end to end (`ceil(level-1 stat × curve(level)/1000 + Σ Neural Expansion grants)`, then `× (1 + Σ%)`), proven
-**11 for 11 / 33 of 33 exact** on a pre-registered ladder across levels 1–60 and all five expansion classes; the three
-fitted growth constants are deleted. **Attachments can be equipped, survive a relog and now change the refitting room's
-stats** (P429/P430 — the room's numbers are the *client* computing over our instance record; the battle card gets them
-from `f22`, which the server computes, P435/P436); `f30.f9` carries the worn instances. Dispatch is no longer "parked" as
-a stat: the 16/48/16 is a **Vanguard-class** buff and is gated on `GunData.Duty == 2` (P477); only the Dispatch Room's
-*assignment* side remains unimplemented.
+**Live pages**
 
-**Latest (P452) — the weapon trait and effect work in battle.** The camp unit's skills block (`f11`) is three table
-lookups, not three unknowns: `f9 = WeaponBreakData[weapon, break_num].skill` (the trait **at her break level** — the
-break-6 capture carries `5104036`, not the base `5104031`), `f16 = BattleWeaponData.IADBOPNDJMN` (the effect, omitted when
-the weapon declares none), and `f13 = BattleWeaponData.IHDKEPFCNJB` (the imprint, sent **only when the weapon is that
-doll's own**, `weaponId == dollId*10+3`). All three reproduce **11 of 11** retail units exactly. Verified in game: Faye on
-`Hestia` (`10433`, trait "Vestal Suspire") took stability from **2 → 3** and damage from **1236 → 1348** across the 3-tile
-boundary — the trait's +10 % plus its ≤3-tile +10 %, **stacking additively** (`1348/1236 = 1.0906` vs `1.20/1.10 =
-1.0909`; a multiplicative reading predicts 1360). The hardcoded `f9 = 5110091` is gone; `NTR_WEAPON_SKILLS=0` restores it.
-This closes the last item P437 had listed as "rendered, not applied". Detail: audit P452, and §4.5 of
-[`Combat-and-deployment.md`](Combat-and-deployment.md).
-
-Earlier note (Phase 388 — **the stat model is settled** by the operator's own DPS simulator
-(`C:\Personal Programs\Girls Frontline 2 Simulation`, read-only): `ceil((base + flat) × (1 + pct))` at one final-stat
-point, a **flat bucket per source**, percentages applied **per source** (helix `+12 %` global, `+5 %` nodes), "Basic
-Doll" as per-doll level-N data. **Target for Groza's `f22` 1/2/4: 1181 / 4131 / 1163**; we send 276 / 964 / 269.
-P387 reverted P386 (its table row is another entity's block); P385 proved the unit card prints attrs 1/2/4 verbatim;
-P383 named all 127 attributes, P382 wired the universal key, and blocker 1 landed in P380. The combat hub is
-[`Combat-and-deployment.md`](Combat-and-deployment.md) — read it first for anything in the battle path.
-Subsystem pages: [`remoulding.md`](remoulding.md), [`affinity.md`](affinity.md), [`dorm.md`](dorm.md),
-[`gacha-and-banners.md`](gacha-and-banners.md), [`key-evolution.md`](key-evolution.md)).
-**`docs/target-study-rewards.md`** — read it before touching anything in the Supply/Target Study path.
-**`docs/dorm.md`** — read it before touching anything in the dormitory.
-
-## CURRENT WORKSTREAM — Combat and deployment (2026-11-02, P380)
-
-**We are working through the combat blockers one at a time. Blocker 1 is done to the extent the evidence
-allows; blocker 2 (per-doll systems) is next.** Hub: [`Combat-and-deployment.md`](Combat-and-deployment.md);
-phase: audit P380.
-
-| Blocker | State |
+| topic | page |
 |---|---|
-| 1. Camp record is 2.7-shaped | **landed** — `f30` is 13 sub-fields, `f41` removed, `f62` = `f30.f11.f1`, `f3` from the stage table |
-| 2. Per-doll systems → the camp record | **in progress** — P381 put the universal key in `f30.f8`; P382 decoded the key's `KeyStates` rows (`attr << 8 \| level`) and added its crit rate / crit damage to `f22`, because **the battle panel prints `f22` verbatim** while the refitting room computes its own numbers. Attachments (`f9`), fixed keys (`f6`), helix, affinity and Covenant still need their `f22` attribute ids identified |
-| 3. `LECCHKLIOOK` declares no fields, so the unit is hand-assembled | open, low risk |
-| 4. 5 stage messages + the whole 20701–20713 battle channel unhandled | open; not needed for PvE |
-| 5. `ChapterHandler` is a hardcoded literal; `DifficultyInfo` empty | open, cosmetic |
-| 6. Stage-specific deploy restrictions not modelled | open |
-| 7. 3.0's stat scale unknown (~6× ours); 13 `f22` ids unattributed | **open, needs retail evidence** |
+| combat / deployment | [`handoff-combat-and-deployment.md`](handoff-combat-and-deployment.md) + [`Combat-and-deployment.md`](Combat-and-deployment.md) |
+| Remoulding Pattern / Growth Data | [`remoulding.md`](remoulding.md) |
+| keys, evolution, affinity | [`key-evolution.md`](key-evolution.md), [`affinity.md`](affinity.md) |
+| Supply / Target Study | [`target-study-rewards.md`](target-study-rewards.md) |
+| dorm, gacha, client migration | [`dorm.md`](dorm.md), [`gacha-and-banners.md`](gacha-and-banners.md), [`client-migration.md`](client-migration.md) |
+
+**State as of 2026-11-16 (P489)**
+
+- **Stat model settled** — `ceil(level-1 stat × curve/1000 + Σ Neural Expansion grants)` then `× (1 + Σ %)`, verified
+  **33 of 33** across levels 1–60 and all five expansion classes (P388–P402); the fitted growth constants are deleted.
+- **Camp record** — `f30` 13 sub-fields, `f41` gone, `f62 = f30.f11.f1` (P380); `f23` mirrors `f22` (P416); `f51` is the
+  helix mask (P417).
+- **Attachments** — equip, survive relog, and move the room's numbers (P429/P430); the battle card reads `f22`, which the
+  server computes (P435/P436).
+- **Weapons** — `f9` trait at her break level, `f13` imprint (own weapon only), `f16` effect, all from tables and verified
+  in game (P452).
+- **Keys** — `f12` carries every ring, fixed → Expansion ×2 → Common (P476); key stats reach `f22` with the affinity block
+  scaled ×1.50 and the dispatch buff gated to **Vanguard** (P477).
+- **Remoulding Pattern — closed end to end** — `f55.f3` is the doll's **core id** (P485; matcher fixed in P489, 65/67
+  resolved), her six entries come from `CoreData` and unlock only when the **Imago Factor** covers `MasterEntryData.f4`
+  (P482/P485), plugins travel as `f30.f6` instances (P480) and `f11` skills (P481 — duplicate ids apply once, P488), and
+  the flats are the core row × 7 (P486).
+
+## Still open (2026-11-16)
+
+| item | detail |
+|---|---|
+| Dispatch Room **assignment** side | the 16/48/16 buff itself works and is Vanguard-gated (P477); assigning dolls to the room is unimplemented |
+| `f32` | the last unnamed attribute in Groza's affinity key `911017` `{f29, f30, f32}`; logged, not sent |
+| Vanguard dispatch **positive case** | Faye `1043` must log `dispatch=16` and read +23/+56/+19 — never observed, no Vanguard in the account |
+| `CharolicSR` / `BiyocaSSR` → core pairing | the leftover cores are `krolik` / `belka`; no defensible pairing, so they log as unmatched (P489) |
+| Pattern `×7` below `Lv.60`; `CoreLvUp`'s `core_level` | both unmeasured (P486, §7 of `remoulding.md`) |
+| Stage messages + the 20701–20713 battle channel | unhandled; not needed for PvE |
+| `ChapterHandler` literal; `DifficultyInfo` empty | cosmetic |
+| Stage-specific deploy restrictions | not modelled |
+| Battle channel server-side validation | only if battles ever become server-validated |
+
+Everything from here down is the chronological log, newest first where the phases allow it.
 
 **Latest (P381): blocker 2 started.** The camp record's equipment block has three arrays; only the
 universal-key one has both a known shape and a database source, and it is wired —
@@ -483,14 +476,16 @@ audit P377. Superseded workstream below is P376 (Remoulding Pattern), still curr
 | charging | **none, by decision** — resources are infinite here. Item `228` Universal Chain Key sits at 999 999 999 and is row 285 of the starter snapshot (`reset-starter.ps1` now expects 25 items) |
 | open | the array pool is not reproduced server-side; `TalentKeyCopyableCostCsData` (55 rows) is unread; `Type_RESET` has never been seen |
 
-## SUPERSEDED WORKSTREAM — Remoulding Pattern (2026-11-02, P376: verified in game + retail capture)
+## SUPERSEDED WORKSTREAM — Remoulding Pattern (P376; **closed 2026-11-16 at P489**)
 
-**Latest: P376.** The pattern screen is real and responsive. Detail: [`remoulding.md`](remoulding.md); phase: audit P376.
+**Closed end to end at P489.** Everything below is the P376 state — the room-side work, which still holds. The combat
+side (entries, gate, flats) and the core-id correction came later: [`remoulding.md`](remoulding.md) is the live page,
+audit P479–P489 the record.
 
-| piece | detail |
+| piece | detail (P376, as written then) |
 |---|---|
 | the gate | **`Gun.f55 grass_group`** — absent, the panel prints `HintData[398052]`'s static "Unlocks after reaching Level 55". `idx` is the **pattern level**, not the doll's; `17002` (system unlock) and the doll's level were both already satisfied |
-| state | `Guns.RemouldIdx` 60 / `RemouldCoreLevel` 19 / `RemouldPluginUids[6]` (migration `20261102071548_AddGunRemoulding`), override marked in source |
+| state | `Guns.RemouldIdx` 60 / `RemouldPluginUids[6]` (migration `20261102071548_AddGunRemoulding`). The `RemouldCoreLevel` of this era carried **19 for every doll**, which P485/P489 corrected: that field is the doll's **core id**, resolved per doll (65/67) |
 | slots | `slot` is **1…6 on the wire**; the repeated uid list is positional while filled and **omitted when the ring is empty** (six zeros read as "no data") |
 | inventory | 41 captured Growth Data instances with their per-instance rolled ids (`RemouldingDefaults.Inventory`) — a definition id in `ACEIFDEGLMH` renders as **corrupt** |
 | messages | `11162/11163` list, `11164/11165` single, `11181/11182` batch (empty = Remove All), `11158/11159` Max Level (uncharged) |
@@ -503,7 +498,9 @@ audit P377. Superseded workstream below is P376 (Remoulding Pattern), still curr
 revert (20/20 → animation → 20/20, refused clicks until the room was re-entered). Both pushes are removed; the rule is
 now "a state reply is the whole repaint". Record: audit P376 §6 and [`doll-levelling.md`](doll-levelling.md).
 
-**Still open:** `11160` core belong, `11167` decompose, `11169`/`11173` locks, `11171` lock plan (placeholder), `11175/11177/11179`, `11197` transform — each a spinner; and the Growth Data **cost** of a level is unwired (`11158` carries no price).
+**Still open:** `11167` decompose, `11169`/`11173` locks, `11171` lock plan (placeholder), `11175/11177/11179`, `11197`
+transform — each a spinner; and the Growth Data **cost** of a level is unwired (`11158` carries no price). `11160` core
+belong needs no handler: `f55.f3` is assigned per doll at login (P485).
 
 ## CONTINUE HERE — 2026-11-02 (P375: the Covenant works)
 
