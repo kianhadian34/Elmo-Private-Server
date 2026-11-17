@@ -8,6 +8,11 @@ no database operations performed, no credentials copied. This document is the on
 **Question:** Can this project be adapted to work with the **Global** release of *Girls' Frontline 2:
 Exilium*, using the Global client? **CN client explicitly out of scope.**
 
+> **This preface is the opening audit, dated 2026-10-15.** Its figures are that snapshot — the handler count has grown
+> from the ~175 quoted below to **218 of 960 routed requests (22.7 %, P489; `tools/coverage` re-measures it)** and several
+> "unknown" items here were settled later. Read it as the starting position; [`README.md`](README.md) is the chapter index
+> and the phase chapters carry the current conclusions.
+
 ---
 
 ## How to read this document
