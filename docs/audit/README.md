@@ -15,9 +15,9 @@ both copies are kept, because both were written.
 | [`03-phases-100-149.md`](03-phases-100-149.md) | 100–149 | 42 |
 | [`04-phases-150-199.md`](04-phases-150-199.md) | 150–176 | 23 |
 | [`05-phases-200-240.md`](05-phases-200-240.md) | 205–240 | 24 |
-| [`06-phases-241-332.md`](06-phases-241-332.md) | 241–487 | 237 |
+| [`06-phases-241-332.md`](06-phases-241-332.md) | 241–488 | 238 |
 
-Total: **411 chapter headings** across the six era files — 50 + 35 + 42 + 23 + 24 + 237, counted with `grep -cE '^#{1,2} Phases? '` (the plural matters: `06` has one `## Phases 250–257` chapter). Recounted 2026-11-16 at Phase 487; 374 when this file was re-split at Phase 451.
+Total: **412 chapter headings** across the six era files — 50 + 35 + 42 + 23 + 24 + 238, counted with `grep -cE '^#{1,2} Phases? '` (the plural matters: `06` has one `## Phases 250–257` chapter). Recounted 2026-11-16 at Phase 488; 374 when this file was re-split at Phase 451.
 `grep -cE '^#{1,2} Phase '` and recounted 2026-11-01 at Phase 373. The counts include the duplicate-numbered chapters (19,
 108, 110, 165), because both copies were written, which is why they exceed the number of distinct phase numbers. The `06`
 file mixes `#` and `##` chapter headings (everything from Phase 358 on is `#`), so a `^## (Phase|Phases)` count reads
@@ -459,6 +459,7 @@ file mixes `#` and `##` chapter headings (everything from Phase 358 on is `#`), 
 | **485** | **`grass_group.f3` is a core id, not a core level — the "Qiuhua" bug.** The client names the core from that field; `CoreData[19]` is Qiuhua and gun 1048 **is** Qiuhua, so the retail measurement was right and the label was wrong. The constant `19` had been stamped on every doll, so every Imagoform claimed Qiuhua's core and Qiuhua's six entries — which also falsifies P482/P484: the entries are `CoreData.f9…f14`, one row per doll, never account state. Core is now resolved per doll (61/61 by icon vs `GunData.en_name`), entries read from that row, CoreLvUp no longer writes the field | **14578** |
 | **486** | **the pattern's flats are the core row × 7 — P483 answered.** The room prints `245 / 679 / 224` for Qiongjiu's core, which is `CoreData[4].f6/f7/f8` (`35 / 97 / 32`) × 7; Qiuhua's `33 / 88 / 33` × 7 is exactly the old `231 / 616 / 231`, so the constant was the same core bug P485 fixed in `f55.f3`. `PatternFlats(coreId)` now computes it per doll with a fallback | **14656** |
 | **487** | **the Imagoform gate prints its shortfall, and the loadout that unlocks all six.** `ImagoDeficit` renders each `SHORT` verdict as `SHORT(U1,N2)`, so the log names the missing classes. With star-6 single-class flowers the account can reach `U6 V12 S1 N16` — keep the two equipped and add one `U+6`, one Vanguard `+6`, two Sentinel `+6` — which covers every tier including Blossom (`U5 V9 N15`) | **14708** |
+| **488** | **the loadout lands: Imagoform 6/6 and duplicate skills don't stack.** With six flowers the factor is `U5 V12 S0 N17`, every tier met, all six entry skills in `f11`, and the card moves 2068 → **2275**. That is `×1.08` Bud + `×1.02` from a single Attack Boost: the run carries `40030013` twice and only one counts, so an `f11` skill id applies once however often it appears | **14755** |
 
 *Maintenance rule (Phase 478 cleanup): **one row per phase**, ordered by phase number, and the **Line column is
 generated from the headings** in `06-phases-241-332.md` — never hand-edited. The recompute is
