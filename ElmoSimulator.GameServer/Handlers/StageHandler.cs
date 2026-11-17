@@ -2062,14 +2062,11 @@ namespace ElmoSimulator.GameServer.Handlers
 
             SC_StageUsableGuns reply = new() { StageId = request.StageId };
 
-            // The client looks every entry of `lineup` up in its GUN list - its own error named a deploy
-            // point ("GunList 找不到 1310745") when `lineup` held points, and it still did after the map was
-            // re-keyed by point. So `lineup` carries gun ids, and `lineup_guns` is the roster keyed by gun id.
-            foreach (GunEntity gun in guns)
-            {
-                reply.LineupGuns[gun.GunId] = gun.ToProtoGunCharacter(tableService);
-            }
-
+            // P501: retail does NOT ship doll records in this message. Decoded from three captures, the reply is
+            // `{ stage_id, lineup, sequence, f6 = 7, f7 = assist-gun }` and never carries `lineup_guns` — the deployable
+            // list is built from the roster the client already holds. We were sending the whole roster inside f3, which is
+            // a different data path for the deployment screen than the one retail uses, and the deployment preview is the
+            // one surface that disagrees with the room. Removed so the message matches retail byte-for-byte in shape.
             StageConfigData? config = tableService.GetTable<StageConfigData>()
                 .FirstOrDefault(s => s.StageId == request.StageId);
 

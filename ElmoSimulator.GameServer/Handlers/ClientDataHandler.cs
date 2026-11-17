@@ -4,6 +4,7 @@ using ElmoSimulator.Common.Proto;
 using Serilog;
 using System;
 using System.Collections.Concurrent;
+using System.IO;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -893,6 +894,20 @@ namespace ElmoSimulator.GameServer.Handlers
             byte[] blob = request.Data.ToByteArray();
             Uploaded.TryGetValue(connection.Account.Uid, out byte[]? previous);
             Uploaded[connection.Account.Uid] = blob;
+
+            // P500: keep a copy on disk. The blob is opaque but it is the only client state the deployment preview could
+            // be reading that this server never sees — if it holds a per-doll refit preset, the doll ids and the stat
+            // numbers will be in here, and a stat that equals the preview (2068 on Qiongjiu) names the source outright.
+            try
+            {
+                string path = Path.Combine(Path.GetTempPath(), $"elmo-clientdata-{connection.Account.Uid}.bin");
+                File.WriteAllBytes(path, blob);
+                Log.Information("ClientDataUpload: wrote {Len} B to {Path}", blob.Length, path);
+            }
+            catch (Exception error)
+            {
+                Log.Warning("ClientDataUpload: could not persist the blob: {Error}", error.Message);
+            }
 
             // Which byte ranges moved since the last upload — a setting the player just changed shows up here as a
             // handful of changed offsets, which is the only way to identify one inside an opaque blob.
