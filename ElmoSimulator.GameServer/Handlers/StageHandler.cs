@@ -566,10 +566,9 @@ namespace ElmoSimulator.GameServer.Handlers
                 entries.Add(LenDelim(1, Concat(VarintField(1, (ulong)attributeId), VarintField(2, value))));
             }
 
-            // P492: a key can carry an attribute this map does not otherwise emit — Groza's affinity key adds
-            // `32 SuppressValuePercent` and nothing above writes 32, so the bonus was computed, logged and then dropped.
-            // Anything left in `keyBonuses` that no earlier block wrote goes out with the key's own contribution; the
-            // attributes that *are* handled above (9/10/29/30/33) are already in `finalValues` and are skipped here.
+            // P492: safety net — a key attribute this map does not otherwise write is still sent with the key's own
+            // contribution, so a future key cannot be silently dropped the way `f32` was. Nothing lands here today:
+            // every attribute a key may carry (9/10/29/30/33) is already written above.
             foreach ((int attributeId, ulong value) in keyBonuses)
             {
                 if (value == 0 || finalValues.ContainsKey(attributeId)) continue;
@@ -783,17 +782,25 @@ namespace ElmoSimulator.GameServer.Handlers
 
                 foreach ((int field, ulong value) in fields.Where(pair => pair.Key != 1 && pair.Value != 0))
                 {
-                    if (!KeyBakedAttributes.Contains(field))
+                    // P492: `PropertyData`'s field numbers are NOT the `f22` attribute ids — its numbering omits
+                    // `MaxShieldHp` (attribute 3), so `f32 ShieldArmorPercent` is attribute **33**, not 32.
+                    if (!PropertyFieldAttribute.TryGetValue(field, out int attribute))
                     {
                         skipped.Add($"{field}={value}");
                         continue;
                     }
 
-                    if (covered.Contains(field)) continue;
+                    if (!KeyBakedAttributes.Contains(attribute))
+                    {
+                        skipped.Add($"{field}={value}->{attribute}");
+                        continue;
+                    }
+
+                    if (covered.Contains(attribute)) continue;
 
                     ulong scaled = (value * scalePercent + 50) / 100;
-                    bonuses[field] = bonuses.GetValueOrDefault(field) + scaled;
-                    applied.Add(scalePercent == 100 ? $"{field}+{scaled}" : $"{field}+{scaled}(x{scalePercent / 100.0:0.00})");
+                    bonuses[attribute] = bonuses.GetValueOrDefault(attribute) + scaled;
+                    applied.Add(scalePercent == 100 ? $"{attribute}+{scaled}" : $"{attribute}+{scaled}(x{scalePercent / 100.0:0.00})");
                 }
 
                 if (applied.Count > 0)
@@ -816,17 +823,31 @@ namespace ElmoSimulator.GameServer.Handlers
         }
 
         /// <summary>
-        /// The attribute ids a key's baked `PropertyData` row may carry — all in tenths of a percent.
+        /// The attribute ids a key's baked `PropertyData` row may contribute, after `PropertyFieldAttribute` translation —
+        /// all in tenths of a percent.
         /// </summary>
         /// <remarks>
-        /// **32 is `SuppressValuePercent`** — stability damage, named from the client's own
-        /// `ProtoObject.Property` enum (`ClientInspect --consts`, the P383 path; it is `SuppressValueFieldNumber = 7`
-        /// that carries the flat, and `32` the percentage). It is the third attribute of Groza's affinity key
-        /// `911017 → PropertyData[8200018] {29: 30, 30: 30, 32: 30}` — i.e. +3 % attack, +3 % health **and +3 %
-        /// stability damage**, where Qiongjiu's `8200005` takes crit rate in that slot instead. Before P492 this was
-        /// logged as "unmodelled" and dropped, so her key granted two of its three stats.
+        /// **32 is not here, and that is the point.** P492 first added `32` on the strength of
+        /// `ProtoObject.Property`'s name for it (`SuppressValuePercent`), then noticed the game's own `PropertyData`
+        /// field list calls `f32` **`ShieldArmorPercent`** — the two numberings differ by one from `MaxShieldHp` onward,
+        /// so the key's defence bonus is attribute **33** and the affinity panel's "Defense Boost 4.5 %" was correct all
+        /// along. `PropertyFieldAttribute` does that translation; this list is in *attribute* space.
         /// </remarks>
-        private static readonly int[] KeyBakedAttributes = [9, 10, 29, 30, 32, 33];
+        private static readonly int[] KeyBakedAttributes = [9, 10, 29, 30, 33];
+
+        /// <summary>`PropertyData` field number → `f22` attribute id, by the field's own name.</summary>
+        /// <remarks>
+        /// `PropertyData` omits `MaxShieldHp` (attribute 3), so every field from `f32` up is one lower than its
+        /// attribute: `f32 ShieldArmorPercent` = 33, `f33 MaxShieldHpPercent` = 34, `f34 SuppressDefend` = 35. The flat
+        /// fields carry the same offset (`f2 Pow` = 1, `f5 ShieldArmor` = 4, `f54 StartPotential` = 55), which is why
+        /// `StatFields` has always been a hand-written pair list rather than an identity map.
+        /// </remarks>
+        private static readonly Dictionary<int, int> PropertyFieldAttribute = new()
+        {
+            [2] = 1, [3] = 2, [4] = 3, [5] = 4, [6] = 5, [7] = 6, [8] = 8, [9] = 9, [10] = 10,
+            [29] = 29, [30] = 30, [31] = 31, [32] = 33, [33] = 34, [34] = 35,
+            [54] = 55, [51] = 56, [55] = 57, [68] = 71, [75] = 77,
+        };
 
         /// <summary>Every key id installed on a doll — all four rings — without duplicates.</summary>
         /// <remarks>

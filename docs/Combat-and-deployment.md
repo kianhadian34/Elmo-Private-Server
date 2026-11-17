@@ -522,8 +522,9 @@ messages) plus the Dispatch Room's *assignment* side.
     attributes (9/10/29/30/33) on top of the evolution rows, gated to the doll's own key (owner is `f9` on fixed/peak
     keys, `f15` on Common/affinity), with coverage tracked per key. Affinity keys additionally scale by
     `LoveTalentKeyData` — `(1 + f2/100)`, **×1.50 at the affinity cap**, so `911027`'s 3.0 % block reads **4.5 %**.
-    Each applied stat is logged with its multiplier. The one attribute that used to be logged and dropped (`f32` on
-    Groza's `911017`) is now named — `SuppressValuePercent`, stability damage (P492) — and sent. **Verified in game:**
+    Each applied stat is logged with its multiplier. `PropertyData` field numbers are translated to `f22` attributes by
+    name (`f32` is `ShieldArmorPercent` = attribute 33, **not** 32 — P492), so no key bonus lands in the wrong slot.
+    **Verified in game:**
     card = room (`2047 / 3965 / 1123, 30.0 % / 129.5 %` at P477; now
     `2068 / 4045 / 1114` with the P486 pattern flats — the property that holds is card = room). Detail: audit P477.
 

@@ -31,9 +31,9 @@ Read [`remoulding.md`](remoulding.md) before touching any of it; the two unmeasu
 1. ~~The Vanguard positive case~~ **CLOSED (P491)** — Faye `1043` (`Duty 2`) is in the account and deploys with
    `dispatch=16`: ATK 1174 / HP 2602 / DEF 929 at `%ATK=50`, i.e. **+17 / +51 / +17** over her un-buffed base, while
    Qiongjiu (`Duty 4`) logs `dispatch=0`. The gate is proven both ways.
-2. ~~Name `f32`~~ **CLOSED (P492)** — it is `SuppressValuePercent` (stability damage) and now reaches `f22`
-   (`KeyBakedAttributes` + the map's unhandled-key-bonus pass). Verified on the wire as `32:45`; the card does not
-   render it, and its combat effect is unmeasured.
+2. ~~Name `f32`~~ **CLOSED (P492)** — it is **`ShieldArmorPercent` (defence)**, not stability damage: `PropertyData`'s
+   field numbers are not `f22` attribute ids and `f32` maps to attribute **33**. `PropertyFieldAttribute` now translates
+   every key field by name before it is applied.
 3. Then pick one workstream: fortification-driven ability levels (`GunGradeData.f4` holds the levelled `…0403` ids and
    the skills block still hardcodes the base set), the Dispatch Room's assignment side, or the battle channel (only if
    battles ever become server-validated).
