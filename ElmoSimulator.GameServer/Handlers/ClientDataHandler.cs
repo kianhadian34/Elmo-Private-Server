@@ -19,7 +19,7 @@ namespace ElmoSimulator.GameServer.Handlers
         /// </summary>
         /// <remarks>
         /// <para>
-        /// **P498.** `CS_ClientDataUpload` used to be an empty method and `CS_ClientDataGet` answered with a blob captured
+        /// **P497.** `CS_ClientDataUpload` used to be an empty method and `CS_ClientDataGet` answered with a blob captured
         /// from a different retail account, so every client setting the game keeps in here (UI preferences and the
         /// deployment screen's loadout-source choice among them) was discarded at login and replaced with a stranger's.
         /// </para>
@@ -895,7 +895,8 @@ namespace ElmoSimulator.GameServer.Handlers
             Uploaded.TryGetValue(connection.Account.Uid, out byte[]? previous);
             Uploaded[connection.Account.Uid] = blob;
 
-            // P500: keep a copy on disk. The blob is opaque but it is the only client state the deployment preview could
+            // P497 diagnostic: keep a copy on disk. The blob is opaque but it is the only client state the deployment
+            // preview could
             // be reading that this server never sees — if it holds a per-doll refit preset, the doll ids and the stat
             // numbers will be in here, and a stat that equals the preview (2068 on Qiongjiu) names the source outright.
             try

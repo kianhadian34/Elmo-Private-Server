@@ -78,7 +78,7 @@ These are settled and must not be re-derived. Sources are given so a disagreemen
 | Client quirk | when `enc == 0` the client reads only the low length byte, so any body ≥ 256 B **must** be sent with `enc > 0` | P205 |
 | Packet | `[msgId u16 LE][payloadLen u16 LE][payload]`, repeated, tiling the body exactly | P227 |
 | Payload | protobuf, no per-packet encryption. Bool-**map** wire patching (`ProtobufGameWireSerializer`) affects payload bytes only | `gf2_encryption_logic.md` |
-| **Payload compression** | **not always plain:** a length-delimited field can hold a **gzip** stream (`12 dd 34 | 1f 8b 08 …` = field 2 of `CS_StageResultNext`). Detect it structurally, never by testing `payload[:2]` — the magic sits *inside* the payload | P269, P271 |
+| **Payload compression** | **not always plain:** a length-delimited field can hold a **gzip** stream (`12 dd 34 \| 1f 8b 08 …` = field 2 of `CS_StageResultNext`). Detect it structurally, never by testing `payload[:2]` — the magic sits *inside* the payload | P269, P271 |
 | TUN framing | the adapter emits **bare IPv4** while the pcapng interface claims linktype 1 (Ethernet). Detect the IP-version nibble at offset 0; never trust the linktype | P227, `how-to-capture.md` §4 |
 | Duplication | pktmon records each packet ~4×: dedupe on TCP sequence before assembling | P166 |
 | **Loss** | a hole is **TCP sequence discontinuity** — the gap between one segment's end and the next one's start. Never infer a hole from a failed parse: that misses both its location and its size, and accepts garbage as messages until it happens to notice | P272 |

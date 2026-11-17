@@ -183,7 +183,7 @@ including Target Study, and why the tiles were missing.
 | attachments per clear | **16** | `TargetStudyDropBuilder.DropsPerClear`; 16 entries observed on `27108` (P334). The earlier `2` was the pre-P334 grant-at-20066 model and is superseded |
 | duplicate attachment | **none — every roll is kept** (P342) | retail's capture does carry `tran_items { 8307: n }` rows, `n = 1..3`, but this server does not emit them: the identity that produced them was the definition id alone, and `8307` was never actually granted. An attachment is an instance, so two identical rolls are two attachments |
 | ordinary items | `300003` ~45 %, `300064` ~9 %, one roll each per clear | from the packages |
-| `locked` (wire) | retail's own base roll for that definition (or any sampled) | **the base stat roll**: 4 × uint16 **`attr << 8 | value`** (§10; corrected in P347) |
+| `locked` (wire) | retail's own base roll for that definition (or any sampled) | **the base stat roll**: 4 × uint16 **`attr << 8 \| value`** (§10; corrected in P347) |
 | `suit_power_id`, `exp` | the selected suit plan's power, and `exp = 1` | **superseded by P339**: `HDABMJHKFIE` is a suit plan id → `ModPowerBySuitPlanIdData` → `mod_suit_power_id`; `exp` is 1 once a calibration vector exists. The old "left 0" row was the pre-P339 state |
 
 ---

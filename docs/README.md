@@ -9,7 +9,7 @@ time and produced wrong conclusions in this documentation:
 
 | Name | What it is | Version | Path | Role |
 |---|---|---|---|---|
-| **Darkwinter** | the build we **emulate** | `3.0.5400.15024.28917.3300` (was `2.7.4330`) — patcher, login and the server's root table set (1,572 files, byte-identical) migrated; subsystem behaviour has since been **re-verified on this client** across combat/deployment, keys, affinity, the Refitting Room and the Remoulding Pattern (P380–P489) | `F:\Exilium Standalone Global\GF2Exilium\GF2 Game` | the target — all compatibility work is against this |
+| **Darkwinter** | the build we **emulate** | `3.0.5400.15024.28917.3300` (was `2.7.4330`) — patcher, login and the server's root table set (1,572 files, byte-identical) migrated; subsystem behaviour has since been **re-verified on this client** across combat/deployment, the Dispatch Room buff, keys, affinity, the Refitting Room and the Remoulding Pattern (P380–P501) | `F:\Exilium Standalone Global\GF2Exilium\GF2 Game` | the target — all compatibility work is against this |
 | **Haoplay** | Steam retail | `3.0.5388.15024.28917.3300` (was `2.0.3936` when our captures were made) — 12 builds behind Darkwinter, same `3.0` protocol generation | `C:\Personal Programs\Steam\steamapps\common\EXILIUM` | reference only, for protocol captures |
 | **CN** | Chinese client | `4.0.5136` | `F:\EXILIUM CN\GF2Exilium\GF2 Game` | explicitly out of scope |
 
@@ -74,24 +74,31 @@ Conventions, status vocabulary and the fixed document skeleton: [`tools/README.m
 
 ## The audit archive
 
-`docs/global-compatibility-audit.md` is now a stub. The history lives in [`audit/`](audit/README.md),
-split by era and indexed per chapter:
+[`global-compatibility-audit.md`](global-compatibility-audit.md) is now a stub. The history lives in
+[`audit/`](audit/README.md), split by era and indexed per chapter — **that index is the source of truth for counts and
+line numbers; this table is a copy of its summary:**
 
 | File | Phases | Chapters |
 |---|---|---:|
 | [`audit/00-preface.md`](audit/00-preface.md) | — | original preamble, evidence conventions |
-| [`audit/01-phases-002-049.md`](audit/01-phases-002-049.md) | 2–49 | 49 |
-| [`audit/02-phases-050-099.md`](audit/02-phases-050-099.md) | 50–99 | 32 |
+| [`audit/01-phases-002-049.md`](audit/01-phases-002-049.md) | 2–49 | 50 |
+| [`audit/02-phases-050-099.md`](audit/02-phases-050-099.md) | 50–99 | 35 |
 | [`audit/03-phases-100-149.md`](audit/03-phases-100-149.md) | 100–149 | 42 |
 | [`audit/04-phases-150-199.md`](audit/04-phases-150-199.md) | 150–199 | 23 |
 | [`audit/05-phases-200-240.md`](audit/05-phases-200-240.md) | 200–240 | 24 |
-| [`audit/06-phases-241-332.md`](audit/06-phases-241-332.md) | 241–380 | 132 |
+| [`audit/06-phases-241-332.md`](audit/06-phases-241-332.md) | **241–501** | **247** |
+
+Total **421 chapters** (recounted 2026-11-17 at Phase 501; the file kept growing past its original 300 ceiling, hence the
+name).
 
 The split was verified lossless — 15,855 non-blank lines, 0 missing, 0 extra, original order preserved.
 Phase numbers have gaps (74 numbers were never used); those phases were never written.
 
 **When appending a new phase:** write it in `audit/06-phases-241-332.md` (the current era file) and add the chapter
 to `audit/README.md`. Do not append to the stub, and do not append to `05` — that file closed at Phase 240.
+**Then recompute every `Line` value in the index mechanically** (`grep -nE '^#{1,2} Phases? '` per file, compare against
+the rows): inserting one chapter above shifts every later row, and a hand-typed number is wrong sooner or later — P501 was
+already off by 90 lines before the recount.
 
 ## Capture notes
 

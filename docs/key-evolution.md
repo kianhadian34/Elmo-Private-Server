@@ -86,11 +86,16 @@ read `TalentKeyData.PropertyId` before P477. Three rules keep it honest:
 * **an affinity key's block scales with the doll's affinity** — `LoveTalentKeyData` (5→10 … 9→50) multiplies it by
   `(1 + f2/100)`, so at the level-9 cap a 3.0 % key reads **4.5 %**.
 
-Verified in game (P477): Qiongjiu's pre-combat panel and in-battle card agree to the point — 2047 / 3965 / 1123,
-30.0 % crit, 129.5 % crit damage. (Those three numbers moved to **2068 / 4045 / 1114** at P486 when the pattern flats
-became the doll's own core row; the card-equals-room property is what this entry records.)
+Verified in game (P477): the **in-battle** card read 2047 / 3965 / 1123 with 30.0 % crit and 129.5 % crit damage, and the
+key's own contribution landed in `f22`. Those numbers moved to **2068 / 4045 / 1114** at P486, when the pattern flats became
+the doll's own core row.
 
-Detail: audit P472 (fixed ring), P475 (the module tail a "modify skill" key needs), P476 (all three rings).
+> **Correction (P501).** This entry originally said the *pre-combat panel* agreed with the battle card. It did not — that
+> panel was short exactly the Dispatch Room term until `lineup_guns` was removed from `SC_StageUsableGuns`. The key chain
+> itself was never affected: only the preview panel was reading a different code path.
+
+Detail: audit P472 (fixed ring), P475 (the module tail a "modify skill" key needs), P476 (all three rings), P501 (the
+preview panel).
 
 ## Verification
 

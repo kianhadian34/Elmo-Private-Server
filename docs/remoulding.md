@@ -202,8 +202,9 @@ untested.
 |---|---|
 | room header | `Sentinel Core - Qiongjiu`, `Lv.60/60`, `245 / 679 / 224` |
 | Imagoform | `6/6` with six flowers (`U5 V12 S0 N17`); `1/6` with two (`U0 V6 S1 N4`) |
-| battle card | `ATK 2275` = `2068 × 1.08 (Bud) × 1.02 (one Attack Boost)`; HP `4045/4045`; DEF `1114`; crit `30.0 %` / `131.9 %` |
+| battle card | at dispatch **Lv.1**: `ATK 2275` = `2068 × 1.08 (Bud) × 1.02 (one Attack Boost)`; HP `4045/4045`; DEF `1114`; crit `30.0 %` / `131.9 %`. At **Lv.36** (P495) the same doll reads `2406 / 4701 / 1374` → card `2647` |
 | `StatMap` | `pattern=245` (was 231), `%ATK 465 / %HP 265 / %DEF 170` |
+| pre-battle card | agrees with the room and the battle card since P501 (`SC_StageUsableGuns` carries no `lineup_guns`) |
 
 ---
 

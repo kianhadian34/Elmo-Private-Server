@@ -5,38 +5,37 @@ the phase-by-phase history is [`audit/`](audit/README.md). This page is what a n
 
 | | |
 |---|---|
-| **State as of** | Phase 490 — **project renamed to `ElmoSimulator` / Goon Patcher (`goon.dll`), DB `elmosimulator`; the Refitting Room and combat render on the renamed stack; the Remoulding Pattern is complete and verified end to end** |
-| **Running build** | P489 — `f12` all rings · dispatch gated to **Vanguard** · key stats for all four rings · camp `f55` pattern · `f30.f6` plugin instances · **`f11` plugin boost skills** · **Imagoform entries from `CoreData`, gated on the class-node factor** · **per-doll core id, 65/67 resolved with aliases** · **pattern flats from the core row × 7**. `dotnet build ElmoSimulator.sln` → **0 errors**, 78 warnings |
+| **State as of** | Phase 501 — **`ElmoSimulator` / Goon Patcher (`goon.dll`), DB `elmosimulator`; the Refitting Room, the pre-battle card and combat all read the same numbers** |
+| **Running build** | P501 — `f12` all rings · **dispatch buff at Lv.36, per class** · key stats for all four rings · camp `f55` pattern · `f30.f6` plugin instances · **`f11` plugin boost skills** · **Imagoform entries from `CoreData`, gated on the class-node factor** · **per-doll core id, 65/67 resolved with aliases** · **pattern flats from the core row × 7** · **`SC_StageUsableGuns` carries no `lineup_guns`**. `dotnet build ElmoSimulator.sln` → **0 errors**, 78 warnings |
 | **Server** | up — `GameServer listening on port 7001`, Kestrel `443`/`80`, **0** errors; started with `scripts\run-server-global-3.0.cmd` |
-| **Client** | Darkwinter standalone, started with `scripts\launch-client.cmd`; SDK handshake answers 200 (`/configs/5`, `/zone/*`) |
-| **Bottom line** | **The Remoulding Pattern is closed end to end (P479–P489).** A flower now contributes its instance (`f30.f6`), its `4003xxxx` skill (`f11`, duplicates apply once) and its class nodes; the six Imagoform entries come from `CoreData` and unlock only when the **Imago Factor** covers `MasterEntryData.f4`; the pattern block carries the doll's own **core id** (`f55.f3`) and its flats are the core row × 7 (`f22`). Qiongjiu at six flowers: `U5 V12 S0 N17` → `6/6`, card **2275 / 4045 / 1114**. The core matcher resolves **65/67** dolls with `CoreAliases` for romanisation drift (P489), and every correction is logged. Earlier work still holds: P477 (dispatch buff Vanguard-only, key stats in `f22`) and P476 (`f12` ring order). |
+| **Client** | Darkwinter standalone `3.0.5400.15024.28917.3300`, started with `scripts\launch-client.cmd`; SDK handshake answers 200 (`/configs/5`, `/zone/*`) |
+| **Bottom line** | **Three surfaces now agree (P495/P501).** The Dispatch Room buff is a **per-class ladder at Lv.36** — Sentinel `231/519/222`, Vanguard `192/576/192`, Bulwark `168/720/270`, Support `183/618/240` — and the Refitting Room, the pre-deployment card and the battle card read the same three numbers for every doll tested: Qiongjiu `2406/4701/1374`, Faye `1359/3157/1113`, Groza at **Lv.1** `766/955/3068`. The pre-battle card had been short exactly the dispatch term because **our `SC_StageUsableGuns` carried a full roster in `lineup_guns`**, a field retail never sends; with it present the client rendered the preview from those records instead of its normal stat path. Removing the field (P501) fixed every doll at once. |
 
 ### Resume here
 
-**The Remoulding Pattern is closed (P479–P489).** Its chain, in the order it must be read:
+**Dispatch and the deployment preview are closed (P495–P501).** Its chain, in the order it must be read:
 
-| part | field | what it does |
+| part | where | what it does |
 |---|---|---|
-| presentation | core **`f55`** | `{idx, plugin uids, **core id**}` from `RemouldIdx` / `RemouldPluginUids` / `RemouldCoreLevel` — lets the battle UI draw the pattern; `f3` is a `CoreData` row, not a level |
-| instances | **`f30.f6`** | the six equipped flowers as full instances `{PluginData id, rolls, uid}`, so the client can resolve them |
-| effects | skills **`f11`** | a run of `4003xxxx` plugin skills, then the `4000/4001/4002xxxx` entry skills whose **Imago Factor** gate is met |
-| stats | **`f22`** | the flats, from the doll's `CoreData` row × 7 |
+| the level | `SC_ControlRoomInfo.Level` — `DispatchDefaults.Level = 36` | what the room dialog reads; hardcoded `1` until P495 |
+| the ladder | `PropertyData[510000 + level]` | attack `f83–f89`, health `f91–f97`, defence `f99–f105`, one triple per class; **Lv.1 fills only the Vanguard fields**, which is why the buff looked class-exclusive |
+| the gate | `GunData.Duty` | 1 Bulwark · 2 Vanguard · 3 Support · 4 Sentinel — the `IsVanguard` special case is gone |
+| the preview | `SC_StageUsableGuns` | must stay `{stage_id, lineup, sequence}`; **never populate `lineup_guns`** (P501) |
 
-All four are verified in game: `Imagoform 6/6` at `U5 V12 S0 N17`, card **2275 / 4045 / 1114**, room and card agreeing.
-Read [`remoulding.md`](remoulding.md) before touching any of it; the two unmeasured inputs are the `×7` below
-`Lv.60` and what `CoreLvUp`'s `core_level` field raises.
+Verified in game on Sentinel, Vanguard and Bulwark; the Support ladder (`183/618/240`) is the only one not yet put
+through a doll, and it needs no code — the lookup is class-generic.
 
 **Next, in this order:**
 
 1. ~~The Vanguard positive case~~ **CLOSED (P491)** — Faye `1043` (`Duty 2`) is in the account and deploys with
-   `dispatch=16`: ATK 1174 / HP 2602 / DEF 929 at `%ATK=50`, i.e. **+17 / +51 / +17** over her un-buffed base, while
-   Qiongjiu (`Duty 4`) logs `dispatch=0`. The gate is proven both ways.
+   `dispatch=16` at Lv.1 / `192` at Lv.36, while Qiongjiu (`Duty 4`) logs `dispatch=0` at Lv.1 and `231` at Lv.36.
 2. ~~Name `f32`~~ **CLOSED (P492)** — it is **`ShieldArmorPercent` (defence)**, not stability damage: `PropertyData`'s
-   field numbers are not `f22` attribute ids and `f32` maps to attribute **33**. `PropertyFieldAttribute` now translates
-   every key field by name before it is applied. **Verified:** Groza DEF **604 → 627**, `%DEF` 170 → 215.
-3. Then pick one workstream: fortification-driven ability levels (`GunGradeData.f4` holds the levelled `…0403` ids and
-   the skills block still hardcodes the base set), the Dispatch Room's assignment side, or the battle channel (only if
-   battles ever become server-validated).
+   field numbers are not `f22` attribute ids and `f32` maps to attribute **33**.
+3. ~~The dispatch buff at Lv.36 and the pre-battle card~~ **CLOSED (P495/P501)** — the buff is per class, and the card
+   was our own extra field rather than missing data.
+4. Then pick one workstream: fortification-driven ability levels (`GunGradeData.f4` holds the levelled `…0403` ids and
+   the skills block still hardcodes the base set), the Dispatch Room's assignment side (`CS_ControlRoomDispatch`), or
+   readiness for the incoming client patch — a protocol/table fingerprint taken now is what makes that diff cheap.
 
 ---
 
@@ -173,10 +172,13 @@ retail's). Three open threads from it: a doll with **two Expansion keys** is not
 id); the `908` duplicate's mechanism is a hypothesis (Expansion and Peak rings both resolving to `920000 + dollId`);
 and `SpTalentKeyData`'s seven `…909` skills have never been seen in `f12`.
 
-**3. CLOSED (P477) — the Dispatch Room line.** The `16/16/48` is the **Vanguard-class** Dispatch Buff (its own panel
-reads "Vanguard Doll Attack Up +16.00 / Health Up +48.00 / Defense Up +16.00"), gated on `GunData.Duty == 2`. P433 measured
-it on Faye — a Vanguard, the only class that has it — and P447/P448's `Level >= 60` gate handed it to every maxed doll,
-Qiongjiu included, until P477. What remains unimplemented is the room's **assignment** side, not the buff.
+**3. CLOSED (P477 → corrected by P495/P501) — the Dispatch Room line.** The buff is a **per-class ladder** read from
+`PropertyData[510000 + level]` and selected by `GunData.Duty` (1 Bulwark · 2 Vanguard · 3 Support · 4 Sentinel). At **Lv.1
+only the Vanguard fields exist** (`16/48/16`), which is why it read as Vanguard-class and why P447/P448's `Level >= 60`
+gate (every maxed doll, Qiongjiu included) was wrong in both directions. At **Lv.36** all four classes are filled —
+`168/192/183/231` attack, `720/576/618/519` health, `270/192/240/222` defence — and `SC_ControlRoomInfo.Level` reports 36.
+Verified on Sentinel, Vanguard and Bulwark, with the room, the pre-battle card and the battle card agreeing (P501). What
+remains unimplemented is the room's **assignment** side (`CS_ControlRoomDispatch`), not the buff.
 
 **4. `f62` / `f30.f11.f1` per-doll score** — formula unknown, currently `1`. Equipment-independent. Never observed to
 matter. `f52`/`f59`/`f60` are ring bookkeeping, same low value.
@@ -214,6 +216,11 @@ matter. `f52`/`f59`/`f60` are ring bookkeeping, same low value.
 - **A retail capture shows one player's equipment, not the canonical one.** Retail's Qiongjiu carried `f9 = 5110384`
   (weapon `11038`, Tololo's) and no imprint because she was wearing someone else's gun; ours sends `5110441` for weapon
   `11044`, which `GunData[1027].f24` names as **hers**. Diff against the tables before calling a field wrong.
+- **When a panel disagrees, diff the message SHAPE before probing values.** The pre-battle card was short exactly the
+  Dispatch Room term for nine phases because `SC_StageUsableGuns` carried a roster in `lineup_guns` that retail never
+  sends; the client drew the preview from those records and skipped its normal stat path. Every value-level probe (level,
+  staffing, login order, re-sends) fed a path the preview was not using. `dump` the same message id from a retail capture
+  and compare **field by field**: a field we populate and retail leaves empty is a second code path, and it can win.
 - **Cheap experiments first.** Slot order was ruled out in one battle (the index key works in any slot) — do that before
   touching the wire.
 
@@ -252,6 +259,7 @@ Compare that against the Refitting Room's `View Details → Basic Doll` (base on
 | the helix | [`neural-helix.md`](neural-helix.md) |
 | keys | [`key-evolution.md`](key-evolution.md) |
 | fixed keys on the wire | audit **P472** (the `f12` skills), **P475** (the module tail, grade/class in the core) |
+| the deployment preview and the Dispatch Room buff | audit **P495** (per-class ladder at Lv.36), **P501** (why the pre-battle card was short exactly that term) |
 | the character record, field by field | [`Combat-and-deployment.md`](Combat-and-deployment.md) §`f30` map |
 | the refitting room, including what blocks equipping attachments | [`refitting-room.md`](refitting-room.md) |
 | the operator's DPS simulator, which carries the validated model | `C:\Personal Programs\Girls Frontline 2 Simulation` — **read-only, never modify** |

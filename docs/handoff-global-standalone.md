@@ -32,24 +32,29 @@
 - **Weapons** — `f9` trait at her break level, `f13` imprint (own weapon only), `f16` effect, all from tables and verified
   in game (P452).
 - **Keys** — `f12` carries every ring, fixed → Expansion ×2 → Common (P476); key stats reach `f22` with the affinity block
-  scaled ×1.50 and the dispatch buff gated to **Vanguard** (P477).
+  scaled ×1.50 (P477).
+- **Dispatch Room buff** — a **per-class ladder** read from `PropertyData[510000 + level]` at room level **36** (P495):
+  Sentinel `231/519/222`, Vanguard `192/576/192`, Bulwark `168/720/270`, Support `183/618/240`. The Refitting Room, the
+  pre-battle card and the battle card all read it (P501).
 - **Remoulding Pattern — closed end to end** — `f55.f3` is the doll's **core id** (P485; matcher fixed in P489, 65/67
   resolved), her six entries come from `CoreData` and unlock only when the **Imago Factor** covers `MasterEntryData.f4`
   (P482/P485), plugins travel as `f30.f6` instances (P480) and `f11` skills (P481 — duplicate ids apply once, P488), and
   the flats are the core row × 7 (P486).
 
-## Still open (2026-11-16)
+## Still open (2026-11-17)
 
 | item | detail |
 |---|---|
-| Dispatch Room **assignment** side | the 16/48/16 buff itself works and is Vanguard-gated (P477); assigning dolls to the room is unimplemented |
-| `f32` | the last unnamed attribute in Groza's affinity key `911017` `{f29, f30, f32}`; logged, not sent |
-| ~~Vanguard dispatch **positive case**~~ | **CLOSED (P491)** — Faye `1043` deployed with `dispatch=16` (+17/+51/+17 on her card); Qiongjiu stays at `dispatch=0` |
+| Dispatch Room **assignment** side | the buff itself works, per class, at Lv.36 (P495); assigning dolls to the room (`CS_ControlRoomDispatch`) is still unimplemented |
+| ~~`f32`~~ | **CLOSED (P492)** — it is **`ShieldArmorPercent` (defence)**, attribute **33**; `PropertyData`'s field numbers are not `f22` attribute ids |
+| ~~Vanguard dispatch **positive case**~~ | **CLOSED (P491)** — Faye `1043` (`Duty 2`) deploys with `dispatch=16` at Lv.1 and `192` at Lv.36; Qiongjiu (`Duty 4`) logs `0` at Lv.1 and `231` at Lv.36 |
+| ~~Pre-battle card short the Dispatch Room term~~ | **CLOSED (P501)** — our `SC_StageUsableGuns` carried a full roster in `lineup_guns`; the client drew the preview from those records instead of its normal stat path. Field removed; three surfaces now agree |
 | `CharolicSR` / `BiyocaSSR` → core pairing | the leftover cores are `krolik` / `belka`; no defensible pairing, so they log as unmatched (P489) |
 | Pattern `×7` below `Lv.60`; `CoreLvUp`'s `core_level` | both unmeasured (P486, §7 of `remoulding.md`) |
 | Stage messages + the 20701–20713 battle channel | unhandled; not needed for PvE |
 | `ChapterHandler` literal; `DifficultyInfo` empty | cosmetic |
 | Stage-specific deploy restrictions | not modelled |
+| Support dispatch ladder | the only class not yet exercised on a doll; the lookup is class-generic, so no code is at risk |
 | Battle channel server-side validation | only if battles ever become server-validated |
 
 Everything from here down is the chronological log, newest first where the phases allow it.
