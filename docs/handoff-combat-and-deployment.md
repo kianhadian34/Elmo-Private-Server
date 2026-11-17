@@ -9,19 +9,22 @@ the phase-by-phase history is [`audit/`](audit/README.md). This page is what a n
 | **Running build** | P488 — `f12` all rings · dispatch gated to **Vanguard** · key stats for all four rings · camp `f55` pattern · `f30.f6` plugin instances · **`f11` plugin boost skills** · **Imagoform entries from `CoreData`, gated on the class-node factor** · **per-doll core id** · **pattern flats from the core row × 7**. `dotnet build NTRSimulator.sln` → **0 errors**, 78 warnings |
 | **Server** | up — `GameServer listening on port 7001`, Kestrel `443`/`80`, **0** errors; started with `scripts\run-server-global-3.0.cmd` |
 | **Client** | Darkwinter standalone, started with `scripts\launch-client.cmd`; SDK handshake answers 200 (`/configs/5`, `/zone/*`) |
-| **Bottom line** | **P477 is closed and verified in game.** Qiongjiu's pre-combat panel and in-battle card now read the same numbers — **2047 / 3965 / 1123, crit 30.0 %, crit damage 129.5 %** — with (a) the dispatch buff correctly withheld from her (Sentinel), (b) her own Common key's +5.0 % crit and (c) her affinity key's **+4.5 %** crit damage / attack / health (3.0 % base × 1.50 at the affinity cap). The only battle-only line is `Out-of-Turn Damage +7.0 %`, which is the key's passive. |
+| **Bottom line** | **The Remoulding Pattern is closed end to end (P479–P488).** A flower now contributes its instance (`f30.f6`), its `4003xxxx` skill (`f11`, duplicates apply once) and its class nodes; the six Imagoform entries come from `CoreData` and unlock only when the **Imago Factor** covers `MasterEntryData.f4`; the pattern block carries the doll's own **core id** (`f55.f3`) and its flats are the core row × 7 (`f22`). Qiongjiu at six flowers: `U5 V12 S0 N17` → `6/6`, card **2275 / 4045 / 1114**. Earlier work still holds: P477 (dispatch buff Vanguard-only, key stats in `f22`) and P476 (`f12` ring order). |
 
 ### Resume here
 
-P468–P476 closed the key work. The mechanism, in the order it must be read:
+**The Remoulding Pattern is closed (P479–P488).** Its chain, in the order it must be read:
 
 | part | field | what it does |
 |---|---|---|
-| presentation | core **`f42`** / **`f43`** / **`f52`** | lists the installed keys — fixed ring, Common ring, Expansion key. Makes the client *draw* them |
-| execution | skills **`f12`** | `10000002` + one `BattleSkillId` per installed key: fixed ring → **Expansion ×2** → Common ring (P472 for the fixed ring, **P476 for the rest**) |
-| modification | skills **`f6`** tail | the **module** skills that turn "modify Guide to Victory" into reality — `GunGradeData[gunId*100+grade].f5` + the `ReplaceSkillData` replacement's own module |
+| presentation | core **`f55`** | `{idx, plugin uids, **core id**}` from `RemouldIdx` / `RemouldPluginUids` / `RemouldCoreLevel` — lets the battle UI draw the pattern; `f3` is a `CoreData` row, not a level |
+| instances | **`f30.f6`** | the six equipped flowers as full instances `{PluginData id, rolls, uid}`, so the client can resolve them |
+| effects | skills **`f11`** | a run of `4003xxxx` plugin skills, then the `4000/4001/4002xxxx` entry skills whose **Imago Factor** gate is met |
+| stats | **`f22`** | the flats, from the doll's `CoreData` row × 7 |
 
-All three are required; one alone changes nothing. **All three are now verified in game** — P472 the index key (Confectance 3 → 6), P475 the two skill-modifying keys, **P476 the Expansion and Common rings** (the Common key's passive measured on the same doll: 2306 without, 2632 with). The record reproduces retail's bytes for the Common ring.
+All four are verified in game: `Imagoform 6/6` at `U5 V12 S0 N17`, card **2275 / 4045 / 1114**, room and card agreeing.
+Read [`docs/remoulding.md`](../remoulding.md) before touching any of it; the two unmeasured inputs are the `×7` below
+`Lv.60` and what `CoreLvUp`'s `core_level` field raises.
 
 **Next, in this order:**
 
@@ -32,8 +35,8 @@ All three are required; one alone changes nothing. **All three are now verified 
    not know. It is logged as unmodelled and **not sent**; naming it needs `ClientInspect --consts "ProtoObject.Property"`
    (the P383 path), then `KeyBakedAttributes` gains it.
 3. Then pick one workstream: fortification-driven ability levels (`GunGradeData.f4` holds the levelled `…0403` ids and
-   the skills block still hardcodes the base set), Growth Data plugins (`f30.f6`), the Dispatch Room's assignment side,
-   or the battle channel (only if battles ever become server-validated).
+   the skills block still hardcodes the base set), the Dispatch Room's assignment side, or the battle channel (only if
+   battles ever become server-validated).
 
 ---
 
@@ -48,13 +51,12 @@ All three are required; one alone changes nothing. **All three are now verified 
 | Affinity (love) flats | **works** | Groza 77/306/113, exact |
 | Keys — Common / Universal (crit, crit dmg, %) | **works, verified in game** | two sources, both projected into `f22`: the **evolution rows** in `PublicTalentKeys` (`attr << 8 \| level`, 0.5 %/level) and each key's **baked** `TalentKeyData.PropertyId` row, own-key only. P477: Qiongjiu's crit **30.0 %** = 20 base + 5 row + 5 baked |
 | Keys — **affinity ring** (`f59`/`f60`) | **works, verified in game** | the block is `PropertyData[8200005]` = 3.0 % crit dmg / attack / health, **scaled by `LoveTalentKeyData`** — `(1 + f2/100)`, so **×1.50 at the affinity cap = 4.5 %**. P477: card and room both read 129.5 % crit dmg and 2047 attack |
-| Remoulding Pattern flats | **works** | constant 231/231/616 at `RemouldIdx >= 60` |
-| Remoulding Pattern — **combat block** (`f55`) | **works, verified in game** | the camp core carries `GrassGroup {f1 idx, f2 plugin uids, f3 core level}`; the level-55 bubble is gone (P479) |
-| Remoulding Pattern — **plugin slots** (`f30.f6`) | **wired (P480)** | six positional `{f1 `PluginData` id, f2 packed rolls, f3 instance uid}` from `RemouldingDefaults.Inventory` |
-| Remoulding Pattern — **plugin effect** (`f11`) | **works, verified in game** | each plugin roll is a `FeaturesEntryData` id whose `SkillId` (`40030013` = Attack Boost Lv.3, +2 %) is packed into the skills block's `f11`; retail carries 44–72 B there. P481: card **2047 → 2088 (▲, +41)** = `2047 × 1.02` |
-| Remoulding Pattern — **Master Entries** (`f11` tail) | **works, verified in game (P488)** | each doll's six entries are `CoreData[core].f9…f14` — a table row per doll, **not** account state. The gate is the doll's **Imago Factor** (class nodes its equipped plugins contribute); an entry's skill is written only when `MasterEntryData.f4` is covered. With six flowers Qiongjiu reads `U5 V12 S0 N17` → **6/6 active**, card 2068 → 2275 |
+| Remoulding Pattern — **combat block** (`f55`) | **works, verified in game** | the camp core carries `GrassGroup {f1 idx, f2 plugin uids, f3 **core id**}`; the level-55 bubble is gone (P479) |
 | Remoulding Pattern — **core id** (`f55.f3`) | **fixed (P485)** | the field is a **core id**, not a level: the constant `19` (Qiuhua's core) had been stamped on every doll, so every Imagoform claimed Qiuhua. `CoreForDoll` resolves the doll's own row (61/61 by icon vs `GunData.en_name`) and `Apply` writes it at login |
-| Remoulding Pattern — **flats** (`f22`) | **works, verified in game (P486)** | the term is the doll's `CoreData` row × 7: Qiongjiu's core 4 (`35/97/32`) prints `245/679/224` in the room and `pattern=245` in the map; Qiuhua's core 19 (`33/88/33`) × 7 was the old `231/616/231`. Card moved **2047 → 2068 / 3965 → 4045 / 1123 → 1114**, so room and card agree |
+| Remoulding Pattern — **plugin slots** (`f30.f6`) | **wired (P480)** | six positional `{f1 `PluginData` id, f2 packed rolls, f3 instance uid}` from `RemouldingDefaults.Inventory` |
+| Remoulding Pattern — **plugin effect** (`f11`) | **works, verified in game (P481/P488)** | one `4003xxxx` skill per plugin roll (`40030013` = Attack Boost Lv.3, +2 %); duplicate skill ids apply **once**. Card: 2047 → 2088 = `×1.02` |
+| Remoulding Pattern — **Imagoform entries** (`f11`) | **works, verified in game (P488)** | each doll's six entries are `CoreData[core].f9…f14` — a table row per doll, **not** account state. Gated on the doll's **Imago Factor** (class nodes its plugins contribute) vs `MasterEntryData.f4`; Qiongjiu at `U5 V12 S0 N17` reads **6/6 active** |
+| Remoulding Pattern — **flats** (`f22`) | **works, verified in game (P486)** | the term is the doll's `CoreData` row × 7: Qiongjiu's core 4 (`35/97/32`) prints `245/679/224` in the room and `pattern=245` in the map. Card **2047 → 2068 / 3965 → 4045 / 1123 → 1114**, so room and card agree |
 | Covenant 5 % | **works** | `PercentBaseline = 50` per-mille |
 | Attachments — **equip** (`11068`) | **works** | realised into `Weapons.EquippedModIds`; **survives relog** (the worn state rides `GunWeaponLite.WeaponMods` in `SC_GunWeapons`, `ProtoExtensions.cs:150`); P429/P430 |
 | Attachments — **stats, room and battle** | **works, verified** | computed server-side into `f22`: `value × (1 + suit/1000)` per roll word (attrs 1/2/4 flats, 9/10/29/30/33 percentages). Faye 1742/929/2646/45 %/160 % (P436); Sharkry 469/455/1231 at Lv.1 with uncalibrated mods (P447) |
@@ -117,7 +119,7 @@ her on the wrong doll for two phases.
 | file | what it owns |
 |---|---|
 | `NTRSimulator.GameServer/Handlers/StageHandler.cs` | `BuildStatMap` (the formula) · `ExpansionFlats` · `LevelFactor` · `HelixBonuses` · `KeyPercentBonuses` · `LoveFlats` · `BuildRecordTail` (`f30`, `f23`, `f51`) · `ParseBirthPoints` · `SendStageInto` |
-| `NTRSimulator.GameServer/Services/GunBaseStats.cs` | Remoulding Pattern flats only (`231/231/616`, `MaxPatternIndex = 60`) — the growth constants were removed in P423 |
+| `NTRSimulator.GameServer/Services/GunBaseStats.cs` | the old pattern flats (`231/616/231`, `MaxPatternIndex = 60`) — now only a **fallback** for a doll with no core (P486); the growth constants were removed in P423 |
 | `NTRSimulator.GameServer/Services/TalentKeyClaims.cs` | key ownership (`ResolveHolder`, `StateAcross`, `StateOn`) · **`FixedKeySkillBytes`** (`f12`) · **`ReplacementSkill`** + **`ReplacementModules`** (`ReplaceSkillData`) · **`GradeModules`** (`GunGradeData`) |
 | `NTRSimulator.GameServer/Services/WeaponBattleSkills.cs` | `f9` (`WeaponBreakData[weapon, break].skill`), `f16` (`IADBOPNDJMN`), `f13` (`IHDKEPFCNJB`, own weapon only — gated on `GunData.f24`) |
 | `NTRSimulator.GameServer/Handlers/GunHandler.cs` | `HandleGunClassUpdate` = **Neural Expansion** (cap + `GunClass`); charges `GunClassData.ItemCost` |

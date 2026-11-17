@@ -107,7 +107,7 @@ Drops and the reward chain: [`target-study-rewards.md`](target-study-rewards.md)
 | 11162 → 11163 | `CS/SC_GunRemouldingPlugins` | `GunHandler.HandleGunRemouldingPlugins` | **VERIFIED** (P376) — the account's captured Growth Data instances, `gunId` set on installed copies |
 | 11171 → 11172 | `CS/SC_GetGunRemouldingPluginLockPlan` | `GunHandler.HandleGetGunRemouldingPluginLockPlan` (`:1190`) | **PLACEHOLDER** — `DJNPEOFHKHD = { COFDFFJMNMA = false }`, no rows |
 | 11158 → 11159 | `CS_GunRemouldingCoreLvUp` (**Max Level**) | `GunHandler.HandleGunRemouldingCoreLvUp` | **VERIFIED** (P376) — clamped to the caps, never lowered, **uncharged** (the payload carries no price) |
-| 11160 → 11161 | `CS_GunRemouldingCoreBelong` | — | **MISSING** |
+| 11160 → 11161 | `CS_GunRemouldingCoreBelong` | — | **MISSING** — never sent by the client unasked; `grass_group.f3` is a per-doll core id assigned at login (P485) |
 | 11164 → 11165 | `CS_GunRemouldingPluginBelong` (**install / swap / uninstall a plugin**) | `GunHandler.HandleGunRemouldingPluginBelong` | **VERIFIED** (P376) — `slot` is **1…6** on the wire, one copy in one slot across dolls |
 | 11167 | `CS_GunRemouldingPluginDecompose` | — | **MISSING** |
 | 11169 | `CS_GunRemouldingPluginLockUnlock` | — | **MISSING** |
