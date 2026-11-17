@@ -31,9 +31,9 @@ Read [`remoulding.md`](remoulding.md) before touching any of it; the two unmeasu
 1. ~~The Vanguard positive case~~ **CLOSED (P491)** — Faye `1043` (`Duty 2`) is in the account and deploys with
    `dispatch=16`: ATK 1174 / HP 2602 / DEF 929 at `%ATK=50`, i.e. **+17 / +51 / +17** over her un-buffed base, while
    Qiongjiu (`Duty 4`) logs `dispatch=0`. The gate is proven both ways.
-2. **Name `f32`** — Groza's affinity key `911017` carries `{f29, f30, f32}` and `f32` is the one attribute this map does
-   not know. It is logged as unmodelled and **not sent**; naming it needs `ClientInspect --consts "ProtoObject.Property"`
-   (the P383 path), then `KeyBakedAttributes` gains it.
+2. ~~Name `f32`~~ **CLOSED (P492)** — it is `SuppressValuePercent` (stability damage) and now reaches `f22`
+   (`KeyBakedAttributes` + the map's unhandled-key-bonus pass). Verified on the wire as `32:45`; the card does not
+   render it, and its combat effect is unmeasured.
 3. Then pick one workstream: fortification-driven ability levels (`GunGradeData.f4` holds the levelled `…0403` ids and
    the skills block still hardcodes the base set), the Dispatch Room's assignment side, or the battle channel (only if
    battles ever become server-validated).

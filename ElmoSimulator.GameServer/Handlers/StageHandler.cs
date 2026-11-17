@@ -566,6 +566,18 @@ namespace ElmoSimulator.GameServer.Handlers
                 entries.Add(LenDelim(1, Concat(VarintField(1, (ulong)attributeId), VarintField(2, value))));
             }
 
+            // P492: a key can carry an attribute this map does not otherwise emit — Groza's affinity key adds
+            // `32 SuppressValuePercent` and nothing above writes 32, so the bonus was computed, logged and then dropped.
+            // Anything left in `keyBonuses` that no earlier block wrote goes out with the key's own contribution; the
+            // attributes that *are* handled above (9/10/29/30/33) are already in `finalValues` and are skipped here.
+            foreach ((int attributeId, ulong value) in keyBonuses)
+            {
+                if (value == 0 || finalValues.ContainsKey(attributeId)) continue;
+
+                finalValues[attributeId] = value;
+                entries.Add(LenDelim(1, Concat(VarintField(1, (ulong)attributeId), VarintField(2, value))));
+            }
+
             // P399: print the map as sent, so a displayed stat can be compared against the payload instead of being
             // inferred from the handler's arithmetic. This is what settled the P398 gap.
             Log.Information(
@@ -803,8 +815,18 @@ namespace ElmoSimulator.GameServer.Handlers
             return bonuses;
         }
 
-        /// <summary>The attribute ids a key's baked `PropertyData` row may carry — all in tenths of a percent.</summary>
-        private static readonly int[] KeyBakedAttributes = [9, 10, 29, 30, 33];
+        /// <summary>
+        /// The attribute ids a key's baked `PropertyData` row may carry — all in tenths of a percent.
+        /// </summary>
+        /// <remarks>
+        /// **32 is `SuppressValuePercent`** — stability damage, named from the client's own
+        /// `ProtoObject.Property` enum (`ClientInspect --consts`, the P383 path; it is `SuppressValueFieldNumber = 7`
+        /// that carries the flat, and `32` the percentage). It is the third attribute of Groza's affinity key
+        /// `911017 → PropertyData[8200018] {29: 30, 30: 30, 32: 30}` — i.e. +3 % attack, +3 % health **and +3 %
+        /// stability damage**, where Qiongjiu's `8200005` takes crit rate in that slot instead. Before P492 this was
+        /// logged as "unmodelled" and dropped, so her key granted two of its three stats.
+        /// </remarks>
+        private static readonly int[] KeyBakedAttributes = [9, 10, 29, 30, 32, 33];
 
         /// <summary>Every key id installed on a doll — all four rings — without duplicates.</summary>
         /// <remarks>

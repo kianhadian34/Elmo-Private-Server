@@ -21,9 +21,9 @@ both copies are kept, because both were written.
 | [`03-phases-100-149.md`](03-phases-100-149.md) | 100–149 | 42 |
 | [`04-phases-150-199.md`](04-phases-150-199.md) | 150–199 | 23 |
 | [`05-phases-200-240.md`](05-phases-200-240.md) | 200–240 | 24 |
-| [`06-phases-241-332.md`](06-phases-241-332.md) | 241–491 | 241 |
+| [`06-phases-241-332.md`](06-phases-241-332.md) | 241–492 | 242 |
 
-Total: **415 chapter headings** across the six era files — 50 + 35 + 42 + 23 + 24 + 241, counted with `grep -cE '^#{1,2} Phases? '` (the plural matters: `06` has one `## Phases 250–257` chapter). Recounted 2026-11-16 at Phase 491; 374 when this file was re-split at Phase 451. The counts include the duplicate-numbered chapters (19,
+Total: **416 chapter headings** across the six era files — 50 + 35 + 42 + 23 + 24 + 242, counted with `grep -cE '^#{1,2} Phases? '` (the plural matters: `06` has one `## Phases 250–257` chapter). Recounted 2026-11-16 at Phase 492; 374 when this file was re-split at Phase 451. The counts include the duplicate-numbered chapters (19,
 108, 110, 165), because both copies were written, which is why they exceed the number of distinct phase numbers. The `06`
 file mixes `#` and `##` chapter headings (everything from Phase 358 on is `#`), so a `^## (Phase|Phases)` count reads
 110 there and understates the total. It is named `241-332` because it kept growing past its original 300 ceiling.
@@ -468,6 +468,7 @@ file mixes `#` and `##` chapter headings (everything from Phase 358 on is `#`), 
 | **489** | **the core matcher failed on two kinds of name.** `EndsWith("SSR")` also matches `"NemesisSR"` (it ends `sSR`), so the 3-char strip produced `Nemesi`; `MacqiatoSSR` vs the `Makiatto` icon is romanisation drift. Both left `CoreForDoll` at 0 and the stale `19` named Qiuhua. Candidates now strip **one** rarity token at a time, `CoreAliases` covers the four drifts, the map builds at boot (`65/67`, aliases and unresolved dolls logged) and `Apply` logs `core corrected`. `CharolicSR`/`BiyocaSSR` stay unmatched by design — no defensible counterpart | **14823** |
 | **490** | **the project is renamed — ElmoSimulator, Goon Patcher, `goon.dll`.** 9 project folders + the solution, namespaces, 289 `.cs`, the `NTR_*` → `ELMO_*` env prefix, patcher `daiyan-patcher-0.2.0` → `goon-patcher-0.2.0` (crate `goon`), `INJECT_DLL` → `goon.dll` deployed to the game folder, DB `ntrsimulator` → `elmosimulator`. The checkout folder and the audit text keep the old name by decision | **14892** |
 | **491** | **the Vanguard dispatch case, proven positively.** Faye `1043` (`Duty 2`) deployed and logged `dispatch=16` — ATK 1174 / HP 2602 / DEF 929 at `%ATK=50`, i.e. **+17 / +51 / +17** over the un-buffed base — where Qiongjiu (`Duty 4`) logs `dispatch=0`. Her `core 15` also re-proved the P489 matcher | **14945** |
+| **492** | **`f32` named: `SuppressValuePercent`, sent, inert on the card.** The client enum (`ClientInspect --consts`) names 32 as stability damage %, and Groza's affinity key `911017 → PropertyData[8200018] {29,30,32}` carries it. Two defects: it was not in `KeyBakedAttributes`, and after adding it the fixed `StatFields`/`PercentAttributes` whitelist still dropped it — the map now emits any key bonus no other block writes. Wire shows `32:45`; her card is unchanged (562/2122/604), and the panel's “Defense Boost” line is a client template | **14985** |
 
 *Maintenance rule (Phase 478 cleanup): **one row per phase**, ordered by phase number, and the **Line column is
 generated from the headings** in `06-phases-241-332.md` — never hand-edited. The recompute is
