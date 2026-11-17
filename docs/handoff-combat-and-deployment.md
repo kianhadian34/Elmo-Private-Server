@@ -33,7 +33,7 @@ Read [`remoulding.md`](remoulding.md) before touching any of it; the two unmeasu
    Qiongjiu (`Duty 4`) logs `dispatch=0`. The gate is proven both ways.
 2. ~~Name `f32`~~ **CLOSED (P492)** — it is **`ShieldArmorPercent` (defence)**, not stability damage: `PropertyData`'s
    field numbers are not `f22` attribute ids and `f32` maps to attribute **33**. `PropertyFieldAttribute` now translates
-   every key field by name before it is applied.
+   every key field by name before it is applied. **Verified:** Groza DEF **604 → 627**, `%DEF` 170 → 215.
 3. Then pick one workstream: fortification-driven ability levels (`GunGradeData.f4` holds the levelled `…0403` ids and
    the skills block still hardcodes the base set), the Dispatch Room's assignment side, or the battle channel (only if
    battles ever become server-validated).
