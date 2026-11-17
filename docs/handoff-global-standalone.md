@@ -1504,9 +1504,9 @@ and the test plan — read the doc before using or changing a tool.
 | Path | What | Status |
 |---|---|---|
 | [`tools/captures/`](../tools/captures/README.md) | **9 captures (18 MB) + 6 golden payloads** — the evidence set every tool self-tests against | committed |
-| [`tools/capture/`](../tools/capture/README.md) | capture preflight/postflight — arm a session, refuse a worthless one | **spec** |
-| [`tools/gf2cap/`](../tools/gf2cap/README.md) | decoder that reports **coverage**, not message count | **spec** |
-| [`tools/framing/`](../tools/framing/README.md) | framing hypothesis sweep for `steam9`'s 344 KB stream | **spec** |
+| [`tools/capture/`](../tools/capture/README.md) | capture preflight/postflight — arm a session, refuse a worthless one | **implemented, verified** (P265–P268; one live game-socket capture still unproven, see its doc) |
+| [`tools/gf2cap/`](../tools/gf2cap/README.md) | decoder that reports **coverage**, not message count | **implemented, verified** — 11/11 fixtures (P271) |
+| [`tools/framing/`](../tools/framing/README.md) | framing hypothesis sweep for `steam9`'s 344 KB stream | **spec only** — the one tool with no code |
 | `tools/ClientInspect/`, `X64Scan/`, `ClientIL/`, `IlProbe/`, `IlInjector/` | client analysis / injection projects — tracked for the first time (the upstream `tools/` ignore rule had been masking them) | as before |
 
 Two facts established while assembling the fixtures, both measured rather than reasoned:
@@ -1593,20 +1593,19 @@ is **an exact structural match** (3 identical signature sets) — the gap is acc
 retail's `SC_Sync` carries `active_time` (`f2`, counting 30, 60, …), ours omitted it entirely (6 B vs 8 B). Fixed
 in P283 — `Connection.ActiveSeconds` feeds both `SyncHandler` and `LoginHandler`.
 
-## Protocol coverage: 20 % of 960 routed requests
+## Protocol coverage: 22.7 % of 960 routed requests
 
-`python tools/coverage/coverage.py report` — measured P281:
+`python tools/coverage/coverage.py report` — **re-measured 2026-11-16 (P489)**; the P281 figure was 192/960 = 20.0 %.
 
 | | |
 |---|---|
 | `MsgId.cs` | 2,294 members, **only 182 explicitly numbered** (2,112 auto-increment) |
 | client `CS_` messages | 961 · routed **960** (99.9 %) |
-| implemented handlers | **192 / 960 = 20.0 %** |
-| enum members naming no proto message | 133 |
+| implemented handlers | **218 / 960 = 22.7 %** |
 | proto `CS_` with no route | 1 (`CS_BattlepassGetUniqueQuestReward`) |
 
-Highest-coverage families are 11xxx (guns/weapons/helix, 30.3 %) and 10xxx (session/stage, 28.9 %); lowest is
-20xxx (3.4 %). Because ids are auto-numbered, **never quote an id without recomputing it** — inserting one enum
+Highest-coverage families are 11xxx (guns/weapons/helix, **40.6 %**) and 10xxx (session/stage, 30.1 %); lowest are
+20xxx (5.2 %) and 22xxx (11.8 %). The climb from 20.0 % is the combat/deployment and pattern work. Because ids are auto-numbered, **never quote an id without recomputing it** — inserting one enum
 member renumbers everything after it.
 
 ## Reading logs: fingerprint first

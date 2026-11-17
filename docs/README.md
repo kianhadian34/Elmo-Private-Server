@@ -9,7 +9,7 @@ time and produced wrong conclusions in this documentation:
 
 | Name | What it is | Version | Path | Role |
 |---|---|---|---|---|
-| **Darkwinter** | the build we **emulate** | `3.0.5400.15024.28917.3300` (was `2.7.4330`) — patcher, login and the server's root table set (1,572 files, byte-identical) migrated; subsystem behaviour is still 2.7-era and unverified on the new client | `F:\Exilium Standalone Global\GF2Exilium\GF2 Game` | the target — all compatibility work is against this |
+| **Darkwinter** | the build we **emulate** | `3.0.5400.15024.28917.3300` (was `2.7.4330`) — patcher, login and the server's root table set (1,572 files, byte-identical) migrated; subsystem behaviour has since been **re-verified on this client** across combat/deployment, keys, affinity, the Refitting Room and the Remoulding Pattern (P380–P489) | `F:\Exilium Standalone Global\GF2Exilium\GF2 Game` | the target — all compatibility work is against this |
 | **Haoplay** | Steam retail | `3.0.5388.15024.28917.3300` (was `2.0.3936` when our captures were made) — 12 builds behind Darkwinter, same `3.0` protocol generation | `C:\Personal Programs\Steam\steamapps\common\EXILIUM` | reference only, for protocol captures |
 | **CN** | Chinese client | `4.0.5136` | `F:\EXILIUM CN\GF2Exilium\GF2 Game` | explicitly out of scope |
 
@@ -20,8 +20,11 @@ Consequences:
 * Captures are labelled by publisher in the newer documents and by capture name in the older ones
   (`steam6`, `steam7`, `steam9` are all Haoplay `2.0.3936`).
 * **Login on 3.0 is verified** (P241) and the server's root table set is **byte-identical to the client's**
-  (1,572 files, md5, re-checked 2026-10-29). Every subsystem's *behaviour* is still 2.7-era and unverified on the
-  new client. Launch with `scripts/run-server-global-3.0.cmd`.
+  (1,572 files, md5, re-checked 2026-10-29). Behaviour has since been re-verified **on this client** for the battle
+  path (stat formula 33/33, camp record, keys, attachments, weapons), the Remoulding Pattern and the Refitting Room's
+  panels — see [`handoff-combat-and-deployment.md`](handoff-combat-and-deployment.md). The dorm, gacha and Target Study
+  were verified on their own pages; anything *not* listed there is still 2.7-era. Launch with
+  `scripts/run-server-global-3.0.cmd`.
 * **Both retailers have moved to `3.0`.** Our reference captures are `2.0`, and our emulated target *was*
   `2.7` — so every message id and payload shape derived from those captures must be re-verified against `3.0`
   before being trusted. Nothing in the 2.0 or 2.7 findings is proven for 3.0 yet.
@@ -80,8 +83,8 @@ split by era and indexed per chapter:
 | [`audit/01-phases-002-049.md`](audit/01-phases-002-049.md) | 2–49 | 49 |
 | [`audit/02-phases-050-099.md`](audit/02-phases-050-099.md) | 50–99 | 32 |
 | [`audit/03-phases-100-149.md`](audit/03-phases-100-149.md) | 100–149 | 42 |
-| [`audit/04-phases-150-199.md`](audit/04-phases-150-199.md) | 150–176 | 23 |
-| [`audit/05-phases-200-240.md`](audit/05-phases-200-240.md) | 205–240 | 24 |
+| [`audit/04-phases-150-199.md`](audit/04-phases-150-199.md) | 150–199 | 23 |
+| [`audit/05-phases-200-240.md`](audit/05-phases-200-240.md) | 200–240 | 24 |
 | [`audit/06-phases-241-332.md`](audit/06-phases-241-332.md) | 241–380 | 132 |
 
 The split was verified lossless — 15,855 non-blank lines, 0 missing, 0 extra, original order preserved.

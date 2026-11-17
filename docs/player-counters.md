@@ -181,9 +181,9 @@ therefore **not** what the dorm pose list reads, and this line of work is closed
 (81 vs 2 per session) is still a real difference from retail and worth filling for other reasons, but it does not
 explain the poses.
 
-`docs/audit/` (index: `audit/README.md`) P231 keeps the pose gate open. Next planned step: capture retail **while the pose
-panel is being opened**, so the message sequence immediately before the list is drawn can be read, instead of diffing
-a whole session.
+That was P231's open question at the time. **It is answered now:** the pose gate was `SC_CountSection`
+Achievement → rewards, closed in P373 (`docs/dorm.md` §5) — every pose renders unlocked on a level-1 account, and no
+capture of the panel was needed. Nothing in this document is still pending.
 
 ### 5.8 — the `IsAllTalentUnlock` hack is removed
 

@@ -13,12 +13,11 @@ both copies are kept, because both were written.
 | [`01-phases-002-049.md`](01-phases-002-049.md) | 2–49 | 50 |
 | [`02-phases-050-099.md`](02-phases-050-099.md) | 50–99 | 35 |
 | [`03-phases-100-149.md`](03-phases-100-149.md) | 100–149 | 42 |
-| [`04-phases-150-199.md`](04-phases-150-199.md) | 150–176 | 23 |
-| [`05-phases-200-240.md`](05-phases-200-240.md) | 205–240 | 24 |
+| [`04-phases-150-199.md`](04-phases-150-199.md) | 150–199 | 23 |
+| [`05-phases-200-240.md`](05-phases-200-240.md) | 200–240 | 24 |
 | [`06-phases-241-332.md`](06-phases-241-332.md) | 241–489 | 239 |
 
-Total: **413 chapter headings** across the six era files — 50 + 35 + 42 + 23 + 24 + 239, counted with `grep -cE '^#{1,2} Phases? '` (the plural matters: `06` has one `## Phases 250–257` chapter). Recounted 2026-11-16 at Phase 489; 374 when this file was re-split at Phase 451.
-`grep -cE '^#{1,2} Phase '` and recounted 2026-11-01 at Phase 373. The counts include the duplicate-numbered chapters (19,
+Total: **413 chapter headings** across the six era files — 50 + 35 + 42 + 23 + 24 + 239, counted with `grep -cE '^#{1,2} Phases? '` (the plural matters: `06` has one `## Phases 250–257` chapter). Recounted 2026-11-16 at Phase 489; 374 when this file was re-split at Phase 451. The counts include the duplicate-numbered chapters (19,
 108, 110, 165), because both copies were written, which is why they exceed the number of distinct phase numbers. The `06`
 file mixes `#` and `##` chapter headings (everything from Phase 358 on is `#`), so a `^## (Phase|Phases)` count reads
 110 there and understates the total. It is named `241-332` because it kept growing past its original 300 ceiling.

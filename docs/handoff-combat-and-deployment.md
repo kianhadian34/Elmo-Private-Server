@@ -23,7 +23,7 @@ the phase-by-phase history is [`audit/`](audit/README.md). This page is what a n
 | stats | **`f22`** | the flats, from the doll's `CoreData` row × 7 |
 
 All four are verified in game: `Imagoform 6/6` at `U5 V12 S0 N17`, card **2275 / 4045 / 1114**, room and card agreeing.
-Read [`docs/remoulding.md`](../remoulding.md) before touching any of it; the two unmeasured inputs are the `×7` below
+Read [`remoulding.md`](remoulding.md) before touching any of it; the two unmeasured inputs are the `×7` below
 `Lv.60` and what `CoreLvUp`'s `core_level` field raises.
 
 **Next, in this order:**

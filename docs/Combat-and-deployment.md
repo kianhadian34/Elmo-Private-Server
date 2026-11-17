@@ -473,7 +473,9 @@ carry `ccc = 7` overall.
 | `f23` sent empty | **P416** — now `{101: f22[2], 102: f22[6], 103: f22[8], 105: 3}`, byte-identical to retail |
 | `f51` (helix mask) absent | **P417** — packed varint from `DollTalentMask.Build`, omitted when nothing is activated |
 
-**Still open:**
+**The open list — with what has since closed.** Items **1, 2, 3, 4, 9 and 10 are CLOSED**; their reasoning is kept
+because each one is easy to re-break. What genuinely remains is **5–8** below (score formula, battle channel, stage
+messages) plus the Dispatch Room's *assignment* side.
 
 1. **CLOSED — Neural Expansion grants flat stats, verified end to end across levels 1–60** (P423, P426). Source:
    `GunData.f35 (class group) → GunClassData[group][class].PropertyId → PropertyData[f2 Pow, f3 MaxHp, f5 Armor]`,
@@ -563,7 +565,7 @@ carry `ccc = 7` overall.
 | P273–P278 | 3.0 camp-record census: 13-entry `f30`, 27-entry `f22`, `f41` gone, slots are equipment | capture, 4 fixtures |
 | P286–P305 | stage-record persistence, objective bitmask, first-clear rewards | in game |
 | P326–P340 | Target Study ladder and drops, `CS_Raid` | in game |
-| **P380** | `f30` rebuilt to the 3.0 shape, `f41` removed, `f62` = `f11.f1`, `f3` from `GunBirthPoints`; `gf2cap dump --raw` added | **`f30` 46/47 bytes identical to retail**; wire unverified |
+| **P380** | `f30` rebuilt to the 3.0 shape, `f41` removed, `f62` = `f11.f1`, `f3` from `GunBirthPoints`; `gf2cap dump --raw` added | **`f30` 46/47 bytes identical to retail**; the field was verified on the wire in the phases that followed (P381 added `f8`, P416 `f23`, P480 the `f6` instances) |
 | **P380 correction** | `f3` sliced with a leading separator colon (`:(0.0, 90.0, 0.0)`, 17 B) — the client accepted it and spawned **no dolls**; slice fixed, plus a guard that rejects a malformed position | regression found in game, fixed same day |
 | **P381** | `f30.f8` filled from the doll's universal/common key ring (`{uid, keyId, dollId}`); `f6`/`f9` left empty with the reason recorded; the four key families mapped (`TalentKeyData.f2`) | structural, prediction stated before the test |
 | **P382** | the key's `KeyStates` rows decoded (`attr << 8 \| level`) and applied to crit rate / crit damage in `f22`, because the panel computes from the map and the key was contributing nothing | **verified in game — 125.0 % crit damage, `f22 = 1250`** |

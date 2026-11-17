@@ -32,9 +32,9 @@ Status at time of writing (2026-10-29, client `SUNBORN 3.0.5400`; the arc itself
 > | Keys — Fixed / Common / Peak rings, install + uninstall | **working** (§12–§13); a universal Common Key lives in one ring at a time and both dolls are repainted on a move |
 > | `#-02` Common Key node | **FIXED in P366, verified in game** — when every spine tier is active the server activates the node and sends `f44` + `f47`; it renders gold/Claimed and the key lands in the belt. An unfinished doll gets none of it. The client still refuses the *click*, so the activation is derived (§12) |
 > | `CS_LockGunPublicTalentItem` (11189) | **implemented** since P347 (`GunHandler.HandleLockGunPublicTalentItem`) — §11.3 below still listed it as missing |
-> | `CS_GunSpTalentLvUp` (11187), `CS_PublicTalentItemLevelUp` (11191), `CS_GunTalentReset` (11118) | **still unimplemented** — each hangs the client on click |
+> | `CS_GunSpTalentLvUp` (11187), `CS_GunTalentReset` (11118) | **still unimplemented** — each hangs the client on click. (`PublicTalentItemLevelUp` 11191 was listed here too; it is the universal-key evolution and has been **implemented and verified since P377** — `PublicTalentHandler.HandlePublicTalentItemLevelUp`) |
 > | A doll **drawn mid-session** | **fixed in P365, verified in game** — the achievement map *and* `SC_LobbyGetGunSetting` (the room's doll rail) are pushed in the draw reply, so neither her Helix nor her card waits for a relog. The map is the gate; no level is compared. **P366** adds the other half: her whole tree can be walked in the same session, the Common Key claimed, without a relog |
-> | Dorm poses and the Pattern Remoulder's own lock | **still open**, and *not* the counters (§11.1) — see `docs/refitting-room.md` §3 |
+> | Dorm poses and the Pattern Remoulder's own lock | **both CLOSED** — the pose gate was `SC_CountSection` Achievement → rewards (P373, `docs/dorm.md` §5), and the pattern slot's gate was the doll record's `grass_group` (P376), with the pattern itself finished at P479–P489 (`docs/remoulding.md`). Neither was ever the counters |
 > | Account state on this host (2026-11-01, after the P365 in-game test) | 5 dolls (`1008, 1017, 1026, 1029, 1078`), all level 1 / class 1, `TalentTree` empty, `IsAllTalentUnlock = false`, `IsGetPublicTalentSkillItem = true` (the forced Common Key). The seven probe-drawn dolls were removed and dumped to `artifacts/backups/guns-weapons-pre-reset-20261101-104043.dump` |
 
 ---
@@ -412,8 +412,9 @@ label, same live stat contribution, after a fresh login.
 - **Activation ≠ availability.** Which nodes are *offered* is still the `SC_CountSection` achievement map
   (§3); the mask only tells the client what is already active. Two mechanisms, both per-doll, neither a
   level comparison.
-- **The red "reaches Level N" line is still display.** Nothing here changes the level-gated text, and the
-  dorm pose / Pattern Remolder gates are untouched and still open.
+- **The red "reaches Level N" line is still display.** Nothing here changes the level-gated text. The two gates it was
+  hinting at are both closed since: dorm poses at P373 (`SC_CountSection` Achievement → rewards) and the Pattern
+  Remoulder at P376 (`grass_group`).
 - **Revoking progression is now correct by construction**: clear `Guns.TalentTree` and the mask disappears
   from the next `SC_Guns` without any extra code.
 - **Not tested:** a doll with a *partially* activated tree (our account only ever had one node active, so
@@ -501,18 +502,16 @@ unmask the body length and therefore silently drops every message of 256 bytes o
 
 The relog restore is **closed** (§7). What is left on this subsystem, in priority order:
 
-1. **The level-gated text is still unexplained and still open.** Dorm poses ("Doll reaches level 20") and the
-   Pattern Remolder slot ("Unlocks after reaching Level 55") remain locked on a doll above the printed
-   threshold; that was `docs/player-counters.md`'s arc and is **not** affected by this fix. Do not re-test
-   the counter family — it is eliminated three ways. The next real lever is a retail capture of that screen
-   being opened on an account where the pose is unlocked.
+1. ~~The level-gated text~~ **CLOSED — both gates were the message map, not a level.** Dorm poses unlock from
+   `SC_CountSection` Achievement → rewards (P373, every pose renders on a level-1 account) and the Pattern Remoulder slot
+   from the doll record's `grass_group` (P376). The counters were never involved (`docs/player-counters.md` §5.7). Do not
+   re-open this: if a pose is locked again, the achievement map stopped being sent.
 2. **A partial tree has never been exercised in game.** Our account activated exactly one node, so the
    multi-bit path is proven against retail's bytes (`1017` = `19`, `1041` = `3`) and the table arithmetic,
    not by a click. Two activations on one doll, then a relog, is the cheap confirmation.
-3. **The rest of the Helix is still unhandled messages**: `GunSpTalentLvUp` (11187),
-   `PublicTalentItemLevelUp` (11191) and `GunTalentReset` (11118). Each one hangs the client until implemented — reply even
-   on refusal. (`LockGunPublicTalentItem` 11189 was listed here too; it has been implemented since P347, and the
-   Fortification tab is covered by `GunClassUpdate`.)
+3. **The rest of the Helix is still unhandled messages**: `GunSpTalentLvUp` (11187) and `GunTalentReset` (11118). Each
+   one hangs the client until implemented — reply even on refusal. (`PublicTalentItemLevelUp` 11191 is implemented, P377;
+   `LockGunPublicTalentItem` 11189 since P347; the Fortification tab is covered by `GunClassUpdate`.)
 4. **Do not replay activation.** With field 51 carrying state, a replay is not merely useless, it can pay
    node rewards again through field 5. The mask is the mechanism; leave §7.4's channels in the ground.
 5. If a future patch renumbers the trees, `DollTalentMask` follows the tables automatically (it resolves
