@@ -22,7 +22,7 @@ unsafe fn thread_func() {
 
     let _ = Console::AllocConsole();
 
-    println!("goon-patcher by Raphael");
+    println!("goon-patcher by immortal34");
     println!("GameAssembly base: 0x{base:X}");
     println!("SDK target: https://127.0.0.1 (ElmoSimulator Kestrel :443)");
 
