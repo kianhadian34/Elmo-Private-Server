@@ -33,12 +33,7 @@ namespace ElmoSimulator.GameServer.Handlers
             // `CS_ControlRoomInfo` left the card built without it until the room was opened.
             connection.Send(ControlRoomHandler.BuildInfo());
 
-            SC_Guns scGuns = new SC_Guns();
-
-            foreach (GunEntity gun in inventoryService.GetPlayerInventory<GunEntity>(connection.Account.Uid))
-            {
-                scGuns.Guns.Add(gun.ToProtoGunCharacter(tableService));
-            }
+            SC_Guns scGuns = BuildRoster(connection, inventoryService, tableService);
 
             //uint[] chars = new uint[] { 1017, 1024, 1001, 1008 };
             //uint[] chars = new uint[] { 1032, 1063 };
@@ -54,6 +49,28 @@ namespace ElmoSimulator.GameServer.Handlers
                 string.Join(",", scGuns.Guns.Select(g => g.Id)));
 
             connection.SendAutoEncrypted(scGuns);
+        }
+
+        /// <summary>
+        /// The account's roster record — the single builder for every `SC_Guns` this server sends.
+        /// </summary>
+        /// <remarks>
+        /// Shared rather than duplicated: `CS_Guns` answers with it at login, and the Control Room re-sends it once the
+        /// room level is known (P497). Both paths must produce byte-identical doll records, or the client would rebuild
+        /// the roster from a different shape depending on which arrived last.
+        /// </remarks>
+        internal static SC_Guns BuildRoster(Connection connection, IInventoryService inventoryService, ITableService tableService)
+        {
+            SC_Guns scGuns = new();
+
+            if (connection.Account is null) return scGuns;
+
+            foreach (GunEntity gun in inventoryService.GetPlayerInventory<GunEntity>(connection.Account.Uid))
+            {
+                scGuns.Guns.Add(gun.ToProtoGunCharacter(tableService));
+            }
+
+            return scGuns;
         }
 
         /// <summary>Neural Fortification cap (V6) and archives required per level.</summary>

@@ -1,13 +1,40 @@
 using ElmoSimulator.Common.Networking;
 using ElmoSimulator.Common.Proto;
+using ElmoSimulator.Common.Table;
 using ElmoSimulator.GameServer.Services;
+using Serilog;
 
 namespace ElmoSimulator.GameServer.Handlers
 {
-    public sealed class ControlRoomHandler : ControlRoomHandlerBase
+    public sealed class ControlRoomHandler(IInventoryService inventoryService, ITableService tableService) : ControlRoomHandlerBase
     {
-        public override void HandleControlRoomInfo(CS_ControlRoomInfo request, Connection connection) =>
+        /// <summary>
+        /// Answers the room record, then **re-sends the roster** — the order the client itself uses is the reason the
+        /// deployment preview was short a whole buff (P497).
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// Login order, measured from the log: the client asks for `CS_Guns` (11100) first and only asks for
+        /// `CS_ControlRoomInfo` (22000) a second later. The deployment screen's card is built from roster data, so the
+        /// card is already computed — without the Dispatch Room term — before the level exists, and stays that way for
+        /// the rest of the session while the room dialog (which recomputes on open) shows the buff correctly. Pushing the
+        /// room record ahead of the roster did not help: the client discards an unsolicited one and uses its own reply.
+        /// </para>
+        /// <para>
+        /// So the level arrives second and the roster arrives again after it. If the card is rebuilt from the roster,
+        /// the second one carries the level and the preview matches the room.
+        /// </para>
+        /// </remarks>
+        public override void HandleControlRoomInfo(CS_ControlRoomInfo request, Connection connection)
+        {
             connection.Send(BuildInfo());
+
+            if (connection.Account is null) return;
+
+            connection.SendAutoEncrypted(GunHandler.BuildRoster(connection, inventoryService, tableService));
+            Log.Information("ControlRoomInfo: uid {Uid} level {Level}, roster re-sent after the room record",
+                connection.Account.Uid, DispatchDefaults.Level);
+        }
 
         /// <summary>
         /// The room's state record — answered on request and pushed at login (P495).

@@ -1,7 +1,9 @@
 ﻿using Google.Protobuf;
 using ElmoSimulator.Common.Networking;
 using ElmoSimulator.Common.Proto;
+using Serilog;
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -11,8 +13,31 @@ namespace ElmoSimulator.GameServer.Handlers
 {
     public class ClientDataHandler : ClientDataHandlerBase
     {
+        /// <summary>
+        /// The client's own settings blob, per account — uploaded by the client and echoed back on request.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// **P498.** `CS_ClientDataUpload` used to be an empty method and `CS_ClientDataGet` answered with a blob captured
+        /// from a different retail account, so every client setting the game keeps in here (UI preferences and the
+        /// deployment screen's loadout-source choice among them) was discarded at login and replaced with a stranger's.
+        /// </para>
+        /// <para>
+        /// Kept in memory rather than a table: the blob is opaque, its layout is unknown, and guessing a schema would be
+        /// worse than losing it on restart. What is logged instead is the length and the exact byte ranges that change
+        /// between uploads, which is how the setting that matters gets located without reverse-engineering the format.
+        /// </para>
+        /// </remarks>
+        private static readonly ConcurrentDictionary<uint, byte[]> Uploaded = new();
+
         public override void HandleClientDataGet(CS_ClientDataGet request, Connection connection)
         {
+            if (connection.Account is not null && Uploaded.TryGetValue(connection.Account.Uid, out byte[]? own))
+            {
+                connection.Send(new SC_ClientDataGet { Data = ByteString.CopyFrom(own) });
+                Log.Information("ClientDataGet: uid {Uid} -> the account's own {Len} B blob", connection.Account.Uid, own.Length);
+                return;
+            }
             connection.Send(new SC_ClientDataGet
             {
                 Data = ByteString.CopyFrom(
@@ -863,7 +888,33 @@ namespace ElmoSimulator.GameServer.Handlers
 
         public override void HandleClientDataUpload(CS_ClientDataUpload request, Connection connection)
         {
+            if (connection.Account is null) return;
 
+            byte[] blob = request.Data.ToByteArray();
+            Uploaded.TryGetValue(connection.Account.Uid, out byte[]? previous);
+            Uploaded[connection.Account.Uid] = blob;
+
+            // Which byte ranges moved since the last upload — a setting the player just changed shows up here as a
+            // handful of changed offsets, which is the only way to identify one inside an opaque blob.
+            string changed = "first upload";
+
+            if (previous is not null && previous.Length == blob.Length)
+            {
+                List<string> offsets = [];
+
+                for (int i = 0; i < blob.Length; i++)
+                {
+                    if (previous[i] != blob[i]) offsets.Add($"{i:X4}:{previous[i]:X2}>{blob[i]:X2}");
+                }
+
+                changed = offsets.Count == 0 ? "identical" : string.Join(" ", offsets.Take(48));
+            }
+            else if (previous is not null)
+            {
+                changed = $"length {previous.Length} -> {blob.Length}";
+            }
+
+            Log.Information("ClientDataUpload: uid {Uid} {Len} B, {Changed}", connection.Account.Uid, blob.Length, changed);
         }
     }
 }

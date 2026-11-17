@@ -21,9 +21,9 @@ both copies are kept, because both were written.
 | [`03-phases-100-149.md`](03-phases-100-149.md) | 100–149 | 42 |
 | [`04-phases-150-199.md`](04-phases-150-199.md) | 150–199 | 23 |
 | [`05-phases-200-240.md`](05-phases-200-240.md) | 200–240 | 24 |
-| [`06-phases-241-332.md`](06-phases-241-332.md) | 241–496 | 244 |
+| [`06-phases-241-332.md`](06-phases-241-332.md) | 241–497 | 245 |
 
-Total: **418 chapter headings** across the six era files — 50 + 35 + 42 + 23 + 24 + 244, counted with `grep -cE '^#{1,2} Phases? '` (the plural matters: `06` has one `## Phases 250–257` chapter). Recounted 2026-11-16 at Phase 496; 374 when this file was re-split at Phase 451. The counts include the duplicate-numbered chapters (19,
+Total: **419 chapter headings** across the six era files — 50 + 35 + 42 + 23 + 24 + 245, counted with `grep -cE '^#{1,2} Phases? '` (the plural matters: `06` has one `## Phases 250–257` chapter). Recounted 2026-11-16 at Phase 497; 374 when this file was re-split at Phase 451. The counts include the duplicate-numbered chapters (19,
 108, 110, 165), because both copies were written, which is why they exceed the number of distinct phase numbers. The `06`
 file mixes `#` and `##` chapter headings (everything from Phase 358 on is `#`), so a `^## (Phase|Phases)` count reads
 110 there and understates the total. It is named `241-332` because it kept growing past its original 300 ceiling.
@@ -471,6 +471,7 @@ file mixes `#` and `##` chapter headings (everything from Phase 358 on is `#`), 
 | **492** | **`f32` is defence, not stability damage — two numberings conflated.** `PropertyData`'s field numbers are not `f22` attribute ids: it has no `MaxShieldHp`, so `f32 ShieldArmorPercent` is attribute **33**. The first reading (enum name `SuppressValuePercent`) was wrong; the operator's “Defense Boost” panel was right. `PropertyFieldAttribute` now translates by name, `KeyBakedAttributes` is back to `[9,10,29,30,33]`, and Groza's key becomes +4.5 % attack / health / **defence** — verified: DEF **604 → 627**, `%DEF` 170 → 215 | **14985** |
 | **495** | **the dispatch buff at Lv.36 is a per-class ladder, not a Vanguard-only block.** `PropertyData[510000+level]`: attack `f83/f85/f87/f89`, health `f91–f97`, defence `f99–f105`, for Bulwark/Vanguard/Support/Sentinel. Lv.1 fills only Vanguard (16/48/16) — which is why it looked class-exclusive; Lv.36 has all four (168/192/183/231 atk, 720/576/618/519 hp, 270/192/240/222 def). `SC_ControlRoomInfo.Level` 1 → 36, `IsVanguard` deleted. Verified: Qiongjiu f22 2406/4701/1374, Faye 1359/3157/1113, both matching room and battle | **15060** |
 | **496** | **the deployment preview omits the Dispatch Room term in `3.0.5400`.** Preview is short by exactly `dispatch × (1+%)` for every class (Qiongjiu 337.5, Faye 200.7) while including helix, affinity, pattern, weapon and **attachments**. Ruled out with tests: roster has no stats, `StageUsableGuns` is 26 B, `ControlRoomInfo.Level` (pushed at login too) is ignored, a staffed room (probe) changes nothing. Client-build difference vs retail `3.0.5388`; room and battle agree to the decimal | **15094** |
+| **497** | **the deployment preview is fed by nothing this server sends.** Login order is `CS_Guns` → (1 s) `CS_ControlRoomInfo`, so the roster is built before the level exists; re-sending `SC_Guns` after the room record changed nothing (2068/4045/1114). `CS_ClientDataUpload` was an empty method and `CS_ClientDataGet` returned a blob captured from another account — fixed (per-account storage, echo, byte-diff log; 842 B, stable), card unchanged. Eight channels now ruled out; closing the gap needs `GameAssembly.dll`. | **15133** |
 
 *Maintenance rule (Phase 478 cleanup): **one row per phase**, ordered by phase number, and the **Line column is
 generated from the headings** in `06-phases-241-332.md` — never hand-edited. The recompute is
