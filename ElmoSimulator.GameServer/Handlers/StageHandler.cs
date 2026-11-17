@@ -566,16 +566,9 @@ namespace ElmoSimulator.GameServer.Handlers
                 entries.Add(LenDelim(1, Concat(VarintField(1, (ulong)attributeId), VarintField(2, value))));
             }
 
-            // P492: safety net — a key attribute this map does not otherwise write is still sent with the key's own
-            // contribution, so a future key cannot be silently dropped the way `f32` was. Nothing lands here today:
-            // every attribute a key may carry (9/10/29/30/33) is already written above.
-            foreach ((int attributeId, ulong value) in keyBonuses)
-            {
-                if (value == 0 || finalValues.ContainsKey(attributeId)) continue;
-
-                finalValues[attributeId] = value;
-                entries.Add(LenDelim(1, Concat(VarintField(1, (ulong)attributeId), VarintField(2, value))));
-            }
+            // No catch-all pass here on purpose: an affinity key contributes exactly the five families above, all of
+            // which are already written (9/10 through `StatFields`, 29/30/33 through `PercentAttributes`). A key field
+            // that is not one of them is a data error, and `KeyPercentBonuses` warns about it instead of projecting it.
 
             // P399: print the map as sent, so a displayed stat can be compared against the payload instead of being
             // inferred from the handler's arithmetic. This is what settled the P398 gap.
@@ -810,11 +803,11 @@ namespace ElmoSimulator.GameServer.Handlers
                         gun.GunId, keyId, key.PropertyId, string.Join(",", applied), gun.LoveLevel);
                 }
 
-                // A key can carry an attribute this map does not model (Groza's affinity key has field 32). Reported,
-                // never sent: an attribute whose meaning we cannot source must not go on the wire (P428's rule).
+                // An affinity key carries ATK %, HP %, DEF %, crit rate and crit damage — nothing else. A field outside
+                // that set is a data error, and it is reported as one rather than given a destination.
                 if (skipped.Count > 0)
                 {
-                    Log.Information("StatMap: gun {Gun} key {Key} property {Property} carries unmodelled [{Skipped}]",
+                    Log.Warning("StatMap: gun {Gun} key {Key} property {Property} carries non-affinity fields [{Skipped}]",
                         gun.GunId, keyId, key.PropertyId, string.Join(",", skipped));
                 }
             }
@@ -823,30 +816,34 @@ namespace ElmoSimulator.GameServer.Handlers
         }
 
         /// <summary>
-        /// The attribute ids a key's baked `PropertyData` row may contribute, after `PropertyFieldAttribute` translation —
-        /// all in tenths of a percent.
+        /// The only stat families an affinity key can carry: **Crit rate, Crit damage, ATK %, HP %, DEF %**
+        /// (attribute ids, in `f22` space).
         /// </summary>
         /// <remarks>
-        /// **32 is not here, and that is the point.** P492 first added `32` on the strength of
-        /// `ProtoObject.Property`'s name for it (`SuppressValuePercent`), then noticed the game's own `PropertyData`
-        /// field list calls `f32` **`ShieldArmorPercent`** — the two numberings differ by one from `MaxShieldHp` onward,
-        /// so the key's defence bonus is attribute **33** and the affinity panel's "Defense Boost 4.5 %" was correct all
-        /// along. `PropertyFieldAttribute` does that translation; this list is in *attribute* space.
+        /// <para>
+        /// **This is a closed set by design.** Affinity keys never carry anything else — no will, no shield, no stability,
+        /// no elemental lines. A key whose `PropertyData` row carries a field outside these five is a data error, and the
+        /// projection logs it as a warning rather than inventing a destination for it.
+        /// </para>
+        /// <para>
+        /// `PropertyData`'s field numbers are **not** these ids: the table has no `MaxShieldHp` field, so from `f32` up
+        /// every field sits one below its attribute. `f32 ShieldArmorPercent` is attribute **33** (defence) — the mistake
+        /// P492 first made, when it read `f32` from `ProtoObject.Property` (`SuppressValuePercent`) and sent stability
+        /// damage. The five fields that can appear are therefore `9`, `10`, `29`, `30` and **`32`**.
+        /// </para>
         /// </remarks>
         private static readonly int[] KeyBakedAttributes = [9, 10, 29, 30, 33];
 
-        /// <summary>`PropertyData` field number → `f22` attribute id, by the field's own name.</summary>
+        /// <summary>
+        /// `PropertyData` field → `f22` attribute, for the **five** families an affinity key can carry — and nothing else.
+        /// </summary>
         /// <remarks>
-        /// `PropertyData` omits `MaxShieldHp` (attribute 3), so every field from `f32` up is one lower than its
-        /// attribute: `f32 ShieldArmorPercent` = 33, `f33 MaxShieldHpPercent` = 34, `f34 SuppressDefend` = 35. The flat
-        /// fields carry the same offset (`f2 Pow` = 1, `f5 ShieldArmor` = 4, `f54 StartPotential` = 55), which is why
-        /// `StatFields` has always been a hand-written pair list rather than an identity map.
+        /// `9 Crit` and `10 CritMult` and `29 PowPercent`/`30 MaxHpPercent` happen to keep their numbers; only defence is
+        /// shifted (`f32 ShieldArmorPercent` → attribute `33`). Anything not listed here is not an affinity-key stat.
         /// </remarks>
         private static readonly Dictionary<int, int> PropertyFieldAttribute = new()
         {
-            [2] = 1, [3] = 2, [4] = 3, [5] = 4, [6] = 5, [7] = 6, [8] = 8, [9] = 9, [10] = 10,
-            [29] = 29, [30] = 30, [31] = 31, [32] = 33, [33] = 34, [34] = 35,
-            [54] = 55, [51] = 56, [55] = 57, [68] = 71, [75] = 77,
+            [9] = 9, [10] = 10, [29] = 29, [30] = 30, [32] = 33,
         };
 
         /// <summary>Every key id installed on a doll — all four rings — without duplicates.</summary>

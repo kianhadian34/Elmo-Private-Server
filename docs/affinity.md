@@ -105,6 +105,16 @@ badge on a level-2 doll); `JKGBIKEDACK` is the exp total. `FDKIHAPHHPD` is the s
 | persistence | `Guns.LoveTalentSkillItem` (`bigint`) + `LoveTalentSkillItemUid` (`numeric(20,0)`), migration `20261102050532_AddGunLoveTalentSkillItem` |
 | the doll record | `Gun.f59 INKGHGACOKA` = key id, `Gun.f60 HMKBFECHGJD` = instance id — **this is what paints the ring**; retail doll 1048 carries `911048` there, dolls without a key carry `[0]` |
 
+**What an affinity key can carry — the closed set.** Only five stat families, ever: **ATK %, HP %, DEF %, Crit rate,
+Crit damage**. No will, no shield, no stability, no elemental lines. In a key's `PropertyData` row those arrive as fields
+`29`, `30`, **`32`**, `9` and `10` — and `32` is the one that bites, because `PropertyData`'s numbering is *not* the
+`f22` attribute numbering (`f32` is `ShieldArmorPercent`, attribute **33**; the table has no `MaxShieldHp` field).
+`StageHandler.PropertyFieldAttribute` is deliberately limited to those five fields, and a key carrying anything else
+logs a **warning** (`carries non-affinity fields`) instead of being projected — P492.
+
+So the three lines every key panel shows are attack / health / defence, or crit rate / crit damage where the key rolls
+that way; Groza's `911017` is `{29, 30, 32}` = **+3 % attack, +3 % health, +3 % defence** (×1.50 at affinity 9).
+
 ---
 
 ## 6. The Covenant
