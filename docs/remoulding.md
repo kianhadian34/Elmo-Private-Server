@@ -43,8 +43,12 @@ the doll's combat level.
 needs a migration and nothing outside `RemouldingDefaults` reads it. Treat it as `RemouldCoreId` when reading code.
 
 `CoreData` has one row per doll (`1` Papasha … `4` **Qiongjiu** … `19` **Qiuhua** … `60` Welrod). The row is matched to the
-doll by icon tail (`RemouldingPattern_Core_<Type>_<Doll>.png`) against `GunData.en_name` (`QiongjiuSSR`) — 61 of 61 dolls
-present in this build match. Its `f6/f7/f8` are the flats (§5.4) and its `f9…f14` are the six entries (§5.3).
+doll by icon tail (`RemouldingPattern_Core_<Type>_<Doll>.png`) against `GunData.en_name` (`QiongjiuSSR`) — **65 of 67**
+urls resolve, four of them through `CoreAliases` because the two tables romanise the name differently (`Macqiato` →
+`Makiatto`, `Clukay` → `Klukai`, `Mishty` → `Mechty`, `Dusevnyj` → `Dushevnaya`). The suffix is stripped **one rarity token
+at a time**, never with a blind `EndsWith("SSR")` — that test also matches `"NemesisSR"` and used to eat the doll's last
+letter (P489). Unresolved dolls (`CharolicSR`, `BiyocaSSR`) are logged by name at boot rather than silently keeping a stale
+core. Its `f6/f7/f8` are the flats (§5.4) and its `f9…f14` are the six entries (§5.3).
 
 **NTR override:** every doll is created at `idx 60` — retail's own maxed doll — with **its own core id**, in the same
 spirit as the affinity cap. Retail starts at `idx 0` with no Growth Data. `RemouldingDefaults.Apply(gun, tables)` writes

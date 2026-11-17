@@ -1,15 +1,16 @@
 using NTRSimulator.Common.Proto;
 using NTRSimulator.Common.Table;
 using NTRSimulator.Database.Entities;
+using Serilog;
 
 namespace NTRSimulator.GameServer.Services
 {
     /// <summary>
-    /// The Remoulding Pattern (Growth Data): per-doll pattern level, core level and the six plugin slots.
+    /// The Remoulding Pattern (Growth Data): per-doll pattern level, **core id** and the six plugin slots.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// **What the client needs to draw the panel.** `Gun.f55 grass_group = { idx, plugin_uids, core_level }` — with no
+    /// **What the client needs to draw the panel.** `Gun.f55 grass_group = { idx, plugin_uids, core_id }` — with no
     /// `grass_group` at all the Overview slot prints "Unlocks after reaching Level 55" on a level-60 doll and the whole
     /// feature reads as level-gated (P376 measured this; the hint is `HintData[398052]` → "Unlocks after reaching
     /// Level 55", a static Growth Data tooltip string, not a level comparison). `idx` is the PATTERN level, not the
@@ -31,7 +32,7 @@ namespace NTRSimulator.GameServer.Services
     /// Growth Data at all.
     /// </para>
     /// </remarks>
-    internal static class RemouldingDefaults
+    public static class RemouldingDefaults
     {
         /// <summary>Pattern level every doll carries. Retail's maxed doll (steam6, 1048) is `idx 60`.</summary>
         public const uint PatternLevel = 60;
@@ -74,12 +75,33 @@ namespace NTRSimulator.GameServer.Services
                 : [core.JOMBLOKOHIH, core.JFCHDKJCHCD, core.PACICGIMOEG, core.GOLNGDAPPPO, core.IOLFLPDLCDN, core.CPPNJPACFAJ];
         }
 
-        /// <summary>Doll → core id, built once from `CoreData`'s icons and `GunData`'s English names.</summary>
+        /// <summary>
+        /// Builds the doll → core map at start-up so its resolution log appears before any login (P489).
+        /// </summary>
+        public static void WarmUp(ITableService tables) => _ = CoreMap(tables);
+
+        /// <summary>
+        /// Doll → core id, built once from `CoreData`'s icons and `GunData`'s English names.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// **The two tables spell some dolls differently**, so resolution is exact-first and every gap is logged:
+        /// (1) normalise both sides to lowercase alphanumerics; (2) try the raw English name and the name with one
+        /// trailing rarity token removed — **longest token first, one token at a time**, because `EndsWith("SSR")`
+        /// matches `"NemesisSR"` (it ends `sSR`) and a 3-char strip ate the doll's last letter, which is exactly how
+        /// Nemesis and Makiatto kept Qiuhua's core; (3) map the known romanisation drifts through `CoreAliases`.
+        /// </para>
+        /// <para>
+        /// Anything still unresolved is logged by name instead of silently keeping whatever id was on the row. Fuzzy
+        /// matching was considered and rejected: Levenshtein scores `macqiato`/`makiatto` at 0.50 while scoring
+        /// unrelated pairs higher, so a threshold cannot separate them safely.
+        /// </para>
+        /// </remarks>
         private static Dictionary<uint, uint> CoreMap(ITableService tables)
         {
             if (coresByDoll is not null) return coresByDoll;
 
-            Dictionary<string, uint> byIconKey = new(StringComparer.OrdinalIgnoreCase);
+            Dictionary<string, uint> byIconKey = [];
 
             foreach (CoreData core in tables.GetTable<CoreData>())
             {
@@ -96,26 +118,95 @@ namespace NTRSimulator.GameServer.Services
 
                 if (split < 0) continue;
 
-                byIconKey[tail[(split + 1)..].Replace("_", string.Empty)] = core.Id;
+                byIconKey[Normalise(tail[(split + 1)..])] = core.Id;
             }
 
             Dictionary<uint, uint> map = [];
+            List<string> aliased = [];
+            List<string> unresolved = [];
 
             foreach (GunData gun in tables.GetTable<GunData>())
             {
-                string key = gun.EnName;
+                if (string.IsNullOrEmpty(gun.EnName)) continue;
 
-                if (string.IsNullOrEmpty(key)) continue;
+                string[] keys = Candidates(gun.EnName);
+                uint? coreId = null;
 
-                if (key.EndsWith("SSR", StringComparison.OrdinalIgnoreCase)) key = key[..^3];
-                else if (key.EndsWith("SR", StringComparison.OrdinalIgnoreCase)) key = key[..^2];
+                foreach (string candidate in keys)
+                {
+                    if (!byIconKey.TryGetValue(candidate, out uint exact)) continue;
 
-                if (byIconKey.TryGetValue(key, out uint coreId)) map[gun.Id] = coreId;
+                    coreId = exact;
+                    break;
+                }
+
+                if (coreId is null)
+                {
+                    foreach (string candidate in keys)
+                    {
+                        if (!CoreAliases.TryGetValue(candidate, out string? alias)) continue;
+                        if (!byIconKey.TryGetValue(alias, out uint aliasedCore)) continue;
+
+                        coreId = aliasedCore;
+                        aliased.Add($"gun {gun.Id} '{gun.EnName}' -> core {aliasedCore} ('{alias}')");
+                        break;
+                    }
+                }
+
+                if (coreId is { } resolved) map[gun.Id] = resolved;
+                else unresolved.Add($"gun {gun.Id} '{gun.EnName}'");
             }
 
             coresByDoll = map;
 
+            Log.Information("RemouldingDefaults: {Resolved}/{Total} dolls matched to a CoreData row",
+                map.Count, tables.GetTable<GunData>().Count(row => !string.IsNullOrEmpty(row.EnName)));
+
+            foreach (string line in aliased) Log.Information("RemouldingDefaults: alias core match — {Line}", line);
+            foreach (string line in unresolved) Log.Warning("RemouldingDefaults: NO core match — {Line}", line);
+
             return map;
+        }
+
+        /// <summary>
+        /// `GunData.en_name` → `CoreData` icon key, for dolls the two tables spell differently (P489).
+        /// </summary>
+        /// <remarks>
+        /// Each entry is the same doll under two romanisations — the left side is the gun table's `en_name` with its
+        /// rarity token stripped, the right side is the tail of `CoreData`'s icon. `CharolicSR` and `BiyocaSSR` are
+        /// deliberately absent: neither has a phonetically defensible counterpart (`krolik` / `belka`) and guessing
+        /// would attach a whole stat block to the wrong doll. They log as `NO core match` instead.
+        /// </remarks>
+        private static readonly Dictionary<string, string> CoreAliases = new(StringComparer.Ordinal)
+        {
+            ["macqiato"] = "makiatto",
+            ["clukay"] = "klukai",
+            ["mishty"] = "mechty",
+            ["dusevnyj"] = "dushevnaya",
+        };
+
+        /// <summary>Lowercase alphanumerics only — the form both tables are compared in.</summary>
+        private static string Normalise(string value) =>
+            new([.. value.ToLowerInvariant().Where(char.IsLetterOrDigit)]);
+
+        /// <summary>
+        /// A doll's English name as candidate map keys: the raw name first, then with **one** trailing rarity token
+        /// removed (longest first). One token at a time so `"NemesisSR"` cannot lose its final `s` to the `SSR` test.
+        /// </summary>
+        private static string[] Candidates(string enName)
+        {
+            List<string> keys = [Normalise(enName)];
+
+            foreach (string token in (string[])["SSR", "SR", "R"])
+            {
+                if (!enName.EndsWith(token, StringComparison.OrdinalIgnoreCase)) continue;
+
+                string stripped = Normalise(enName[..^token.Length]);
+
+                if (stripped.Length > 0 && !keys.Contains(stripped)) keys.Add(stripped);
+            }
+
+            return [.. keys];
         }
 
         private static Dictionary<uint, uint>? coresByDoll;
@@ -600,6 +691,13 @@ namespace NTRSimulator.GameServer.Services
 
             if (core != 0 && gun.RemouldCoreLevel != core)
             {
+                // A non-zero stored value that disagrees is a stale core — the P485/P489 bug class. Log it, never hide it.
+                if (gun.RemouldCoreLevel != 0)
+                {
+                    Log.Information("RemouldingDefaults: doll {Doll} core corrected {Old} -> {New}",
+                        gun.GunId, gun.RemouldCoreLevel, core);
+                }
+
                 gun.RemouldCoreLevel = core;
                 changed = true;
             }

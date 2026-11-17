@@ -111,6 +111,11 @@ namespace NTRSimulator
 
                 app.Services.GetRequiredService<ITableService>().EnsureTables();
 
+                // P489: resolve every doll's Imagoform core at boot, so a name mismatch between `CoreData`'s icons and
+                // `GunData.en_name` is visible in the log (with the unresolved dolls named) instead of leaving a stale
+                // core on the row until someone opens the doll's pattern screen.
+                RemouldingDefaults.WarmUp(app.Services.GetRequiredService<ITableService>());
+
                 // app.Services.GetService<ITableService>().DumpAllJsonToFile();
                 //List<GunData> gunData = app.Services.GetService<ITableService>().GetTable<GunData>();
 
