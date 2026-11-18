@@ -208,6 +208,32 @@ that moves is the live one.
 fixed is the combat unit, and its neighbours are where AP/turn/actor live.
 
 
+---
+
+## 2026-11-18 (fourth capture) — discovery clean, recording empty, and why that is not yet a negative
+
+**Question.** Do the 224-byte per-doll records update during combat?
+
+**Method.** Armed the unit-anchored collector before Combat Start (stage 80921, five dolls), watched `+0x1C` (HP)
+and `+0x20` (max HP) on both copies of every doll, and dumped ±1 KB per anchor at attach. Afterwards: checked the
+recorded changes, scanned for float HP near the ids, and tried to anchor the enemy from the tables.
+
+**Findings.**
+
+| # | finding | verdict |
+|---|---|---|
+| 1 | Discovery resolved cleanly: `unit-hp: 16, unit-max: 16, fallback: 1` — 8 watched addresses per doll | [VERIFIED-EXTERNAL] |
+| 2 | **No watched field changed** — `hits4.jsonl` is 0 bytes | [VERIFIED-EXTERNAL] |
+| 3 | The operator reports **no doll took damage** in that fight, so (2) neither proves nor disproves that these records are live | [VERIFIED-EXTERNAL] |
+| 4 | HP is not stored as `float` near the ids: 16 matches for `4701.0f`, all byte coincidences inside UTF-16 text (`33312` = `'A'`) | [VERIFIED-EXTERNAL] |
+| 5 | The enemy chain stops at the tables: `StageEnemyData[80921001]` → `EnemyData[72022]`, whose `f16 = 208701` is **absent from `PropertyData`**, so the enemy's battle HP cannot be computed from that row | [VERIFIED-REPO] / [UNKNOWN] |
+| 6 | Retained for the record: the record carries `+0xC8` Combat Effectiveness (`13561`, exactly the panel's number) and `+0x50` costume — both UI concepts, which is why a roster/deployment layer is the leading interpretation | [VERIFIED-EXTERNAL] |
+
+**Verdict.** Inconclusive by construction, and recorded as such. The one experiment that settles it is a fight in
+which a doll is deliberately left to be hit: if `+0x1C` drops, the record is live combat state; if it does not, the
+record is roster data and the HUD-text route becomes the next build.
+
+
 ## Open questions (carried forward)
 
 | # | question | blocks | how it gets answered |
