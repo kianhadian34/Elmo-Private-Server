@@ -234,6 +234,33 @@ which a doll is deliberately left to be hit: if `+0x1C` drops, the record is liv
 record is roster data and the HUD-text route becomes the next build.
 
 
+---
+
+## 2026-11-18 (seventh capture, and a post-fight probe) — identity is not unique in the array
+
+**Question.** Does a doll's record show damage after a fight in which she was hit?
+
+**Method.** The seventh capture attached to the wrong battle (two records were written 22 s apart) and the eighth
+armed after the operator's fight had already happened, so the probe was run **after** the 12:39 battle, while the
+client still held the arena: scan the `(id, id)` pair for `1043`, then read level, `+0x1C` and `+0x20` for every hit.
+
+**Findings.**
+
+| # | finding | verdict |
+|---|---|---|
+| 1 | Two battle records can be written 22 s apart (`[1034]`, then `[1043]`); a collector that takes the first watches a doll that is not in the fight. Fixed with `--doll` selection plus a settle delay | [VERIFIED-EXTERNAL] |
+| 2 | The 12:39 fight was recorded by the server (`b1794992993112`, lineup `[1043]`, seed `314084356324151053`) but the collector's 20-minute window had expired at 12:26 | [VERIFIED-EXTERNAL] |
+| 3 | A post-fight scan of `(1043, 1043)` found **15 records**: twelve at `3157/3157` (roster copies) and **three at `cur = 562/563`, `max = 66 642`** — damaged entities at a completely different HP scale | [VERIFIED-EXTERNAL] |
+| 4 | Therefore **the id at `+0x00` is not unique across record kinds**; the array holds more than dolls, and a record must be identified by its own coherent max HP, not by the id alone | [INFERRED] from (3) |
+| 5 | The attach/end diff of an earlier capture proved the array *is* live: 16 fields changed between the dumps, including several exact `-1` steps | [VERIFIED-EXTERNAL] |
+
+**Verdict.** The anchor is real and live; the *identification* rule was too loose. A record is a doll's unit only if
+its max HP coheres with her stats — the twelve `3157/3157` copies do, the `66 642` ones do not.
+
+**Next.** Watch every record whose max HP equals the doll's, at 20 Hz, through a fight the operator plays while the
+collector is armed. The damaged `66 642` family is worth identifying later — it is the first non-doll unit found.
+
+
 ## Open questions (carried forward)
 
 | # | question | blocks | how it gets answered |
