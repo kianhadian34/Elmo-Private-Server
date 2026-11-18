@@ -23,6 +23,7 @@ import json
 import re
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 TESSERACT = Path(r"C:\Program Files\Tesseract-OCR\tesseract.exe")
@@ -50,6 +51,13 @@ def ocr(png: Path) -> str:
     result = subprocess.run([str(TESSERACT), str(png), "stdout", "--psm", "6"],
                             capture_output=True, text=True, timeout=120)
     return result.stdout
+
+
+def ocr_image(image) -> str:
+    """OCR a PIL image (used by the watcher, which already holds the frame)."""
+    tmp = Path(tempfile.mkdtemp(prefix="maki_ocr_")) / "crop.png"
+    image.save(tmp)
+    return ocr(tmp)
 
 
 def parse_number(token: str) -> int:

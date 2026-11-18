@@ -462,6 +462,30 @@ row with exact inputs and the client's own totals. No transcription, no formulas
 and must be re-run whenever the dialog's layout changes (a client patch is the obvious trigger).
 
 
+---
+
+## 2026-11-18 — auto-capture watcher: the pipeline now runs unattended
+
+**Question.** Can the capture happen without the operator doing anything after a fight?
+
+**Method.** `src/autowatch.py`: poll the window at 1 Hz, OCR only a **title strip** (`x 0.35–0.65, y 0.16–0.245`) to
+decide whether the Damage Stats dialog is on screen, and when it is, OCR the full dialog, pair it with the newest
+unclaimed `battle` record and append the row.
+
+**Findings.**
+
+| # | finding | verdict |
+|---|---|---|
+| 1 | The title strip reads `"Damage Stats"` on the dialog and an empty string on the challenge screen — a reliable detector at a fraction of full-frame OCR cost | [VERIFIED-EXTERNAL] |
+| 2 | A content hash of the parsed row prevents a dialog left open for minutes from producing duplicate rows | [VERIFIED-REPO] |
+| 3 | Pairing takes the **newest unclaimed** battle record, so consecutive fights resolve in order even if several happen before the screen is opened | [VERIFIED-REPO] |
+| 4 | Runs detached (`Start-Process -WindowStyle Hidden`) with a rolling log at `MakiDamageMeter/data/autowatch.log` | [VERIFIED-REPO] |
+
+**What still needs the operator.** Exactly one click: **Damage Stats** on the results screen. The screen is not shown
+automatically, and it is the only place the per-doll numbers exist — so the click is the hand-off point between the
+game and the pipeline.
+
+
 ## Open questions (carried forward)
 
 | # | question | blocks | how it gets answered |
