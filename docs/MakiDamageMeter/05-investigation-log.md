@@ -435,6 +435,33 @@ client's own totals (Damage Stats: dealt / taken / healed / stability / turns / 
 simulator needs; the coefficients are its problem, not ours.
 
 
+---
+
+## 2026-11-18 — OCR installed: the read step is now machine-only
+
+**Question.** Can the Damage Stats digits be read by a machine instead of transcribed by hand?
+
+**Method.** Installed **Tesseract 5.4.0** (UB-Mannheim, via `winget`, operator-approved). Wrote
+`src/ocr_stats.py`: OCR with `--psm 6`, then parse the summary line, the Challenge Points row and the per-unit rows.
+Built a fixture self-test from the three archived dialogs whose values were transcribed by hand.
+
+**Findings.**
+
+| # | finding | verdict |
+|---|---|---|
+| 1 | Tesseract reads the dialog cleanly: `Damage dealt 29462 / Damage taken 28 / Combatturns 7`, `Qiongjiu 29462 17 28 4` | [VERIFIED-EXTERNAL] |
+| 2 | Unit rows often carry portrait noise as a prefix (`pty, Makiatto 5721 14 28 0`) — a name-then-four-integers regex handles it | [VERIFIED-EXTERNAL] |
+| 3 | `--selftest` reproduces **all three** archived dialogs exactly: points, totals, turns, and all four per-unit metrics | [VERIFIED-EXTERNAL] |
+| 4 | `damagestats.py` now OCRs its own capture, builds the full `battle_stats` record (with the battle's seed, stage, lineup and skills) and appends it to `data/samples.jsonl`, de-duplicating by battle id | [VERIFIED-REPO] |
+| 5 | Re-processing the archive through the new path produced the same numbers as the hand transcription and replaced the placeholders: `samples.jsonl` is now **3 rows, all `source: ocr:tesseract`** | [VERIFIED-REPO] |
+
+**Verdict.** The pipeline is machine-only end to end: fight → open Damage Stats → `python src/damagestats.py` → a dataset
+row with exact inputs and the client's own totals. No transcription, no formulas, no operator counting.
+
+**Note.** The OCR path is the one place where a wrong read could silently enter the dataset, so `--selftest` ships with it
+and must be re-run whenever the dialog's layout changes (a client patch is the obvious trigger).
+
+
 ## Open questions (carried forward)
 
 | # | question | blocks | how it gets answered |
