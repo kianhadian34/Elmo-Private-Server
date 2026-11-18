@@ -144,6 +144,10 @@ namespace ElmoSimulator.GameServer.Handlers
                 .Where(entry => gunsById.ContainsKey(entry.Gun))
                 .ToDictionary(entry => entry.Gun, entry => BuildBoostSkills(gunsById[entry.Gun]));
 
+            // MakiDamageMeter (P502): the input half of the dataset — exact stats, skills and the seed, written when the
+            // fight is committed. The client-side collector records the outcomes and the two are joined on battle_id.
+            BattleRecordWriter.Write(connection, stage, deployed, gunsById, statMaps, skillLists, keySkills, boostSkills);
+
             SendStageIntoRaw(connection, requestSequence, stage, deployed, request, statMaps, recordTails, pointCoords, ownedGuns, setBuffs, weaponSkills, keySkills, boostSkills, skillLists);
         }
 
