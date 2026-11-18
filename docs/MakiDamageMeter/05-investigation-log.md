@@ -119,6 +119,36 @@ the next thing to find, and the collector's `--dump-window` mode exists to dump 
 resolved anchor so that field can be identified from a real battle.
 
 
+---
+
+## 2026-11-18 — first live capture: the pipeline works, the anchors were UI copies
+
+**Question.** Does the M1 collector survive a real fight end to end?
+
+**Method.** Armed the collector before Combat Start on stage 80921 with five dolls deployed (1021, 1034, 1027,
+1008, 1043). It detected the server's `battle` record by itself, attached read-only to pid 11624, resolved anchors
+for all five, watched at 10 Hz for the fight, and dumped 512-byte windows per anchor.
+
+**Findings.**
+
+| # | finding | verdict |
+|---|---|---|
+| 1 | The whole chain ran unattended: battle record → attach → anchors → 954 change records + window dumps | [VERIFIED-EXTERNAL] |
+| 2 | **Most watched addresses were not HP.** They jumped to `1065353216` (`0x3F800000`, float `1.0`), `964689920`, `1056964608` (`0.5f`) — freed allocations reused by the allocator, not unit state | [VERIFIED-EXTERNAL] |
+| 3 | Two addresses behaved exactly like HP: `0x008030F3EC0C` `3157 → 2261` (**896 damage**, one clean step) and `0x00805CB324` `1652 → 1650` | [VERIFIED-EXTERNAL] |
+| 4 | Qiongjiu's watched address (`0x0080907D3A08`) was garbage — it sat at `4701` and then held float noise for the whole fight | [VERIFIED-EXTERNAL] |
+| 5 | Copy counts depend on what is loaded: with the arena unloaded, `4701` appears **475** times, `1847` **672**, `2172` **1,029**, `1652` **1,182**, `3157` **530** — a raw value cannot be an anchor | [VERIFIED-EXTERNAL] |
+| 6 | The **(cur, max) 8-byte pair** — `cur == max` at battle start — returns **0–4** addresses per doll instead of hundreds, and must break on the first hit | [VERIFIED-EXTERNAL] |
+| 7 | A full sweep costs ≈6 s per 2 GB, so 15 sweeps (5 dolls × 3 shapes) is ≈90 s — too slow at battle start; pair-first reduces it to ≈30 s | [VERIFIED-EXTERNAL] |
+
+**Verdict.** The mechanical chain is proven; anchor *selection* was the flaw, and it is now structural rather than
+heuristic: pair-first discovery, with int32 only as a fallback. M1's acceptance is **not** met yet — attribution
+still needs the actor field, and the first capture has no clean per-doll damage series to reconcile.
+
+**Next.** One more fight with pair-first discovery; the pair that breaks at the first hit is the HP field, and its
+512-byte window (dumped at attach) is where the AP/turn/actor fields should be visible as neighbours.
+
+
 ## Open questions (carried forward)
 
 | # | question | blocks | how it gets answered |
@@ -126,5 +156,5 @@ resolved anchor so that field can be identified from a real battle.
 | 1 | Is `BattleEffectData.f20` the damage percentage? | the whole damage side of the catalogue | one measured hit against a known tooltip (M1/M3) |
 | 2 | Does the client's damage RNG derive from `StageBattle.RandomSeed`? | paired A/B experiments | two runs, same seed, same actions, compare crit pattern |
 | ~~3~~ | ~~Which `BattleSkillDisplayData` field maps a skill to its tooltip?~~ **ANSWERED 2026-11-17**: `f1` = skill id, `f2/f3/f5` = name/description; 67 % coverage with the parent fallback | — | resolved |
-| 4 | Where does the battle unit array live, and is it findable by HP-value anchor? | the lab collector | **partly answered 2026-11-17**: a raw HP value is not discriminating (179 hits); the anchor is the *changing* field — needs one live fight |
+| 4 | Where does the battle unit array live, and is it findable by HP-value anchor? | the lab collector | **answered 2026-11-18**: a raw value is not an anchor (475-1182 copies). The `(cur == max)` pair is the anchor — 0-4 hits — and it breaks on the first hit |
 | 5 | Does the client keep per-hit damage anywhere after it is displayed (a log, a result panel)? | a collector-free path | inspect a finished battle's result screen and any `Player.log` |

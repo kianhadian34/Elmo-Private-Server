@@ -93,6 +93,23 @@ class Process:
         raw = self.read(address, 4)
         return struct.unpack("<i", raw)[0] if raw and len(raw) == 4 else None
 
+    def scan_bytes(self, pattern: bytes, limit: int = 2000) -> list[int]:
+        """Every address holding this byte pattern (4- or 8-byte values, pairs, floats)."""
+        hits: list[int] = []
+        for base, size in self.regions():
+            if len(hits) >= limit:
+                break
+            offset = 0
+            while offset < size and len(hits) < limit:
+                data = self.read(base + offset, min(CHUNK, size - offset))
+                if data:
+                    pos = data.find(pattern)
+                    while pos >= 0 and len(hits) < limit:
+                        hits.append(base + offset + pos)
+                        pos = data.find(pattern, pos + 1)
+                offset += CHUNK
+        return hits
+
     def scan(self, value: int, limit: int = 500) -> list[int]:
         pattern = struct.pack("<I", value & 0xFFFFFFFF)
         hits: list[int] = []
