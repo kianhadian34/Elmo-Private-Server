@@ -379,6 +379,35 @@ confirmed**: the hit count (2) is inferred from the fit, not observed, and 1622 
 the hypothesis into a measurement. `params_text` is now exported for every skill (12,609 rows regenerated).
 
 
+---
+
+## 2026-11-18 (counted run) — the first controlled measurement: 817.29 damage per basic hit
+
+**Question.** Is `damage = ATK × (f23/1000) − DEF` the basic-attack formula?
+
+**Method.** Operator-controlled run, stated beforehand: **Makiatto alone, basic attack only, 7 turns = 7 attacks.**
+Damage Stats archived (`b1794996979340`) and paired with the battle record (`ATK 1010`, `f23 = 900`, enemy DEF 98).
+
+**Result.** `5721 / 7 = 817.29` per hit. The total decomposes exactly as **5×817 + 2×818 = 5721**, i.e. the client
+rounds a fractional per-hit value — so the true base is between 817 and 818, not an integer formula.
+
+| candidate | value | error |
+|---|---:|---:|
+| `ATK×(900/1000) − DEF` | 811.00 | −0.77 % |
+| `(ATK − DEF)×(900/1000)` | 820.80 | +0.43 % |
+| `ATK×0.905 − DEF` | 816.05 | −0.15 % |
+| `ATK×0.9 − 90` | 819.00 | +0.21 % |
+
+**Verdict.** The earlier 2-hit "fit" was coincidence: with a counted run the simple subtraction-underestimates by
+0.8 %. Nothing here is confirmed yet, and the reason is structural — **one ATK and one DEF give one equation with two
+unknowns.** A second doll (different ATK *and* different `f23`) is required to separate the attack term from the
+defence term.
+
+**Next.** A counted basic-attack run with Qiongjiu (`ATK 2406`, `f23 = 800`) on the same enemy. Two counted samples
+with different ATK and different multipliers make the system solvable; a third at a different enemy DEF would pin the
+defence term independently.
+
+
 ## Open questions (carried forward)
 
 | # | question | blocks | how it gets answered |
