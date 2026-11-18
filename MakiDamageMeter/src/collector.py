@@ -165,23 +165,36 @@ def main() -> int:
     print(f"attached to pid {pid} (read-only) | battle {battle['battle_id']} stage {battle['stage_id']}",
           file=sys.stderr)
 
-    def discover() -> dict[int, dict]:
-        """Find the unit's HP field, not the 400 UI copies of the same number.
+    UNIT_STRIDE = 224   # measured: unit records sit 224 bytes apart (docs/MakiDamageMeter/05, 2026-11-18)
+    HP_OFFSET = 28      # ... with the gun id at +0/+4 and HP at +28
 
-        At battle start a unit holds `cur == max`, so the 8-byte pair is a structural signature: a handful of
-        addresses, and the pair *breaks* on the first hit — which is exactly the behaviour an HP field has. Raw
-        int32 is the fallback only for a doll with no pair match (measured: 475-1182 copies vs 0-4 pairs).
+    def unit_bases_for(gun: int, hp: int) -> list[int]:
+        """Find the unit record: an int32 equal to the gun id whose +28 field is her exact HP.
+
+        Raw values are useless as anchors (475-1182 copies); the (id, hp at +28) *relation* is structural and
+        returned 4-8 matches per doll in the measured capture.
         """
+        bases = []
+        for address in process.scan_bytes(struct.pack("<I", gun & 0xFFFFFFFF), limit=args.max_per_doll):
+            for delta in (0, 4):                      # both slots carried the id in the capture
+                if process.read_i32(address + delta + HP_OFFSET) == hp:
+                    bases.append(address + delta)
+        return sorted(set(bases))
+
+    def discover() -> dict[int, dict]:
         found: dict[int, dict] = {}
         for gun_id, label, hp in known:
-            pair = struct.pack("<II", hp & 0xFFFFFFFF, hp & 0xFFFFFFFF)
-            addresses = process.scan_bytes(pair, limit=args.max_per_doll)
-            shape = "pair"
-            if not addresses:
-                addresses = process.scan_bytes(struct.pack("<I", hp & 0xFFFFFFFF), limit=args.max_per_doll)
-                shape = "int32"
-            for address in addresses:
-                found.setdefault(address, {"value": hp, "label": label, "gun_id": gun_id, "shape": shape})
+            bases = unit_bases_for(gun_id, hp)
+            for base in bases:
+                found[base + HP_OFFSET] = {"value": hp, "label": label, "gun_id": gun_id,
+                                           "shape": "unit", "unit_base": base}
+            if not bases:
+                # fall back to the old pair/int32 behaviour so a miss is visible in the log, not silent
+                pair = struct.pack("<II", hp & 0xFFFFFFFF, hp & 0xFFFFFFFF)
+                addresses = process.scan_bytes(pair, limit=args.max_per_doll) or \
+                    process.scan_bytes(struct.pack("<I", hp & 0xFFFFFFFF), limit=args.max_per_doll)
+                for address in addresses:
+                    found.setdefault(address, {"value": hp, "label": label, "gun_id": gun_id, "shape": "fallback"})
         return found
 
     watched: dict[int, dict] = {}
@@ -197,6 +210,20 @@ def main() -> int:
     for meta in watched.values():
         shapes[meta["shape"]] = shapes.get(meta["shape"], 0) + 1
     print(f"  anchor shapes: {shapes}", file=sys.stderr)
+
+    # The array itself: units sit 224 bytes apart, so a known base lets us walk to its neighbours — which is how
+    # the enemy units (and the fields beside them) become visible without any UI knowledge.
+    for meta in list(watched.values()):
+        base = meta.get("unit_base")
+        if base is None:
+            continue
+        row = []
+        for step in (-448, -224, 0, 224, 448):
+            slot = base + step
+            ident = process.read_i32(slot)
+            hp_now = process.read_i32(slot + HP_OFFSET)
+            row.append(f"{step:+5d}: id={ident} hp={hp_now}")
+        print(f"  unit map @0x{base:012X}  " + " | ".join(row), file=sys.stderr)
 
     for gun_id, label, hp in known:
         count = sum(1 for meta in watched.values() if meta["gun_id"] == gun_id)

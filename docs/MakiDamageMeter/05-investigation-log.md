@@ -149,6 +149,36 @@ still needs the actor field, and the first capture has no clean per-doll damage 
 512-byte window (dumped at attach) is where the AP/turn/actor fields should be visible as neighbours.
 
 
+---
+
+## 2026-11-18 — the unit array is real: 224-byte records, id at +0/+4, HP at +28
+
+**Question.** Where is the battle unit itself, as opposed to the hundreds of UI copies of its HP?
+
+**Method.** Second live capture (stage 80921, five dolls) with pair-first discovery, then offline analysis of the
+419 dumped windows: for every window, every absolute address of a doll's id and of her HP, keeping only the pairs
+at a fixed distance.
+
+**Findings.**
+
+| # | finding | verdict |
+|---|---|---|
+| 1 | A doll's **id and her HP are 28 bytes apart** — `id @X`, `hp @X+28` — and that relation holds across windows that overlap the same struct | [VERIFIED-EXTERNAL] |
+| 2 | The id appears at **both `+0` and `+4`**, so a unit base can be validated as `mem[base]==id && mem[base+4]==id && mem[base+28]==hp` | [VERIFIED-EXTERNAL] |
+| 3 | Records are **224 bytes apart** (`0xE0`): a run of six consecutive units was visible (`0x…8210, 82F0, 83D0, 84B0, 8590, 8670`) | [VERIFIED-EXTERNAL] |
+| 4 | The (id, hp+28) relation returned **4–8 matches per doll** instead of 475–1182 — a structural anchor | [VERIFIED-EXTERNAL] |
+| 5 | The pair-only anchors used in this capture were UI view-models: Qiongjiu's never changed in the whole fight, and the ones that did changed once, at the result write | [VERIFIED-EXTERNAL] |
+| 6 | The client writes no battle log: `GF2_Exilium_Data/LocalCache/Log/*.bin` is network/engine noise ("Curl error 52"), containing no damage | [VERIFIED-EXTERNAL] |
+| 7 | Stage `80921`'s enemy is `EnemyData[72022]` via `StageEnemyData[80921001]`, but the enemy's battle HP is not a field of that row — the table chain to it is unknown | [VERIFIED-REPO] / [UNKNOWN] |
+
+**Verdict.** M1's anchor question is answered: the unit is a 224-byte record addressed by `(id, hp at +28)`, and
+walking `±224` from a known unit exposes its neighbours — which is where enemy units and the AP/turn/actor fields
+live. Discovery is now structural (`unit_bases_for`), with the old pair/int32 path kept only as a visible fallback.
+
+**Next.** One fight with unit-anchored discovery, dumping ±1 KB per unit: that window contains the neighbours and
+should show the actor/AP field as the one that changes on the same beat as an action.
+
+
 ## Open questions (carried forward)
 
 | # | question | blocks | how it gets answered |
@@ -156,5 +186,5 @@ still needs the actor field, and the first capture has no clean per-doll damage 
 | 1 | Is `BattleEffectData.f20` the damage percentage? | the whole damage side of the catalogue | one measured hit against a known tooltip (M1/M3) |
 | 2 | Does the client's damage RNG derive from `StageBattle.RandomSeed`? | paired A/B experiments | two runs, same seed, same actions, compare crit pattern |
 | ~~3~~ | ~~Which `BattleSkillDisplayData` field maps a skill to its tooltip?~~ **ANSWERED 2026-11-17**: `f1` = skill id, `f2/f3/f5` = name/description; 67 % coverage with the parent fallback | — | resolved |
-| 4 | Where does the battle unit array live, and is it findable by HP-value anchor? | the lab collector | **answered 2026-11-18**: a raw value is not an anchor (475-1182 copies). The `(cur == max)` pair is the anchor — 0-4 hits — and it breaks on the first hit |
+| 4 | Where does the battle unit array live, and is it findable by HP-value anchor? | the lab collector | **ANSWERED 2026-11-18**: 224-byte unit records; id at +0/+4, HP at +28; the `(id, hp+28)` relation is the anchor (4-8 hits per doll) |
 | 5 | Does the client keep per-hit damage anywhere after it is displayed (a log, a result panel)? | a collector-free path | inspect a finished battle's result screen and any `Player.log` |
