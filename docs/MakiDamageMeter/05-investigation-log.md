@@ -515,6 +515,40 @@ silently accepted — and a 5-unit row (`b1794999039373`) was reconstructed exac
 validated against the roster. And per-unit data is only complete when the list happens to be showing.
 
 
+---
+
+## 2026-11-18 — toward a live combat log: debugger access works, the trap is armed
+
+**Requirement (operator).** Not end-of-battle totals — a live, detailed report: which skill was used, how much it did,
+which buffs/debuffs appeared, what events occurred. "I basically want the battle read completely."
+
+**Why the existing pipeline cannot deliver it.** Everything we capture is the *results* screen (per battle, per doll).
+The network carries no combat (63 B), the unit records do not update, and the enemy's HP exists only as text.
+
+**Approach chosen.** Hook the client's **UI text pipeline**: every damage number, skill name, buff name and event banner
+is text the game renders, so one hook yields the whole battle as displayed. To find the setter without symbols, trap the
+memory it writes.
+
+**Spike result.**
+
+| # | step | result |
+|---|---|---|
+| 1 | `DebugActiveProcess` on the standalone client (`probes/debug_attach.py`) | **attach works**: 271 debug events in 4 s, no anti-debug block |
+| 2 | Guard page on a live text buffer + guard-page protocol (trap flag, single-step, re-arm) (`probes/text_trap.py`) | implemented and stable — 12 s on a screen of static text produced **0 hits** |
+| 3 | Interpretation of 0 hits | **not a failure**: TextMeshPro writes a string only when it changes, so an idle label is never touched — the trap is silent by design on static UI |
+
+**Verdict.** The door is open and the trap is built; what it cannot do is fire on text that never changes. Validation needs
+a screen where text actually changes — combat, where damage numbers are created per hit. That is normal play, not a
+special test run.
+
+**If it fires.** The instruction pointer of the write gives the text setter; hooking it once (the patcher already does
+signature-verified `ilhook` sites) turns every rendered string into a timestamped event, and the owning object
+distinguishes a floating damage number from a persistent label. That is the combat log.
+
+**If it does not fire.** Fallback is structural RE of the battle entities — the largest and most patch-fragile option, and
+the one I would only take on an explicit decision.
+
+
 ## Open questions (carried forward)
 
 | # | question | blocks | how it gets answered |

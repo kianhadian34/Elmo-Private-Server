@@ -177,16 +177,36 @@ def strip_text(image: Image.Image) -> str:
     return result.stdout.strip()
 
 
+def latest_battle_id() -> str | None:
+    """Cheap check used while idle: the battle log only changes when a fight starts."""
+    path = battle_log()
+    if path is None:
+        return None
+    try:
+        lines = [l for l in path.read_text(encoding="utf-8").splitlines() if l.strip()]
+    except OSError:
+        return None
+    for line in reversed(lines):
+        try:
+            row = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if row.get("kind") == "battle":
+            return row.get("battle_id")
+    return None
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--hours", type=float, default=8)
-    parser.add_argument("--interval", type=float, default=1.0)
+    parser.add_argument("--hours", type=float, default=12, help="how long the process may live")
+    parser.add_argument("--interval", type=float, default=1.0, help="poll rate while armed")
+    parser.add_argument("--idle-poll", type=float, default=5.0, help="battle-log check rate while idle (cheap)")
+    parser.add_argument("--arm-minutes", type=float, default=20, help="how long to watch after a fight starts")
     parser.add_argument("--once", action="store_true", help="single pass (testing)")
-    parser.add_argument("--log", type=Path, help="append a log file as well as stdout")
+    parser.add_argument("--log", type=Path)
     args = parser.parse_args()
 
     sink = args.log.open("a", encoding="utf-8") if args.log else None
-    seen_signature: str | None = None
     deadline = time.time() + args.hours * 3600
     captures = 0
 
@@ -196,27 +216,43 @@ def main() -> int:
             sink.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')}  {line}\n")
             sink.flush()
 
-    emit(f"watching for the Damage Stats dialog ({args.hours:g}h, {args.interval:g}s poll)")
+    emit(f"armed: idle until a battle starts (checking every {args.idle_poll:g}s, "
+         f"then watching the dialog for {args.arm_minutes:g} min)")
 
-    session: dict | None = None      # accumulates rows while the dialog stays open
-    last_seen = 0.0
+    last_seen_battle = latest_battle_id()
+    armed_until = 0.0
+    session: dict | None = None
+    last_dialog_seen = 0.0
 
     while time.time() < deadline or args.once:
+        now = time.time()
+
+        if args.once:
+            armed_until = now + 5        # a single pass should still look at the screen once
+
+        if now >= armed_until:
+            current = latest_battle_id()
+            if current and current != last_seen_battle:
+                last_seen_battle = current
+                armed_until = now + args.arm_minutes * 60
+                emit(f"new battle {current} — watching for the Damage Stats dialog")
+            elif not args.once:
+                time.sleep(args.idle_poll)
+                continue
+
         try:
             hwnd, rect = wincap.game_window()
         except SystemExit:
             if args.once:
-                emit("game not running")
                 break
-            time.sleep(5)
+            time.sleep(args.idle_poll)
             continue
 
         image = wincap.grab(hwnd, rect)
         title = strip_text(image).lower()
-        now = time.time()
 
         if "damage" in title:
-            last_seen = now
+            last_dialog_seen = now
             if session is None:
                 session = {"pages": [], "seen": set(), "crop": crop_dialog(image)}
 
@@ -229,8 +265,7 @@ def main() -> int:
                 emit(f"page seen (+{', '.join(sorted(new_names))}) — "
                      f"{merged_now['units_captured']} unit(s), complete={merged_now['complete']}")
 
-        elif session is not None and now - last_seen > 2.0:
-            # dialog closed: finalise whatever was accumulated across its lifetime
+        elif session is not None and now - last_dialog_seen > 2.0:
             merged = merge_pages(session["pages"])
             battles = [b for b in load_battles() if b["battle_id"] not in claimed_ids()]
             battle = battles[-1] if battles else None
@@ -260,6 +295,7 @@ def main() -> int:
                      f"taken={merged['damage_taken_total']} turns={merged['combat_turns']}  "
                      f"{merged['units_captured']} unit(s) complete={merged['complete']}  [{units}]")
             session = None
+            armed_until = 0.0
 
         if args.once:
             break
