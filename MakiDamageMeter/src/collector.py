@@ -168,37 +168,52 @@ def main() -> int:
     UNIT_STRIDE = 224   # measured: unit records sit 224 bytes apart (docs/MakiDamageMeter/05, 2026-11-18)
     HP_OFFSET = 28      # ... with the gun id at +0/+4 and HP at +28
 
-    def unit_bases_for(gun: int, hp: int) -> list[int]:
-        """Find the per-doll record by structure, not by value.
+    def unit_bases_for(gun: int) -> list[int]:
+        """Unit records for a doll, validated by structure rather than by her roster HP.
 
-        Measured layout (224-byte records): id at +0x00 AND +0x04, level at +0x0C, HP at +0x1C, max HP at
-        +0x20, costume at +0x50, Combat Effectiveness at +0xC8. Scanning the 8-byte `(id, id)` pair is what makes
-        this cheap: the id alone matches thousands of ordinary ints and the record was never reached with a cap.
+        Accepted when: id at +0x00 and +0x04 (the 8-byte pair), level 1-80 at +0x0C, and `cur == max` at
+        +0x1C/+0x20 with both in a plausible range. Measured 2026-11-18: this returns 6 candidates per doll where
+        the id pair alone returns 50 (noise) and where requiring the roster HP returns 0 for any doll whose battle
+        HP differs — doll 1034 fights at 1839, not her roster's 2172, and was invisible to every earlier capture.
         """
-        bases = []
+        out = []
         for address in process.scan_bytes(struct.pack("<II", gun & 0xFFFFFFFF, gun & 0xFFFFFFFF), limit=2000):
-            if process.read_i32(address + HP_OFFSET) == hp:
-                bases.append(address)
-        return sorted(set(bases))
+            level = process.read_i32(address + 0x0C)
+            cur = process.read_i32(address + HP_OFFSET)
+            mx = process.read_i32(address + HP_OFFSET + 4)
+            if None in (level, cur, mx):
+                continue
+            if not 1 <= level <= 80:
+                continue
+            if not (100 <= cur <= 2_000_000 and 100 <= mx <= 2_000_000):
+                continue
+            if abs(cur - mx) > max(1, mx // 100):
+                continue
+            out.append(address)
+        return sorted(set(out))
 
     def discover() -> dict[int, dict]:
+        """Every validated unit record, watched at several offsets.
+
+        Fields: +0x1C/+0x20 are HP and max HP (measured); +0x28/+0x2C are the slots immediately after them, kept
+        because a live HP stored beside the display copy would show up there.
+
+        Deliberately does NOT require the roster HP to match — doll 1034 fights at 1839, not her roster's 2172, and
+        was invisible to every earlier capture. Raw int32 scanning is gone: 400 fallback addresses produced 9 MB of
+        allocator noise and no signal.
+        """
+        watch_offsets = (0x1C, 0x20, 0x28, 0x2C)
         found: dict[int, dict] = {}
         for gun_id, label, hp in known:
-            bases = unit_bases_for(gun_id, hp)
-            for base in bases:
-                found[base + HP_OFFSET] = {"value": hp, "label": label, "gun_id": gun_id,
-                                           "shape": "unit-hp", "unit_base": base}
-                max_hp = process.read_i32(base + HP_OFFSET + 4)
-                if max_hp:
-                    found[base + HP_OFFSET + 4] = {"value": max_hp, "label": f"{label} (max)",
-                                                   "gun_id": gun_id, "shape": "unit-max", "unit_base": base}
-            if not bases:
-                # fall back to the old pair/int32 behaviour so a miss is visible in the log, not silent
-                pair = struct.pack("<II", hp & 0xFFFFFFFF, hp & 0xFFFFFFFF)
-                addresses = process.scan_bytes(pair, limit=args.max_per_doll) or \
-                    process.scan_bytes(struct.pack("<I", hp & 0xFFFFFFFF), limit=args.max_per_doll)
-                for address in addresses:
-                    found.setdefault(address, {"value": hp, "label": label, "gun_id": gun_id, "shape": "fallback"})
+            for base in unit_bases_for(gun_id):
+                for offset in watch_offsets:
+                    value = process.read_i32(base + offset)
+                    if value is None or not (0 < value <= 2_000_000):
+                        continue
+                    found.setdefault(base + offset, {
+                        "value": value, "label": f"{label} +0x{offset:02X}", "gun_id": gun_id,
+                        "shape": "unit", "unit_base": base, "offset": offset,
+                    })
         return found
 
     watched: dict[int, dict] = {}
@@ -236,11 +251,12 @@ def main() -> int:
     if not watched:
         raise SystemExit("no anchor resolved — is the deployed team in a battle right now?")
 
-    dump_path = args.out.with_suffix(".dumps.json")
+    attach_dump = args.out.with_suffix(".attach.dumps.json")
+    end_dump = args.out.with_suffix(".end.dumps.json")
     if args.dump_window:
         dumps = [dump_window(process, address, args.dump_window) for address in list(watched)]
-        dump_path.write_text(json.dumps({"at": "attach", "windows": dumps}, indent=2), encoding="utf-8")
-        print(f"window dumps -> {dump_path}", file=sys.stderr)
+        attach_dump.write_text(json.dumps({"at": "attach", "windows": dumps}, indent=2), encoding="utf-8")
+        print(f"attach dumps -> {attach_dump}", file=sys.stderr)
 
     args.out.parent.mkdir(parents=True, exist_ok=True)
     deadline = time.time() + args.seconds
@@ -276,8 +292,8 @@ def main() -> int:
 
     if args.dump_window:
         dumps = [dump_window(process, address, args.dump_window) for address in list(watched)]
-        dump_path.write_text(json.dumps({"at": "end", "windows": dumps}, indent=2), encoding="utf-8")
-        print(f"end-of-fight window dumps -> {dump_path}", file=sys.stderr)
+        end_dump.write_text(json.dumps({"at": "end", "windows": dumps}, indent=2), encoding="utf-8")
+        print(f"end-of-fight dumps -> {end_dump}", file=sys.stderr)
 
     # Rank by the only behaviour that means "HP field": every change a decrease, each smaller than what came before.
     ranked = []
