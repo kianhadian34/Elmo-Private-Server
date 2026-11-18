@@ -289,6 +289,35 @@ the experiment is not happening.
 let the enemy act several times — with her on-screen HP checked before and after. Anything else is another empty file.
 
 
+---
+
+## 2026-11-18 (tenth attempt) — the HUD's numbers ARE readable, and the enemy panel is the anchor
+
+**Question.** The unit records do not update during combat and the enemy's HP is not stored as any plain numeric
+encoding (int32/int64/float/double, plain or scaled, all scanned and absent). Where *is* the number the player sees?
+
+**Method.** The operator supplied an enemy panel screenshot (Mech Puppet - Blaze Master, `1956K/1956K`, attack 46,
+defence 98, shield 65/65). Scanned for every plausible numeric encoding, then for the **rendered text** in UTF-16.
+
+**Findings.**
+
+| # | finding | verdict |
+|---|---|---|
+| 1 | The enemy's HP exists in memory **only as text**: `<color=#efefef>1956K</color>/1956K`, one occurrence in the whole process | [VERIFIED-EXTERNAL] |
+| 2 | A full-process sweep for that pattern takes **~5.5–6 s** | [VERIFIED-EXTERNAL] |
+| 3 | A sweep of the markup pattern `</color>/` surfaces **21 readouts**: `2590/4050`, `1295/4050`, `1652/1652`, `1956K/1956K`, `5/5`, `0/4`, plus unfilled `{0}/{1}` templates | [VERIFIED-EXTERNAL] |
+| 4 | The buffer at the discovered address is **native** (`[int32 length][UTF-16 chars]`), not a managed string object — no pointers to it exist, and polling it for 45 s showed no change while other readouts did | [VERIFIED-EXTERNAL] |
+| 5 | Therefore the right instrument is a **sweep sampler**, not a pointer watch: every sweep finds the current strings wherever the allocator put them | [INFERRED] from (1)(3)(4) |
+| 6 | At a ~5.5 s cadence a turn-based fight is sampled roughly once per action, which is enough to attribute damage to the action that caused it | [INFERRED] |
+
+**Verdict.** The outcome side now has a working source that needs no memory-layout knowledge and cannot be stale:
+`src/hud.py` sweeps for `</color>/`, parses every `cur/max` pair, and writes a record whenever a value changes, with
+the delta. It logs the enemy panel alongside the dolls' numbers, so both sides of a fight are visible.
+
+**Caveat, stated plainly.** 5.5 s is not a per-hit resolution: two hits inside one sweep window appear as one delta.
+For per-hit timing the next step would be to hook the text setter, which is a different (and much larger) job.
+
+
 ## Open questions (carried forward)
 
 | # | question | blocks | how it gets answered |
