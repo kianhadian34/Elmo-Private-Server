@@ -13,6 +13,8 @@ import struct
 
 PROCESS_QUERY_INFORMATION = 0x0400
 PROCESS_VM_READ = 0x0010
+PROCESS_VM_OPERATION = 0x0008      # needed for VirtualProtectEx (guard pages) — measured: without it the call fails
+PROCESS_VM_WRITE = 0x0020
 
 MEM_COMMIT = 0x1000
 PAGE_READWRITE = 0x04
@@ -66,9 +68,19 @@ def standalone_pid(path_marker: str = "Exilium Standalone Global") -> int:
 
 
 class Process:
-    def __init__(self, pid: int):
+    def __init__(self, pid: int, operation: bool = False, write: bool = False):
+        """`operation=True` adds PROCESS_VM_OPERATION, which VirtualProtectEx requires.
+
+        Measured 2026-11-18: with a read-only handle `VirtualProtectEx` returns 0 and no guard is ever set, which makes
+        a guard-page trap look like "no writes happened" instead of "nothing was armed".
+        """
         self.pid = pid
-        self.handle = _k32.OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, False, pid)
+        access = PROCESS_QUERY_INFORMATION | PROCESS_VM_READ
+        if operation or write:
+            access |= PROCESS_VM_OPERATION
+        if write:
+            access |= PROCESS_VM_WRITE
+        self.handle = _k32.OpenProcess(access, False, pid)
         if not self.handle:
             raise SystemExit(f"OpenProcess({pid}) failed: {ctypes.get_last_error()}")
 

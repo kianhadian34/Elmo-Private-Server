@@ -79,7 +79,7 @@ def main() -> int:
     args = parser.parse_args()
 
     pid = winmem.standalone_pid()
-    process = winmem.Process(pid)
+    process = winmem.Process(pid, operation=True)
     anchor = text_anchor(process)
     if anchor is None:
         raise SystemExit("no live text buffer found — open a screen with numbers on it")
