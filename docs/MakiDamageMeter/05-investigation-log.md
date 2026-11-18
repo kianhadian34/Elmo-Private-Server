@@ -549,6 +549,43 @@ distinguishes a floating damage number from a persistent label. That is the comb
 the one I would only take on an explicit decision.
 
 
+---
+
+## 2026-11-18 — the client logs its own action stream (and the debugger trap crashed it)
+
+**Outcome of the trap work.** The guard-page mechanism was fixed (`PROCESS_VM_OPERATION` was missing, so nothing had ever
+been armed), it fired and reported writer addresses — and then **the client crashed mid-battle** during a trapping run
+(battle `179500332136` has a `StageInto` and no result; the log ends abruptly). Guard pages plus single-stepping threads
+in a live Unity game is too invasive. **The debugger route is dropped.**
+
+**What the crash exposed.** The client's last log line was:
+
+```
+skillID = 102701011  RoleGrid = (22,0.01,24)  TargetGrid = (24,0.01,24)  AttackGrid = 1441816  BatchIndex = 0  BatchCount = 1
+```
+
+The game **logs its action stream to `Player.log`**: every skill cast and every move, with grids. Measured across the
+session:
+
+| pattern | count | content |
+|---|---:|---|
+| `skillID = … RoleGrid … TargetGrid … AttackGrid …` | **1,190–1,281** | skill cast, caster grid, target grid, attack mask, batch index/count |
+| `##ActCmdMove maker = … endGrid = … path = …` | **336** | a unit's move with its path |
+| damage / buff / crit lines | **0** | the client does not log amounts or statuses |
+
+**Parsed (`src/logwatch.py`)**: 1,526 events, skill ids resolved to names and levels through the catalogue. The log's id
+carries the **skill level in its last digit** (`102701011` → row `10270101`, level 1) — which is why the ids never matched
+the catalogue before. Top casts in one session: Inertial Strike ×432, Fuse ×237, Absolute Mental Defense ×90, Pressing the
+Momentum ×59.
+
+**Verdict.** This is the zero-risk half of the combat log: *what* was used, by *whom* (maker uid on moves; grid on casts),
+from *where*, on *what grid*, in order — no memory access, no debugger, no crash risk. It does **not** carry damage amounts
+or buff/debuff applications, and the client logs nothing of that kind.
+
+**Next.** Stream it live while playing (`logwatch.py --follow`) and pair it with the per-battle Damage Stats totals: the
+action sequence says which skills were involved, the totals say how much the fight produced.
+
+
 ## Open questions (carried forward)
 
 | # | question | blocks | how it gets answered |

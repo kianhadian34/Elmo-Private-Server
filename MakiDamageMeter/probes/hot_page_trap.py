@@ -106,6 +106,7 @@ def main() -> int:
     hits = 0
     seen = {}
     traced = None
+    rearm = None
 
     try:
         while time.time() < deadline and hits < args.max_hits:
@@ -135,10 +136,18 @@ def main() -> int:
                         else:
                             run = 0
                     if not is_text:
-                        # not a string write — drop the guard on this page and keep going quietly
-                        disarm(fault & ~0xFFF)
-                        status = DBG_CONTINUE
-                        kernel32.ContinueDebugEvent(int.from_bytes(event.raw[4:8], "little"), tid, status)
+                        # Not a string write. Step past it and KEEP the page armed — disarming here used to kill every
+                        # page on its first ordinary write, which is why a combat window reported zero text hits.
+                        ctx_skip = ctypes.create_string_buffer(1232)
+                        ctx_set(ctx_skip, 0x30, 0x0010001F)
+                        th_skip = kernel32.OpenThread(0x0008 | 0x0010, False, tid)
+                        if th_skip:
+                            kernel32.GetThreadContext(th_skip, ctypes.byref(ctx_skip))
+                            ctx_set(ctx_skip, 0x44, ctx_get(ctx_skip, 0x44) | TRAP)
+                            kernel32.SetThreadContext(th_skip, ctypes.byref(ctx_skip))
+                            kernel32.CloseHandle(th_skip)
+                        traced = tid
+                        rearm = fault & ~0xFFF
                         continue
 
                     hits += 1
@@ -173,6 +182,7 @@ def main() -> int:
                         kernel32.SetThreadContext(th, ctypes.byref(ctx))
                         kernel32.CloseHandle(th)
                         traced = tid
+                        rearm = page
                         disarm(page)
                 elif exc == EXCEPTION_SINGLE_STEP and tid == traced:
                     ctx = ctypes.create_string_buffer(1232)
@@ -184,6 +194,9 @@ def main() -> int:
                         kernel32.SetThreadContext(th, ctypes.byref(ctx))
                         kernel32.CloseHandle(th)
                     traced = None
+                    if rearm is not None:
+                        arm(rearm)
+                        rearm = None
                 elif exc == EXCEPTION_GUARD_PAGE:
                     disarm(fault & ~0xFFF)
                 else:
