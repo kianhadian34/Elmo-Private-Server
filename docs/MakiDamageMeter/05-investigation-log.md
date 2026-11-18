@@ -261,6 +261,34 @@ its max HP coheres with her stats — the twelve `3157/3157` copies do, the `66 
 collector is armed. The damaged `66 642` family is worth identifying later — it is the first non-doll unit found.
 
 
+---
+
+## 2026-11-18 (ninth capture) — attached correctly, empty again: no damage was dealt
+
+**Question.** With doll-targeted selection and coherent-max-HP filtering in place, does a fight in which Faye is hit
+produce HP changes?
+
+**Method.** Armed for an hour, attached to `b1794993306201` (lineup `[1043]`, stage 80920, seed
+`9027919533218819008`), watched **42 fields** at **20 Hz** for the whole fight, and probed the live records again
+immediately afterwards.
+
+**Findings.**
+
+| # | finding | verdict |
+|---|---|---|
+| 1 | The collector attached to the correct battle and the correct doll on its own | [VERIFIED-EXTERNAL] |
+| 2 | `hits9.jsonl` is **0 bytes** — none of the 42 watched fields changed | [VERIFIED-EXTERNAL] |
+| 3 | A live probe straight after the fight found **14 coherent records, all at `3157/3157`** — Faye ended the fight at full HP | [VERIFIED-EXTERNAL] |
+| 4 | Therefore the capture is empty because **no damage was dealt to her**, not because the anchor or the filter is wrong | [INFERRED] from (2)+(3) |
+
+**Verdict.** Still no positive control. Every remaining question about the anchor depends on one thing: a hit that
+actually lands on the watched doll, confirmed by her HP number dropping on screen. The instrumentation is ready;
+the experiment is not happening.
+
+**Next.** A fight in which Faye is deployed alone and deliberately left exposed — end her turns without attacking and
+let the enemy act several times — with her on-screen HP checked before and after. Anything else is another empty file.
+
+
 ## Open questions (carried forward)
 
 | # | question | blocks | how it gets answered |
