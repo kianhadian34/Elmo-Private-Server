@@ -1,0 +1,17 @@
+{
+  "battle_id": "b1794999039373",
+  "captured_at": "2026-11-18T14:20:45.9637234+03:30",
+  "stage_id": 80920,
+  "seed": 1743512096404300928,
+  "lineup": [
+    1021,
+    1034,
+    1027,
+    1008,
+    1044
+  ],
+  "crop_box": null,
+  "png": "b1794999039373.png",
+  "full": null,
+  "note": "digits not yet extracted; the PNG is the source of truth"
+}

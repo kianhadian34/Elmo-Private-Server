@@ -79,6 +79,93 @@ def append_row(record: dict) -> None:
             sink.write(json.dumps(row, ensure_ascii=False) + "\n")
 
 
+def scroll(hwnd, amount: int) -> None:
+    """Wheel the dialog's list, then put the pointer back.
+
+    Unity reads the *hardware* cursor position to decide what the wheel applies to, so the message alone is not enough:
+    the pointer is parked over the dialog for the duration of the post and restored immediately afterwards. No clicks are
+    ever sent — wheel only.
+    """
+    import ctypes
+    import ctypes.wintypes as wt
+
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    WM_MOUSEWHEEL = 0x020A
+
+    class POINT(ctypes.Structure):
+        _fields_ = [("x", wt.LONG), ("y", wt.LONG)]
+
+    _, rect = wincap.game_window()
+    origin = POINT()
+    user32.GetCursorPos(ctypes.byref(origin))
+    try:
+        x = rect.left + int((rect.right - rect.left) * 0.5)
+        y = rect.top + int((rect.bottom - rect.top) * 0.5)
+        user32.SetCursorPos(x, y)
+        time.sleep(0.02)
+        wparam = ((amount & 0xFFFF) << 16)
+        user32.PostMessageW(hwnd, WM_MOUSEWHEEL, wparam, (y << 16) | (x & 0xFFFF))
+    finally:
+        user32.SetCursorPos(origin.x, origin.y)
+
+
+def crop_dialog(image: Image.Image) -> Image.Image:
+    width, height = image.size
+    box = (int(width * DIALOG[0]), int(height * DIALOG[1]), int(width * DIALOG[2]), int(height * DIALOG[3]))
+    return image.crop(box)
+
+
+def merge_pages(pages: list[dict]) -> dict:
+    """Union of the unit rows across page captures; totals come from any page that carried them."""
+    merged: dict = {"challenge_points": None, "damage_dealt_total": None,
+                    "damage_taken_total": None, "combat_turns": None, "units": []}
+    by_name: dict[str, dict] = {}
+
+    for page in pages:
+        for key in ("challenge_points", "damage_dealt_total", "damage_taken_total", "combat_turns"):
+            if merged[key] is None and page.get(key) is not None:
+                merged[key] = page[key]
+        for unit in page.get("units", []):
+            by_name.setdefault(unit["name"], unit)     # first sighting wins; later pages repeat rows
+
+    merged["units"] = list(by_name.values())
+    accounted = sum(u["damage_dealt"] for u in merged["units"])
+    merged["units_captured"] = len(merged["units"])
+    merged["damage_accounted"] = accounted
+    if merged["damage_dealt_total"]:
+        merged["damage_unaccounted"] = merged["damage_dealt_total"] - accounted
+        merged["complete"] = accounted == merged["damage_dealt_total"]
+    else:
+        merged["complete"] = False
+    return merged
+
+
+def capture_dialog(hwnd, rect, max_pages: int = 5) -> dict:
+    """Read the dialog page by page: the unit list scrolls, and rows below the fold are invisible to OCR."""
+    for _ in range(max_pages):          # start from the top regardless of where the list was left
+        scroll(hwnd, 120)
+        time.sleep(0.15)
+
+    pages: list[dict] = []
+    seen_names: set[str] = set()
+    for page in range(max_pages):
+        image = wincap.grab(hwnd, rect)
+        parsed = ocr_stats.parse(ocr_stats.ocr_image(crop_dialog(image)))
+        pages.append(parsed)
+        names = {u["name"] for u in parsed.get("units", [])}
+        if parsed.get("complete") or (page > 0 and names <= seen_names):
+            break
+        seen_names |= names
+        scroll(hwnd, -120)
+        time.sleep(0.35)
+
+    for _ in range(len(pages)):
+        scroll(hwnd, 120)
+        time.sleep(0.12)
+
+    return merge_pages(pages)
+
+
 def strip_text(image: Image.Image) -> str:
     width, height = image.size
     box = (int(width * TITLE_STRIP[0]), int(height * TITLE_STRIP[1]),
@@ -111,6 +198,9 @@ def main() -> int:
 
     emit(f"watching for the Damage Stats dialog ({args.hours:g}h, {args.interval:g}s poll)")
 
+    session: dict | None = None      # accumulates rows while the dialog stays open
+    last_seen = 0.0
+
     while time.time() < deadline or args.once:
         try:
             hwnd, rect = wincap.game_window()
@@ -123,51 +213,53 @@ def main() -> int:
 
         image = wincap.grab(hwnd, rect)
         title = strip_text(image).lower()
+        now = time.time()
 
         if "damage" in title:
-            width, height = image.size
-            box = (int(width * DIALOG[0]), int(height * DIALOG[1]), int(width * DIALOG[2]), int(height * DIALOG[3]))
-            crop = image.crop(box)
+            last_seen = now
+            if session is None:
+                session = {"pages": [], "seen": set(), "crop": crop_dialog(image)}
 
-            ARCHIVE.mkdir(parents=True, exist_ok=True)
-            parsed = ocr_stats.parse(ocr_stats.ocr_image(crop))
+            parsed = ocr_stats.parse(ocr_stats.ocr_image(crop_dialog(image)))
+            new_names = {u["name"] for u in parsed.get("units", [])} - session["seen"]
+            if new_names:
+                session["pages"].append(parsed)
+                session["seen"] |= new_names
+                merged_now = merge_pages(session["pages"])
+                emit(f"page seen (+{', '.join(sorted(new_names))}) — "
+                     f"{merged_now['units_captured']} unit(s), complete={merged_now['complete']}")
 
-            signature = hashlib.sha1(json.dumps(parsed, sort_keys=True).encode()).hexdigest()
-            if signature == seen_signature:
-                if args.once:
-                    break
-                time.sleep(args.interval)
-                continue
-            seen_signature = signature
-
-            if not parsed.get("units"):
-                emit(f"dialog seen but no unit row parsed: {parsed}")
+        elif session is not None and now - last_seen > 2.0:
+            # dialog closed: finalise whatever was accumulated across its lifetime
+            merged = merge_pages(session["pages"])
+            battles = [b for b in load_battles() if b["battle_id"] not in claimed_ids()]
+            battle = battles[-1] if battles else None
+            if battle is None:
+                emit(f"dialog closed but no unclaimed battle record — {merged['units_captured']} unit(s) dropped")
             else:
-                battles = [b for b in load_battles() if b["battle_id"] not in claimed_ids()]
-                battle = battles[-1] if battles else None
-                if battle is None:
-                    emit(f"dialog parsed but no unclaimed battle record — {parsed['units']}")
-                else:
-                    png = ARCHIVE / f"{battle['battle_id']}.png"
-                    crop.save(png)
-                    record = {
-                        "kind": "battle_stats", "schema": 1,
-                        "battle_id": battle["battle_id"],
-                        "captured_at": battle["captured_at"],
-                        "stage_id": battle["stage_id"],
-                        "seed": battle["seed"],
-                        "png": png.name,
-                        "source": "ocr:tesseract",
-                        **parsed,
-                        "lineup": [{"gun_id": e["gun_id"], "level": e["level"],
-                                    "stats": e.get("stats"), "skills": e.get("skills")}
-                                   for e in battle["lineup"]],
-                    }
-                    append_row(record)
-                    captures += 1
-                    units = ", ".join(f"{u['name']} {u['damage_dealt']}" for u in parsed["units"])
-                    emit(f"captured {battle['battle_id']}  dealt={parsed['damage_dealt_total']} "
-                         f"taken={parsed['damage_taken_total']} turns={parsed['combat_turns']}  [{units}]")
+                ARCHIVE.mkdir(parents=True, exist_ok=True)
+                png = ARCHIVE / f"{battle['battle_id']}.png"
+                session["crop"].save(png)
+                record = {
+                    "kind": "battle_stats", "schema": 1,
+                    "battle_id": battle["battle_id"],
+                    "captured_at": battle["captured_at"],
+                    "stage_id": battle["stage_id"],
+                    "seed": battle["seed"],
+                    "png": png.name,
+                    "source": "ocr:tesseract",
+                    **merged,
+                    "lineup": [{"gun_id": e["gun_id"], "level": e["level"],
+                                "stats": e.get("stats"), "skills": e.get("skills")}
+                               for e in battle["lineup"]],
+                }
+                append_row(record)
+                captures += 1
+                units = ", ".join(f"{u['name']} {u['damage_dealt']}" for u in merged["units"])
+                emit(f"recorded {battle['battle_id']}  dealt={merged['damage_dealt_total']} "
+                     f"taken={merged['damage_taken_total']} turns={merged['combat_turns']}  "
+                     f"{merged['units_captured']} unit(s) complete={merged['complete']}  [{units}]")
+            session = None
 
         if args.once:
             break

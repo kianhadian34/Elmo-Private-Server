@@ -92,6 +92,18 @@ def parse(text: str) -> dict:
             "damage_healed": parse_number(healed),
         })
 
+    # Completeness: the screen prints a grand total *and* per-unit rows, and the list scrolls. Rows below the fold are
+    # invisible to OCR, so the only way a partial read can be caught is by reconciling the two.
+    if record["damage_dealt_total"] and record["units"]:
+        accounted = sum(u["damage_dealt"] for u in record["units"])
+        record["units_captured"] = len(record["units"])
+        record["damage_accounted"] = accounted
+        record["damage_unaccounted"] = record["damage_dealt_total"] - accounted
+        record["complete"] = accounted == record["damage_dealt_total"]
+    else:
+        record["units_captured"] = len(record["units"])
+        record["complete"] = False
+
     return record
 
 

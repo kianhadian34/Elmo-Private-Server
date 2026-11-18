@@ -486,6 +486,35 @@ automatically, and it is the only place the per-doll numbers exist — so the cl
 game and the pipeline.
 
 
+---
+
+## 2026-11-18 — the unit list scrolls, and it cannot be paged from outside the game
+
+**Question.** The Damage Stats dialog lists five units but only 3–4 fit; can the watcher page through them?
+
+**Method.** With the dialog open: posted `WM_MOUSEWHEEL`, real `SendInput` wheel events, both with and without focusing the
+game first (`probes/wheel_probe.py`, `probes/focus_scroll_probe.py`). Every variant was followed by a fresh capture and an
+OCR of the visible rows.
+
+**Findings.**
+
+| # | finding | verdict |
+|---|---|---|
+| 1 | One posted wheel message moved the list once (top page → bottom page), then stopped responding to further messages | [VERIFIED-EXTERNAL] |
+| 2 | `SendInput` wheels do nothing, focused or not; posting with focus also does nothing | [VERIFIED-EXTERNAL] |
+| 3 | So the list cannot be paged reliably from outside the game — the scrollbar needs a real drag, which is input automation of a different kind (and lands next to Retry/Confirm) | [VERIFIED-EXTERNAL] |
+| 4 | The screen prints a **grand total** beside the per-unit rows, so a partial read is detectable: `280624 − Σ(units)` | [VERIFIED-EXTERNAL] |
+| 5 | The watcher now **accumulates rows across the dialog's lifetime** and flushes when it closes, so any scroll the operator performs (or a re-opened dialog) contributes rows to the same record | [VERIFIED-REPO] |
+| 6 | Seven rows now exist in `data/samples.jsonl`; completeness is carried per row and the partial ones are marked `complete: false` with the unaccounted damage | [VERIFIED-REPO] |
+
+**Verdict.** Record what is visible and reconcile against the printed total. A row that does not sum is flagged, never
+silently accepted — and a 5-unit row (`b1794999039373`) was reconstructed exactly (`227003 + 41301 + 5697 + 4780 + 1843 =
+280624`) from two captures.
+
+**Open.** OCR can misread a unit name (`WSF`, `akiatto` were observed while the numbers stayed correct); names should be
+validated against the roster. And per-unit data is only complete when the list happens to be showing.
+
+
 ## Open questions (carried forward)
 
 | # | question | blocks | how it gets answered |
