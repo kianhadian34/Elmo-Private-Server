@@ -35,7 +35,6 @@ Consequences:
 |---|---|
 | run the server and client | [`handoff-global-standalone.md`](handoff-global-standalone.md) — the chronological phase log: startup, the launcher/watchdog, and the full history. It is **history, not current state** — each entry is true as of its phase |
 | **work on Combat and deployment — stage messages, the camp unit, battle stats** | **[`handoff-combat-and-deployment.md`](handoff-combat-and-deployment.md) — read this first: one page, the verified stat formula, the code map, the open items in order, and the traps.** Then [`Combat-and-deployment.md`](Combat-and-deployment.md) for the message loop, the 3.0 camp record field by field, and the deployment screen's client-side rules |
-| **extract combat data for the DPS simulator (MakiDamageMeter)** | [`MakiDamageMeter/`](MakiDamageMeter/README.md) — the pipeline: the table-derived ability catalogue, the server's exact battle inputs, client-side hit capture, the dataset schema and the calibration loop |
 | **work on the Refitting Room — dolls, weapons, attachments, keys, the Pattern Remoulder** | [`refitting-room.md`](refitting-room.md) — the panel-by-panel inventory: what is implemented, what is only canned, and which message ids are missing (they hang the client) |
 | **work on the Dormitory — rooms, poses, outfits, affinity** | [`dorm.md`](dorm.md) — the dorm hub: the six routed messages, the pose gate (**closed in game, P373**), the displayed doll, room skins, and affinity → [`affinity.md`](affinity.md) |
 | **work on gacha banners — windows, reruns, the Procurement rail** | [`gacha-and-banners.md`](gacha-and-banners.md) — the client's banner table, what the server names, the window patch and the dedupe (**verified in game, P379**) |
@@ -72,6 +71,10 @@ and the test plan.
 | capture fixtures | [`tools/captures.md`](tools/captures.md) | established | "which capture proves X?" |
 
 Conventions, status vocabulary and the fixed document skeleton: [`tools/README.md`](tools/README.md).
+
+> **Moved out (2026-11-18).** The combat-data extraction project **MakiDamageMeter** no longer lives in this
+> checkout. It is at `C:\Personal Programs\Misc Project\MakiDamageMeter` with its own documents, and this repo keeps
+> no copy. The server-side work it depended on (`BattleRecordWriter`, the table set) stays here.
 
 ## The audit archive
 
