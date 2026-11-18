@@ -23,6 +23,21 @@ import time
 from pathlib import Path
 
 LOG = Path(r"C:/Users/IMMorTal34/AppData/LocalLow/SunBorn/EXILIUM/Player.log")
+
+# A skill id starts with its owner's gun id: 102701011 -> doll 1027. Measured across every family in the log.
+# Names are the ones confirmed by OCR from the Damage Stats screen; unknown ids print as "gun NNNN".
+DOLL_NAMES = {
+    # Confirmed by reading the Damage Stats dialog for single-doll fights.
+    1027: "Qiongjiu",
+    1034: "Makiatto",
+    1008: "Nemesis",
+    # The five-doll dialog named Qiongjiu / Vector / Nemesis / Peritya / Makiatto for the lineup
+    # 1021, 1034, 1027, 1008, 1043 — so these two are Vector and Peritya in an order the dialog does not fix.
+    # Note: "Faye" was OUR server-side label for 1043; the client's own dialog disagrees, so the name is not used here.
+    1021: "Vector/Peritya?",
+    1043: "Peritya/Vector?",
+    7201: "Blaze Master (enemy)",     # EnemyData[72022].f23 — the boss logs its actions in the same stream
+}
 CATALOGUE = Path(__file__).resolve().parents[1] / "data" / "catalogue.jsonl"
 
 SKILL = re.compile(r"skillID = (\d+)\s+RoleGrid = \(([^)]*)\)\s+TargetGrid = \(([^)]*)\)\s+AttackGrid = (\d+)"
@@ -60,10 +75,13 @@ def parse_lines(lines: list[str], names: dict[int, str]) -> list[dict]:
             # The log's id carries the skill LEVEL as its last digit (measured: 102701011 -> row 10270101, level 1),
             # which is why lightspeed's own ids never matched the catalogue directly.
             base_id, level = divmod(skill_id, 10)
+            gun_id = int(str(skill_id)[:4])
             events.append({
                 "kind": "skill",
                 "skill_id": skill_id,
                 "skill_base_id": base_id,
+                "caster_gun_id": gun_id,
+                "caster_name": DOLL_NAMES.get(gun_id, f"gun {gun_id}"),
                 "skill_level": level,
                 "skill_name": names.get(base_id) or names.get(skill_id),
                 "caster_grid": grid(match.group(2)),
@@ -106,8 +124,8 @@ def main() -> int:
         print(f"{len(events)} event(s): {skills} skill cast(s), {moves} move(s) -> {args.out}")
         for event in events[-6:]:
             if event["kind"] == "skill":
-                print(f"  skill {event['skill_id']} {event['skill_name'] or ''} from {event['caster_grid']} "
-                      f"-> {event['target_grid']}")
+                print(f"  {event['caster_name']:<10} {event['skill_name'] or event['skill_id']} "
+                      f"from {event['caster_grid']} -> {event['target_grid']}")
             else:
                 print(f"  move {event['maker']} -> {event['end_grid']}")
         return 0
