@@ -181,7 +181,7 @@ def main() -> int:
     UNIT_STRIDE = 224   # measured: unit records sit 224 bytes apart (docs/MakiDamageMeter/05, 2026-11-18)
     HP_OFFSET = 28      # ... with the gun id at +0/+4 and HP at +28
 
-    def unit_bases_for(gun: int) -> list[int]:
+    def unit_bases_for(gun: int, roster_hp: int) -> list[int]:
         """Unit records for a doll, validated by structure rather than by her roster HP.
 
         Accepted when: id at +0x00 and +0x04 (the 8-byte pair), level 1-80 at +0x0C, and `cur == max` at
@@ -200,7 +200,10 @@ def main() -> int:
                 continue
             if not (100 <= cur <= 2_000_000 and 100 <= mx <= 2_000_000):
                 continue
-            if abs(cur - mx) > max(1, mx // 100):
+            # The record's own max HP must cohere with the doll's stats. Measured: roster copies sit at her exact HP
+            # (with a battle-time variant as low as ~85 % of it), while a different record kind reusing the same id
+            # slot carries max 66642 — 21x her HP. Half-to-double admits the former and rejects the latter.
+            if not (roster_hp // 2 <= mx <= roster_hp * 2):
                 continue
             out.append(address)
         return sorted(set(out))
@@ -218,7 +221,7 @@ def main() -> int:
         watch_offsets = (0x1C, 0x20, 0x28, 0x2C)
         found: dict[int, dict] = {}
         for gun_id, label, hp in known:
-            for base in unit_bases_for(gun_id):
+            for base in unit_bases_for(gun_id, hp):
                 for offset in watch_offsets:
                     value = process.read_i32(base + offset)
                     if value is None or not (0 < value <= 2_000_000):
