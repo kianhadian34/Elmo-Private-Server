@@ -69,16 +69,22 @@ def latest_battle_anywhere(battle_id: str | None = None) -> tuple[dict, Path] | 
     return best
 
 
-def newest_battle(log_path: Path, battle_id: str | None) -> dict:
+def newest_battle(log_path: Path, battle_id: str | None, doll: int | None = None) -> dict:
     if not log_path.exists():
         raise SystemExit(f"no battle log at {log_path} — deploy a team first (the server writes it at StageInto)")
     records = [json.loads(line) for line in log_path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    seen = 0
     for record in reversed(records):
         if record.get("kind") != "battle":
             continue
         if battle_id and record.get("battle_id") != battle_id:
             continue
+        seen += 1
+        if doll is not None and not any(entry.get("gun_id") == doll for entry in record.get("lineup", [])):
+            continue
         return record
+    if doll is not None:
+        raise SystemExit(f"no battle record containing doll {doll} in {log_path}")
     raise SystemExit(f"no matching battle record in {log_path}")
 
 
@@ -111,6 +117,8 @@ def main() -> int:
     parser.add_argument("--log", type=Path, default=None,
                         help="battle JSONL written by the server (default: search the two known locations)")
     parser.add_argument("--battle-id", help="which battle (default: newest)")
+    parser.add_argument("--doll", type=int,
+                        help="pick the newest battle whose lineup contains this gun id (e.g. 1043 for Faye)")
     parser.add_argument("--seconds", type=float, default=120)
     parser.add_argument("--hz", type=float, default=10)
     parser.add_argument("--out", type=Path, default=Path("hits.jsonl"))
@@ -155,8 +163,13 @@ def main() -> int:
         _, args.log = found
         print(f"battle log in use: {args.log}", file=sys.stderr)
 
-    battle = newest_battle(args.log, args.battle_id)
+    if args.wait:
+        time.sleep(3)   # let a second deploy settle before choosing the record
+
+    battle = newest_battle(args.log, args.battle_id, args.doll)
     known = anchors(battle)
+    if args.doll is not None:
+        known = [entry for entry in known if entry[0] == args.doll]
     if not known:
         raise SystemExit("the battle record carries no lineup HP values")
 
