@@ -318,6 +318,36 @@ the delta. It logs the enemy panel alongside the dolls' numbers, so both sides o
 For per-hit timing the next step would be to hook the text setter, which is a different (and much larger) job.
 
 
+---
+
+## 2026-11-18 (eleventh attempt) — the game already computes the answer: "Damage Stats"
+
+**Question.** After the bar sampler also failed to isolate the enemy HP bar, is there a representation of damage the
+client itself produces?
+
+**Method.** Captured the window through a whole fight with `PrintWindow` (0.09 s/frame, 2 Hz, frames every ~10 s) and
+inspected the saved frames afterwards.
+
+**Findings.**
+
+| # | finding | verdict |
+|---|---|---|
+| 1 | The bar sampler's "longest red run" latched onto **different elements each frame** (`y` = 812, 368, 568, 708, 388 …) — damage numbers, buttons and highlights, not one persistent bar | [VERIFIED-EXTERNAL] |
+| 2 | Saved frames show the fight completes and the client displays a **"Mission Completed"** screen whose bottom-left control is **"Damage Stats"** | [VERIFIED-EXTERNAL] |
+| 3 | That screen is transient — by the time the next capture ran the game was back at the challenge setup | [VERIFIED-EXTERNAL] |
+| 4 | The challenge setup panel's `1956K/1956K` is a **static preview of the boss**, which is why it never changed during any fight | [VERIFIED-EXTERNAL] |
+
+**Verdict.** Stop building instruments for a number the game already computes and shows. The post-battle **Damage
+Stats** view is authoritative, exact and per-doll; combined with the server's battle record (exact `f22`, skills, seed,
+lineup) it gives a labelled sample per battle without any memory or pixel reverse-engineering.
+
+**Cost, stated plainly.** It is per battle, not per hit, so ability-level attribution needs controlled runs rather than
+one mixed fight. That is a methodology problem, not an instrumentation one.
+
+**Next.** Capture the Damage Stats screen for one battle, confirm what it reports per doll, and wire it as the M1
+outcome source — reading it from the window with the same capture already in `src/wincap.py`.
+
+
 ## Open questions (carried forward)
 
 | # | question | blocks | how it gets answered |
