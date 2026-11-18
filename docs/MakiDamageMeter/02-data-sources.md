@@ -92,6 +92,21 @@ So the outcomes must be read from the client, in one of three ways:
 | **retail, external** | `ReadProcessMemory` from a separate process; anchor on the **UI HP string** (`cur/max`), actor from the turn panel | ~10 Hz, damage = ΔHP | no injection; the game's protection module still sees a foreign process |
 | **retail, screen** | `PrintWindow` + OCR of the same two fields | 2–5 Hz | none from the game process; least precise |
 
+## Layer 3 (chosen) — the client's own Damage Stats screen
+
+Measured 2026-11-18 on a live battle: after a fight the client shows **Mission Completed → Damage Stats** with
+per-doll `Damage dealt / Stability broken / Damage taken / Damage healed`, a summary (`Damage dealt`, `Damage taken`,
+`Combat turns`), and Challenge Points. Worked example: Qiongjiu Lv.60 dealt **29462**, took **28**, healed **4**,
+broke **17** stability, over **7** turns.
+
+That is authoritative and exact, and it is archived automatically by `src/damagestats.py` (dialog crop + full frame +
+sidecar, keyed by `battle_id`) so it pairs with the server's `battle` record for the same fight.
+
+**Why this and not the three reader modes.** All three were tried and measured (see the investigation log): the unit
+records do not update during combat, the enemy's HP exists only as text and that text is a cached copy, and the HP bar
+cannot be isolated by colour because the battle HUD has many red elements that move. The Damage Stats screen needs no
+memory layout, no pixel heuristics and no OCR to *locate* — only to read the digits.
+
 ## What is permanently unavailable
 
 - Per-hit damage over the network, in PvE. Measured above; do not look again without new evidence.

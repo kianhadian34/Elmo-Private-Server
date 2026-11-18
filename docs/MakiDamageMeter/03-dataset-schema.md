@@ -76,6 +76,45 @@ Rules and invariants — a row that violates one is dropped, not repaired:
 3. `actor_id` must be a member of `battle.lineup` — this is the join that makes attribution checkable.
 4. `confidence`: `exact` (in-process hook), `delta` (HP polling), `estimated` (OCR). Consumers weight by this.
 
+## `battle_stats` — the outcome row (the client's own Damage Stats screen)
+
+The client computes this after every battle and shows it under **Mission Completed → Damage Stats**:
+
+```
+Challenge Points 686
+Damage dealt 29462  ·  Damage taken 28  ·  Combat turns 7
+Qiongjiu Lv.60 → dealt 29462 · stability broken 17 · taken 28 · healed 4
+```
+
+```json
+{
+  "schema": 1,
+  "kind": "battle_stats",
+  "battle_id": "b1794996045918",
+  "challenge_points": 686,
+  "damage_dealt_total": 29462,
+  "damage_taken_total": 28,
+  "combat_turns": 7,
+  "units": [
+    { "name": "Qiongjiu", "level": 60, "share_pct": 100,
+      "damage_dealt": 29462, "stability_broken": 17, "damage_taken": 28, "damage_healed": 4 }
+  ],
+  "source": "damage-stats-screen",
+  "png": "b1794996045918.png"
+}
+```
+
+Rules:
+
+- **One row per deployed unit**, matched to `battle.lineup` by name → `GunData`; a unit whose name does not resolve is
+  kept verbatim rather than dropped.
+- `damage_dealt_total` must equal the sum of the units' `damage_dealt` — the client prints both, so a mismatch means a
+  row was missed and the record is flagged incomplete.
+- The PNG is the source of truth until digit extraction exists: `src/damagestats.py` archives the dialog crop, the full
+  frame and this sidecar together, keyed by `battle_id`.
+- Granularity is **per battle, not per hit**. Ability-level coefficients therefore need controlled runs (one skill, one
+  damage source per fight), which is a methodology decision, not an instrumentation gap.
+
 ## `ability` — the static catalogue
 
 One record per skill variant, derived from tables, with tooltips attached.

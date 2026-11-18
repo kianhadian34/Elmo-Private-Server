@@ -3,7 +3,7 @@
 Each milestone is a deliverable with an acceptance test, not a work area. Nothing starts before its predecessor
 produces its acceptance evidence — the point of this project is that claims are checked.
 
-## M1 — one battle, one dataset (lab)  ·  *pipeline proven on a live fight; anchor selection fixed (pair-first), attribution open*
+## M1 — one battle, one dataset (lab)  ·  *outcome source settled: the client's Damage Stats screen, archived per battle*
 
 **Build.** A read-only in-process collector on our standalone client that locates the battle's unit array by HP
 anchor and emits `hit` records; the server-side context logger emits the matching `battle` record with `f22`,
