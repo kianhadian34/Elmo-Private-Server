@@ -22,13 +22,13 @@ in [`docs/MakiDamageMeter/`](../docs/MakiDamageMeter/README.md) — read that fi
 1. Start the server (`scripts\run-server-global-3.0.cmd`) and the standalone client (`scripts\launch-client.cmd`).
 2. Deploy a team — the server writes a `battle` record to `artifacts/battles/battles.jsonl` at `StageInto`, carrying
    each doll's exact `f22`, skill ids and the battle seed.
-3. **Then** start the collector, before the fight ends:
+3. Start the collector **before** pressing Combat Start — it arms on the next battle record:
 
 ```
-python MakiDamageMeter/src/collector.py --seconds 180 --dump-window 512 --out hits.jsonl
+python MakiDamageMeter/src/collector.py --wait 120 --retry 30 --seconds 240 --dump-window 512 --out hits.jsonl
 ```
 
-4. Play the fight. Every HP change on a watched address becomes a line in `hits.jsonl`, and `hits.dumps.json` holds the
+4. Press Combat Start and play the fight. Every HP change on a watched address becomes a line in `hits.jsonl`, and `hits.dumps.json` holds the
    `int32` neighbourhood of each anchor — that dump is how the turn/actor field gets found next.
 
 Read-only by construction: the collector opens the process with `PROCESS_VM_READ` only and has no write path.

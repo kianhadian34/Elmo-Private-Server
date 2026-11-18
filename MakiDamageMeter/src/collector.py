@@ -80,8 +80,32 @@ def main() -> int:
     parser.add_argument("--hz", type=float, default=10)
     parser.add_argument("--out", type=Path, default=Path("hits.jsonl"))
     parser.add_argument("--dump-window", type=int, default=0, help="also dump N bytes around each anchor")
+    parser.add_argument("--wait", type=float, default=0,
+                        help="arm before the fight: wait up to N seconds for a NEW battle record, then attach")
+    parser.add_argument("--retry", type=float, default=20,
+                        help="re-scan for anchors for up to N seconds (the arena takes a moment to load)")
     parser.add_argument("--path-marker", default="Exilium Standalone Global")
     args = parser.parse_args()
+
+    if args.wait:
+        def latest_id() -> str | None:
+            try:
+                records = [json.loads(line) for line in args.log.read_text(encoding="utf-8").splitlines() if line.strip()]
+            except FileNotFoundError:
+                return None
+            battles = [r for r in records if r.get("kind") == "battle"]
+            return battles[-1]["battle_id"] if battles else None
+
+        before = latest_id()
+        print(f"armed: waiting up to {args.wait:.0f}s for a new battle record (last: {before})", file=sys.stderr)
+        deadline_wait = time.time() + args.wait
+        while time.time() < deadline_wait:
+            now = latest_id()
+            if now and now != before:
+                break
+            time.sleep(0.5)
+        else:
+            raise SystemExit("no new battle record appeared — press Combat Start after arming")
 
     battle = newest_battle(args.log, args.battle_id)
     known = anchors(battle)
@@ -94,11 +118,21 @@ def main() -> int:
           file=sys.stderr)
 
     watched: dict[int, dict] = {}
+    retry_deadline = time.time() + max(0.0, args.retry)
+    while True:
+        watched.clear()
+        for gun_id, label, hp in known:
+            hits = process.scan(hp)
+            for address in hits[:24]:
+                watched[address] = {"value": hp, "label": label, "gun_id": gun_id}
+        if watched or time.time() >= retry_deadline:
+            break
+        print("  no anchor yet (arena still loading?) — retrying", file=sys.stderr)
+        time.sleep(1.0)
+
     for gun_id, label, hp in known:
-        hits = process.scan(hp)
-        print(f"  {label}={hp}: {len(hits)} address(es)", file=sys.stderr)
-        for address in hits[:24]:
-            watched[address] = {"value": hp, "label": label, "gun_id": gun_id}
+        count = sum(1 for meta in watched.values() if meta["gun_id"] == gun_id)
+        print(f"  {label}={hp}: {count} address(es)", file=sys.stderr)
 
     if not watched:
         raise SystemExit("no anchor resolved — is the deployed team in a battle right now?")
