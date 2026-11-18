@@ -73,6 +73,9 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--seconds", type=float, default=15)
     parser.add_argument("--max-hits", type=int, default=30)
+    parser.add_argument("--walk", action="store_true",
+                        help="guard pages one at a time around the text heap until one is written to")
+    parser.add_argument("--dwell", type=float, default=0.6, help="seconds per page while walking")
     args = parser.parse_args()
 
     pid = winmem.standalone_pid()
@@ -81,8 +84,10 @@ def main() -> int:
     if anchor is None:
         raise SystemExit("no live text buffer found — open a screen with numbers on it")
 
-    page = anchor & ~0xFFF
-    print(f"pid {pid}  anchor 0x{anchor:012X}  guarding page 0x{page:012X}", file=sys.stderr)
+    base_page = anchor & ~0xFFF
+    page = base_page
+    print(f"pid {pid}  anchor 0x{anchor:012X}  start page 0x{page:012X}"
+          + ("  (walking)" if args.walk else ""), file=sys.stderr)
 
     kernel32.DebugSetProcessKillOnExit(False)
     if not kernel32.DebugActiveProcess(pid):
@@ -105,9 +110,17 @@ def main() -> int:
     sightings: Counter[str] = Counter()
     guarded_thread: int | None = None
 
+    next_walk = time.time() + args.dwell
     try:
         while time.time() < deadline and hits < args.max_hits:
-            if not kernel32.WaitForDebugEvent(ctypes.byref(event), 300):
+            if not kernel32.WaitForDebugEvent(ctypes.byref(event), 120):
+                if args.walk and time.time() > next_walk and hits == 0:
+                    disarm()
+                    page += 0x1000
+                    if page > base_page + 0x800000:      # 8 MB ahead, then wrap back
+                        page = base_page - 0x800000
+                    arm()
+                    next_walk = time.time() + args.dwell
                 continue
 
             code = int.from_bytes(event.raw[0:4], "little")
@@ -124,6 +137,8 @@ def main() -> int:
                 if exception_code == EXCEPTION_GUARD_PAGE:
                     hits += 1
                     kind = ACCESS.get(info0, f"access{info0}")
+                    if args.walk and info0 == 1:
+                        print(f"        ^ write found on page 0x{page:012X} — staying here", flush=True)
                     fault = info1
                     sightings[f"{kind} @ 0x{fault:012X}"] += 1
                     print(f"hit {hits:2d}  thread {tid}  {kind:<8} fault 0x{fault:012X}  ip 0x{address:012X}", flush=True)
