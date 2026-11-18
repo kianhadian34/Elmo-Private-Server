@@ -136,6 +136,18 @@ def build_abilities(tables: Path) -> list[dict]:
 
     for row in load_table(tables, "BattleSkillData").rows:
         scalars = {f.number: f.value for f in row.fields if isinstance(f.value, int)}
+        # Skill rows carry comma-separated parameter strings ("1,1,pow,800,..." and "800,0"); the second is the
+        # per-skill multiplier in thousandths of ATK (measured: Makiatto 900 -> 1630 damage over 2 hits).
+        params_text = {}
+        for field in row.fields:
+            if not isinstance(field.value, bytes):
+                continue
+            try:
+                text = field.value.decode("ascii")
+            except UnicodeDecodeError:
+                continue
+            if text and all(32 <= ord(ch) < 127 for ch in text) and "," in text:
+                params_text[f"f{field.number}"] = text
         linked: list[int] = []
         for number in (10, 17, 27):  # 10 = primary edge; 17/27 = rarer ones, see the investigation log
             value = scalars.get(number)
@@ -155,6 +167,7 @@ def build_abilities(tables: Path) -> list[dict]:
                 "description": (shown or {}).get("description"),
                 "short": (shown or {}).get("short"),
                 "params": scalars,
+                "params_text": params_text,
                 "effects": [effects[e] for e in linked],
                 "sources": ["BattleSkillData", "BattleEffectData", "BattleSkillDisplayData",
                             "LangPackageTableEnusData"],

@@ -9,7 +9,7 @@ Resources/Tables`, parsed by `tools/ntrtables`). The ability system is entirely 
 
 | table | rows | role | evidence |
 |---|---:|---|---|
-| `BattleSkillData` | **12,609** | one row per skill variant: costs, ranges, hit structure, effect links | [VERIFIED-REPO] |
+| `BattleSkillData` | **12,609** | one row per skill variant: costs, ranges, hit structure, effect links, **and comma-separated parameter text** (`f17`, `f23`) that carries the multiplier | [VERIFIED-REPO] |
 | `BattleEffectData` | **766** | the effects a skill applies — the numbers behind damage | [VERIFIED-REPO] |
 | `BattleSkillDisplayData` | **6,710** | skill → name and descriptions: **`f1` is the skill id** (6,560 rows); `f2/f3/f5/f6/f8` carry `LangPackage` ids in **every** row (name / full description / short description) | [VERIFIED-REPO] |
 | `BattleBuffData` | **24,654** | buff definitions (ids are **sparse** across 1…2141000253, so "value is a buff id" is not a usable test) | [VERIFIED-REPO] |

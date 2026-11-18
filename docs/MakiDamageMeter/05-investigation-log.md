@@ -348,6 +348,37 @@ one mixed fight. That is a methodology problem, not an instrumentation one.
 outcome source — reading it from the window with the same capture already in `src/wincap.py`.
 
 
+---
+
+## 2026-11-18 (first dataset rows) — two paired samples, and a formula that nearly fits
+
+**Question.** With Damage Stats captured, do the numbers reconcile with the tables?
+
+**Method.** Two single-doll battles on the same stage/enemy (Blaze Master, `1956K`, DEF 98), Damage Stats archived by
+`src/damagestats.py` and paired with the server's `battle` record (exact `f22`, skills, seed):
+
+| battle | unit | level | ATK | damage dealt | taken | healed | turns |
+|---|---|---|---:|---:|---:|---:|---:|
+| `b1794996045918` | Qiongjiu | 60 | 2406 | **29462** | 28 | 4 | 7 |
+| `b1794996407247` | Makiatto | 1 | 1010 | **1630** | 28 | 2628 | 7 |
+
+**Findings.**
+
+| # | finding | verdict |
+|---|---|---|
+| 1 | Basic-attack skill rows carry comma-separated parameter **text**: `f17 = "1,1,pow,800,0,…"`, `f23 = "900,0"` (Makiatto) / `"800,0"` (Qiongjiu) | [VERIFIED-REPO] |
+| 2 | `f10` does **not** link these rows to a `BattleEffectData` row — every basic attack has "no linked effect", so the effect edge alone under-describes a kit | [VERIFIED-REPO] |
+| 3 | Hypothesis `damage_per_hit = ATK × (f23/1000) − DEF` reproduces Makiatto: `1010 × 0.9 − 98 = 811`, **×2 hits = 1622** against an observed **1630** (0.5 % off) | [INFERRED] |
+| 4 | The same expression implies Qiongjiu's 29462 needs ~16 hits over 7 turns — consistent with a multi-hit kit, so it neither confirms nor refutes | [INFERRED] |
+| 5 | Both fights report `damage taken 28` and `7 turns`: the boss attacks 4× per turn for 7 damage (`Fire Suppression`), and its damage does not scale with our DEF | [VERIFIED-EXTERNAL] |
+
+**Verdict.** The first real formula lead, and it comes from a text field the catalogue was discarding. It is **not
+confirmed**: the hit count (2) is inferred from the fit, not observed, and 1622 vs 1630 could be per-hit rounding.
+
+**Next.** A controlled run with a known hit count — the operator states how many basic attacks were made — which turns
+the hypothesis into a measurement. `params_text` is now exported for every skill (12,609 rows regenerated).
+
+
 ## Open questions (carried forward)
 
 | # | question | blocks | how it gets answered |
