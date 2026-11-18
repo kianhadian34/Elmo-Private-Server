@@ -169,16 +169,16 @@ def main() -> int:
     HP_OFFSET = 28      # ... with the gun id at +0/+4 and HP at +28
 
     def unit_bases_for(gun: int, hp: int) -> list[int]:
-        """Find the unit record: an int32 equal to the gun id whose +28 field is her exact HP.
+        """Find the per-doll record by structure, not by value.
 
-        Raw values are useless as anchors (475-1182 copies); the (id, hp at +28) *relation* is structural and
-        returned 4-8 matches per doll in the measured capture.
+        Measured layout (224-byte records): id at +0x00 AND +0x04, level at +0x0C, HP at +0x1C, max HP at
+        +0x20, costume at +0x50, Combat Effectiveness at +0xC8. Scanning the 8-byte `(id, id)` pair is what makes
+        this cheap: the id alone matches thousands of ordinary ints and the record was never reached with a cap.
         """
         bases = []
-        for address in process.scan_bytes(struct.pack("<I", gun & 0xFFFFFFFF), limit=args.max_per_doll):
-            for delta in (0, 4):                      # both slots carried the id in the capture
-                if process.read_i32(address + delta + HP_OFFSET) == hp:
-                    bases.append(address + delta)
+        for address in process.scan_bytes(struct.pack("<II", gun & 0xFFFFFFFF, gun & 0xFFFFFFFF), limit=2000):
+            if process.read_i32(address + HP_OFFSET) == hp:
+                bases.append(address)
         return sorted(set(bases))
 
     def discover() -> dict[int, dict]:
@@ -187,7 +187,11 @@ def main() -> int:
             bases = unit_bases_for(gun_id, hp)
             for base in bases:
                 found[base + HP_OFFSET] = {"value": hp, "label": label, "gun_id": gun_id,
-                                           "shape": "unit", "unit_base": base}
+                                           "shape": "unit-hp", "unit_base": base}
+                max_hp = process.read_i32(base + HP_OFFSET + 4)
+                if max_hp:
+                    found[base + HP_OFFSET + 4] = {"value": max_hp, "label": f"{label} (max)",
+                                                   "gun_id": gun_id, "shape": "unit-max", "unit_base": base}
             if not bases:
                 # fall back to the old pair/int32 behaviour so a miss is visible in the log, not silent
                 pair = struct.pack("<II", hp & 0xFFFFFFFF, hp & 0xFFFFFFFF)

@@ -179,6 +179,35 @@ live. Discovery is now structural (`unit_bases_for`), with the old pair/int32 pa
 should show the actor/AP field as the one that changes on the same beat as an action.
 
 
+---
+
+## 2026-11-18 (later) — the per-doll record, field by field, and why the first attempt missed it
+
+**Question.** Why did unit-anchored discovery fall back to nothing, when the `(id, hp+28)` relation was clearly in
+the previous capture's dumps?
+
+**Method.** Analysed the third capture's 417 windows for the relation (it was there: 4 pairs per doll), then tested
+discovery live against the running client instead of waiting for another fight.
+
+**Findings.**
+
+| # | finding | verdict |
+|---|---|---|
+| 1 | Scanning the gun id with a 400-hit cap **never reaches the record**: the id matches thousands of ordinary ints first. Scanning the 8-byte **(id, id) pair** returns 11–25 matches | [VERIFIED-EXTERNAL] |
+| 2 | With that fix, discovery resolves **2 bases per doll** in 7–9 s, and both a `unit-hp` and a `unit-max` anchor per base | [VERIFIED-EXTERNAL] |
+| 3 | Measured 224-byte record: `+0x00` id, `+0x04` id (dup), `+0x0C` level (60), **`+0x1C` HP**, **`+0x20` max HP**, `+0x50` costume (`1102701` Qiongjiu, `1104300` Faye), `+0xC8` **Combat Effectiveness** (`13561`, matching her panel) | [VERIFIED-EXTERNAL] |
+| 4 | The array is **mixed**: unit records are interleaved with 224-byte records of another kind (`id=3, hp=60`, values `1000/400/1200`) | [VERIFIED-EXTERNAL] |
+| 5 | Every doll appears **twice**, 224 bytes apart — two layers (deployment and battle are the obvious candidates) | [VERIFIED-EXTERNAL] |
+| 6 | Doll 1034 has a record that fails the id-pair test with her `2172` — her battle HP differs from the roster value, so the anchor check must allow it (open) | [VERIFIED-EXTERNAL] / [UNKNOWN] |
+
+**Verdict.** The record is understood well enough to anchor on and watch. What is *not* yet established is which of
+the two copies is the live combat state — that is decided by one fight in which the HP fields are watched: the copy
+that moves is the live one.
+
+**Next.** Watch both copies (`+0x1C` and `+0x20`) for every doll; the copy whose `+0x1C` drops while `+0x20` stays
+fixed is the combat unit, and its neighbours are where AP/turn/actor live.
+
+
 ## Open questions (carried forward)
 
 | # | question | blocks | how it gets answered |

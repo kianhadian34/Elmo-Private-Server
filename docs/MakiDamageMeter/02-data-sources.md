@@ -67,6 +67,13 @@ plus `f11` (skills block), `f12` (key rings), the weapon/attachment/key record, 
 the same actions crit identically. A stat change then yields a *paired* difference, so a multiplier falls out
 exactly instead of being estimated. This is the first experiment the recorder should run.
 
+### The unit record (measured 2026-11-18)
+
+224-byte records, anchored by the **8-byte `(id, id)` pair** (the id alone matches thousands of ints and is not
+usable). Fields observed: `+0x00` id, `+0x04` id (duplicate), `+0x0C` level, **`+0x1C` HP**, **`+0x20` max HP**,
+`+0x50` costume id, `+0xC8` Combat Effectiveness. Each doll appears twice, 224 bytes apart — which copy is live is
+decided by watching them through a fight.
+
 ## Layer 3 — the outcomes (client only)
 
 Measured constraints on every other route [VERIFIED-EXTERNAL, this session]:
