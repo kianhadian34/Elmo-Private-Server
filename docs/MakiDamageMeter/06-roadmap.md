@@ -26,9 +26,9 @@ English tooltip; write `ability` records and a human-readable dossier per doll.
 - tooltip text present for ≥95 % of records (the rest listed by id, not blanked);
 - the dossier for one doll read end-to-end by a human and judged *useful* — that is the whole point of the layer.
 
-## M3 — calibration
+## M3 — calibration  ·  *scope reduced (2026-11-18): record measured values, do not derive formulas*
 
-**Build.** The joiner plus a calibration report: for each ability sampled, `damage ÷ (ATK × known modifiers)`
+**Build.** The joiner plus a report of **measured** values: for each ability sampled, `damage ÷ (ATK × known modifiers)`
 versus the catalogue's candidate multiplier, across at least two stat configurations.
 
 **Acceptance.**

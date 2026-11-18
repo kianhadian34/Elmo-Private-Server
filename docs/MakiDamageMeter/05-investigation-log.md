@@ -408,6 +408,33 @@ with different ATK and different multipliers make the system solvable; a third a
 defence term independently.
 
 
+---
+
+## 2026-11-18 — COURSE CORRECTION: extraction, not derivation
+
+**The operator's objection, recorded because it is correct:** *"it's not our job to calculate formulas, we must read that
+from the game."*
+
+**What went wrong.** The last three phases drifted into empirical curve-fitting — three counted runs, a two-point solve,
+a pre-registered prediction — to explain a coefficient. That is simulation work. The project's stated job is to
+**record what the game computed**, so that the simulator can consume measured values instead of transcribed tooltips.
+
+**What this changes.**
+
+| was | becomes |
+|---|---|
+| derive `damage = f(ATK, DEF, f23)` from counted fights | **record** the per-battle totals the client prints (Damage Stats) and, when per-ability resolution is needed, the per-hit numbers the client displays |
+| treat `f23` as a hypothesis to test | keep it as a **table fact** with no claim attached: `f23` is a field in the row, nothing more, until the game's own output labels it |
+| ask the operator for runs to discriminate formulas | ask only for runs that **produce a recordable battle**, i.e. a controlled rotation so the numbers are attributable |
+
+**What the measurements are still good for.** The counted runs are valid *observations* — `1 attack → one row of
+damage` under fixed conditions. They stay in `data/samples.jsonl` as data, with no formula attached to them.
+
+**What the pipeline delivers now.** For any battle: exact inputs (server: `f22`, skills, weapon, seed, lineup) plus the
+client's own totals (Damage Stats: dealt / taken / healed / stability / turns / points). That is the dataset the
+simulator needs; the coefficients are its problem, not ours.
+
+
 ## Open questions (carried forward)
 
 | # | question | blocks | how it gets answered |
