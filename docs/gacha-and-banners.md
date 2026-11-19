@@ -57,6 +57,14 @@ banners that closed in early 2024 land back in mid-2026 and stay dead — so the
 The client must be **closed** while patching: it holds the file open and the write fails with `Permission denied`.
 Restart the server too, or it keeps the table it read at boot.
 
+**Which copy matters.** The patch targets the **client's** file, and that is also the file the server reads —
+`GachaBannerTable.Path` defaults to `F:\Exilium Standalone Global\…\us\GachaData.bytes` (overridable with
+`ELMO_GACHA_TABLE`), and the boot line `Gacha: 228 banners read from …` names it. The server's own
+`Resources/Tables/us/GachaData.bytes` is a **separate copy** used for table loads; it does **not** decide `Served`. Keep
+the two aligned anyway (`artifacts/table-backups/` holds the pristine one), because a tool that reads `Resources` will
+otherwise report windows the running server never uses — the trap that made a background scan report Koleda's banner
+"closed" at a pin where the server had it live.
+
 ### Two ways this corrupts the table
 
 - **Every timestamp is a 6-byte padded varint** while a minimal encode is 5. Writing the minimal form shrinks the file
@@ -99,6 +107,10 @@ Result: **90 live banners = 45 character (45 distinct dolls) + 45 weapon**, 104 
 - Weapon banners carry no `f30`; their doll is implied by the elite weapon in `f29`, so pairing a weapon banner to a doll
   relies on that disclosure staying in the same order.
 - The server cannot add a banner the client's table does not contain — new banners need client data, not a message.
+  The table *can* be edited, though: `scripts/gacha-add-banner.py` rebuilds it safely (§8).
+- Whether the client will draw a **brand-new card** (a row it has never seen) is still open: one was built for
+  Asteria with every field derived correctly, the server read it and named it in `SC_GachaList`, and the rail showed
+  nothing. Editing a card that already exists works.
 
 ## 7. The pull reply — what must be sent, and in what order
 
@@ -120,3 +132,49 @@ Five separate defects in this path all produced the same two symptoms (a blank d
 Probes kept for this class of bug, all env-gated and inert by default: `ELMO_NO_NEWGUN=<id>` (skip one doll's
 announcement), `ELMO_ROOM_SKIP_GUNS=<ids>` (omit dolls from the room list), `ELMO_BLOCKED_DOLLS=<ids>` (keep dolls out of
 the pools).
+
+## 8. Putting a doll on a card the client already draws
+
+The rail would not draw a **new** banner row for Asteria `1080` even with the row complete (`f2` unique, `f3 = id/1000`,
+`f22`/`f27` naming her, `f32` her show prefab, `f35` her icon) — the server read 229 rows and named the new id in
+`SC_GachaList`, and the client showed no card. What does work is **editing a card that is already on the rail**, which is
+enough to make any doll obtainable.
+
+`scripts/gacha-add-banner.py` is the only sanctioned way to change this table. It refuses to write unless it can
+reproduce the input file **byte for byte** first, which is what makes a rebuild safe here — that guard caught two things
+before anything was written: each header entry carries an ordinal of `id/10`, and the header's entry order is not the
+physical order of the records.
+
+### The edits that made Asteria pullable
+
+On Koleda's card `246001`:
+
+| Field | Change | Why |
+|---|---|---|
+| `f22` | `5:1079:…` → `5:1079:1080:…` | the elite pool the server rolls from and the client lists |
+| `f27` | `5:1079` → `5:1080` | the rate-up line the client renders |
+| `f30` | `1079` → `1080` | the featured doll: 50 % of elite hits, and the target of the pity guarantee |
+
+Everything else stayed Koleda's — including `f35` (card art) and `f32` (the 3D reveal prefab), because a missing
+Asteria icon is what makes a card disappear. The result: the card still looks like Koleda but pays out Asteria.
+
+### Two dolls on one rate-up
+
+A row has exactly **one** featured doll, so a second one has to be added at the point the tier is resolved:
+
+```
+ELMO_SECOND_UP=1079      # a doll that shares the featured share with f30
+```
+
+The featured share (50 % of elite hits) then flips a coin between the two, which puts each at ~30 % of elites against
+~5.5 % for the other eight, and the 50-access guarantee alternates between them. The doll must already be in the
+banner's `f22` pool, so a stale variable cannot invent one. It is **per launch** — add `set ELMO_SECOND_UP=<id>` to
+`scripts\run-server-global-3.0.cmd` to make it permanent.
+
+### The clock the server judges banners by
+
+`GachaHandler.Served` used `DateTimeOffset.UtcNow`, i.e. the **host** clock, while the client judges its own windows by
+the `SC_Sync.timestamp` the server sends it. As soon as `ELMO_SERVER_TIME` is pinned anywhere else the two disagree: a
+banner the client draws is not "live" to the server, so it is never named in `SC_GachaList` and carries no pity counter
+(observed at a 2027 pin — a banner starting 2026-12-31 was read from the table and then silently dropped). It now reads
+`StaticConfig.ServerTimeUnix`, which is the value the client is given and falls back to the real clock when unset.
