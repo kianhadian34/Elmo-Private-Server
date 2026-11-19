@@ -852,8 +852,19 @@ namespace ElmoSimulator.GameServer.Handlers
         /// rate-up while Asteria sat in the pool, which made collecting both a lottery. Set it to a doll that
         /// is NOT in the banner's pool and it is ignored, so a stale env var cannot invent a doll.
         /// </remarks>
-        private static readonly uint SecondUp =
-            uint.TryParse(Environment.GetEnvironmentVariable("ELMO_SECOND_UP"), out uint second) ? second : 0;
+        private static readonly uint SecondUp = ReadSecondUp();
+
+        private static uint ReadSecondUp()
+        {
+            if (!uint.TryParse(Environment.GetEnvironmentVariable("ELMO_SECOND_UP"), out uint second) || second == 0)
+            {
+                Log.Information("Gacha: single rate-up (ELMO_SECOND_UP unset)");
+                return 0;
+            }
+
+            Log.Information("Gacha: second rate-up doll {Doll} shares the featured slot (ELMO_SECOND_UP)", second);
+            return second;
+        }
 
         private static uint FeaturedPick(GachaPools pools)
         {

@@ -313,6 +313,20 @@ set ELMO_SERVER_TIME=1798792200
 
 
 
+
+rem A second doll shares the featured slot, so one card can carry both rate-ups (P505).
+rem Remove this line to go back to a single featured doll.
+
+
+set ELMO_SECOND_UP=1079
+
+
+
+
+
+
+
+
 set ELMO_RES_CDN=https://gf2-us-cdn.sunborngame.com/prod
 
 

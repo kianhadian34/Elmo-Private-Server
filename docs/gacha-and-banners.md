@@ -168,8 +168,12 @@ ELMO_SECOND_UP=1079      # a doll that shares the featured share with f30
 
 The featured share (50 % of elite hits) then flips a coin between the two, which puts each at ~30 % of elites against
 ~5.5 % for the other eight, and the 50-access guarantee alternates between them. The doll must already be in the
-banner's `f22` pool, so a stale variable cannot invent one. It is **per launch** — add `set ELMO_SECOND_UP=<id>` to
-`scripts\run-server-global-3.0.cmd` to make it permanent.
+banner's `f22` pool, so a stale variable cannot invent one.
+
+It is set in `scripts\run-server-global-3.0.cmd` (`set ELMO_SECOND_UP=1079`), so it survives a restart; **delete that
+line** to return the card to a single featured doll. The server logs which mode it is in (`Gacha: second rate-up doll
+<id> shares the featured slot` / `Gacha: single rate-up`) on the first gacha message of a session — i.e. at login, not
+at boot, because the handler is loaded lazily.
 
 ### The clock the server judges banners by
 
