@@ -96,6 +96,50 @@ namespace ElmoSimulator.GameServer.Handlers
         private static readonly uint[] FallbackElite = [1015, 1021, 1025, 1027, 1029, 1033, 1043];
         private static readonly uint[] FallbackStandard = [1017, 1009, 1022, 1026, 1008, 1036, 1038, 1024];
 
+        /// <summary>
+        /// Dolls the server must never grant. **Empty by default** — the filter exists as a lever, not a
+        /// verdict: P503 suspected Koleda `1079` and then cleared her.
+        /// </summary>
+        /// <remarks>
+        /// What P503 actually measured. With a 10-doll roster that included `1079`, the refitting room's
+        /// doll grid threw a `NullReferenceException` inside its item binder on every frame (22 exceptions
+        /// on a quiet visit, 660 while the room stayed open; the frame rate fell to 4-5 fps) and
+        /// `Combat Start` stayed greyed with her deployed. The starter reset ran, and then **she was
+        /// restored — weapon `2148`, core `62`, exactly the state that had been broken — and the room and
+        /// combat both rendered normally.** So she was never the trigger; one of the seven other dolls the
+        /// reset removed is, and it is still unidentified.
+        /// Falsified as causes for her: record shape, the clock/release gate, `CostumeData`, the Helix tree
+        /// (`SquadTalentGunData` → tree 1062 exists in full), Master Entries for core 62, the index map,
+        /// and `SC_LobbyGetGunSetting` membership.
+        /// Set <c>ELMO_BLOCKED_DOLLS=1079,1080</c> to use it deliberately; unset or empty disables it.
+        /// </remarks>
+        private static readonly HashSet<uint> BlockedDolls = ParseBlockedDolls(
+            Environment.GetEnvironmentVariable("ELMO_BLOCKED_DOLLS"));
+
+        /// <summary>
+        /// Probe: doll ids whose `SC_NewGun` announcement is skipped, so the room's rail can be tested with and
+        /// without it. `ELMO_NO_NEWGUN=1036`. Empty by default — it exists to bisect, not to ship.
+        /// </summary>
+        private static readonly HashSet<uint> SuppressNewGun = ParseIdList(
+            Environment.GetEnvironmentVariable("ELMO_NO_NEWGUN"));
+
+        private static HashSet<uint> ParseIdList(string? raw) => ParseBlockedDolls(raw);
+
+        private static HashSet<uint> ParseBlockedDolls(string? raw)
+        {
+            HashSet<uint> ids = new();
+            if (string.IsNullOrWhiteSpace(raw)) return ids;
+
+            foreach (string part in raw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                if (uint.TryParse(part, out uint id) && id != 0) ids.Add(id);
+            }
+
+            if (ids.Count > 0)
+                Log.Information("Gacha: blocked dolls (never granted) [{Ids}]", string.Join(",", ids));
+            return ids;
+        }
+
         /// <summary>Banners this server serves and tracks a counter for.</summary>
         /// <remarks>
         /// Not a rail registry — the client's clock selects the cards (P146). It decides which banners get
@@ -253,8 +297,8 @@ namespace ElmoSimulator.GameServer.Handlers
                 GachaDetails = new GachaDetails { Limit = { { request.GachaId, pity } } },
             };
 
+            // DrawStandardBanner sends the filled drop list itself, before the roster.
             DrawStandardBanner(connection, request.GachaId, 1, resp);
-            connection.SendAutoEncrypted<IMessage>(resp);
         }
 
         private void DrawStandardBanner(Connection connection, uint gachaId, int count, SC_GachaAcquirement resp)
@@ -332,6 +376,27 @@ namespace ElmoSimulator.GameServer.Handlers
                     StandardRateUp: []);
             }
 
+            // Dolls this client build cannot carry. Owning one aborts the refitting room's grid bind on
+            // every frame (NullReferenceException inside the item binder, ~4-5 fps) and greys out
+            // Combat Start when she is deployed — measured on Koleda 1079, P503. Removed from the pools
+            // so a live banner that features her can never grant her again; ELMO_BLOCKED_DOLLS overrides.
+            HashSet<uint> blocked = BlockedDolls;
+            if (blocked.Count > 0)
+            {
+                int eliteBefore = pools.Elite.Count, standardBefore = pools.Standard.Count;
+                pools = pools with
+                {
+                    Elite = [.. pools.Elite.Where(id => !blocked.Contains(id))],
+                    Standard = [.. pools.Standard.Where(id => !blocked.Contains(id))],
+                };
+
+                if (eliteBefore != pools.Elite.Count || standardBefore != pools.Standard.Count)
+                {
+                    Log.Warning("Gacha: banner {GachaId} pools held blocked doll(s) [{Ids}] — elite {EliteBefore}->{EliteAfter}, standard {StandardBefore}->{StandardAfter}",
+                        gachaId, string.Join(",", blocked), eliteBefore, pools.Elite.Count, standardBefore, pools.Standard.Count);
+                }
+            }
+
             // The roster arrives from a table package, so an unexpected build must still be able to
             // draw: fall back to the eight-name lists only when a rank is entirely absent. A weapon
             // banner has no Standard *dolls* by design, so the doll check does not apply to it.
@@ -341,8 +406,8 @@ namespace ElmoSimulator.GameServer.Handlers
                     pools.Elite.Count, pools.Standard.Count);
                 pools = pools with
                 {
-                    Elite = pools.Elite.Count > 0 ? pools.Elite : [.. FallbackElite],
-                    Standard = pools.Standard.Count > 0 ? pools.Standard : [.. FallbackStandard],
+                    Elite = pools.Elite.Count > 0 ? pools.Elite : [.. FallbackElite.Where(id => !blocked.Contains(id))],
+                    Standard = pools.Standard.Count > 0 ? pools.Standard : [.. FallbackStandard.Where(id => !blocked.Contains(id))],
                 };
             }
 
@@ -413,6 +478,9 @@ namespace ElmoSimulator.GameServer.Handlers
             // the new instance and SC_NewGunWeapon announces it. Granting item rows instead left the store
             // room untouched no matter how many weapons dropped -- 500 pulls and still 19 weapons.
             List<(int DropIndex, WeaponEntity Weapon)> pendingWeaponDrops = [];
+            // Dolls actually created by this draw. Each one needs its own SC_NewGun: the roster push alone does
+            // not register a doll as owned, and the client keeps her in "Doll(s) Not Obtained" until a relog (P504).
+            List<GunEntity> grantedDolls = [];
 
             // The lost-50/50 flag is per banner and outlives the draw, so it is carried through the whole
             // ten-pull and written back with the counter.
@@ -437,17 +505,46 @@ namespace ElmoSimulator.GameServer.Handlers
                 if (!isWeaponBanner && tier <= 1 && owned.Contains(itemId))
                 {
                     uint archiveId = ArchiveItemId(itemId, allDolls);
+
+                    // Same doll twice in ONE pull. The acquisition entry for her was already added earlier in
+                    // this loop; appending a doll-keyed conversion AFTER it leaves the client holding the
+                    // conversion as her final state, and she stays in "Doll(s) Not Obtained" at 30/30 with an
+                    // Unlock button while the database has her (P504: Welrod 1063, Qiongjiu 1027). The entry
+                    // order is therefore reversed for this one case — the conversion goes in front of the
+                    // acquisition, so the grant is the last thing the client reads for her id.
+                    bool grantedThisPull = grantedDolls.Exists(g => g.GunId == itemId);
+
                     // Retail's exact shape, decoded from a live Mica capture (docs Phase 139):
                     //   drop { item_id = doll, ext_items { coreItemId: 30 } }
                     // with NO item_num, NO relate, NO overflow_num and NO reason code. Sending
                     // item_num = 1 made the client treat the drop as a real grant -- NEW label, no
                     // conversion chip. An 8th+ copy additionally carries tran_items { 47: 18 }
                     // (item 47 = Redundant Pieces), which is the piece conversion.
-                    resp.Drops.Add(new UserDropCache
+                    UserDropCache conversion = new()
                     {
                         ItemId = itemId,
                         ExtItems = { { archiveId, ArchivesPerDuplicate } },
-                    });
+                    };
+
+                    int acquisition = -1;
+                    if (grantedThisPull)
+                    {
+                        for (int dropIdx = 0; dropIdx < resp.Drops.Count; dropIdx++)
+                        {
+                            if (resp.Drops[dropIdx].ItemId == itemId && resp.Drops[dropIdx].ItemNum == 1) { acquisition = dropIdx; break; }
+                        }
+                    }
+
+                    if (acquisition >= 0)
+                    {
+                        resp.Drops.Insert(acquisition, conversion);
+                        Log.Information("Gacha: doll {Doll} drawn twice in one pull; conversion placed before the acquisition so she stays owned", itemId);
+                    }
+                    else
+                    {
+                        resp.Drops.Add(conversion);
+                    }
+
                     pendingWeapons[archiveId] = pendingWeapons.TryGetValue(archiveId, out int a)
                         ? a + (int)ArchivesPerDuplicate
                         : (int)ArchivesPerDuplicate;
@@ -468,13 +565,13 @@ namespace ElmoSimulator.GameServer.Handlers
                 if (!isWeaponBanner && tier == 0)
                 {
                     progress.Step = 0;
-                    GrantDoll(uid, itemId, allDolls, owned);
+                    if (GrantDoll(uid, itemId, allDolls, owned) is GunEntity eliteDoll) grantedDolls.Add(eliteDoll);
                     Log.Information("Gacha: Elite {Doll}", itemId);
                 }
                 else if (!isWeaponBanner && tier == 1)
                 {
                     progress.Step++;
-                    GrantDoll(uid, itemId, allDolls, owned);
+                    if (GrantDoll(uid, itemId, allDolls, owned) is GunEntity standardDoll) grantedDolls.Add(standardDoll);
                 }
                 else
                 {
@@ -604,8 +701,24 @@ namespace ElmoSimulator.GameServer.Handlers
             List<IMessage> reply =
             [
                 .. pendingWeaponDrops.Select(d => (IMessage)new SC_NewGunWeapon { Weapon = d.Weapon.ToProtoWeapon() }),
+                // One SC_NewGun per doll this draw actually created. The roster push alone does not register
+                // ownership: without this the doll sits in "Doll(s) Not Obtained" with her archives and an
+                // Unlock button until a relog, which is exactly what a test pull of Qiongjiu 1027 did (P504).
+                .. grantedDolls.Where(g => !SuppressNewGun.Contains(g.GunId))
+                              .Select(g => (IMessage)new SC_NewGun { Gun = g.ToProtoGunCharacter(tableService) }),
                 roster, gunSetting, unlockMap, keyList, weaponsMsg, itemsMsg, cumulative
             ];
+
+            if (grantedDolls.Count > 0)
+                Log.Information("Gacha: announced new doll(s) {Ids}",
+                    string.Join(",", grantedDolls.Select(g => g.GunId)));
+
+            // The drop list goes out BEFORE the roster. A duplicate conversion entry names the doll with no
+            // item_num, and the client applies that as "shards for a doll I do not own" — when the drops
+            // arrived last they overwrote the ownership the roster had just established, and a doll acquired
+            // one pull earlier fell back into "Doll(s) Not Obtained" (P504 — Krolik 1001). Sending it here,
+            // after the loop has filled it and before the roster, gives the roster the last word.
+            connection.SendAutoEncrypted<IMessage>(resp);
             connection.SendAutoEncrypted(reply.ToArray());
 
             Log.Information("Gacha: banner {Banner} drew {Count}; pity {Step}; roster now {Roster}; pools E{Elite}+up{Featured}/S{Standard}/SW{StandardWeapon}/RW{Retired}",
@@ -613,31 +726,46 @@ namespace ElmoSimulator.GameServer.Handlers
                 pools.Elite.Count, pools.Featured, pools.Standard.Count, pools.StandardWeapons.Count, pools.RetiredWeapons.Count);
         }
 
-        private void GrantDoll(uint uid, uint itemId, List<GunData> allDolls, HashSet<uint> owned)
+        private GunEntity? GrantDoll(uint uid, uint itemId, List<GunData> allDolls, HashSet<uint> owned)
         {
-            if (owned.Contains(itemId)) return;
+            if (owned.Contains(itemId)) return null;
             GunData? doll = allDolls.FirstOrDefault(d => d.Id == itemId);
-            if (doll is null) return;
+            if (doll is null) return null;
 
             GunEntity gun = GunService.CreateDefault(doll, level: 1, tableService);
 
-            // Resolve the costume from CostumeData rather than trusting the derived value: the
-            // 11<dollid>00 formula is off by one for some dolls (Nagant 1026 -> 1102601, not
-            // 1102600) and those dolls never appear in the refitting room. CostumeData.ModelConfigId
-            // carries the doll id. Never fall back to 0 -- a zero costume broke the room outright --
-            // so when there is no row, keep the derived value.
+            // Keep the doll's own default costume (`GunData.f38`, which CreateDefault already copied) and do
+            // NOT substitute a CostumeData row. P505 measured this the hard way: Ksenia 1036 breaks the whole
+            // refitting-room grid when her record carries the CostumeData row 1103601 (`Skin_0002`) and renders
+            // perfectly with f38 = 1103600, which has no CostumeData row at all. The grid aborts on the first
+            // item whose portrait cannot be resolved, so one wrong costume id blanks the entire rail and drops
+            // the frame rate to 4-5 fps.
+            //
+            // The old comment here claimed the f38 form "never appears in the refitting room" and substituted
+            // the CostumeData row for that reason. That observation was made while the hardcoded 1082 doll
+            // fixture was still being sent on every pull (removed in P504), so it was measuring the fixture,
+            // not the costume.
             CostumeData? costume = tableService.GetTable<CostumeData>()
-                .Where(c => c.ModelConfigId == itemId)
-                .OrderBy(c => c.Sequence)
-                .FirstOrDefault();
+                .FirstOrDefault(c => c.Id == gun.CostumeId);
 
-            if (costume is not null)
+            if (gun.CostumeId == 0)
             {
-                gun.CostumeId = costume.Id;
+                // A zero costume broke the room outright; fall back to any row that names this doll.
+                CostumeData? anyRow = tableService.GetTable<CostumeData>()
+                    .Where(c => c.ModelConfigId == itemId)
+                    .OrderBy(c => c.Sequence)
+                    .FirstOrDefault();
+
+                if (anyRow is not null)
+                {
+                    gun.CostumeId = anyRow.Id;
+                    Log.Warning("Gacha: doll {GunId} has no default costume; using CostumeData row {CostumeId}",
+                        itemId, anyRow.Id);
+                }
             }
-            else
+            else if (costume is null)
             {
-                Log.Information("Gacha: doll {GunId} has no CostumeData row; keeping costume {CostumeId}",
+                Log.Information("Gacha: doll {GunId} keeps f38 costume {CostumeId} (no CostumeData row — expected)",
                     itemId, gun.CostumeId);
             }
 
@@ -660,6 +788,8 @@ namespace ElmoSimulator.GameServer.Handlers
                     Log.Information("Gacha: granted costume {CostumeId} for doll {GunId}", costume.Id, itemId);
                 }
             }
+
+            return gun;
         }
 
         private static int WeaponTier(GunWeaponData weapon)
@@ -2037,6 +2167,9 @@ namespace ElmoSimulator.GameServer.Handlers
             // normal 
             // 3d dorm skin 221001
             SC_GachaAcquirement gachaAquirementResp = null;
+            // True when the standard path already sent the drops ahead of the roster, so the tail bundle
+            // below must not repeat them.
+            bool dropsSentEarly = false;
 
             if (request.GachaId == 221001)
             {
@@ -2066,9 +2199,16 @@ namespace ElmoSimulator.GameServer.Handlers
 
             else
             {
-// Standard "Targeted Procurement" banner: real pools, real rates.
+                    // Standard "Targeted Procurement" banner: real pools, real rates.
+                    //
+                    // DrawStandardBanner fills `gachaAqu.Drops` and sends it itself, immediately before the
+                    // roster (drops first, roster last). Nothing to send here — and nothing may be sent here,
+                    // because before the draw the object still holds the old canned drop list, which is how a
+                    // ten-pull once showed Cecilia 1082 on the result screen while Koleda was the doll actually
+                    // granted.
                     DrawStandardBanner(connection, request.GachaId, 10, gachaAqu);
-                    gachaAquirementResp = gachaAqu;
+                    gachaAquirementResp = null;
+                    dropsSentEarly = true;
             }
 
             // Diagnostic (ELMO_GACHA_MINIMAL=1): send only the acquisition, dropping the other
@@ -2082,7 +2222,8 @@ namespace ElmoSimulator.GameServer.Handlers
             }
 
             //"9B 00 00 61 0C"
-            connection.SendAutoEncrypted<IMessage>(
+            List<IMessage> tail =
+            [
                     playerStatusCounterSync,
                     addIndex,
                     playerStatusCounterSync2,
@@ -2093,13 +2234,12 @@ namespace ElmoSimulator.GameServer.Handlers
                     addIndex3,
                     playerStatusCounterSync8,
                     playerStatusCounterSync9,
-                    newGunWeapon2,
-                    gunWeaponBelong,
-                    addIndex4,
-                    newGun,
-                    addIndex5,
                     playerStatusCounterSync15,
-                    addIndex6,
+                    // The 1082 fixture that used to sit here (SC_NewGun / SC_NewGunWeapon / SC_GunWeaponBelong /
+                    // AddIndex 10+13+20 for doll 1082 and weapon 11048) was replayed from an early capture and sent on
+                    // every pull: it told the client a doll she does not own was acquired, which is what broke the
+                    // refitting room's grid and greyed Combat Start (P503), and it is why a drawn doll never registered
+                    // (P504). Real grants are announced from `grantedDolls` in the standard path.
                     playerStatusCounterSync17,
                     playerStatusCounterSync18,
                     playerStatusCounterSync19,
@@ -2131,15 +2271,17 @@ namespace ElmoSimulator.GameServer.Handlers
                     newGunWeapon9,
                     newGunWeapon10,
 
-                    gachaAquirementResp,
-
                     commonQuestCountUpdate,
                     resourceUpdate,
                     addIndex15,
                     outfitCollectionScoreUpdate,
                     addIndex16,
                     outfitCollectionScoreUpdate2,
-                    commonQuestCountUpdate2);
+                    commonQuestCountUpdate2
+            ];
+
+            if (!dropsSentEarly && gachaAquirementResp is not null) tail.Insert(0, gachaAquirementResp);
+            connection.SendAutoEncrypted(tail.ToArray());
         }
 
     }

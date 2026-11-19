@@ -1180,6 +1180,12 @@ namespace ElmoSimulator.GameServer.Handlers
 
             foreach (GunEntity gun in inventoryService.GetPlayerInventory<GunEntity>(uid))
             {
+                if (RoomSkipGuns.Contains(gun.GunId))
+                {
+                    Log.Information("LobbyGetGunSetting: skipping gun {GunId} (ELMO_ROOM_SKIP_GUNS probe)", gun.GunId);
+                    continue;
+                }
+
                 response.Guns.Add(new JBHAOOEHJOO
                 {
                     GunId = gun.GunId,
@@ -1191,6 +1197,27 @@ namespace ElmoSimulator.GameServer.Handlers
             }
 
             return response;
+        }
+
+        /// <summary>
+        /// Probe switch: doll ids to omit from the refitting room's list, so a single suspect entry can be
+        /// ruled in or out without touching account state. <c>ELMO_ROOM_SKIP_GUNS=1079,1080</c>. Empty = no-op.
+        /// </summary>
+        private static readonly HashSet<uint> RoomSkipGuns = ParseSkipGuns(
+            Environment.GetEnvironmentVariable("ELMO_ROOM_SKIP_GUNS"));
+
+        private static HashSet<uint> ParseSkipGuns(string? raw)
+        {
+            HashSet<uint> ids = new();
+            if (string.IsNullOrWhiteSpace(raw)) return ids;
+
+            foreach (string part in raw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                if (uint.TryParse(part, out uint id) && id != 0) ids.Add(id);
+            }
+
+            if (ids.Count > 0) Log.Information("LobbyGetGunSetting: room list will skip [{Ids}]", string.Join(",", ids));
+            return ids;
         }
 
         public override void HandleLobbyGunCostumeParts(CS_LobbyGunCostumeParts request, Connection connection)
