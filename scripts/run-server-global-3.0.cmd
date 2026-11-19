@@ -318,7 +318,7 @@ rem A second doll shares the featured slot, so one card can carry both rate-ups 
 rem Remove this line to go back to a single featured doll.
 
 
-set ELMO_SECOND_UP=1079
+set ELMO_SECOND_UP=246001:1079,257001:1082
 
 
 

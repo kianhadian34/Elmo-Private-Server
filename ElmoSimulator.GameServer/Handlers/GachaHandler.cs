@@ -503,7 +503,7 @@ namespace ElmoSimulator.GameServer.Handlers
                 progress.Pulls++;
 
                 uint itemId = RollOne(progress.Step, pity, pools, isFloor, isWeaponBanner,
-                    GachaRules.FeaturedShareFor(gachaId), ref ssrUp, out int tier);
+                    GachaRules.FeaturedShareFor(gachaId), ref ssrUp, out int tier, gachaId);
 
                 // A duplicate copy is not a second doll: retail converts it into 30 Neural Archives of
                 // that doll. The doll itself still appears in the result window -- the card carries the
@@ -852,29 +852,52 @@ namespace ElmoSimulator.GameServer.Handlers
         /// rate-up while Asteria sat in the pool, which made collecting both a lottery. Set it to a doll that
         /// is NOT in the banner's pool and it is ignored, so a stale env var cannot invent a doll.
         /// </remarks>
-        private static readonly uint SecondUp = ReadSecondUp();
+        /// <summary>
+        /// Per-banner second rate-up doll: `ELMO_SECOND_UP=246001:1079,257001:1082` pairs a doll with the banner
+        /// it shares, and a bare id (`ELMO_SECOND_UP=1079`) still means "any banner whose pool contains it".
+        /// </summary>
+        private static readonly Dictionary<uint, uint> SecondUpByBanner = ReadSecondUp();
 
-        private static uint ReadSecondUp()
+        private static Dictionary<uint, uint> ReadSecondUp()
         {
-            if (!uint.TryParse(Environment.GetEnvironmentVariable("ELMO_SECOND_UP"), out uint second) || second == 0)
+            string raw = Environment.GetEnvironmentVariable("ELMO_SECOND_UP") ?? string.Empty;
+            Dictionary<uint, uint> map = [];
+
+            foreach (string part in raw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
             {
-                Log.Information("Gacha: single rate-up (ELMO_SECOND_UP unset)");
-                return 0;
+                string[] halves = part.Split(':');
+                if (halves.Length == 2 && uint.TryParse(halves[0], out uint banner) && uint.TryParse(halves[1], out uint doll) && doll != 0)
+                {
+                    map[banner] = doll;
+                }
+                else if (halves.Length == 1 && uint.TryParse(part, out uint anyBanner) && anyBanner != 0)
+                {
+                    map[0] = anyBanner;   // banner 0 = "any banner this doll is pooled on"
+                }
             }
 
-            Log.Information("Gacha: second rate-up doll {Doll} shares the featured slot (ELMO_SECOND_UP)", second);
-            return second;
+            Log.Information(map.Count == 0
+                ? "Gacha: single rate-up (ELMO_SECOND_UP unset)"
+                : "Gacha: second rate-up configured [{Pairs}] (ELMO_SECOND_UP)",
+                string.Join(", ", map.Select(kv => kv.Key == 0 ? $"any:{kv.Value}" : $"{kv.Key}:{kv.Value}")));
+            return map;
         }
 
-        private static uint FeaturedPick(GachaPools pools)
+        private static uint SecondUpFor(GachaPools pools, uint gachaId)
         {
-            if (SecondUp != 0 && SecondUp != pools.Featured && pools.Elite.Contains(SecondUp))
-                return Random.Shared.Next(2) == 0 ? SecondUp : pools.Featured;
+            if (!SecondUpByBanner.TryGetValue(gachaId, out uint second) && !SecondUpByBanner.TryGetValue(0, out second))
+                return 0;
 
-            return pools.Featured;
+            return second != pools.Featured && pools.Elite.Contains(second) ? second : 0;
         }
 
-        private static uint PickElite(GachaPools pools, ref bool ssrUp, double featuredShare)
+        private static uint FeaturedPick(GachaPools pools, uint gachaId)
+        {
+            uint second = SecondUpFor(pools, gachaId);
+            return second != 0 && Random.Shared.Next(2) == 0 ? second : pools.Featured;
+        }
+
+        private static uint PickElite(GachaPools pools, ref bool ssrUp, double featuredShare, uint gachaId)
         {
             uint fallbackPick = pools.Elite.Count > 0
                 ? pools.Elite[Random.Shared.Next(pools.Elite.Count)]
@@ -889,7 +912,7 @@ namespace ElmoSimulator.GameServer.Handlers
             if (ssrUp || Random.Shared.NextDouble() < featuredShare)
             {
                 ssrUp = false;
-                return FeaturedPick(pools);
+                return FeaturedPick(pools, gachaId);
             }
 
             ssrUp = true;
@@ -925,7 +948,7 @@ namespace ElmoSimulator.GameServer.Handlers
         /// upgrade-only reproduces the 1.89 % this build's own disclosure states.
         /// </summary>
         private static uint RollOne(int sinceElite, int pity, GachaPools pools, bool isFloor, bool weaponBanner,
-            double featuredShare, ref bool ssrUp, out int tier)
+            double featuredShare, ref bool ssrUp, out int tier, uint gachaId)
         {
             double elite = EliteRateFor(sinceElite, pity, weaponBanner);
             double roll = Random.Shared.NextDouble();
@@ -944,7 +967,7 @@ namespace ElmoSimulator.GameServer.Handlers
             switch (tier)
             {
                 case 0:
-                    return PickElite(pools, ref ssrUp, featuredShare);
+                    return PickElite(pools, ref ssrUp, featuredShare, gachaId);
                 case 1:
                     return PickStandardDoll(pools);
                 case 2:
