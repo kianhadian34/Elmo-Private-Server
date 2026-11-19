@@ -160,20 +160,36 @@ Asteria icon is what makes a card disappear. The result: the card still looks li
 
 ### Two dolls on one rate-up
 
-A row has exactly **one** featured doll, so a second one has to be added at the point the tier is resolved:
+A row has exactly **one** featured doll, so a second one has to be added at the point the tier is resolved. The setting
+is **per banner**, because more than one card can carry a pair at the same time:
 
 ```
-ELMO_SECOND_UP=1079      # a doll that shares the featured share with f30
+ELMO_SECOND_UP=246001:1079,257001:1082     # banner:doll, banner:doll
+ELMO_SECOND_UP=1079                        # bare id = any banner that pools that doll
 ```
 
-The featured share (50 % of elite hits) then flips a coin between the two, which puts each at ~30 % of elites against
-~5.5 % for the other eight, and the 50-access guarantee alternates between them. The doll must already be in the
-banner's `f22` pool, so a stale variable cannot invent one.
+The featured share (50 % of elite hits) flips a coin between `f30` and the paired doll, which puts each at ~30 % of
+elites against ~5.5 % for the other eight, and the 50-access guarantee alternates between them. The doll must already be
+in the banner's `f22` pool, so a stale variable cannot invent one.
 
-It is set in `scripts\run-server-global-3.0.cmd` (`set ELMO_SECOND_UP=1079`), so it survives a restart; **delete that
-line** to return the card to a single featured doll. The server logs which mode it is in (`Gacha: second rate-up doll
-<id> shares the featured slot` / `Gacha: single rate-up`) on the first gacha message of a session — i.e. at login, not
-at boot, because the handler is loaded lazily.
+It is set in `scripts\run-server-global-3.0.cmd`, so it survives a restart; **delete the line** to return every card to
+a single featured doll. The server logs the mode on the first gacha message of a session (at login, not at boot, because
+the handler is loaded lazily):
+
+```
+Gacha: second rate-up configured [246001:1079, 257001:1082] (ELMO_SECOND_UP)
+Gacha: single rate-up (ELMO_SECOND_UP unset)
+```
+
+### Two cards carrying pairs, as of 2026-11-19
+
+| Card | Featured (`f30`) | Paired doll | Edits made to the row |
+|---|---|---|---|
+| `246001` (Koleda's) | Asteria `1080` | Koleda `1079` | `f22` +`1080`, `f27` → `5:1080`, `f30` → `1080` |
+| `257001` (Welrod's) | Welrod `1063` | Cecilia `1082` | `f22` +`1082`, `f27` → `5:1063:1082` — featured left alone |
+
+On the Welrod card the second doll was simply appended to the pool and the rate-up line, so Welrod stays the card's
+face; on the Koleda card the featured doll itself was moved, which is why its art no longer matches its payout.
 
 ### The clock the server judges banners by
 
