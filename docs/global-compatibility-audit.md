@@ -11,7 +11,7 @@
 | [`audit/03-phases-100-149.md`](audit/03-phases-100-149.md) | 100–149 | 42 |
 | [`audit/04-phases-150-199.md`](audit/04-phases-150-199.md) | 150–199 | 23 |
 | [`audit/05-phases-200-240.md`](audit/05-phases-200-240.md) | 200–240 | 24 |
-| [`audit/06-phases-241-332.md`](audit/06-phases-241-332.md) | 241–501 | 247 |
+| [`audit/06-phases-241-332.md`](audit/06-phases-241-332.md) | 241–504 | 250 |
 
 The split was verified lossless: 15,855 non-blank lines, 0 missing, 0 extra, original order preserved.
 Only chapter headings were normalised to `## Phase N — title`; all body text is unchanged.
@@ -19,5 +19,6 @@ Only chapter headings were normalised to `## Phase N — title`; all body text i
 **Start at [`audit/README.md`](audit/README.md)** for the chapter index, or
 [`docs/README.md`](README.md) for the map of every document in this folder.
 
-When appending a new phase, add it to the current era file (`audit/06-phases-241-332.md`, which runs past its file
-name to **P489**) and to the index — not to this file. Counts above re-derived from the headings on 2026-11-16 (P489).
+When appending a new phase, add it to the current era file (`audit/06-phases-241-332.md`, which runs far past its file
+name — it now ends at **P504**) and to the index — not to this file. Counts above re-derived from the headings on
+2026-11-19 (P504); **the index is the source of truth**, this table is a copy of its summary.

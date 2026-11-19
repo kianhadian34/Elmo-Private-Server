@@ -36,6 +36,23 @@ a shape retail does not send (usually empty); **MISSING** = no override exists, 
 > `3.0.5400`), so it is pushed at login — and, since P365, pushed again in the gacha reply, because a doll granted after
 > login was otherwise missing from the rail until a relog. A stale list does not produce an error screen: the card binder
 > throws `NullReferenceException` once per card per frame (`Player.log`) and the rail renders as blank cards plus a `?`.
+>
+> **The costume id must be one the client can resolve, and `GunData.f38` is the safe value** (P504). Each card resolves a
+> portrait from a costume, and `LoopGridView.Update()` binds the whole visible range in one pass — so the *first* card
+> whose portrait cannot be resolved aborts every card in that frame, and the binder retries on the next one. One wrong
+> costume id therefore blanks the entire rail, drops the frame rate to **4-5 fps** and greys out `Combat Start`, while the
+> server's data looks perfect. Measured on Ksenia `1036`: `costume 1103601` (a `CostumeData` row, `Skin_0002`) blanks the
+> rail with 1,331 grid exceptions; `costume 1103600` (`f38`, which has **no** `CostumeData` row at all) renders and combat
+> starts. The grant path used to substitute the `CostumeData` row for `f38` — that substitution is gone, and `f38` is kept
+> unless it is zero.
+>
+> **Diagnosing a blank rail.** `python tools/ntrlog/ntrlog.py exceptions <Player.log>` — the signature to look for is
+> `MCFKJOMLPEL.KMENBFCAOKG` → `PINDGJPLLOE(UnityEngine.UI.Image, System.String, System.UInt32)` →
+> `CFFHJIPLJPG.FLNIAKLCOME` under `SuperGridScrollerController`; the count (dozens vs hundreds) tells you whether the room
+> was merely opened or left sitting. Then bisect the doll, not the message: `ELMO_ROOM_SKIP_GUNS=<id>` omits her from the
+> rail, and restoring her with one field changed at a time (costume first) identifies the offending value. Do not assume
+> the newest doll is guilty — P503 blamed Koleda for a fixture that was poisoning every pull, and P504 blamed Ksenia for a
+> costume the grant path wrote.
 
 ### 1.2 Neural Helix (per-doll talent tree)
 

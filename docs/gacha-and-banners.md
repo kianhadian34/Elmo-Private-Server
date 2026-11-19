@@ -11,7 +11,7 @@ same file (`GachaBannerTable.Path`, overridable with `ELMO_GACHA_TABLE`) only to
 
 | | |
 |---|---|
-| rows | 219 total, **198 modelled** (`type` 1-5) |
+| rows | **228 total** (was 219 before the 2026-11-19 table update), **207 modelled** (`type` 1-5) |
 | path | `F:\Exilium Standalone Global\GF2Exilium\GF2 Game\GF2_Exilium_Data\LocalCache\Data\Table\us\GachaData.bytes` |
 
 Row fields that matter:
@@ -83,14 +83,15 @@ and a rerun can be re-opened by extending its window again.
 
 Result: **90 live banners = 45 character (45 distinct dolls) + 45 weapon**, 104 reruns closed, file length unchanged.
 
-## 5. State after the 2026-11-02 patch
+## 5. State after the 2026-11-19 patch day
 
 | | |
 |---|---|
-| live banners | 90 (+ 4 permanent with `end = 0`) |
-| `SC_GachaList` | 94 ids at login |
-| table | 111,602 B, 219 rows — byte length identical to retail |
-| server | serves live banners only; the window patch is what restored the catalogue |
+| table | `us/GachaData.bytes` **228 rows**, 116,174 B — the client update replaced the file, so the window patch had to be re-run |
+| window patch | `end = max(end + 2y, now + 2y)`, future starts clamped, then `--dedupe`; **200 rows extended, 121 reruns closed** |
+| live banners | **99** at the `2026-11-19 17:30` pin (46 character, 46 weapon, 4 permanent, 3 other) |
+| `SC_GachaList` | **96 ids** at login (payload 277 B, up from 10 B) |
+| server | serves live banners only; the window patch is what restores the catalogue, and it must be **re-run after every client update** |
 
 ## 6. Open
 
@@ -98,3 +99,24 @@ Result: **90 live banners = 45 character (45 distinct dolls) + 45 weapon**, 104 
 - Weapon banners carry no `f30`; their doll is implied by the elite weapon in `f29`, so pairing a weapon banner to a doll
   relies on that disclosure staying in the same order.
 - The server cannot add a banner the client's table does not contain — new banners need client data, not a message.
+
+## 7. The pull reply — what must be sent, and in what order
+
+Five separate defects in this path all produced the same two symptoms (a blank doll rail and a doll stuck in
+*Doll(s) Not Obtained*), so the contract is written down here rather than rediscovered (P503/P504).
+
+| Rule | Why it is not optional |
+|---|---|
+| **The drop list goes out before the roster.** | A duplicate conversion names the doll with no `item_num`. If it arrives after `SC_Guns`, the client applies it as "shards for a doll I do not own" and un-owns a doll the roster just registered. |
+| **One `SC_NewGun` per doll the draw actually created**, built from her own entity. | The roster push alone does not confer ownership: without it a pulled doll stays in *Doll(s) Not Obtained* with her archives and an Unlock button until a relog. |
+| **Never a hardcoded doll id.** | The bundle used to carry a replayed `SC_NewGun` for `1082` (Cecilia, unreleased) on every pull. It registered a doll with no content, which blanked the room's grid and greyed `Combat Start`, and it is why a drawn doll was never announced. |
+| **Send the acquisition object after the draw has filled it.** | It is constructed with a canned drop list. Sending it before the loop hands the client the fixture — the result screen showed Cecilia while the roster granted Koleda. |
+| **Same-pull duplicate: the conversion entry goes *before* the acquisition.** | Otherwise the conversion is the last thing the client reads for that id and the doll lands at 30/30 with an Unlock button (Krolik `1001`, Welrod `1063`). |
+
+**The costume rule belongs to the grant, not the reply.** A newly created doll must keep `GunData.f38`; substituting a
+`CostumeData` row can produce a costume the client cannot resolve a portrait for, which blanks the whole rail. See
+[`refitting-room.md`](refitting-room.md) §1.1.
+
+Probes kept for this class of bug, all env-gated and inert by default: `ELMO_NO_NEWGUN=<id>` (skip one doll's
+announcement), `ELMO_ROOM_SKIP_GUNS=<ids>` (omit dolls from the room list), `ELMO_BLOCKED_DOLLS=<ids>` (keep dolls out of
+the pools).

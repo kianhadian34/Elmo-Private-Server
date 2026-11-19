@@ -29,7 +29,7 @@ its release.
 | 59 | 1077 | Mityl | yes (248001, ended 2026-10-29) |
 | **60** | **1063** | **Welrod** | **yes — 257001, live** |
 | **61** | **1078** | **Faelynn** | **yes — 240001, live** |
-| **62** | **1079** | **Koleda** | **no — not released** |
+| **62** | **1079** | **Koleda** | **yes — `246001`, live since 2026-11-19 16:30** (table `1212770`; she had no banner in `1199858`) |
 | **63** | **1080** | **Asteria** | **no — not released** |
 | **64** | **1081** | **Eagletta** | **no — not released** |
 | **65** | **1082** | **Cecilia** | **no — not released** |
@@ -56,8 +56,12 @@ For each of `1079`–`1084`, the row is complete enough to use:
 * name (`f5`, e.g. `KoledaSSR`), rarity, class, grade;
 * default costume id (`f38`, `1107900`…`1108400`) and signature weapon (`f40`, `11079`…`11084`);
 * no `CostumeData` row (that table stops at `1036` in the pristine 3.0 data — a separate, unrelated gap);
-* **no banner**: the id appears nowhere in `GachaData`, neither as a featured `f30` string nor in the
-  banner windows.
+* **no banner**: true of the `1199858` table set this page was written against — the id appears nowhere in
+  `GachaData`, neither as a featured `f30` string nor in the banner windows. **No longer true of `1212770`**: the
+  2026-11-19 update added nine banners, and `246001` features Koleda (`f30 = "1079"`, `f35 =
+  Img_GashaponMainTab_Chr_Koleda`, window 2026-11-19 16:30 → 2026-12-10). She is therefore *obtainable* on the current
+  table set — and owning her is safe: P503 cleared her of the room collapse, which was a hardcoded `1082` fixture in the
+  pull bundle, and P504 fixed the costume rule that broke Ksenia `1036`.
 
 So they can be granted server-side today (GunEntity + weapon + costume) even though no banner sells them.
 

@@ -9,8 +9,8 @@ time and produced wrong conclusions in this documentation:
 
 | Name | What it is | Version | Path | Role |
 |---|---|---|---|---|
-| **Darkwinter** | the build we **emulate** | `3.0.5400.15024.28917.3300` (was `2.7.4330`) — patcher, login and the server's root table set (1,572 files, byte-identical) migrated; subsystem behaviour has since been **re-verified on this client** across combat/deployment, the Dispatch Room buff, keys, affinity, the Refitting Room and the Remoulding Pattern (P380–P501) | `F:\Exilium Standalone Global\GF2Exilium\GF2 Game` | the target — all compatibility work is against this |
-| **Haoplay** | Steam retail | `3.0.5388.15024.28917.3300` (was `2.0.3936` when our captures were made) — 12 builds behind Darkwinter, same `3.0` protocol generation | `C:\Personal Programs\Steam\steamapps\common\EXILIUM` | reference only, for protocol captures |
+| **Darkwinter** | the build we **emulate** | `3.0.5400.15383.29578.3378` (was `3.0.5400.15024.28917.3300`, and `2.7.4330` before that) — patcher, login and the server's root table set re-staged and **byte-identical (1,565 root + 439 `us/`, re-checked 2026-11-19 at P502)**; subsystem behaviour has since been **re-verified on this client** across combat/deployment, the Dispatch Room buff, keys, affinity, the Refitting Room and the Remoulding Pattern (P380–P501) | `F:\Exilium Standalone Global\GF2Exilium\GF2 Game` | the target — all compatibility work is against this |
+| **Haoplay** | Steam retail | `3.0.5388.15383.29578.3378` (was `2.0.3936` when our captures were made) — 12 builds behind Darkwinter, same `3.0` protocol generation, same table set (`StcVersion 1212770`) | `C:\Personal Programs\Steam\steamapps\common\EXILIUM` | reference only, for protocol captures |
 | **CN** | Chinese client | `4.0.5136` | `F:\EXILIUM CN\GF2Exilium\GF2 Game` | explicitly out of scope |
 
 Consequences:
@@ -35,9 +35,9 @@ Consequences:
 |---|---|
 | run the server and client | [`handoff-global-standalone.md`](handoff-global-standalone.md) — the chronological phase log: startup, the launcher/watchdog, and the full history. It is **history, not current state** — each entry is true as of its phase |
 | **work on Combat and deployment — stage messages, the camp unit, battle stats** | **[`handoff-combat-and-deployment.md`](handoff-combat-and-deployment.md) — read this first: one page, the verified stat formula, the code map, the open items in order, and the traps.** Then [`Combat-and-deployment.md`](Combat-and-deployment.md) for the message loop, the 3.0 camp record field by field, and the deployment screen's client-side rules |
-| **work on the Refitting Room — dolls, weapons, attachments, keys, the Pattern Remoulder** | [`refitting-room.md`](refitting-room.md) — the panel-by-panel inventory: what is implemented, what is only canned, and which message ids are missing (they hang the client) |
+| **work on the Refitting Room — dolls, weapons, attachments, keys, the Pattern Remoulder** | [`refitting-room.md`](refitting-room.md) — the panel-by-panel inventory: what is implemented, what is only canned, which message ids are missing (they hang the client), and **§1.1: why the doll rail goes blank** (one unresolvable costume aborts the whole grid, 4-5 fps, `Combat Start` greyed) |
 | **work on the Dormitory — rooms, poses, outfits, affinity** | [`dorm.md`](dorm.md) — the dorm hub: the six routed messages, the pose gate (**closed in game, P373**), the displayed doll, room skins, and affinity → [`affinity.md`](affinity.md) |
-| **work on gacha banners — windows, reruns, the Procurement rail** | [`gacha-and-banners.md`](gacha-and-banners.md) — the client's banner table, what the server names, the window patch and the dedupe (**verified in game, P379**) |
+| **work on gacha banners — windows, reruns, the Procurement rail, or the pull reply** | [`gacha-and-banners.md`](gacha-and-banners.md) — the client's banner table, what the server names, the window patch and the dedupe (**verified in game, P379**), and **§7: the five rules of the pull reply** (drops before roster, one `SC_NewGun` per granted doll, no hardcoded ids, send after filling, conversion before acquisition) |
 | **work on universal key evolution — Common Key stat arrays, levels, `locked`** | [`key-evolution.md`](key-evolution.md) — the evolve page end to end: the three rows, `11191`, the three 16-bit state words, and the store-and-echo rule (**works in game, P377**) |
 | **work on a doll's affinity — gifts, levels, rewards, the Affinity Key** | [`affinity.md`](affinity.md) — the gift message, the exp curve, the per-level stat/item rewards, the **level-9 override**, and the key's install/switch/uninstall |
 | **work on the Remoulding Pattern (Growth Data)** | [`remoulding.md`](remoulding.md) — the `grass_group` model (f3 is the doll's **core id**), the six 1-based slots, the captured plugin instances, the echo-only reply rule, and the combat side: plugin skills, the Imagoform entries with their class-node gate, and the flats from the core row |
@@ -90,9 +90,9 @@ line numbers; this table is a copy of its summary:**
 | [`audit/03-phases-100-149.md`](audit/03-phases-100-149.md) | 100–149 | 42 |
 | [`audit/04-phases-150-199.md`](audit/04-phases-150-199.md) | 150–199 | 23 |
 | [`audit/05-phases-200-240.md`](audit/05-phases-200-240.md) | 200–240 | 24 |
-| [`audit/06-phases-241-332.md`](audit/06-phases-241-332.md) | **241–501** | **247** |
+| [`audit/06-phases-241-332.md`](audit/06-phases-241-332.md) | **241–504** | **250** |
 
-Total **421 chapters** (recounted 2026-11-17 at Phase 501; the file kept growing past its original 300 ceiling, hence the
+Total **424 chapters** (recounted 2026-11-19 at Phase 504; the file kept growing past its original 300 ceiling, hence the
 name).
 
 The split was verified lossless — 15,855 non-blank lines, 0 missing, 0 extra, original order preserved.

@@ -15,6 +15,7 @@ Read this **before** touching a newly updated client.
 
 | Order | Step | Why it is in this position |
 |---|---|---|
+| **0** | **sha256 the two binaries against `artifacts/client-baseline.txt`** | If they match, this is a **content hot-update inside the same build** — the patcher chapter (§3) is out of scope and the work is versions + tables + clock |
 | 1 | Inventory the new install, read `GameConfig.cfg` | Never trust file dates; the update mixes old and new files |
 | 2 | Check the patcher still hooks (`SizeOfImage`) | A mismatch disables the patcher **silently** and looks like a network fault |
 | 3 | Verify SDK traffic reaches the server | Proves the redirect layer before anything else is debugged |
@@ -273,6 +274,18 @@ moved (`GunData` 62 → 67, Helix nodes 852 → 934, formations 338 → 363).
 the server's `Resources/Tables` (not in git, and the E: backup install had no `Table/` at all); copy the client's
 region set over it, keeping server‑only extras; rebuild and read the table‑load lines in the log.
 
+**Or let the server fetch it.** `TableService.EnsureTables` (`ElmoSimulator.Common.Table/TableService.cs:21`) compares
+`Resources/Tables/version.txt` with `ELMO_STC_VERSION` and, on a mismatch, **deletes the directory** and downloads
+`{ResUrlCdn}/data/{Stc}/bk_stc_pb.zip`. That is the official packed set the client's own updater uses — 213,999,302 B for
+`1212770`, fetched in ~10 s — so bumping the variable is enough, provided the backup exists first (the delete is
+unconditional). Verify by md5 against the client's own set: **1,565 root + 439 `us/` byte-identical** is the pass
+condition, not the download log line (P502).
+
+**Re-run the window patch after every table update.** The update replaces the client's `us/GachaData.bytes`, which
+silently reverts the Procurement rail to the honest (mostly closed) windows even though the server side is correct:
+`python scripts\patch-gacha-window.py --years 2`, then `--dedupe`, with the **game closed**, and restart the server
+afterwards so it re-reads the table. See [`gacha-and-banners.md`](gacha-and-banners.md) §5.
+
 ---
 
 ## 7. Server‑side literals to audit
@@ -348,6 +361,15 @@ Anything not observed by the user in game stays **unverified** in the write‑up
 | Banners | three cards only; the two current banners started `16:30` that day | P242 |
 | Dolls | absent from both room tabs: index literal + missing lobby payload + **date gate** | P242 |
 | Resolution | clock pinned past the rotation start → everything appeared | P242 |
+
+### 3.0.5400 content hot-update, 2026-11-19
+
+Not a new build: `GameAssembly.dll` and `GF2_Exilium.exe` hashed **identical** to the baseline, so the patcher needed
+nothing. What moved was `StcTableVersion` `1199858 → 1212770`, `CodeResVersion` `…15024 → …15383`, `CacheResVersion`
+`…28917 → …29578` and `BinaryVersion` `…3300 → …3378`; the six advertised values were fetched from
+`/zone/client_res_v1`, never synthesised. Semantic diff of the tables: roster (67), weapons (194), `PropertyData`
+(150,483) and `LevelPropertyData` (151,020) **unchanged**; `EnemyData` +1, `us/GachaData` +9 banners. The clock moved to
+`2026-11-19 17:30` because the new rotation opened at 16:30 that day. Full record: audit P502.
 
 ---
 
