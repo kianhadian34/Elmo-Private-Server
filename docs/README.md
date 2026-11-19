@@ -49,6 +49,7 @@ Consequences:
 | work on doll levels, expansion, class and talent costs | [`doll-levelling.md`](doll-levelling.md) |
 | capture retail traffic (`pktmon`) and decode it | [`how-to-capture.md`](how-to-capture.md) |
 | understand the transport encryption | [`gf2_encryption_logic.md`](gf2_encryption_logic.md) |
+| work on **client asset bundles** — decryption, the addressables catalog, and what a bundle tool can and cannot answer | [`asset-bundles.md`](asset-bundles.md) |
 | start the stack and know the launch rules | **Operational scripts** below |
 | find out what was tried in an earlier phase, and why it failed | [`audit/README.md`](audit/README.md) — the phase index |
 | **take a capture, decode one, or work on the tooling** | [`tools/README.md`](tools/README.md) — one page per tool, plus the fixture set |
@@ -90,9 +91,9 @@ line numbers; this table is a copy of its summary:**
 | [`audit/03-phases-100-149.md`](audit/03-phases-100-149.md) | 100–149 | 42 |
 | [`audit/04-phases-150-199.md`](audit/04-phases-150-199.md) | 150–199 | 23 |
 | [`audit/05-phases-200-240.md`](audit/05-phases-200-240.md) | 200–240 | 24 |
-| [`audit/06-phases-241-332.md`](audit/06-phases-241-332.md) | **241–505** | **251** |
+| [`audit/06-phases-241-332.md`](audit/06-phases-241-332.md) | **241–506** | **252** |
 
-Total **425 chapters** (recounted 2026-11-19 at Phase 505; the file kept growing past its original 300 ceiling, hence the
+Total **426 chapters** (recounted 2026-11-19 at Phase 506; the file kept growing past its original 300 ceiling, hence the
 name).
 
 The split was verified lossless — 15,855 non-blank lines, 0 missing, 0 extra, original order preserved.

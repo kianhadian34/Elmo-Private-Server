@@ -111,6 +111,9 @@ Result: **90 live banners = 45 character (45 distinct dolls) + 45 weapon**, 104 
 - Whether the client will draw a **brand-new card** (a row it has never seen) is still open: one was built for
   Asteria with every field derived correctly, the server read it and named it in `SC_GachaList`, and the rail showed
   nothing. Editing a card that already exists works.
+- The same "the client decides, not the server" boundary applies to **dolls**: Eagletta `1081` is complete in every table,
+  grantable, and pushed in the roster, yet the client filters her out at every date pin (P506,
+  [`asset-bundles.md`](asset-bundles.md)). Do not look for a banner or table fix for a doll the client will not draw.
 
 ## 7. The pull reply — what must be sent, and in what order
 

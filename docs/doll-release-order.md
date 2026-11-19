@@ -49,6 +49,18 @@ Everything after them (**1079–1084**) is future content with complete data.
 They are **not** unreleased content — their ordinals place them in the past — but treating "no banner" as
 "future" would put them in the wrong bucket.
 
+### What "shipped data" does and does not mean for the future dolls
+
+`1080` and `1082` can be **owned and played** on this build once a banner carries them (P505), and they appear in
+*Doll(s) Not Obtained* at a 2027 pin without any banner at all — the client's visibility gate is a date, not a table row.
+
+**`1081` Eagletta is the exception: she is complete in every table and still does not render.** She has her `GunData`
+row, her portrait row and prefab, her tips and talent rows, a resolved pattern core (`64`) and her own
+`Weapon_Eagletta_5` (`10813`); she can be granted and the server pushes her in the roster, but the client filters her out
+at every date pin from January to June 2027 with **no exceptions logged**. Nothing readable is missing —
+[`asset-bundles.md`](asset-bundles.md) explains why the asset toolchain cannot settle it either, and audit P506 has the
+full probe record. Do not spend another evening on her without reading that chapter first.
+
 ## What data the unreleased dolls actually have
 
 For each of `1079`–`1084`, the row is complete enough to use:
@@ -56,6 +68,8 @@ For each of `1079`–`1084`, the row is complete enough to use:
 * name (`f5`, e.g. `KoledaSSR`), rarity, class, grade;
 * default costume id (`f38`, `1107900`…`1108400`) and signature weapon (`f40`, `11079`…`11084`);
 * no `CostumeData` row (that table stops at `1036` in the pristine 3.0 data — a separate, unrelated gap);
+* **a signature weapon that is easy to miss**: `f40` is *not* a `GunWeaponData` id. The real rows follow the doll id —
+  Asteria `1080 → 10803`, Eagletta `1081 → 10813`, Cecilia `1082 → 10823` — all `Weapon_<Doll>_5`, and all present;
 * **no banner**: true of the `1199858` table set this page was written against — the id appears nowhere in
   `GachaData`, neither as a featured `f30` string nor in the banner windows. **No longer true of `1212770`**: the
   2026-11-19 update added nine banners, and `246001` features Koleda (`f30 = "1079"`, `f35 =
