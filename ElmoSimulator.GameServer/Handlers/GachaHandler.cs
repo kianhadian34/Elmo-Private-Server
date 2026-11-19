@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using ElmoSimulator.Common.Networking;
 using ElmoSimulator.Common.Proto;
 using ElmoSimulator.Common.Table;
+using ElmoSimulator.Common.Utils;
 using ElmoSimulator.Database.Core;
 using ElmoSimulator.Database.Entities;
 using ElmoSimulator.GameServer.Extensions;
@@ -155,7 +156,14 @@ namespace ElmoSimulator.GameServer.Handlers
 
         internal static readonly Lazy<uint[]> Served = new(() =>
         {
-            long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            // The client's clock is the one the server hands it (`SC_Sync.timestamp`, from
+            // StaticConfig.ServerTimeUnix), so banner liveness has to be judged by that same clock. Judging it by
+            // the host clock splits the two as soon as ELMO_SERVER_TIME is pinned anywhere else: a banner the
+            // client draws is then not "live" to the server, so it is never named in SC_GachaList and carries no
+            // pity counter (P505 — a banner built for Asteria at a 2027 pin was read from the table and then
+            // silently dropped). ServerTimeUnix falls back to the real clock when the pin is unset, so this is
+            // the same value as before in the default case.
+            long now = StaticConfig.ServerTimeUnix;
             uint[] live =
             [
                 .. GachaBannerTable.Banners.Values
@@ -832,6 +840,29 @@ namespace ElmoSimulator.GameServer.Handlers
         /// Weapon obtained is not the featured one … the next Elite Weapon obtained will be the featured
         /// one"). A banner with no rate-up never arms the flag.
         /// </remarks>
+        /// <summary>
+        /// A second doll that shares the rate-up with the banner's featured doll, so one card can carry two
+        /// dolls at even odds inside the featured share (`ELMO_SECOND_UP=1079`).
+        /// </summary>
+        /// <remarks>
+        /// A `GachaData` row has exactly one featured doll (f30), and the client renders its card from that
+        /// row — so the only place two dolls can be "rate-up" together is here, at the moment the elite tier
+        /// is resolved. With the banner's share at 50 %, each doll gets 25 % of every elite hit, against
+        /// ~5.5 % for the eight other elites. Used for the Asteria experiment (P505): Koleda kept being the
+        /// rate-up while Asteria sat in the pool, which made collecting both a lottery. Set it to a doll that
+        /// is NOT in the banner's pool and it is ignored, so a stale env var cannot invent a doll.
+        /// </remarks>
+        private static readonly uint SecondUp =
+            uint.TryParse(Environment.GetEnvironmentVariable("ELMO_SECOND_UP"), out uint second) ? second : 0;
+
+        private static uint FeaturedPick(GachaPools pools)
+        {
+            if (SecondUp != 0 && SecondUp != pools.Featured && pools.Elite.Contains(SecondUp))
+                return Random.Shared.Next(2) == 0 ? SecondUp : pools.Featured;
+
+            return pools.Featured;
+        }
+
         private static uint PickElite(GachaPools pools, ref bool ssrUp, double featuredShare)
         {
             uint fallbackPick = pools.Elite.Count > 0
@@ -847,7 +878,7 @@ namespace ElmoSimulator.GameServer.Handlers
             if (ssrUp || Random.Shared.NextDouble() < featuredShare)
             {
                 ssrUp = false;
-                return pools.Featured;
+                return FeaturedPick(pools);
             }
 
             ssrUp = true;
