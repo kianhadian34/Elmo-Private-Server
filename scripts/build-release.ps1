@@ -86,9 +86,11 @@ What the setup changes
 Copied installs
   Copying the game to another folder is supported and is the recommended way to keep
   the original untouched. A copy has no registry or Steam entry, so the wizard cannot
-  list it automatically: use "Select game folder..." or drag the folder onto the
-  window. The wizard remembers that folder for next time and only ever writes
-  goon.dll + launcher.exe inside the folder you chose.
+  list it automatically: use "Select install folder..." or drag the folder onto the
+  window. You do not have to find GF2 Game yourself — pick the folder above it (the
+  one you copied into, or GF2Exilium) and the wizard resolves down to the folder that
+  holds GF2_Exilium.exe, up to three levels. The wizard remembers that folder for next
+  time and only ever writes goon.dll + launcher.exe inside the folder you chose.
   A copied Steam build may need Steam running (that folder carries app_id.txt); a
   Darkwinter standalone copy has no such dependency.
 

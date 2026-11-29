@@ -36,6 +36,27 @@ public static class Program
             return;
         }
 
+        // Headless resolver smoke test:
+        //   ElmoSimulator.Setup.exe --resolve <picked folder|exe> [out.json]
+        if (args.Length >= 2 && args[0] == "--resolve")
+        {
+            (GameInstall? install, string message) = InstallerService.ResolvePicked(args[1]);
+            var payload = new
+            {
+                picked = args[1],
+                message,
+                install = install is null ? null : (object)new
+                {
+                    path = install.Path, source = install.Source, buildId = install.BuildId,
+                    version = install.Version, supported = install.Supported, detail = install.Detail,
+                },
+            };
+
+            string resolvePath = args.Length >= 3 ? args[2] : "setup-resolve.json";
+            File.WriteAllText(resolvePath, JsonSerializer.Serialize(payload, new JsonSerializerOptions { WriteIndented = true }));
+            return;
+        }
+
         var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
         app.Run(new MainWindow());
     }

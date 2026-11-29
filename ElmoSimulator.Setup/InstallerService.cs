@@ -158,7 +158,71 @@ public sealed class InstallerService
                || name.Equals(".git", StringComparison.OrdinalIgnoreCase);
     }
 
-    // ---- remembered folder ---------------------------------------------------------------
+    /// <summary>
+    /// Turn whatever the user pointed at into the real game folder. Accepts the game folder itself, a
+    /// folder above it (Darkwinter: "GF2Exilium" or "Exilium Standalone Global"), a folder inside it, or
+    /// the exe. Bounded to three levels up and three down — no filesystem walk.
+    /// </summary>
+    public static (GameInstall? Install, string Message) ResolvePicked(string picked)
+    {
+        if (string.IsNullOrWhiteSpace(picked)) return (null, "No folder was selected.");
+
+        string start = Path.GetFullPath(picked);
+        if (File.Exists(start)) start = Path.GetDirectoryName(start)!;
+        start = start.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        if (start.Length == 2 && start[1] == ':') start += Path.DirectorySeparatorChar;
+
+        GameInstall? direct = Inspect(start);
+        if (direct is not null)
+            return (direct, $"the folder you picked is the game folder");
+
+        // Pointed inside the game (…\GF2 Game\GF2_Exilium_Data, …\GF2 Game\BepInEx\…).
+        string? up = start;
+        for (int i = 0; i < 3; i++)
+        {
+            up = Path.GetDirectoryName(up);
+            if (string.IsNullOrEmpty(up)) break;
+            GameInstall? parent = Inspect(up);
+            if (parent is not null)
+                return (parent, $"the game folder is above the folder you picked");
+        }
+
+        // Pointed above the game: the Darkwinter layout is …\GF2Exilium\GF2 Game, and users pick
+        // "GF2Exilium" or "Exilium Standalone Global" — level order finds the shallowest game first.
+        GameInstall? incomplete = null;
+        var queue = new Queue<(string Directory, int Depth)>();
+        queue.Enqueue((start, 0));
+        int visited = 0;
+        while (queue.Count > 0 && visited <= 3000)
+        {
+            (string directory, int depth) = queue.Dequeue();
+            if (depth > 0)
+            {
+                GameInstall? hit = Inspect(directory);
+                if (hit is not null)
+                {
+                    if (hit.Supported) return (hit, $"found the game folder inside the one you picked");
+                    incomplete ??= hit;
+                }
+            }
+
+            if (depth >= 3) continue;
+            foreach (string child in SafeDirectories(directory))
+            {
+                if (IsNoise(child)) continue;
+                queue.Enqueue((child, depth + 1));
+                if (++visited > 3000) break;
+            }
+        }
+
+        if (incomplete is not null)
+            return (incomplete, $"the only game folder found is incomplete");
+
+        return (null,
+            "No GF2_Exilium.exe was found in that folder, three levels above it, or three levels below it.\n\n" +
+            "Pick the folder that contains GF2_Exilium.exe — for Darkwinter that is GF2 Game inside GF2Exilium.");
+    }
+
 
     /// <summary>%LOCALAPPDATA%\ElmoSimulator\setup-state.json — the folder the user chose last time.</summary>
     public static string StatePath => Path.Combine(

@@ -294,11 +294,12 @@ public sealed class MainWindow : Window
         var panel = new StackPanel();
         panel.Children.Add(Heading("Game folder"));
         panel.Children.Add(Para(
-            "Select the folder that contains GF2_Exilium.exe and GameAssembly.dll. A copied install is " +
-            "fine — it has no registry entry, so use “Select game folder” (or drop the folder on this window). " +
-            "The build is identified from GameAssembly.dll the same way the patcher identifies it."));
+            "Pick the game's install folder — the one with GF2_Exilium.exe in it. Not sure? " +
+            "Pick the folder above it: for the Darkwinter client that is GF2Exilium (the one containing " +
+            "“GF2 Game”), for Steam it is EXILIUM. The wizard finds GF2_Exilium.exe itself and shows the " +
+            "build it found. A copied install works the same way."));
 
-        var choose = MakeButton("Select game folder…", BrowseFolder);
+        var choose = MakeButton("Select install folder…", BrowseFolder);
         choose.HorizontalAlignment = HorizontalAlignment.Left;
         choose.Margin = new Thickness(0, 0, 0, 8);
         panel.Children.Add(choose);
@@ -386,19 +387,31 @@ public sealed class MainWindow : Window
 
     private void BrowseFolder()
     {
-        var dialog = new OpenFolderDialog { Title = "Select the GF2 Exilium game folder" };
+        string initial = InstallerService.LoadLastFolder() is { Length: > 0 } remembered && Directory.Exists(remembered)
+            ? Path.GetDirectoryName(remembered) ?? remembered
+            : installs.FirstOrDefault() is { } first
+                ? Path.GetDirectoryName(first.Path) ?? first.Path
+                : "";
+
+        var dialog = new OpenFolderDialog
+        {
+            Title = "Select the GF2 Exilium install folder (or the folder above it)",
+            InitialDirectory = initial,
+        };
         if (dialog.ShowDialog(this) == true) AdoptFolder(dialog.FolderName);
     }
 
-    /// <summary>Adopt a folder chosen by Browse or drag-and-drop (a copied install has no registry trace).</summary>
+    /// <summary>
+    /// Adopt a folder chosen by Browse or drag-and-drop. A copied install has no registry trace, and
+    /// users naturally pick the install root (…\GF2Exilium) rather than …\GF2 Game — the resolver
+    /// walks up to three levels and down to three to find the folder that holds GF2_Exilium.exe.
+    /// </summary>
     private void AdoptFolder(string path)
     {
-        string folder = File.Exists(path) ? Path.GetDirectoryName(path)! : path;
-        GameInstall? install = InstallerService.Inspect(folder);
+        (GameInstall? install, string message) = InstallerService.ResolvePicked(path);
         if (install is null)
         {
-            MessageBox.Show(this, "That folder has no GF2_Exilium.exe.", "ElmoSimulator setup",
-                MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(this, message, "ElmoSimulator setup", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
 
@@ -407,6 +420,7 @@ public sealed class MainWindow : Window
         installs.Insert(0, install);
         selected = install;
         ShowStep(1);
+        status.Text = message;
     }
 
     private UIElement PrereqPage()
