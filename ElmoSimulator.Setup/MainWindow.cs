@@ -1,7 +1,9 @@
 using System.Diagnostics;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Microsoft.Win32;
@@ -14,13 +16,13 @@ namespace ElmoSimulator.Setup;
 /// </summary>
 public sealed class MainWindow : Window
 {
-    private static readonly Brush Bg = new SolidColorBrush(Color.FromRgb(0x0F, 0x12, 0x16));
-    private static readonly Brush Panel = new SolidColorBrush(Color.FromRgb(0x16, 0x1B, 0x22));
-    private static readonly Brush Fg = new SolidColorBrush(Color.FromRgb(0xE6, 0xE6, 0xE6));
-    private static readonly Brush Muted = new SolidColorBrush(Color.FromRgb(0x8B, 0x94, 0x9E));
-    private static readonly Brush Accent = new SolidColorBrush(Color.FromRgb(0xD8, 0xA2, 0x4A));
-    private static readonly Brush Ok = new SolidColorBrush(Color.FromRgb(0x3F, 0xB9, 0x50));
-    private static readonly Brush Bad = new SolidColorBrush(Color.FromRgb(0xF8, 0x51, 0x49));
+    private static readonly Brush Bg = Theme.Bg;
+    private static readonly Brush Panel = Theme.Panel;
+    private static readonly Brush Fg = Theme.Fg;
+    private static readonly Brush Muted = Theme.Muted;
+    private static readonly Brush Accent = Theme.Accent;
+    private static readonly Brush Ok = Theme.Ok;
+    private static readonly Brush Bad = Theme.Bad;
 
     private readonly InstallerService service = new();
     private readonly List<GameInstall> installs = new();
@@ -42,7 +44,11 @@ public sealed class MainWindow : Window
     private readonly TextBox hostBox = Field("localhost");
     private readonly TextBox portBox = Field("5432");
     private readonly TextBox userBox = Field("postgres");
-    private readonly PasswordBox passwordBox = new() { Password = "password", Width = 220, Background = Panel, Foreground = Fg, BorderBrush = Muted };
+    private readonly PasswordBox passwordBox = new()
+    {
+        Password = "password", Width = 220, Background = Theme.FieldBg, Foreground = Fg,
+        BorderBrush = Theme.BorderColor, Style = Theme.PasswordFieldStyle,
+    };
     private readonly TextBlock probeResult = new() { Foreground = Muted, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0) };
     private readonly TextBlock portResult = new() { Foreground = Muted, TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock runtimeResult = new() { Foreground = Muted, TextWrapping = TextWrapping.Wrap };
@@ -54,9 +60,10 @@ public sealed class MainWindow : Window
         IsReadOnly = true,
         AcceptsReturn = true,
         VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-        Background = Panel,
+        Background = Theme.FieldBg,
         Foreground = Fg,
-        BorderBrush = Muted,
+        BorderBrush = Theme.BorderColor,
+        Style = Theme.FieldStyle,
         Height = 300,
         FontFamily = new FontFamily("Consolas"),
         FontSize = 12,
@@ -125,7 +132,7 @@ public sealed class MainWindow : Window
         right.Children.Add(content);
 
         backButton = MakeButton("Back", () => ShowStep(step - 1));
-        nextButton = MakeButton("Next", Advance);
+        nextButton = MakeButton("Next", Advance, primary: true);
         var bar = new StackPanel
         {
             Orientation = Orientation.Horizontal,
@@ -145,25 +152,34 @@ public sealed class MainWindow : Window
 
         ShowStep(0);
         RefreshStepList();
+
+        // Dark title bar (Windows 10 1809+), so the OS chrome matches the wizard.
+        SourceInitialized += (_, _) =>
+        {
+            IntPtr handle = new WindowInteropHelper(this).Handle;
+            int enabled = 1;
+            _ = DwmSetWindowAttribute(handle, 20, ref enabled, sizeof(int));
+        };
     }
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
 
     // ---- chrome --------------------------------------------------------------------------
 
     private static TextBox Field(string text) => new()
     {
-        Text = text, Width = 220, Background = Panel, Foreground = Fg, BorderBrush = Muted,
+        Text = text, Width = 220, Background = Theme.FieldBg, Foreground = Fg,
+        BorderBrush = Theme.BorderColor, Style = Theme.FieldStyle,
     };
 
-    private Button MakeButton(string text, Action action)
+    private Button MakeButton(string text, Action action, bool primary = false)
     {
         var button = new Button
         {
             Content = text,
-            Padding = new Thickness(18, 7, 18, 7),
             Margin = new Thickness(8, 0, 0, 0),
-            Background = Panel,
-            Foreground = Fg,
-            BorderBrush = Muted,
+            Style = primary ? Theme.PrimaryButtonStyle : Theme.ButtonStyle,
         };
         button.Click += (_, _) => action();
         return button;
@@ -299,9 +315,11 @@ public sealed class MainWindow : Window
         var list = new ListBox
         {
             Height = 150,
-            Background = Panel,
+            Background = Theme.FieldBg,
             Foreground = Fg,
-            BorderBrush = Muted,
+            BorderBrush = Theme.BorderColor,
+            ItemContainerStyle = Theme.ListItemStyle,
+            Padding = new Thickness(4),
             Margin = new Thickness(0, 0, 0, 10),
         };
         foreach (GameInstall install in installs)
@@ -338,10 +356,6 @@ public sealed class MainWindow : Window
             detail.Foreground = preselected.Supported ? Ok : Bad;
         }
 
-        var browse = MakeButton("Browse…", BrowseFolder);
-        browse.HorizontalAlignment = HorizontalAlignment.Left;
-        browse.Margin = new Thickness(0, 0, 0, 10);
-
         var scan = MakeButton("Scan drives", () =>
         {
             var found = service.ScanDrives(m => status.Text = m);
@@ -356,7 +370,6 @@ public sealed class MainWindow : Window
         scan.Margin = new Thickness(0, 0, 0, 10);
 
         var buttons = new StackPanel { Orientation = Orientation.Horizontal };
-        buttons.Children.Add(browse);
         buttons.Children.Add(scan);
 
         if (selected is not null)
