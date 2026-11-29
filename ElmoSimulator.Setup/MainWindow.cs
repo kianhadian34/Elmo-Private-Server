@@ -6,7 +6,6 @@ using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Interop;
 using System.Windows.Media;
-using System.Windows.Threading;
 using Microsoft.Win32;
 
 namespace ElmoSimulator.Setup;
@@ -85,7 +84,6 @@ public sealed class MainWindow : Window
     };
 
     private readonly TextBlock finishStatus = new() { Foreground = Muted, Margin = new Thickness(0, 10, 0, 0) };
-    private DispatcherTimer? portTimer;
 
     public MainWindow(int startStep = 0)
     {
@@ -97,22 +95,8 @@ public sealed class MainWindow : Window
 
         installs.AddRange(service.Discover());
 
-        // Installed already? Then this exe is a control panel, not a wizard: open on Play and adopt the
-        // remembered game folder so "Launch game" works without walking the wizard.
-        if (service.IsInstalled)
-        {
-            if (startStep == 0) startStep = 4;
-            if (InstallerService.LoadLastFolder() is { Length: > 0 } remembered)
-            {
-                GameInstall? adopt = InstallerService.Inspect(remembered);
-                if (adopt is not null)
-                {
-                    installs.RemoveAll(i => i.Path.Equals(adopt.Path, StringComparison.OrdinalIgnoreCase));
-                    installs.Insert(0, adopt);
-                    selected = adopt;
-                }
-            }
-        }
+        // The setup is an installer only: it always starts at Welcome, even after an install (that is
+        // then a repair). Running the server is ElmoSimulator.Client's job.
 
         AllowDrop = true;
         Drop += (_, e) =>
@@ -741,7 +725,9 @@ public sealed class MainWindow : Window
 
             installOk = true;
             InstallerService.SaveLastFolder(selected.Path);
-            Log("install complete — continue to start the server and the game");
+            InstallerService.CreateDesktopShortcut(
+                Path.Combine(AppContext.BaseDirectory, "ElmoSimulator.Client.exe"), "ElmoSimulator", Log);
+            Log("install complete — open ElmoSimulator.Client to start the server and the game");
             status.Text = "";
         }
         catch (Exception ex)
@@ -757,159 +743,56 @@ public sealed class MainWindow : Window
     private UIElement FinishPage()
     {
         var panel = new StackPanel();
-        bool installed = service.IsInstalled;
-
-        panel.Children.Add(Heading("Play"));
-        panel.Children.Add(Para(installed
-            ? "Your control panel: start the server, launch the game, or reset the account to its starter state. " +
-              "“Setup again” rewrites the certificate, database and patched files if something breaks."
-            : "Start the server, wait for port 7001, then launch the patched client. The launcher starts " +
-              "the GF2_Exilium.exe in the folder you selected and injects goon.dll."));
+        panel.Children.Add(Heading(service.IsInstalled ? "Installed" : "Finish"));
+        panel.Children.Add(Para(service.IsInstalled
+            ? "Setup is done. From now on you use ElmoSimulator.Client — it starts the server, launches the game and " +
+              "resets the starter account. Keep this installer for repairs: running it again rewrites the certificate, " +
+              "database connection and patched files."
+            : "Setup is not complete yet — go back to the Install step."));
 
         var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 6) };
-        var start = MakeButton("Start server", () =>
-        {
-            InstallerService.StepResult result = service.StartServer(m => finishStatus.Text = m);
-            finishStatus.Foreground = result.Ok ? Ok : Bad;
-            finishStatus.Text = result.Message;
-            BeginPolling();
-        });
-        var stop = MakeButton("Stop server", () =>
-        {
-            InstallerService.StepResult result = service.StopServer(m => finishStatus.Text = m);
-            finishStatus.Foreground = result.Ok ? Ok : Bad;
-            finishStatus.Text = result.Message;
-        });
-        var play = MakeButton("Launch game", () =>
-        {
-            GameInstall? game = selected ?? installs.FirstOrDefault();
-            if (game is null)
-            {
-                finishStatus.Text = "no game folder yet — pick one on step 2";
-                finishStatus.Foreground = Bad;
-                return;
-            }
-
-            InstallerService.StepResult result = service.LaunchGame(game, _ => { });
-            finishStatus.Text = result.Message;
-            finishStatus.Foreground = result.Ok ? Ok : Bad;
-        });
-        start.Margin = new Thickness(0);
-        row.Children.Add(start);
-        row.Children.Add(stop);
-        row.Children.Add(play);
+        var launch = MakeButton("Open ElmoSimulator.Client", LaunchClient, primary: true);
+        launch.Margin = new Thickness(0);
+        var folder = MakeButton("Open folder", () =>
+            Process.Start(new ProcessStartInfo("explorer.exe", $"\"{AppContext.BaseDirectory}\"") { UseShellExecute = true }));
+        var shortcut = MakeButton("Create desktop shortcut", CreateShortcut);
+        row.Children.Add(launch);
+        row.Children.Add(folder);
+        row.Children.Add(shortcut);
         panel.Children.Add(row);
-
-        var tools = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
-        var reset = MakeButton("Reset starter account", ResetStarterAccount);
-        var folder = MakeButton("Open server folder", () =>
-            Process.Start(new ProcessStartInfo("explorer.exe", $"\"{service.InstallRoot}\"") { UseShellExecute = true }));
-        var logButton = MakeButton("Open log", () =>
-        {
-            string log = Path.Combine(service.InstallRoot, "logs", "server.log");
-            if (File.Exists(log))
-                Process.Start(new ProcessStartInfo("notepad.exe", $"\"{log}\"") { UseShellExecute = true });
-            else
-                finishStatus.Text = "no log yet — start the server first";
-        });
-        var again = MakeButton("Setup again", () => ShowStep(0));
-        reset.Margin = new Thickness(0);
-        tools.Children.Add(reset);
-        tools.Children.Add(folder);
-        tools.Children.Add(logButton);
-        tools.Children.Add(again);
-        panel.Children.Add(tools);
-
         panel.Children.Add(finishStatus);
-
-        BeginPolling();
         return panel;
     }
 
-    /// <summary>Restore the starter account (payload\sql\starter-account.sql) with a dump taken first.</summary>
-    private void ResetStarterAccount()
+    private void LaunchClient()
     {
-        MessageBoxResult answer = MessageBox.Show(this,
-            "Restore the starter account?\n\nThis deletes the current account data — guns, items, costumes, stage " +
-            "records, weapon mods — and re-applies the starter snapshot. A full database dump is written to " +
-            "Server\\backups first.",
-            "Reset starter account", MessageBoxButton.YesNo, MessageBoxImage.Warning);
-        if (answer != MessageBoxResult.Yes) return;
+        string client = Path.Combine(AppContext.BaseDirectory, "ElmoSimulator.Client.exe");
+        if (!File.Exists(client))
+        {
+            finishStatus.Foreground = Bad;
+            finishStatus.Text = "ElmoSimulator.Client.exe is not next to this installer";
+            return;
+        }
 
-        finishStatus.Foreground = Muted;
-        finishStatus.Text = "resetting the starter account…";
-        var lines = new List<string>();
-
-        Task.Run(() => service.ResetStarter(m => { lock (lines) lines.Add(m); }))
-            .ContinueWith(task =>
-            {
-                InstallerService.StepResult result = task.IsFaulted
-                    ? new InstallerService.StepResult(false, task.Exception?.GetBaseException().Message ?? "failed")
-                    : task.Result;
-
-                string detail;
-                lock (lines) detail = string.Join(" · ", lines);
-                finishStatus.Foreground = result.Ok ? Ok : Bad;
-                finishStatus.Text = result.Ok
-                    ? $"starter account restored{(detail.Length > 0 ? $" — {detail}" : "")}"
-                    : $"reset failed: {result.Message}";
-            }, TaskScheduler.FromCurrentSynchronizationContext());
+        Process.Start(new ProcessStartInfo(client) { UseShellExecute = true, WorkingDirectory = AppContext.BaseDirectory });
     }
 
-    private void BeginPolling()
+    private void CreateShortcut()
     {
-        portTimer ??= new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
-        portTimer.Tick -= PollPort;
-        portTimer.Tick += PollPort;
-        portTimer.Start();
+        string client = Path.Combine(AppContext.BaseDirectory, "ElmoSimulator.Client.exe");
+        if (!File.Exists(client))
+        {
+            finishStatus.Foreground = Bad;
+            finishStatus.Text = "ElmoSimulator.Client.exe is not next to this installer";
+            return;
+        }
+
+        bool ok = InstallerService.CreateDesktopShortcut(client, "ElmoSimulator", line =>
+        {
+            finishStatus.Foreground = Ok;
+            finishStatus.Text = line;
+        });
+        if (!ok) finishStatus.Foreground = Bad;
     }
 
-    private string lastServerState = "";
-
-    private void PollPort(object? sender, EventArgs e)
-    {
-        if (!service.IsInstalled) return;
-
-        bool up = InstallerService.IsServerUp(7001);
-        string state;
-
-        if (service.Server is { HasExited: true } dead)
-        {
-            state = $"exited:{dead.ExitCode}";
-            if (state != lastServerState)
-            {
-                finishStatus.Foreground = Bad;
-                finishStatus.Text = $"server exited (code {dead.ExitCode}) — press Open log to see why";
-            }
-        }
-        else if (up)
-        {
-            state = "up";
-            if (state != lastServerState)
-            {
-                finishStatus.Foreground = Ok;
-                finishStatus.Text = "server is listening on 7001 — you can launch the game";
-            }
-        }
-        else if (service.Server is { HasExited: false })
-        {
-            state = "starting";
-            if (state != lastServerState)
-            {
-                finishStatus.Foreground = Muted;
-                finishStatus.Text = "server starting — waiting for port 7001 (the first start also migrates the database)";
-            }
-        }
-        else
-        {
-            state = "down";
-            if (state != lastServerState)
-            {
-                finishStatus.Foreground = Muted;
-                finishStatus.Text = "server not running — press Start server";
-            }
-        }
-
-        lastServerState = state;
-    }
 }

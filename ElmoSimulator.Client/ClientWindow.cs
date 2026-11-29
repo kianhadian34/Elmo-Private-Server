@@ -1,0 +1,333 @@
+using System.Diagnostics;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Threading;
+using ElmoSimulator.Setup;
+
+namespace ElmoSimulator.Client;
+
+/// <summary>
+/// The control panel — what a player opens after the installer has run once. It never installs:
+/// it starts/stops the server, launches the patched client, resets the starter account and opens
+/// the folder or log. A machine without an installation gets an invitation to run the installer.
+/// </summary>
+public sealed class ClientWindow : Window
+{
+    private readonly InstallerService service = new();
+    private readonly TextBlock headline = new() { FontSize = 15, FontWeight = FontWeights.SemiBold, Foreground = Theme.Fg, Margin = new Thickness(0, 0, 0, 10) };
+    private readonly TextBlock message = new() { Foreground = Theme.Muted, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0) };
+    private readonly TextBlock serverLine = new() { Foreground = Theme.Muted, Margin = new Thickness(0, 0, 0, 2) };
+    private readonly TextBlock gameLine = new() { Foreground = Theme.Muted, Margin = new Thickness(0, 0, 0, 2) };
+    private readonly TextBlock dbLine = new() { Foreground = Theme.Muted, Margin = new Thickness(0, 0, 0, 12) };
+    private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(1) };
+    private string lastState = "";
+
+    public ClientWindow()
+    {
+        Title = "ElmoSimulator";
+        Width = 700;
+        Height = 470;
+        MinWidth = 640;
+        MinHeight = 440;
+        Background = Theme.Bg;
+        WindowStartupLocation = WindowStartupLocation.CenterScreen;
+
+        var root = new StackPanel { Margin = new Thickness(26, 22, 26, 18) };
+        root.Children.Add(new TextBlock
+        {
+            Text = "ELMOSIMULATOR",
+            FontSize = 20,
+            FontWeight = FontWeights.SemiBold,
+            Foreground = Theme.Accent,
+        });
+        root.Children.Add(new TextBlock
+        {
+            Text = "Girls' Frontline 2: Exileum — private server",
+            Foreground = Theme.Muted,
+            Margin = new Thickness(0, 2, 0, 16),
+        });
+
+        if (service.IsInstalled)
+        {
+            root.Children.Add(headline);
+            root.Children.Add(serverLine);
+            root.Children.Add(gameLine);
+            root.Children.Add(dbLine);
+            root.Children.Add(RunRow());
+            root.Children.Add(ToolsRow());
+            root.Children.Add(message);
+
+            timer.Tick += (_, _) => Poll();
+            Loaded += (_, _) => Poll();
+        }
+        else
+        {
+            root.Children.Add(new TextBlock
+            {
+                Text = "Not installed yet",
+                FontSize = 15,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = Theme.Bad,
+                Margin = new Thickness(0, 0, 0, 8),
+            });
+            root.Children.Add(new TextBlock
+            {
+                Text = "Run ElmoSimulator.Setup.exe first — it finds the game, prepares PostgreSQL and the certificate, " +
+                       "and deploys the patcher. Afterwards this window is all you need.",
+                Foreground = Theme.Muted,
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 0, 0, 14),
+            });
+
+            var row = new StackPanel { Orientation = Orientation.Horizontal };
+            var install = MakeButton("Run the installer", LaunchInstaller, primary: true);
+            install.Margin = new Thickness(0);
+            row.Children.Add(install);
+            row.Children.Add(MakeButton("Open folder", () =>
+                Process.Start(new ProcessStartInfo("explorer.exe", $"\"{AppContext.BaseDirectory}\"") { UseShellExecute = true })));
+            root.Children.Add(row);
+            root.Children.Add(message);
+        }
+
+        Content = root;
+
+        SourceInitialized += (_, _) =>
+        {
+            IntPtr handle = new WindowInteropHelper(this).Handle;
+            int enabled = 1;
+            _ = DwmSetWindowAttribute(handle, 20, ref enabled, sizeof(int));
+        };
+
+        if (service.IsInstalled)
+        {
+            RefreshFacts();
+            timer.Start();
+        }
+    }
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
+
+    private UIElement RunRow()
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
+        var start = MakeButton("Start server", StartServer, primary: true);
+        start.Margin = new Thickness(0);
+        row.Children.Add(start);
+        row.Children.Add(MakeButton("Stop server", StopServer));
+        row.Children.Add(MakeButton("Launch game", LaunchGame));
+        return row;
+    }
+
+    private UIElement ToolsRow()
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal };
+        var reset = MakeButton("Reset starter account", ResetStarter);
+        reset.Margin = new Thickness(0);
+        row.Children.Add(reset);
+        row.Children.Add(MakeButton("Open server folder", () =>
+            Process.Start(new ProcessStartInfo("explorer.exe", $"\"{service.InstallRoot}\"") { UseShellExecute = true })));
+        row.Children.Add(MakeButton("Open log", OpenLog));
+        row.Children.Add(MakeButton("Setup / repair", LaunchInstaller));
+        return row;
+    }
+
+    private static Button MakeButton(string text, Action action, bool primary = false)
+    {
+        var button = new Button
+        {
+            Content = text,
+            Margin = new Thickness(8, 0, 0, 0),
+            Style = primary ? Theme.PrimaryButtonStyle : Theme.ButtonStyle,
+        };
+        button.Click += (_, _) => action();
+        return button;
+    }
+
+    private void RefreshFacts()
+    {
+        string? folder = InstallerService.LoadLastFolder();
+        GameInstall? game = folder is null ? null : InstallerService.Inspect(folder);
+        gameLine.Text = game is null
+            ? "game: no folder remembered — run Setup / repair"
+            : $"game: {game.Path}  ({game.Version}{(game.Supported ? "" : ", unsupported")})";
+        gameLine.Foreground = game is { Supported: true } ? Theme.Muted : Theme.Bad;
+
+        Dictionary<string, string>? parts = ParseConnection(service.ConnectionString);
+        if (parts is null)
+        {
+            dbLine.Text = "database: not configured";
+            dbLine.Foreground = Theme.Bad;
+        }
+        else
+        {
+            string host = parts.GetValueOrDefault("host", "localhost");
+            string port = parts.GetValueOrDefault("port", "5432");
+            string name = parts.GetValueOrDefault("database", "elmosimulator");
+            string flavour = PostgresPortable.IsInstalled ? "private" : "installed";
+            dbLine.Text = $"database: {flavour} PostgreSQL {host}:{port} / {name}";
+        }
+    }
+
+    private static Dictionary<string, string>? ParseConnection(string? connection)
+    {
+        if (string.IsNullOrWhiteSpace(connection)) return null;
+        try
+        {
+            return connection.Split(';', StringSplitOptions.RemoveEmptyEntries)
+                .Select(part => part.Split('=', 2))
+                .Where(pair => pair.Length == 2)
+                .ToDictionary(pair => pair[0].Trim().ToLowerInvariant(), pair => pair[1].Trim());
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private void StartServer()
+    {
+        InstallerService.StepResult result = service.StartServer(line => message.Text = line);
+        message.Foreground = result.Ok ? Theme.Ok : Theme.Bad;
+        message.Text = result.Message;
+        timer.Start();
+        Poll();
+    }
+
+    private void StopServer()
+    {
+        InstallerService.StepResult result = service.StopServer(line => message.Text = line);
+        message.Foreground = result.Ok ? Theme.Ok : Theme.Bad;
+        message.Text = result.Message;
+    }
+
+    private void LaunchGame()
+    {
+        string? folder = InstallerService.LoadLastFolder();
+        GameInstall? game = folder is null ? null : InstallerService.Inspect(folder);
+        if (game is null)
+        {
+            message.Foreground = Theme.Bad;
+            message.Text = "no game folder — run Setup / repair and pick the game folder";
+            return;
+        }
+
+        InstallerService.StepResult result = service.LaunchGame(game, line => message.Text = line);
+        message.Foreground = result.Ok ? Theme.Ok : Theme.Bad;
+        message.Text = result.Message;
+    }
+
+    private void OpenLog()
+    {
+        string log = Path.Combine(service.InstallRoot, "logs", "server.log");
+        if (!File.Exists(log))
+        {
+            message.Foreground = Theme.Muted;
+            message.Text = "no log yet — start the server first";
+            return;
+        }
+
+        Process.Start(new ProcessStartInfo("notepad.exe", $"\"{log}\"") { UseShellExecute = true });
+    }
+
+    private void ResetStarter()
+    {
+        MessageBoxResult answer = MessageBox.Show(this,
+            "Restore the starter account?\n\nThis deletes the current account data — guns, items, costumes, stage " +
+            "records, weapon mods — and re-applies the starter snapshot. A full database dump is written to " +
+            "Server\\backups first.",
+            "Reset starter account", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+        if (answer != MessageBoxResult.Yes) return;
+
+        message.Foreground = Theme.Muted;
+        message.Text = "resetting the starter account…";
+        var lines = new List<string>();
+
+        Task.Run(() => service.ResetStarter(line => { lock (lines) lines.Add(line); }))
+            .ContinueWith(task =>
+            {
+                InstallerService.StepResult result = task.IsFaulted
+                    ? new InstallerService.StepResult(false, task.Exception?.GetBaseException().Message ?? "failed")
+                    : task.Result;
+
+                string detail;
+                lock (lines) detail = string.Join(" · ", lines);
+                message.Foreground = result.Ok ? Theme.Ok : Theme.Bad;
+                message.Text = result.Ok
+                    ? $"starter account restored{(detail.Length > 0 ? $" — {detail}" : "")}"
+                    : $"reset failed: {result.Message}";
+            }, TaskScheduler.FromCurrentSynchronizationContext());
+    }
+
+    private void LaunchInstaller()
+    {
+        string setup = Path.Combine(AppContext.BaseDirectory, "ElmoSimulator.Setup.exe");
+        if (!File.Exists(setup))
+        {
+            message.Foreground = Theme.Bad;
+            message.Text = "ElmoSimulator.Setup.exe is not next to this window";
+            return;
+        }
+
+        Process.Start(new ProcessStartInfo(setup) { UseShellExecute = true, WorkingDirectory = AppContext.BaseDirectory });
+    }
+
+    private void Poll()
+    {
+        if (!service.IsInstalled) return;
+
+        bool up = InstallerService.IsServerUp(7001);
+        string state;
+
+        if (service.Server is { HasExited: true } dead)
+        {
+            state = $"exited:{dead.ExitCode}";
+            if (state != lastState)
+            {
+                headline.Foreground = Theme.Bad;
+                headline.Text = $"Server exited (code {dead.ExitCode}) — Open log";
+                serverLine.Text = "server: stopped";
+                serverLine.Foreground = Theme.Bad;
+            }
+        }
+        else if (up)
+        {
+            state = "up";
+            if (state != lastState)
+            {
+                headline.Foreground = Theme.Ok;
+                headline.Text = "Server is listening on 7001";
+                serverLine.Text = "server: running";
+                serverLine.Foreground = Theme.Ok;
+            }
+        }
+        else if (service.Server is { HasExited: false })
+        {
+            state = "starting";
+            if (state != lastState)
+            {
+                headline.Foreground = Theme.Muted;
+                headline.Text = "Server starting…";
+                serverLine.Text = "server: starting (the first start also migrates the database)";
+                serverLine.Foreground = Theme.Muted;
+            }
+        }
+        else
+        {
+            state = "down";
+            if (state != lastState)
+            {
+                headline.Foreground = Theme.Fg;
+                headline.Text = "Server stopped";
+                serverLine.Text = "server: not running";
+                serverLine.Foreground = Theme.Muted;
+            }
+        }
+
+        lastState = state;
+    }
+}

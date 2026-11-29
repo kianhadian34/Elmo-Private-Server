@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Shared between ElmoSimulator.Setup (the installer) and ElmoSimulator.Client (the panel):
+       discovery, deployment, PostgreSQL handling, certificate/database steps and the dark theme. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>ElmoSimulator.Shared</AssemblyName>
+    <RootNamespace>ElmoSimulator.Setup</RootNamespace>
+  </PropertyGroup>
+
+</Project>

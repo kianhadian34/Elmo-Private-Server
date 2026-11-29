@@ -923,6 +923,35 @@ public sealed class InstallerService
         return new StepResult(true, "starter account restored");
     }
 
+    /// <summary>Desktop shortcut to the panel, so day two starts from an icon rather than a folder.</summary>
+    public static bool CreateDesktopShortcut(string target, string name, Action<string> log)
+    {
+        try
+        {
+            Type? shellType = Type.GetTypeFromProgID("WScript.Shell");
+            if (shellType is null)
+            {
+                log("shortcut skipped: WScript.Shell is unavailable");
+                return false;
+            }
+
+            dynamic shell = Activator.CreateInstance(shellType)!;
+            string path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), name + ".lnk");
+            dynamic shortcut = shell.CreateShortcut(path);
+            shortcut.TargetPath = target;
+            shortcut.WorkingDirectory = Path.GetDirectoryName(target);
+            shortcut.IconLocation = target + ",0";
+            shortcut.Save();
+            log($"desktop shortcut: {path}");
+            return true;
+        }
+        catch (Exception ex)
+        {
+            log($"shortcut skipped: {ex.Message}");
+            return false;
+        }
+    }
+
     /// <summary>Stop the emulator server, whether this session started it or a previous one did.</summary>
     public StepResult StopServer(Action<string> log)
     {

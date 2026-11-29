@@ -14,7 +14,7 @@ namespace ElmoSimulator.Setup;
 /// delete the folder to remove it. That is also why the database is reachable only from 127.0.0.1 and
 /// uses trust auth — there is no password to store or leak.
 /// </summary>
-internal static class PostgresPortable
+public static class PostgresPortable
 {
     public const string ZipFileName = "postgresql-16.15-1-windows-x64-binaries.zip";
     public const string DownloadUrl = "https://get.enterprisedb.com/postgresql/" + ZipFileName;

@@ -59,6 +59,11 @@ if ($LASTEXITCODE -ne 0) { throw "server publish failed" }
 dotnet publish (Join-Path $repo "ElmoSimulator.Setup\ElmoSimulator.Setup.csproj") -c Release -o $Output --no-restore
 if ($LASTEXITCODE -ne 0) { throw "setup publish failed" }
 
+# 2d. The control panel (a second executable: the installer does not run the server).
+dotnet publish (Join-Path $repo "ElmoSimulator.Client\ElmoSimulator.Client.csproj") -c Release -o $Output --no-restore
+if ($LASTEXITCODE -ne 0) { throw "client publish failed" }
+Write-Host "client   : ElmoSimulator.Client.exe"
+
 # 2b. Game tables. The server refuses to start without Resources\Tables - it would otherwise fetch a
 #     204 MB archive from the CDN on first launch, which is exactly the wait the release must not have.
 $tablesSource = Join-Path $repo "ElmoSimulator\bin\Debug\net8.0\Resources\Tables"

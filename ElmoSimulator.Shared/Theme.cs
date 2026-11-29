@@ -9,7 +9,7 @@ namespace ElmoSimulator.Setup;
 /// Background/Foreground, which is why the first build showed white buttons with washed-out text;
 /// these templates own every visual state explicitly.
 /// </summary>
-internal static class Theme
+public static class Theme
 {
     public static readonly Brush Bg = Brush("#0F1216");
     public static readonly Brush Panel = Brush("#161B22");

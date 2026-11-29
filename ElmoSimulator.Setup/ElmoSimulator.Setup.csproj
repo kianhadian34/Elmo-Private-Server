@@ -8,4 +8,8 @@
     <AssemblyName>ElmoSimulator.Setup</AssemblyName>
     <RootNamespace>ElmoSimulator.Setup</RootNamespace>
   </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ElmoSimulator.Shared\ElmoSimulator.Shared.csproj" />
+  </ItemGroup>
 </Project>
