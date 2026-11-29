@@ -42,8 +42,14 @@ if (-not $PatcherDir) { throw "no built goon.dll found; run: cargo build --relea
 Write-Host "release  : $Output"
 Write-Host "patcher  : $PatcherDir"
 
-if (Test-Path $Output) { Remove-Item $Output -Recurse -Force }
-New-Item -ItemType Directory -Path $Output | Out-Null
+if (Test-Path $Output) {
+    try { Remove-Item $Output -Recurse -Force }
+    catch {
+        Write-Host "release : folder is open somewhere else, clearing its contents instead"
+        Get-ChildItem $Output -Force -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+New-Item -ItemType Directory -Path $Output -Force | Out-Null
 
 # 1. Server (framework-dependent: needs the .NET 8 ASP.NET Core runtime).
 dotnet publish (Join-Path $repo "ElmoSimulator\ElmoSimulator.csproj") -c Release -o (Join-Path $Output "Server") --no-restore
@@ -52,6 +58,34 @@ if ($LASTEXITCODE -ne 0) { throw "server publish failed" }
 # 2. Setup app at the release root.
 dotnet publish (Join-Path $repo "ElmoSimulator.Setup\ElmoSimulator.Setup.csproj") -c Release -o $Output --no-restore
 if ($LASTEXITCODE -ne 0) { throw "setup publish failed" }
+
+# 2b. Game tables. The server refuses to start without Resources\Tables - it would otherwise fetch a
+#     204 MB archive from the CDN on first launch, which is exactly the wait the release must not have.
+$tablesSource = Join-Path $repo "ElmoSimulator\bin\Debug\net8.0\Resources\Tables"
+$tablesTarget = Join-Path $Output "Server\Resources\Tables"
+if (-not (Test-Path (Join-Path $tablesSource "version.txt"))) {
+    throw "tables missing at $tablesSource - start the dev server once so it downloads them, then rebuild"
+}
+
+New-Item -ItemType Directory -Path $tablesTarget -Force | Out-Null
+Copy-Item (Join-Path $tablesSource "*") $tablesTarget -Recurse -Force
+$tableCount = (Get-ChildItem $tablesTarget -File).Count
+$tableVersion = Get-Content (Join-Path $tablesTarget "version.txt")
+Write-Host "tables   : $tableCount files, version $tableVersion"
+
+# 2c. Strip everything the install owns. The repository's appsettings.json carries the developer's
+#     connection string (and publish copies it) - a release must never ship that, and an empty
+#     connection string is also what tells the wizard "not installed yet".
+$settings = Join-Path $Output "Server\appsettings.json"
+$json = Get-Content $settings -Raw | ConvertFrom-Json
+if ($json.ConnectionStrings) { $json.ConnectionStrings.Postgres = "" }
+if ($json.Tls) { $json.Tls.Thumbprint = "" }
+if ($json.Kestrel -and $json.Kestrel.Certificates -and $json.Kestrel.Certificates.Default) {
+    $json.Kestrel.Certificates.Default.Thumbprint = ""
+}
+$text = $json | ConvertTo-Json -Depth 20
+[System.IO.File]::WriteAllText($settings, $text, (New-Object System.Text.UTF8Encoding($false)))
+Write-Host "settings : connection string and thumbprints blanked"
 
 # 3. Patcher payload.
 $payload = Join-Path $Output "payload\Patcher"
@@ -82,6 +116,13 @@ $pgPayload = Join-Path $Output "payload\PostgreSQL"
 New-Item -ItemType Directory -Path $pgPayload -Force | Out-Null
 Copy-Item $pgCache (Join-Path $pgPayload $pgZipName) -Force
 Write-Host "bundled  : PostgreSQL $([int]((Get-Item $pgCache).Length / 1MB)) MB"
+
+# 4b. Starter-reset SQL, used by the Play panel's "Reset starter account".
+$sqlPayload = Join-Path $Output "payload\sql"
+New-Item -ItemType Directory -Path $sqlPayload -Force | Out-Null
+Copy-Item (Join-Path $repo "scripts\starter-account.sql") $sqlPayload
+Copy-Item (Join-Path $repo "scripts\seed-stage-records.sql") $sqlPayload
+Write-Host "sql      : starter-account.sql shipped"
 
 # 5. README.
 @"
@@ -126,6 +167,13 @@ Copied installs
   time and only ever writes goon.dll + launcher.exe inside the folder you chose.
   A copied Steam build may need Steam running (that folder carries app_id.txt); a
   Darkwinter standalone copy has no such dependency.
+
+After the first install
+  ElmoSimulator.Setup.exe opens on Play instead of the wizard. That page is the control panel:
+    Start server / Stop server, Launch game, Reset starter account, Open server folder,
+    Open log, and "Setup again" for repairs.
+  Reset starter account dumps the database into Serverackups first, then re-applies the
+  starter snapshot shipped in payload\sql\starter-account.sql.
 
 Uninstall
   * delete this folder

@@ -114,6 +114,29 @@ public static class Program
             return;
         }
 
+        // Headless starter reset (QA against a scratch copy of the database):
+        //   ElmoSimulator.Setup.exe --reset-starter <out.json> [--database <name>]
+        if (args.Length >= 1 && args[0] == "--reset-starter")
+        {
+            string? database = null;
+            for (int i = 2; i < args.Length - 1; i++)
+                if (args[i] == "--database") database = args[i + 1];
+
+            var service = new InstallerService();
+            var lines = new List<string>();
+            InstallerService.StepResult result = service.ResetStarter(m => lines.Add(m), database);
+
+            string resetPath = args.Length >= 2 ? args[1] : "setup-reset.json";
+            File.WriteAllText(resetPath, JsonSerializer.Serialize(new
+            {
+                ok = result.Ok,
+                message = result.Message,
+                database = database ?? "(from appsettings)",
+                log = lines,
+            }, new JsonSerializerOptions { WriteIndented = true }));
+            return;
+        }
+
         // QA: open the wizard as if the machine had no PostgreSQL.
         if (args.Contains("--portable", StringComparer.OrdinalIgnoreCase)) MainWindow.ForcePortable = true;
 

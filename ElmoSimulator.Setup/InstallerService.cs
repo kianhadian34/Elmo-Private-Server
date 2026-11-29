@@ -568,35 +568,98 @@ public sealed class InstallerService
     private static (int ExitCode, string Output) RunPsql(
         string psql, string host, int port, string user, string password, string database, string sql)
     {
+        // ArgumentList, not a hand-built argument string: SQL for this schema is full of double-quoted
+        // identifiers ("Accounts", "Uid"), and the Windows command-line quoting ate them.
         var info = new ProcessStartInfo
         {
-            // -w: never prompt for a password. Without it a wrong candidate blocks on the prompt and
-            // the redirected stdout never closes — the setup hangs on the Prerequisites step.
             FileName = psql,
-            Arguments = $"-w -h \"{host}\" -p {port} -U \"{user}\" -d \"{database}\" -t -A -v ON_ERROR_STOP=1 -c \"{sql}\"",
             RedirectStandardInput = true,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             UseShellExecute = false,
             CreateNoWindow = true,
         };
+        foreach (string argument in new[]
+                 {
+                     "-w", "-h", host, "-p", port.ToString(), "-U", user, "-d", database,
+                     "-t", "-A", "-v", "ON_ERROR_STOP=1", "-c", sql,
+                 })
+            info.ArgumentList.Add(argument);
+
+        return RunPsqlProcess(info, password, 15_000);
+    }
+
+    /// <summary>Run a .sql file — the starter snapshot is one self-contained transaction.</summary>
+    private static (int ExitCode, string Output) RunPsqlFile(
+        string psql, string host, int port, string user, string password, string database, string filePath)
+    {
+        var info = new ProcessStartInfo
+        {
+            FileName = psql,
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        };
+        foreach (string argument in new[]
+                 {
+                     "-w", "-h", host, "-p", port.ToString(), "-U", user, "-d", database,
+                     "-v", "ON_ERROR_STOP=1", "-f", filePath,
+                 })
+            info.ArgumentList.Add(argument);
+
+        return RunPsqlProcess(info, password, 600_000);
+    }
+
+    /// <summary>Runs a PostgreSQL client and reads its output without waiting on inherited pipes.</summary>
+    private static (int ExitCode, string Output) RunPsqlProcess(ProcessStartInfo info, string password, int timeoutMs)
+    {
         info.Environment["PGPASSWORD"] = password;
         info.Environment["PGCLIENTENCODING"] = "UTF8";
-        info.Environment["PGCONNECT_TIMEOUT"] = "5";
+        info.Environment["PGCONNECT_TIMEOUT"] = "10";
 
         using Process process = Process.Start(info)!;
-        process.StandardInput.Close();
+        if (info.RedirectStandardInput) process.StandardInput.Close();
 
-        Task<string> stdout = process.StandardOutput.ReadToEndAsync();
-        Task<string> stderr = process.StandardError.ReadToEndAsync();
-        if (!process.WaitForExit(15000))
+        var collected = new System.Text.StringBuilder();
+        process.OutputDataReceived += (_, e) => { if (e.Data is not null) lock (collected) collected.AppendLine(e.Data); };
+        process.ErrorDataReceived += (_, e) => { if (e.Data is not null) lock (collected) collected.AppendLine(e.Data); };
+        process.BeginOutputReadLine();
+        process.BeginErrorReadLine();
+
+        if (!process.WaitForExit(timeoutMs))
         {
-            try { process.Kill(entireProcessTree: true); } catch { /* already gone */ }
-            return (-1, "psql did not answer within 15 seconds");
+            try { process.Kill(entireProcessTree: true); } catch { /* gone */ }
+            return (-1, "psql did not answer in time");
         }
 
-        Task.WaitAll(new Task[] { stdout, stderr }, 2000);
-        return (process.ExitCode, (stdout.Result + stderr.Result).Trim());
+        try
+        {
+            process.CancelOutputRead();
+            process.CancelErrorRead();
+        }
+        catch
+        {
+            // Pipe already closed.
+        }
+
+        lock (collected) return (process.ExitCode, collected.ToString().Trim());
+    }
+
+    /// <summary>Generic child process with a password environment and a hard timeout (pg_dump).</summary>
+    private static (int ExitCode, string Output) RunProcess(string exe, string[] arguments, string password, int timeoutMs)
+    {
+        var info = new ProcessStartInfo
+        {
+            FileName = exe,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        };
+        foreach (string argument in arguments) info.ArgumentList.Add(argument);
+        return RunPsqlProcess(info, password, timeoutMs);
     }
 
     public static PostgresProbe ProbePostgres(string host, int port, string user, string password)
@@ -771,6 +834,128 @@ public sealed class InstallerService
 
     public sealed record StepResult(bool Ok, string Message);
 
+    /// <summary>
+    /// True when this wizard's own copy is deployed — the exe is then a control panel, not a wizard.
+    /// An empty connection string means the install never ran: a fresh publish must not look installed.
+    /// </summary>
+    public bool IsInstalled =>
+        File.Exists(Path.Combine(InstallRoot, ServerExe)) &&
+        File.Exists(Path.Combine(InstallRoot, "appsettings.json")) &&
+        !string.IsNullOrWhiteSpace(ConnectionString);
+
+    /// <summary>The connection string the install wrote (ConnectionStrings:Postgres), or null.</summary>
+    public string? ConnectionString
+    {
+        get
+        {
+            try
+            {
+                string path = Path.Combine(InstallRoot, "appsettings.json");
+                if (!File.Exists(path)) return null;
+                JsonNode? node = JsonNode.Parse(File.ReadAllText(path));
+                return node?["ConnectionStrings"]?["Postgres"]?.GetValue<string>();
+            }
+            catch
+            {
+                return null;
+            }
+        }
+    }
+
+    private static Dictionary<string, string> ParseConnection(string connection) =>
+        connection.Split(';', StringSplitOptions.RemoveEmptyEntries)
+            .Select(part => part.Split('=', 2))
+            .Where(pair => pair.Length == 2)
+            .ToDictionary(pair => pair[0].Trim().ToLowerInvariant(), pair => pair[1].Trim());
+
+    /// <summary>
+    /// Restore the starter account from payload\sql\starter-account.sql. The file is self-contained
+    /// (BEGIN … COMMIT, deletes and re-inserts every account-scoped table, stage history included), so
+    /// one psql invocation is the whole operation. A pg_dump runs first as a safety net.
+    /// </summary>
+    public StepResult ResetStarter(Action<string> log, string? databaseOverride = null)
+    {
+        string? connection = ConnectionString;
+        if (connection is null)
+            return new StepResult(false, "appsettings.json has no connection string — run the setup again");
+
+        Dictionary<string, string> parts = ParseConnection(connection);
+        string host = parts.GetValueOrDefault("host", "localhost");
+        string portText = parts.GetValueOrDefault("port", "5432");
+        string user = parts.GetValueOrDefault("username", "postgres");
+        string password = parts.GetValueOrDefault("password", "");
+        string database = databaseOverride ?? parts.GetValueOrDefault("database", "elmosimulator");
+        if (!int.TryParse(portText, out int port)) port = 5432;
+
+        string sqlPath = Path.Combine(PayloadRoot, "sql", "starter-account.sql");
+        if (!File.Exists(sqlPath)) return new StepResult(false, $"starter-account.sql is missing ({sqlPath})");
+
+        string? psql = FindPsql();
+        if (psql is null) return new StepResult(false, "psql.exe not found — PostgreSQL is not installed");
+
+        // Safety net: a compressed dump of the whole database before anything is deleted.
+        string backups = Path.Combine(InstallRoot, "backups");
+        Directory.CreateDirectory(backups);
+        string dumpPath = Path.Combine(backups, $"starter-{DateTime.Now:yyyyMMdd-HHmmss}.dump");
+        string pgDump = Path.Combine(Path.GetDirectoryName(psql)!, "pg_dump.exe");
+        if (File.Exists(pgDump))
+        {
+            (int dumpCode, string dumpOut) = RunProcess(pgDump,
+                new[] { "-w", "-h", host, "-p", port.ToString(), "-U", user, "-d", database, "-Fc", "-f", dumpPath },
+                password, 300_000);
+            log(dumpCode == 0
+                ? $"backup: {dumpPath}"
+                : $"backup skipped ({dumpOut.Split('\n')[0]}) — continuing");
+        }
+
+        // The snapshot deletes and re-inserts account-scoped rows only; it expects the Accounts row to
+        // exist. On a fresh database nobody has logged in yet, so ensure uid 1 first — a no-op when it does.
+        (int ensureCode, string ensureOut) = RunPsql(psql, host, port, user, password, database,
+            "INSERT INTO \"Accounts\" (\"Uid\",\"Email\",\"PasswordHash\",\"IsGuest\",\"TimeCreated\",\"TimeLastLogin\",\"BackgroundId\") " +
+            "VALUES (1,'starter@localhost','',true,now(),now(),1001) ON CONFLICT (\"Uid\") DO NOTHING");
+        if (ensureCode != 0) return new StepResult(false, $"could not ensure the account row: {ensureOut}");
+
+        (int code, string output) = RunPsqlFile(psql, host, port, user, password, database, sqlPath);
+        if (code != 0) return new StepResult(false, $"reset failed: {output}");
+        (int countCode, string counts) = RunPsql(psql, host, port, user, password, database,
+            "SELECT (SELECT count(*) FROM \"Guns\"), (SELECT count(*) FROM \"Items\"), (SELECT count(*) FROM \"StageRecords\")");
+        log($"starter account restored{(countCode == 0 ? $" — guns/items/stages: {counts}" : "")}");
+        return new StepResult(true, "starter account restored");
+    }
+
+    /// <summary>Stop the emulator server, whether this session started it or a previous one did.</summary>
+    public StepResult StopServer(Action<string> log)
+    {
+        if (Server is { HasExited: false })
+        {
+            try { Server.Kill(entireProcessTree: true); } catch { /* already gone */ }
+            Server = null;
+            log("server stopped");
+            return new StepResult(true, "server stopped");
+        }
+
+        int stopped = 0;
+        foreach (Process process in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(ServerExe)))
+        {
+            try
+            {
+                string? path = process.MainModule?.FileName;
+                if (path is null || !path.StartsWith(InstallRoot, StringComparison.OrdinalIgnoreCase)) continue;
+                process.Kill(entireProcessTree: true);
+                process.WaitForExit(5000);
+                stopped++;
+            }
+            catch
+            {
+                // Access denied or already exited — not ours to force.
+            }
+        }
+
+        if (stopped == 0) return new StepResult(false, "no server process was running");
+        log($"server stopped ({stopped} process)");
+        return new StepResult(true, "server stopped");
+    }
+
     /// <summary>Copy goon.dll + launcher.exe next to the game executable, backing up what was there.</summary>
     public StepResult DeployPatcher(GameInstall game, Action<string> log)
     {
@@ -870,6 +1055,11 @@ public sealed class InstallerService
                 "set ELMO_MUST_UPDATE_STC=1212472",
             });
         }
+
+        // The CDN pair is not optional: without it StaticConfig falls back to the CN CDN, which does
+        // not host the table version these builds pin (404 → the server dies while fetching tables).
+        env.Add("set ELMO_RES_CDN=https://gf2-us-cdn.sunborngame.com/prod");
+        env.Add("set ELMO_RES_OSS=https://gf2-us-cdn.sunborngame.com/prod");
 
         env.Add($"set RUST_LOG=Information");
         env.Add($"cd /d \"{InstallRoot}\"");
