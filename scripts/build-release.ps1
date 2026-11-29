@@ -83,6 +83,15 @@ What the setup changes
   * PostgreSQL: creates the empty database "elmosimulator" (the server migrates it on start)
   * the game folder: adds goon.dll and launcher.exe (existing files are backed up)
 
+Copied installs
+  Copying the game to another folder is supported and is the recommended way to keep
+  the original untouched. A copy has no registry or Steam entry, so the wizard cannot
+  list it automatically: use "Select game folder..." or drag the folder onto the
+  window. The wizard remembers that folder for next time and only ever writes
+  goon.dll + launcher.exe inside the folder you chose.
+  A copied Steam build may need Steam running (that folder carries app_id.txt); a
+  Darkwinter standalone copy has no such dependency.
+
 Uninstall
   * delete this folder
   * drop the "elmosimulator" database

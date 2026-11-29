@@ -75,6 +75,13 @@ public sealed class MainWindow : Window
 
         installs.AddRange(service.Discover());
 
+        AllowDrop = true;
+        Drop += (_, e) =>
+        {
+            if (e.Data.GetData(DataFormats.FileDrop) is string[] { Length: > 0 } dropped)
+                AdoptFolder(dropped[0]);
+        };
+
         var root = new Grid();
         root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(230) });
         root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -271,9 +278,21 @@ public sealed class MainWindow : Window
         var panel = new StackPanel();
         panel.Children.Add(Heading("Game folder"));
         panel.Children.Add(Para(
-            "Select the folder that contains GF2_Exilium.exe and GameAssembly.dll — a Steam install " +
-            "(Steam / HaoPlay) or the Darkwinter standalone client. The build is identified from " +
-            "GameAssembly.dll the same way the patcher identifies it."));
+            "Select the folder that contains GF2_Exilium.exe and GameAssembly.dll. A copied install is " +
+            "fine — it has no registry entry, so use “Select game folder” (or drop the folder on this window). " +
+            "The build is identified from GameAssembly.dll the same way the patcher identifies it."));
+
+        var choose = MakeButton("Select game folder…", BrowseFolder);
+        choose.HorizontalAlignment = HorizontalAlignment.Left;
+        choose.Margin = new Thickness(0, 0, 0, 8);
+        panel.Children.Add(choose);
+
+        panel.Children.Add(new TextBlock
+        {
+            Text = "Detected automatically (the original install; copies are not registered):",
+            Foreground = Muted,
+            Margin = new Thickness(0, 4, 0, 6),
+        });
 
         var detail = new TextBlock { Foreground = Muted, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 10) };
 
@@ -355,9 +374,14 @@ public sealed class MainWindow : Window
     private void BrowseFolder()
     {
         var dialog = new OpenFolderDialog { Title = "Select the GF2 Exilium game folder" };
-        if (dialog.ShowDialog(this) != true) return;
+        if (dialog.ShowDialog(this) == true) AdoptFolder(dialog.FolderName);
+    }
 
-        GameInstall? install = InstallerService.Inspect(dialog.FolderName);
+    /// <summary>Adopt a folder chosen by Browse or drag-and-drop (a copied install has no registry trace).</summary>
+    private void AdoptFolder(string path)
+    {
+        string folder = File.Exists(path) ? Path.GetDirectoryName(path)! : path;
+        GameInstall? install = InstallerService.Inspect(folder);
         if (install is null)
         {
             MessageBox.Show(this, "That folder has no GF2_Exilium.exe.", "ElmoSimulator setup",
@@ -365,8 +389,9 @@ public sealed class MainWindow : Window
             return;
         }
 
+        InstallerService.SaveLastFolder(install.Path);
         installs.RemoveAll(i => i.Path.Equals(install.Path, StringComparison.OrdinalIgnoreCase));
-        installs.Add(install);
+        installs.Insert(0, install);
         selected = install;
         ShowStep(1);
     }
@@ -486,6 +511,7 @@ public sealed class MainWindow : Window
             if (!script.Ok) throw new InvalidOperationException(script.Message);
 
             installOk = true;
+            InstallerService.SaveLastFolder(selected.Path);
             Log("install complete — continue to start the server and the game");
             status.Text = "";
         }

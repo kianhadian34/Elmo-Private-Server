@@ -60,6 +60,11 @@ public sealed class InstallerService
     {
         var candidates = new List<(string Path, string Source)>();
 
+        // 0. The folder chosen last time. A copied install has no registry or Steam trace at all,
+        //    so the remembered choice is the only automatic source that can find it.
+        if (LoadLastFolder() is { Length: > 0 } last)
+            candidates.Add((last, "last used"));
+
         // 1. A running client says exactly where it is.
         foreach (Process process in Process.GetProcessesByName("GF2_Exilium"))
         {
@@ -112,19 +117,78 @@ public sealed class InstallerService
             if (!drive.IsReady || drive.DriveType != DriveType.Fixed) continue;
 
             string root = drive.RootDirectory.FullName;
+            candidates.Add((root, $"drive scan {root}"));
             candidates.Add((Path.Combine(root, "GF2Exilium", "GF2 Game"), $"drive scan {root}"));
             candidates.Add((Path.Combine(root, "Exilium Standalone Global", "GF2Exilium", "GF2 Game"), $"drive scan {root}"));
 
+            // Two levels down is where a copied install actually lives: D:\Games\<copy> or
+            // D:\Games\Exilium\<copy>. Directories only — no file enumeration.
             foreach (string top in SafeDirectories(root))
             {
-                candidates.Add((Path.Combine(top, "GF2Exilium", "GF2 Game"), $"drive scan {root}"));
+                if (IsNoise(top)) continue;
+                candidates.Add((top, $"drive scan {root}"));
                 candidates.Add((Path.Combine(top, "GF2 Game"), $"drive scan {root}"));
+                candidates.Add((Path.Combine(top, "GF2Exilium", "GF2 Game"), $"drive scan {root}"));
+
+                foreach (string second in SafeDirectories(top))
+                {
+                    if (IsNoise(second)) continue;
+                    candidates.Add((second, $"drive scan {root}"));
+                    candidates.Add((Path.Combine(second, "GF2 Game"), $"drive scan {root}"));
+                    candidates.Add((Path.Combine(second, "GF2Exilium", "GF2 Game"), $"drive scan {root}"));
+                }
             }
 
             log?.Invoke($"scanned {root}");
         }
 
         return DedupeAndInspect(candidates);
+    }
+
+    /// <summary>Directories that never hold a game copy and can make a bounded scan slow or noisy.</summary>
+    private static bool IsNoise(string path)
+    {
+        string name = Path.GetFileName(path.TrimEnd('\\', '/'));
+        return name.Equals("Windows", StringComparison.OrdinalIgnoreCase)
+               || name.Equals("ProgramData", StringComparison.OrdinalIgnoreCase)
+               || name.Equals("$Recycle.Bin", StringComparison.OrdinalIgnoreCase)
+               || name.Equals("System Volume Information", StringComparison.OrdinalIgnoreCase)
+               || name.Equals("AppData", StringComparison.OrdinalIgnoreCase)
+               || name.Equals("node_modules", StringComparison.OrdinalIgnoreCase)
+               || name.Equals(".git", StringComparison.OrdinalIgnoreCase);
+    }
+
+    // ---- remembered folder ---------------------------------------------------------------
+
+    /// <summary>%LOCALAPPDATA%\ElmoSimulator\setup-state.json — the folder the user chose last time.</summary>
+    public static string StatePath => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ElmoSimulator", "setup-state.json");
+
+    public static string? LoadLastFolder()
+    {
+        try
+        {
+            JsonNode? node = JsonNode.Parse(File.ReadAllText(StatePath));
+            return node?["gameFolder"]?.GetValue<string>();
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    public static void SaveLastFolder(string folder)
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(StatePath)!);
+            var node = new JsonObject { ["gameFolder"] = folder };
+            File.WriteAllText(StatePath, node.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+        }
+        catch
+        {
+            // A read-only profile must not break an install.
+        }
     }
 
     private static IEnumerable<string> SafeDirectories(string path)
@@ -226,6 +290,12 @@ public sealed class InstallerService
 
         if (!File.Exists(assembly))
             return new GameInstall(folder, source, null, "?", false, "GameAssembly.dll is missing — is this the game folder?");
+
+        // A copy that lost its Unity data folder still has the exe and the assembly; it must be
+        // refused here rather than at launch (a partial copy is the common failure with copied games).
+        if (!Directory.Exists(Path.Combine(folder, "GF2_Exilium_Data")))
+            return new GameInstall(folder, source, null, "?", false,
+                "incomplete copy — GF2_Exilium_Data is missing");
 
         uint? size = SizeOfImage(assembly);
         return size switch
