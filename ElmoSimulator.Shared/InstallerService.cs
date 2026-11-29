@@ -40,12 +40,24 @@ public sealed class InstallerService
         //   Server\                      (published server: ElmoSimulator.exe + appsettings.json)
         //   payload\Patcher\             (goon.dll + launcher.exe to deploy next to the game)
         // In a development tree the setup runs from its own bin folder; it then uses that folder.
+        // Release layout (the exes live out of sight, in app\Setup and app\Client):
+        //   ElmoSimulator.exe   launcher
+        //   app\Setup\         installer
+        //   app\Client\        control panel
+        //   Server\  payload\  Resources\   shared data
+        // Walk up from the exe until the release root is found; a dev tree has none of these and stays as is.
         string baseDir = AppContext.BaseDirectory;
-        string siblingServer = Path.Combine(baseDir, "Server");
-        string siblingPayload = Path.Combine(baseDir, "payload");
+        string root = baseDir;
+        for (int level = 0; level < 4; level++)
+        {
+            if (Directory.Exists(Path.Combine(root, "Server")) || Directory.Exists(Path.Combine(root, "payload"))) break;
+            DirectoryInfo? parent = Directory.GetParent(root.TrimEnd(Path.DirectorySeparatorChar));
+            if (parent is null) break;
+            root = parent.FullName + Path.DirectorySeparatorChar;
+        }
 
-        InstallRoot = installRoot ?? (Directory.Exists(siblingServer) ? siblingServer : baseDir);
-        PayloadRoot = payloadRoot ?? (Directory.Exists(siblingPayload) ? siblingPayload : Path.Combine(InstallRoot, "payload"));
+        InstallRoot = installRoot ?? (Directory.Exists(Path.Combine(root, "Server")) ? Path.Combine(root, "Server") : baseDir);
+        PayloadRoot = payloadRoot ?? (Directory.Exists(Path.Combine(root, "payload")) ? Path.Combine(root, "payload") : Path.Combine(InstallRoot, "payload"));
     }
 
     // ---- discovery -----------------------------------------------------------------------

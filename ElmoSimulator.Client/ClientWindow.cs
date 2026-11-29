@@ -265,15 +265,16 @@ public sealed class ClientWindow : Window
 
     private void LaunchInstaller()
     {
-        string setup = Path.Combine(AppContext.BaseDirectory, "ElmoSimulator.Setup.exe");
+        string setup = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "Setup", "ElmoSimulator.Setup.exe"));
+        if (!File.Exists(setup)) setup = Path.Combine(AppContext.BaseDirectory, "ElmoSimulator.Setup.exe");
         if (!File.Exists(setup))
         {
             message.Foreground = Theme.Bad;
-            message.Text = "ElmoSimulator.Setup.exe is not next to this window";
+            message.Text = "ElmoSimulator.Setup.exe was not found next to this panel";
             return;
         }
 
-        Process.Start(new ProcessStartInfo(setup) { UseShellExecute = true, WorkingDirectory = AppContext.BaseDirectory });
+        Process.Start(new ProcessStartInfo(setup) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(setup)! });
     }
 
     private void Poll()

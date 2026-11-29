@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The single thing a user clicks. It opens the installer on a machine that has never been set up
+       and the control panel afterwards; passing the setup switch forces the installer. All technical
+       files live in app\. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>ElmoSimulator</AssemblyName>
+    <RootNamespace>ElmoSimulator.Launcher</RootNamespace>
+  </PropertyGroup>
+
+</Project>

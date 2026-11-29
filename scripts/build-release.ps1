@@ -56,13 +56,18 @@ dotnet publish (Join-Path $repo "ElmoSimulator\ElmoSimulator.csproj") -c Release
 if ($LASTEXITCODE -ne 0) { throw "server publish failed" }
 
 # 2. Setup app at the release root.
-dotnet publish (Join-Path $repo "ElmoSimulator.Setup\ElmoSimulator.Setup.csproj") -c Release -o $Output --no-restore
+dotnet publish (Join-Path $repo "ElmoSimulator.Setup\ElmoSimulator.Setup.csproj") -c Release -o (Join-Path $Output "app\Setup") --no-restore -p:DebugType=None
 if ($LASTEXITCODE -ne 0) { throw "setup publish failed" }
 
 # 2d. The control panel (a second executable: the installer does not run the server).
-dotnet publish (Join-Path $repo "ElmoSimulator.Client\ElmoSimulator.Client.csproj") -c Release -o $Output --no-restore
+dotnet publish (Join-Path $repo "ElmoSimulator.Client\ElmoSimulator.Client.csproj") -c Release -o (Join-Path $Output "app\Client") --no-restore -p:DebugType=None
 if ($LASTEXITCODE -ne 0) { throw "client publish failed" }
-Write-Host "client   : ElmoSimulator.Client.exe"
+Write-Host "client   : app\Client\ElmoSimulator.Client.exe"
+
+# 2e. The one executable a user clicks. It opens the installer or the panel, depending on state.
+dotnet publish (Join-Path $repo "ElmoSimulator.Launcher\ElmoSimulator.Launcher.csproj") -c Release -o $Output -r win-x64 --self-contained false -p:PublishSingleFile=true -p:DebugType=None -p:RestoreIgnoreFailedSources=true
+if ($LASTEXITCODE -ne 0) { throw "launcher publish failed" }
+Write-Host "launcher : ElmoSimulator.exe"
 
 # 2b. Game tables. The server refuses to start without Resources\Tables - it would otherwise fetch a
 #     204 MB archive from the CDN on first launch, which is exactly the wait the release must not have.

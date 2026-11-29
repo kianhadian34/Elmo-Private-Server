@@ -725,8 +725,9 @@ public sealed class MainWindow : Window
 
             installOk = true;
             InstallerService.SaveLastFolder(selected.Path);
-            InstallerService.CreateDesktopShortcut(
-                Path.Combine(AppContext.BaseDirectory, "ElmoSimulator.Client.exe"), "ElmoSimulator", Log);
+            string launcherPath = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "ElmoSimulator.exe"));
+            if (!File.Exists(launcherPath)) launcherPath = Path.Combine(AppContext.BaseDirectory, "ElmoSimulator.Client.exe");
+            InstallerService.CreateDesktopShortcut(launcherPath, "ElmoSimulator", Log);
             Log("install complete — open ElmoSimulator.Client to start the server and the game");
             status.Text = "";
         }
@@ -766,28 +767,30 @@ public sealed class MainWindow : Window
 
     private void LaunchClient()
     {
-        string client = Path.Combine(AppContext.BaseDirectory, "ElmoSimulator.Client.exe");
+        string client = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "Client", "ElmoSimulator.Client.exe"));
+        if (!File.Exists(client)) client = Path.Combine(AppContext.BaseDirectory, "ElmoSimulator.Client.exe");
         if (!File.Exists(client))
         {
             finishStatus.Foreground = Bad;
-            finishStatus.Text = "ElmoSimulator.Client.exe is not next to this installer";
+            finishStatus.Text = "ElmoSimulator.Client.exe was not found next to this installer";
             return;
         }
 
-        Process.Start(new ProcessStartInfo(client) { UseShellExecute = true, WorkingDirectory = AppContext.BaseDirectory });
+        Process.Start(new ProcessStartInfo(client) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(client)! });
     }
 
     private void CreateShortcut()
     {
-        string client = Path.Combine(AppContext.BaseDirectory, "ElmoSimulator.Client.exe");
-        if (!File.Exists(client))
+        string launcher = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "ElmoSimulator.exe"));
+        if (!File.Exists(launcher)) launcher = Path.Combine(AppContext.BaseDirectory, "ElmoSimulator.Client.exe");
+        if (!File.Exists(launcher))
         {
             finishStatus.Foreground = Bad;
-            finishStatus.Text = "ElmoSimulator.Client.exe is not next to this installer";
+            finishStatus.Text = "ElmoSimulator.exe was not found in the release folder";
             return;
         }
 
-        bool ok = InstallerService.CreateDesktopShortcut(client, "ElmoSimulator", line =>
+        bool ok = InstallerService.CreateDesktopShortcut(launcher, "ElmoSimulator", line =>
         {
             finishStatus.Foreground = Ok;
             finishStatus.Text = line;
