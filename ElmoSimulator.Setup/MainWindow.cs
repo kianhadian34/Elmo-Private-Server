@@ -488,7 +488,12 @@ public sealed class MainWindow : Window
         pgInstallPanel.Children.Add(pgInstallStatus);
         panel.Children.Add(pgInstallPanel);
 
-        var download = new TextBlock { Margin = new Thickness(0, 10, 0, 0) };
+        // Only offer the manual download when this build really has no bundled archive.
+        var download = new TextBlock
+        {
+            Margin = new Thickness(0, 10, 0, 0),
+            Visibility = PostgresPortable.BundledZip is null ? Visibility.Visible : Visibility.Collapsed,
+        };
         var hyperlink = new Hyperlink(new Run("Download PostgreSQL 16 — postgresql.org/download")) { Foreground = Accent };
         hyperlink.RequestNavigate += (_, e) =>
         {

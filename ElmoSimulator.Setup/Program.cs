@@ -84,7 +84,7 @@ public static class Program
 
             string prereqPath = args.Length >= 2 ? args[1] : "setup-prereq.json";
             File.WriteAllText(prereqPath, JsonSerializer.Serialize(
-                new { found = rows.Count, rows }, new JsonSerializerOptions { WriteIndented = true }));
+                new { found = rows.Count, bundledZip = PostgresPortable.BundledZip, rows }, new JsonSerializerOptions { WriteIndented = true }));
             return;
         }
 

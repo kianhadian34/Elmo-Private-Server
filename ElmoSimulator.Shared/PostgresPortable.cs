@@ -41,7 +41,17 @@ public static class PostgresPortable
 
     private static string? FindBundledZip()
     {
+        // The apps live in app\Setup and app\Client, so payload\ sits above them. Walk up until a
+        // payload folder appears instead of assuming the exe's own directory.
         string baseDirectory = AppContext.BaseDirectory;
+        for (int level = 0; level < 4; level++)
+        {
+            if (Directory.Exists(Path.Combine(baseDirectory, "payload", "PostgreSQL"))) break;
+            DirectoryInfo? parent = Directory.GetParent(baseDirectory.TrimEnd(Path.DirectorySeparatorChar));
+            if (parent is null) break;
+            baseDirectory = parent.FullName + Path.DirectorySeparatorChar;
+        }
+
         string payload = Path.Combine(baseDirectory, "payload", "PostgreSQL");
 
         foreach (string candidate in new[]
