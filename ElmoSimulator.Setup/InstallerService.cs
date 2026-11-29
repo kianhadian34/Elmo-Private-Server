@@ -405,6 +405,110 @@ public sealed class InstallerService
 
     public sealed record PostgresProbe(bool Ok, string Message, string ServerVersion);
 
+    /// <summary>One PostgreSQL installation the Windows installer registered.</summary>
+    public sealed record PostgresInstall(
+        string Branding, string BaseDirectory, string Version, string ServiceName,
+        string SuperUser, string DataDirectory, int Port);
+
+    /// <summary>
+    /// Every local PostgreSQL that Windows knows about. The installer writes the whole record under
+    /// HKLM\SOFTWARE\PostgreSQL\Installations\*, so this is a lookup — no service enumeration, no scan.
+    /// </summary>
+    public static IReadOnlyList<PostgresInstall> DetectPostgresInstalls()
+    {
+        var found = new List<PostgresInstall>();
+        foreach (string root in new[] { @"SOFTWARE\PostgreSQL\Installations", @"SOFTWARE\WOW6432Node\PostgreSQL\Installations" })
+        {
+            using RegistryKey? key = Registry.LocalMachine.OpenSubKey(root);
+            if (key is null) continue;
+
+            foreach (string name in key.GetSubKeyNames())
+            {
+                using RegistryKey? sub = key.OpenSubKey(name);
+                if (sub is null) continue;
+
+                string baseDirectory = sub.GetValue("Base Directory") as string ?? "";
+                if (baseDirectory.Length == 0 || !File.Exists(Path.Combine(baseDirectory, "bin", "psql.exe"))) continue;
+
+                string dataDirectory = sub.GetValue("Data Directory") as string ?? "";
+                found.Add(new PostgresInstall(
+                    sub.GetValue("Branding") as string ?? name,
+                    baseDirectory,
+                    sub.GetValue("Version") as string ?? "",
+                    sub.GetValue("Service ID") as string ?? "",
+                    sub.GetValue("Super User") as string ?? "postgres",
+                    dataDirectory,
+                    ReadConfiguredPort(Path.Combine(dataDirectory, "postgresql.conf"))));
+            }
+        }
+
+        return found.OrderByDescending(i => i.Version, StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    private static int ReadConfiguredPort(string configPath)
+    {
+        try
+        {
+            foreach (string line in File.ReadLines(configPath))
+            {
+                string trimmed = line.Trim();
+                if (!trimmed.StartsWith("port", StringComparison.OrdinalIgnoreCase)) continue;
+                string[] parts = trimmed.Split('=', 2);
+                if (parts.Length == 2 && int.TryParse(parts[1].Trim(), out int configured) && configured > 0)
+                    return configured;
+            }
+        }
+        catch
+        {
+            // No readable config — fall back to the default.
+        }
+
+        return 5432;
+    }
+
+    /// <summary>Service state without a service-control dependency: `sc query` and two substrings.</summary>
+    public static string ServiceState(string serviceName)
+    {
+        if (string.IsNullOrEmpty(serviceName)) return "unknown";
+        try
+        {
+            var start = new ProcessStartInfo("sc.exe", $"query \"{serviceName}\"")
+            {
+                RedirectStandardOutput = true,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+            };
+            using Process? process = Process.Start(start);
+            if (process is null) return "unknown";
+            string output = process.StandardOutput.ReadToEnd();
+            process.WaitForExit(5000);
+
+            if (output.Contains("RUNNING", StringComparison.Ordinal)) return "running";
+            if (output.Contains("STOPPED", StringComparison.Ordinal)) return "stopped";
+            return "unknown";
+        }
+        catch
+        {
+            return "unknown";
+        }
+    }
+
+    /// <summary>
+    /// Connect without asking for anything. PostgreSQL on Windows was set up with a password the user
+    /// chose months ago; try the values it is most often set to, and only fall back to the password field
+    /// when none of them is accepted.
+    /// </summary>
+    public static (PostgresProbe Probe, string Password) AutoConnect(PostgresInstall install)
+    {
+        foreach (string candidate in new[] { "", "postgres", "password", "admin" })
+        {
+            PostgresProbe probe = ProbePostgres("localhost", install.Port, install.SuperUser, candidate);
+            if (probe.Ok) return (probe, candidate);
+        }
+
+        return (new PostgresProbe(false, "no default credential was accepted", ""), "");
+    }
+
     /// <summary>
     /// Locate psql.exe — every PostgreSQL install ships it, so the setup needs no database driver
     /// and no NuGet dependency. Highest versioned install under Program Files wins; PATH is the
@@ -431,8 +535,11 @@ public sealed class InstallerService
     {
         var info = new ProcessStartInfo
         {
+            // -w: never prompt for a password. Without it a wrong candidate blocks on the prompt and
+            // the redirected stdout never closes — the setup hangs on the Prerequisites step.
             FileName = psql,
-            Arguments = $"-h \"{host}\" -p {port} -U \"{user}\" -d \"{database}\" -t -A -v ON_ERROR_STOP=1 -c \"{sql}\"",
+            Arguments = $"-w -h \"{host}\" -p {port} -U \"{user}\" -d \"{database}\" -t -A -v ON_ERROR_STOP=1 -c \"{sql}\"",
+            RedirectStandardInput = true,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             UseShellExecute = false,
@@ -440,11 +547,21 @@ public sealed class InstallerService
         };
         info.Environment["PGPASSWORD"] = password;
         info.Environment["PGCLIENTENCODING"] = "UTF8";
+        info.Environment["PGCONNECT_TIMEOUT"] = "5";
 
         using Process process = Process.Start(info)!;
-        string output = process.StandardOutput.ReadToEnd() + process.StandardError.ReadToEnd();
-        process.WaitForExit(15000);
-        return (process.HasExited ? process.ExitCode : -1, output.Trim());
+        process.StandardInput.Close();
+
+        Task<string> stdout = process.StandardOutput.ReadToEndAsync();
+        Task<string> stderr = process.StandardError.ReadToEndAsync();
+        if (!process.WaitForExit(15000))
+        {
+            try { process.Kill(entireProcessTree: true); } catch { /* already gone */ }
+            return (-1, "psql did not answer within 15 seconds");
+        }
+
+        Task.WaitAll(new Task[] { stdout, stderr }, 2000);
+        return (process.ExitCode, (stdout.Result + stderr.Result).Trim());
     }
 
     public static PostgresProbe ProbePostgres(string host, int port, string user, string password)

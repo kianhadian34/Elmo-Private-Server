@@ -57,7 +57,42 @@ public static class Program
             return;
         }
 
+        // Headless prerequisite scan:
+        //   ElmoSimulator.Setup.exe --prereq [out.json]
+        if (args.Length >= 1 && args[0] == "--prereq")
+        {
+            var rows = new List<object>();
+            foreach (InstallerService.PostgresInstall install in InstallerService.DetectPostgresInstalls())
+            {
+                string state = InstallerService.ServiceState(install.ServiceName);
+                bool autoOk = false;
+                string message = "";
+                if (state == "running")
+                {
+                    (InstallerService.PostgresProbe probe, _) = InstallerService.AutoConnect(install);
+                    autoOk = probe.Ok;
+                    message = probe.Ok ? probe.ServerVersion : probe.Message;
+                }
+
+                rows.Add(new
+                {
+                    branding = install.Branding, version = install.Version, baseDir = install.BaseDirectory,
+                    service = install.ServiceName, state, superUser = install.SuperUser, port = install.Port,
+                    autoConnectOk = autoOk, message,
+                });
+            }
+
+            string prereqPath = args.Length >= 2 ? args[1] : "setup-prereq.json";
+            File.WriteAllText(prereqPath, JsonSerializer.Serialize(
+                new { found = rows.Count, rows }, new JsonSerializerOptions { WriteIndented = true }));
+            return;
+        }
+
+        // QA switch: open on a given step (0 Welcome … 4 Play).
+        int page = 0;
+        if (args.Length >= 2 && args[0] == "--page" && int.TryParse(args[1], out int parsed)) page = parsed;
+
         var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
-        app.Run(new MainWindow());
+        app.Run(new MainWindow(page));
     }
 }

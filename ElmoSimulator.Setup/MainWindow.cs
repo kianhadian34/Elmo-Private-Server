@@ -3,6 +3,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -32,6 +33,8 @@ public sealed class MainWindow : Window
     private GameInstall? selected;
     private bool postgresOk;
     private bool installOk;
+    private InstallerService.PostgresInstall? detectedPostgres;
+    private bool prereqScanned;
     private string thumbprint = "";
 
     private readonly StackPanel stepList = new();
@@ -72,7 +75,7 @@ public sealed class MainWindow : Window
     private readonly TextBlock finishStatus = new() { Foreground = Muted, Margin = new Thickness(0, 10, 0, 0) };
     private DispatcherTimer? portTimer;
 
-    public MainWindow()
+    public MainWindow(int startStep = 0)
     {
         Title = "ElmoSimulator — setup";
         Width = 940;
@@ -150,7 +153,7 @@ public sealed class MainWindow : Window
         root.Children.Add(right);
         Content = root;
 
-        ShowStep(0);
+        ShowStep(Math.Clamp(startStep, 0, 4));
         RefreshStepList();
 
         // Dark title bar (Windows 10 1809+), so the OS chrome matches the wizard.
@@ -428,8 +431,8 @@ public sealed class MainWindow : Window
         var panel = new StackPanel();
         panel.Children.Add(Heading("Prerequisites"));
         panel.Children.Add(Para(
-            "The server needs PostgreSQL. Enter the superuser credentials it may use to create the " +
-            "'elmosimulator' database (nothing else is created). Ports 443 and 7001 must be free."));
+            "The server needs PostgreSQL. This step looks for it and connects for you — you only type a " +
+            "password if it is not one PostgreSQL commonly uses. Ports 443 and 7001 must be free."));
 
         var grid = new Grid { Margin = new Thickness(0, 6, 0, 10) };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(120) });
@@ -456,8 +459,83 @@ public sealed class MainWindow : Window
         panel.Children.Add(portResult);
         panel.Children.Add(runtimeResult);
 
+        var download = new TextBlock { Margin = new Thickness(0, 10, 0, 0) };
+        var hyperlink = new Hyperlink(new Run("Download PostgreSQL 16 — postgresql.org/download")) { Foreground = Accent };
+        hyperlink.RequestNavigate += (_, e) =>
+        {
+            Process.Start(new ProcessStartInfo(e.Uri.AbsoluteUri) { UseShellExecute = true });
+            e.Handled = true;
+        };
+        download.Inlines.Add(hyperlink);
+        panel.Children.Add(download);
+
         TestPorts();
+        if (!prereqScanned)
+        {
+            prereqScanned = true;
+            ScanPostgres();
+        }
+
         return panel;
+    }
+
+    /// <summary>
+    /// Find PostgreSQL and configure it without asking. Detection is a registry lookup; connecting is
+    /// psql with the handful of passwords a Windows install is usually given. Anything non-default falls
+    /// back to the password field, with the host/port/user already filled in.
+    /// </summary>
+    private void ScanPostgres()
+    {
+        IReadOnlyList<InstallerService.PostgresInstall> found = InstallerService.DetectPostgresInstalls();
+        if (found.Count == 0)
+        {
+            detectedPostgres = null;
+            postgresOk = false;
+            probeResult.Foreground = Bad;
+            probeResult.Text =
+                "PostgreSQL was not found on this machine. Install PostgreSQL 16 from postgresql.org/download " +
+                "(remember the password it asks for), then reopen this wizard — or point the fields above at " +
+                "another server.";
+            nextButton.IsEnabled = CanAdvance();
+            return;
+        }
+
+        detectedPostgres = found[0];
+        hostBox.Text = "localhost";
+        portBox.Text = detectedPostgres.Port.ToString();
+        userBox.Text = detectedPostgres.SuperUser;
+
+        string state = InstallerService.ServiceState(detectedPostgres.ServiceName);
+        if (state != "running")
+        {
+            postgresOk = false;
+            probeResult.Foreground = Bad;
+            probeResult.Text =
+                $"{detectedPostgres.Branding} is installed, but its service ({detectedPostgres.ServiceName}) is {state}. " +
+                "Start it from services.msc, then press Test connection.";
+            nextButton.IsEnabled = CanAdvance();
+            return;
+        }
+
+        (InstallerService.PostgresProbe probe, string password) = InstallerService.AutoConnect(detectedPostgres);
+        if (probe.Ok)
+        {
+            postgresOk = true;
+            passwordBox.Password = password;
+            probeResult.Foreground = Ok;
+            probeResult.Text = $"{detectedPostgres.Branding} detected and connected — nothing to fill in here.";
+        }
+        else
+        {
+            postgresOk = false;
+            probeResult.Foreground = Muted;
+            probeResult.Text =
+                $"{detectedPostgres.Branding} detected at {detectedPostgres.BaseDirectory}. Type the password you chose " +
+                "when PostgreSQL was installed, then press Test connection.";
+            passwordBox.Focus();
+        }
+
+        nextButton.IsEnabled = CanAdvance();
     }
 
     private void TestPorts()
