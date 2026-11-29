@@ -474,7 +474,9 @@ public sealed class MainWindow : Window
         pgInstallPanel = new StackPanel { Visibility = Visibility.Collapsed, Margin = new Thickness(0, 14, 0, 0) };
         if (pgInstallButton.Content is null)
         {
-            pgInstallButton.Content = "Install PostgreSQL for me (about 317 MB)";
+            pgInstallButton.Content = PostgresPortable.BundledZip is not null
+                ? "Install PostgreSQL for me"
+                : "Install PostgreSQL for me (about 317 MB download)";
             pgInstallButton.Style = Theme.ButtonStyle;
             pgInstallButton.HorizontalAlignment = HorizontalAlignment.Left;
             pgInstallButton.Click += (_, _) => InstallPostgres();
@@ -529,9 +531,11 @@ public sealed class MainWindow : Window
             detectedPostgres = null;
             postgresOk = false;
             probeResult.Foreground = Bad;
-            probeResult.Text =
-                "No PostgreSQL on this machine. The setup can install a private copy for you — no administrator " +
-                "password, no Windows service, and it lives inside this wizard's folder so it is removed with it.";
+            probeResult.Text = PostgresPortable.BundledZip is not null
+                ? "No PostgreSQL on this machine. The setup carries a private copy and installs it for you — no " +
+                  "administrator password, no Windows service, and it is removed with this wizard's folder."
+                : "No PostgreSQL on this machine. The setup can install a private copy for you — no administrator " +
+                  "password, no Windows service, and it lives inside this wizard's folder so it is removed with it.";
             if (pgInstallPanel is not null) pgInstallPanel.Visibility = Visibility.Visible;
             nextButton.IsEnabled = CanAdvance();
             return;

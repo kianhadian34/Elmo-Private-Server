@@ -16,8 +16,8 @@ namespace ElmoSimulator.Setup;
 /// </summary>
 internal static class PostgresPortable
 {
-    public const string DownloadUrl =
-        "https://get.enterprisedb.com/postgresql/postgresql-16.15-1-windows-x64-binaries.zip";
+    public const string ZipFileName = "postgresql-16.15-1-windows-x64-binaries.zip";
+    public const string DownloadUrl = "https://get.enterprisedb.com/postgresql/" + ZipFileName;
 
     public static string Root => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ElmoSimulator", "postgres");
@@ -33,6 +33,36 @@ internal static class PostgresPortable
 
     public sealed record Progress(string Phase, double Fraction, string Detail);
 
+    /// <summary>
+    /// The zip shipped inside the release (payload\PostgreSQL\…). When it is there, nothing is
+    /// downloaded — which is the intended experience: the installer already carries everything.
+    /// </summary>
+    public static string? BundledZip => FindBundledZip();
+
+    private static string? FindBundledZip()
+    {
+        string baseDirectory = AppContext.BaseDirectory;
+        string payload = Path.Combine(baseDirectory, "payload", "PostgreSQL");
+
+        foreach (string candidate in new[]
+                 {
+                     Path.Combine(payload, ZipFileName),
+                     Path.Combine(baseDirectory, "PostgreSQL", ZipFileName),
+                     Path.Combine(baseDirectory, ZipFileName),
+                 })
+        {
+            if (File.Exists(candidate) && new FileInfo(candidate).Length > 100_000_000) return candidate;
+        }
+
+        if (Directory.Exists(payload))
+        {
+            foreach (string file in Directory.GetFiles(payload, "*.zip"))
+                if (new FileInfo(file).Length > 100_000_000) return file;
+        }
+
+        return null;
+    }
+
     /// <summary>Download → extract → initdb. Safe to re-run: each step is skipped if already done.</summary>
     public static async Task InstallAsync(IProgress<Progress> progress, CancellationToken cancellation)
     {
@@ -41,13 +71,29 @@ internal static class PostgresPortable
         bool binaries = File.Exists(Path.Combine(BinRoot, "bin", "pg_ctl.exe"));
         if (!binaries)
         {
-            if (!File.Exists(ZipPath) || new FileInfo(ZipPath).Length < 100_000_000)
-                await DownloadAsync(progress, cancellation);
+            string? bundled = FindBundledZip();
+            string archive;
 
-            progress.Report(new Progress("extracting", 0, "unpacking PostgreSQL…"));
-            Extract(progress, cancellation);
+            if (bundled is not null)
+            {
+                archive = bundled;
+                progress.Report(new Progress("extracting", 0, "unpacking the bundled PostgreSQL…"));
+            }
+            else
+            {
+                if (!File.Exists(ZipPath) || new FileInfo(ZipPath).Length < 100_000_000)
+                    await DownloadAsync(progress, cancellation);
 
-            try { File.Delete(ZipPath); } catch { /* keep it if it is locked; harmless */ }
+                archive = ZipPath;
+                progress.Report(new Progress("extracting", 0, "unpacking PostgreSQL…"));
+            }
+
+            Extract(archive, progress, cancellation);
+
+            if (archive == ZipPath)
+            {
+                try { File.Delete(ZipPath); } catch { /* locked; harmless */ }
+            }
         }
 
         progress.Report(new Progress("initialising", 0.97, "creating the database cluster…"));
@@ -90,10 +136,10 @@ internal static class PostgresPortable
         File.Move(temp, ZipPath, overwrite: true);
     }
 
-    private static void Extract(IProgress<Progress> progress, CancellationToken cancellation)
+    private static void Extract(string archivePath, IProgress<Progress> progress, CancellationToken cancellation)
     {
         string root = Path.GetFullPath(Root + Path.DirectorySeparatorChar);
-        using ZipArchive archive = ZipFile.OpenRead(ZipPath);
+        using ZipArchive archive = ZipFile.OpenRead(archivePath);
         int total = archive.Entries.Count;
         int done = 0;
 

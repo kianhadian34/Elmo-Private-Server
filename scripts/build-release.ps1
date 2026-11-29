@@ -11,6 +11,7 @@
             ElmoSimulator.Setup.exe      the wizard / launcher
             Server\                      published ElmoSimulator (framework-dependent)
             payload\Patcher\             goon.dll + launcher.exe
+            payload\PostgreSQL\          portable PostgreSQL zip (used when the machine has none)
             README.md                    install + requirements
 
 .PARAMETER Version
@@ -58,7 +59,31 @@ New-Item -ItemType Directory -Path $payload -Force | Out-Null
 Copy-Item (Join-Path $PatcherDir "goon.dll") $payload
 Copy-Item (Join-Path $PatcherDir "launcher.exe") $payload
 
-# 4. README.
+# 4. Bundled PostgreSQL (official portable binaries, ~317 MB). Cached beside the release folder so a
+#    rebuild does not download it again; the setup unpacks it when the machine has no PostgreSQL,
+#    which is why the end user never waits on a download.
+$pgZipName = "postgresql-16.15-1-windows-x64-binaries.zip"
+$pgCacheDir = Join-Path (Split-Path $Output -Parent) "_cache"
+$pgCache = Join-Path $pgCacheDir $pgZipName
+if (-not (Test-Path $pgCache)) {
+    New-Item -ItemType Directory -Path $pgCacheDir -Force | Out-Null
+    Write-Host "fetching : $pgZipName (~317 MB, once - cached in $pgCacheDir)"
+    $ProgressPreference = "SilentlyContinue"
+    $pgUrl = "https://get.enterprisedb.com/postgresql/$pgZipName"
+    if (Get-Command curl.exe -ErrorAction SilentlyContinue) {
+        & curl.exe -sS -L --retry 2 -o $pgCache $pgUrl
+        if ($LASTEXITCODE -ne 0) { throw "curl could not download $pgZipName" }
+    } else {
+        Invoke-WebRequest -Uri $pgUrl -OutFile $pgCache -UseBasicParsing
+    }
+}
+
+$pgPayload = Join-Path $Output "payload\PostgreSQL"
+New-Item -ItemType Directory -Path $pgPayload -Force | Out-Null
+Copy-Item $pgCache (Join-Path $pgPayload $pgZipName) -Force
+Write-Host "bundled  : PostgreSQL $([int]((Get-Item $pgCache).Length / 1MB)) MB"
+
+# 5. README.
 @"
 ElmoSimulator $Version - private server for Girls' Frontline 2: Exilium
 
@@ -66,13 +91,11 @@ Requirements
   * Windows 10/11 x64
   * .NET 8 Desktop Runtime AND ASP.NET Core 8 Runtime
       https://dotnet.microsoft.com/download/dotnet/8.0
-  * PostgreSQL 16 (psql.exe must be present)
-      https://www.postgresql.org/download/windows/
-      The setup finds an installed PostgreSQL itself, reads the service and port from
-      its registry entry, and connects with the usual passwords - you normally type
-      nothing. If PostgreSQL is missing, Prerequisites offers to install a private
-      copy (about 317 MB, no administrator rights); it lands in
-      %LOCALAPPDATA%\ElmoSimulator\postgres and is removed with that folder.
+  * PostgreSQL 16 - optional. If you already have it, the setup finds it and connects
+      itself (registry, service, port) with the usual passwords; you normally type
+      nothing. If you do not have it, the wizard installs the copy bundled in this
+      download - no administrator rights, no extra download, no Windows service. It
+      lands in %LOCALAPPDATA%\ElmoSimulator\postgres and is removed with that folder.
   * A legal copy of the game - Steam (HaoPlay) or the Darkwinter standalone client.
 
 Install
@@ -80,19 +103,24 @@ Install
   2. Pick the game folder (the one holding GF2_Exilium.exe and GameAssembly.dll).
      Steam:  ...\steamapps\common\EXILIUM
      Darkwinter standalone: the folder holding GF2_Exilium.exe
-  3. Enter the PostgreSQL superuser password, test the connection, continue.
+  3. Prerequisites: if PostgreSQL is installed the wizard finds it and connects by
+     itself. If it is not, press "Install PostgreSQL for me" - the private copy is
+     bundled in this download, so nothing is fetched from the internet.
   4. Install, then Start server and Launch game.
 
 What the setup changes
   * current-user certificate store: one self-signed cert (SAN IP 127.0.0.1), trusted for this account
-  * PostgreSQL: creates the empty database "elmosimulator" (the server migrates it on start)
+  * PostgreSQL: creates the empty database "elmosimulator" (the server migrates it on start).
+      When the machine has no PostgreSQL, a private copy is unpacked into
+      %LOCALAPPDATA%\ElmoSimulator\postgres and started with the server - no service,
+      no administrator rights.
   * the game folder: adds goon.dll and launcher.exe (existing files are backed up)
 
 Copied installs
   Copying the game to another folder is supported and is the recommended way to keep
   the original untouched. A copy has no registry or Steam entry, so the wizard cannot
   list it automatically: use "Select install folder..." or drag the folder onto the
-  window. You do not have to find GF2 Game yourself — pick the folder above it (the
+  window. You do not have to find GF2 Game yourself - pick the folder above it (the
   one you copied into, or GF2Exilium) and the wizard resolves down to the folder that
   holds GF2_Exilium.exe, up to three levels. The wizard remembers that folder for next
   time and only ever writes goon.dll + launcher.exe inside the folder you chose.
