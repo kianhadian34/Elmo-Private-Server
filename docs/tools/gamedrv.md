@@ -16,8 +16,12 @@ Verified by execution on this machine:
 | DB assert against `Weapons.EquippedModIds` | 0.1 s |
 | five-step sequence (2 clicks, shot, click, DB assert) | **4.1 s** |
 
-The click path (SendInput) is exercised; the `wait_for` screen gate is implemented and unit-checked through the OCR
-path, but has **not** had a live end-to-end pass yet — the operator returned to the client before that run.
+The click path (SendInput) is exercised; `wait_for` was exercised live on 2026-11-29 — "Campaign" matched after 1.0 s, the
+room gate "Fire Control" after 0.6 s, and a wrong screen aborted the run cleanly (`Ammo` timeout, exit 2) instead of
+cascading. The **full Remove All cycle is not yet automated**: the room opens on the last selected doll (Basti's HG, not
+the Tololo weapon the test targets), the roster portrait selection is not mapped (nine blind portrait clicks did not
+change the selected doll), and this weapon page's back arrow did not answer the mapped coordinate. Those are map
+problems, not driver problems — the gates did their job by stopping the run.
 
 ## 2. Why it exists
 
@@ -112,6 +116,10 @@ pixel-identical, no `same key` / `HLCDNNPNAIA` in `Player.log`.
   P478). `prefer_substr` exists in the API for the path filter.
 - **The map is per-build.** Coordinates are the Darkwinter `3.0.5400` layout at 1920×1080; another build or resolution
   needs its own verification pass (one vision capture + one `wait_for` per screen).
+- **The doll roster is unmapped.** The room opens on the last selected doll, and portrait clicks at the mapped x did not
+  change the selection in P520's run; a test must either target the doll the room opens on or find a reliable roster
+  selector (per-weapon page layouts also differ — the HG attachment page did not show Quick Equip / Remove All where
+  the AR page does). Until then, the Remove All script's precondition is "the target weapon is already open".
 
 ## 8. Links
 

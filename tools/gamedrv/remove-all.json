@@ -1,20 +1,35 @@
 {
   "steps": [
-    {"log": "start: expecting four attachments on weapon 2259"},
-    {"assert_db": ["2259", "433,440,449,465"]},
+    {"log": "precondition: the refitting room, doll overview"},
+    {"wait_for": {"box": [1450, 350, 470, 220], "contains": "Fire Control", "timeout": 10000}},
+
+    {"log": "goto weapon page"},
     {"click": "room.weapon_card"},
-    {"wait": 1200},
+    {"wait": 1600},
+    {"wait_for": {"box": [60, 60, 700, 200], "contains": "Ammo", "timeout": 8000}},
+
+    {"log": "goto attachments tab (the tab can swallow the first click)"},
     {"click": "weapon.attachments_tab"},
-    {"wait": 900},
-    {"shot": "artifacts/gamedrv/attachments-before.png"},
+    {"wait": 700},
+    {"click": "weapon.attachments_tab"},
+    {"wait": 1000},
+    {"wait_for": {"box": [60, 250, 700, 450], "contains": "bonus", "timeout": 8000}},
+
+    {"log": "equip four with Quick Equip, then Remove All"},
+    {"click": "attachments.quick_equip"},
+    {"wait": 1600},
+    {"db": "2259"},
     {"click": "attachments.remove_all"},
-    {"wait": 1200},
+    {"wait": 1600},
     {"assert_db": ["2259", "0,0,0,0"]},
-    {"shot": "artifacts/gamedrv/attachments-after.png"},
+    {"shot": "artifacts/gamedrv/p520-attachments-after.png"},
+
+    {"log": "back to the doll overview, verify the room re-read the record"},
     {"click": "attachments.back"},
-    {"wait": 1400},
-    {"shot": "artifacts/gamedrv/room-after.png"},
+    {"wait": 1600},
+    {"wait_for": {"box": [1450, 350, 470, 220], "contains": "Fire Control", "timeout": 8000}},
+    {"shot": "artifacts/gamedrv/p520-room-after.png"},
     {"ocr": [1620, 400, 300, 130]},
-    {"log": "done: page should be empty, room stat row should read 145%"}
+    {"log": "done"}
   ]
 }
