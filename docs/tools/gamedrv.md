@@ -44,9 +44,13 @@ The concrete incidents this tool ends:
 python tools/gamedrv/gamedrv.py windows            # client window, pid, rect, exe path
 python tools/gamedrv/gamedrv.py shot out.png       # PrintWindow capture (no focus steal)
 python tools/gamedrv/gamedrv.py ocr x y w h        # OCR a 1920×1080 client region
+python tools/gamedrv/gamedrv.py find "text"        # locate on-screen text: center + box, ready for click_xy
 python tools/gamedrv/gamedrv.py play steps.json    # run a sequence
 python tools/gamedrv/gamedrv.py play -             # sequence on stdin
 ```
+
+`find` is the screen-mapping primitive: it prints `word  center=x,y  box=(x,y,w,h)` for every OCR hit, so a new
+screen is mapped in one command instead of a screenshot round trip.
 
 Steps (JSON array under `"steps"`):
 
@@ -59,6 +63,8 @@ Steps (JSON array under `"steps"`):
 | `{"ocr": [x, y, w, h]}` | OCR a region of the last capture (or a fresh one) |
 | `{"wait_for": {"box": [x,y,w,h], "contains": "text", "timeout": 8000}}` | poll OCR until the screen is the expected one, or fail |
 | `{"db": "2259"}` | print `Weapons.EquippedModIds` for a weapon row id |
+| `{"db_modded": true}` | print every weapon row that wears at least one attachment (doll-agnostic oracle) |
+| `{"assert_no_modded": true}` | fail unless no weapon wears any attachment |
 | `{"assert_db": ["2259", "0,0,0,0"]}` | fail the run unless the slot list matches |
 | `{"repeat": 2, "steps": [...]}` | repeat a block |
 | `{"log": "..."}` | echo a marker |

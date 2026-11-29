@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import ctypes
 import ctypes.wintypes as wt
+import csv
 import json
 import os
 import subprocess
@@ -206,6 +207,33 @@ def ocr(img: Image.Image, box) -> str:
     return " ".join(out.stdout.split())
 
 
+def ocr_words(img: Image.Image, box=None):
+    """Yield (word, left, top, width, height) for the whole image or one region, via tesseract TSV."""
+    if box:
+        x, y, w, h = box
+        img = img.crop((x, y, x + w, y + h)).resize((w * 3, h * 3))
+    tmp = Path(os.environ.get("TMPDIR", ".")) / "gamedrv_words.png"
+    img.save(tmp)
+    out = subprocess.run([TESSERACT, str(tmp), "stdout", "--psm", "11", "tsv"],
+                         capture_output=True, text=True, encoding="utf-8", errors="replace").stdout
+    scale = 3 if box else 1
+    for row in csv.DictReader(out.splitlines(), delimiter="\t"):
+        word = (row.get("text") or "").strip()
+        if not word:
+            continue
+        try:
+            left = int(row["left"]) // scale
+            top = int(row["top"]) // scale
+            width = int(row["width"]) // scale
+            height = int(row["height"]) // scale
+        except (KeyError, ValueError):
+            continue
+        if box:
+            left += box[0]
+            top += box[1]
+        yield word, left, top, width, height
+
+
 def db_slots(weapon_id: str) -> str:
     env = dict(os.environ, PGPASSWORD="password")
     out = subprocess.run(
@@ -213,6 +241,18 @@ def db_slots(weapon_id: str) -> str:
          f'SELECT "EquippedModIds" FROM "Weapons" WHERE "Id"={int(weapon_id)};'],
         capture_output=True, text=True, env=env)
     return out.stdout.strip().replace("{", "").replace("}", "")
+
+
+def db_modded() -> list[str]:
+    """Weapon row ids that currently wear at least one attachment — a doll-agnostic oracle."""
+    env = dict(os.environ, PGPASSWORD="password")
+    sql = ('SELECT "Id" FROM "Weapons" '
+           'WHERE EXISTS (SELECT 1 FROM unnest("EquippedModIds") AS v WHERE v <> 0) '
+           'ORDER BY "Id";')
+    out = subprocess.run(
+        [PSQL, "-U", "postgres", "-h", "127.0.0.1", "-d", "elmosimulator", "-t", "-A", "-c", sql],
+        capture_output=True, text=True, env=env)
+    return [line.strip() for line in out.stdout.splitlines() if line.strip()]
 
 
 def load_map() -> dict:
@@ -271,6 +311,14 @@ def run_steps(steps, hwnd, rect, ui):
             print(f"ocr {step['ocr']}: {ocr(img, step['ocr'])}")
         elif "db" in step:
             print(f"db weapon {step['db']}: [{db_slots(str(step['db']))}]")
+        elif "db_modded" in step:
+            print(f"db modded weapons: {db_modded()}")
+        elif "assert_no_modded" in step:
+            modded = db_modded()
+            if modded:
+                print(f"ASSERT_NO_MODDED FAIL: still wearing attachments -> {modded}")
+                return 2
+            print("assert_no_modded: none OK")
         elif "assert_db" in step:
             wid, want = step["assert_db"]
             got = db_slots(str(wid))
@@ -314,6 +362,14 @@ def main(argv):
         img = capture(hwnd)
         print(ocr(img, [int(v) for v in argv[2:6]]))
         return 0
+    if cmd == "find":
+        needle = argv[2].lower()
+        img = capture(hwnd)
+        hits = [row for row in ocr_words(img) if needle in row[0].lower()]
+        for word, left, top, width, height in hits:
+            print(f"{word}\tcenter={left + width // 2},{top + height // 2}\tbox=({left},{top},{width},{height})")
+        print(f"# {len(hits)} hit(s)")
+        return 0 if hits else 1
     if cmd == "play":
         raw = sys.stdin.read() if argv[2] == "-" else Path(argv[2]).read_text(encoding="utf-8")
         return run_steps(json.loads(raw)["steps"], hwnd, rect, ui)

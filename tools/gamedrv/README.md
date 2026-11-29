@@ -6,12 +6,13 @@
 python tools/gamedrv/gamedrv.py windows          # find the client window + rect
 python tools/gamedrv/gamedrv.py shot out.png     # PrintWindow capture (0.3 s)
 python tools/gamedrv/gamedrv.py ocr x y w h      # OCR one region
+python tools/gamedrv/gamedrv.py find "text"      # locate on-screen text -> center + box for click_xy
 python tools/gamedrv/gamedrv.py play steps.json  # run a sequence
 ```
 
 Step types: `click <name>` (from `ui-map.json`), `click_xy [x,y]`, `wait <ms>`, `shot <path>`,
-`ocr [x,y,w,h]`, `wait_for {box, contains, timeout}`, `db <weaponId>`, `assert_db [id, "a,b,c,d"]`,
-`repeat`, `log`. Exit `2` on a failed wait/assert.
+`ocr [x,y,w,h]`, `wait_for {box, contains, timeout}`, `db <weaponId>`, `db_modded`, `assert_no_modded`,
+`assert_db [id, "a,b,c,d"]`, `repeat`, `log`. Exit `2` on a failed wait/assert.
 
 ## Why it exists — the measured cost of the obvious way
 
