@@ -1,0 +1,20 @@
+{
+  "steps": [
+    {"log": "start: expecting four attachments on weapon 2259"},
+    {"assert_db": ["2259", "433,440,449,465"]},
+    {"click": "room.weapon_card"},
+    {"wait": 1200},
+    {"click": "weapon.attachments_tab"},
+    {"wait": 900},
+    {"shot": "artifacts/gamedrv/attachments-before.png"},
+    {"click": "attachments.remove_all"},
+    {"wait": 1200},
+    {"assert_db": ["2259", "0,0,0,0"]},
+    {"shot": "artifacts/gamedrv/attachments-after.png"},
+    {"click": "attachments.back"},
+    {"wait": 1400},
+    {"shot": "artifacts/gamedrv/room-after.png"},
+    {"ocr": [1620, 400, 300, 130]},
+    {"log": "done: page should be empty, room stat row should read 145%"}
+  ]
+}

@@ -45,6 +45,7 @@ Build output under this tree is **not** tracked: `.gitignore` excludes `tools/**
 | 5 | table inspector/patcher | `tools/ntrtables/` | **verified** (13/13, live table P279) | repeated-field collapse, packed varints, off-by-one length-delimited slices, unsafe table rebuilds |
 | 6 | message coverage report | `tools/coverage/` | **verified** (24/24, P281) | diffing handlers against the wrong enum; ids renumbered by implicit C# auto-increment |
 | 7 | request replay + reply diff | `tools/replay/` | **verified** (27/27, 30/30 live; P282) | reply shapes guessed and validated by asking a human to click something |
+| 8 | scripted client driving | `tools/gamedrv/` | **in use** (P519–P520) | UI tests that cost minutes per action through the vision loop; blind click sequences that cascade; verification that depends on a vision model |
 
 Backlog rows get their folder when work starts, not before. Their specs live in
 [`docs/tools/README.md`](../docs/tools/README.md#backlog-scoped).

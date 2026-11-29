@@ -2,9 +2,10 @@
 
 ## 1. Status
 
-**established** — committed 2026-10-29 (audit Phase 264). Nine captures (18 MB) and six golden payloads live in
-[`tools/captures/`](../../tools/captures/README.md); the operational manifest is that folder's `README.md`, and this
-page is the **lookup table**: which capture answers which question, so a later session does not decode all of them.
+**established** — committed 2026-10-29 (audit Phase 264), extended through P519. Twenty captures and seventeen golden
+payloads live in [`tools/captures/`](../../tools/captures/README.md); the operational manifest is that folder's
+`README.md`, and this page is the **lookup table**: which capture answers which question, so a later session does not
+decode all of them.
 
 ## 2. Why this page exists
 
@@ -40,6 +41,7 @@ Log fixtures (added P280, in `tools/captures/logs/`):
 | the **richest** 3.0 session (45 ids: dorm, sim café, dark zone) | `steam3.0-5388-cafe-dorm.pcap` | P270 | 73 messages; two unmapped ids |
 | an **unmapped** message (21917, 12.4 kB) | `steam3.0-5388-cafe-dorm.pcap` + `golden/msg_21917_3.0-5388.bin` | P270 | not in `MsgId.cs` nor the 2,946-name generated enum |
 | retail's **Remoulding Pattern** protocol | `steam3.0-5388-remoulding.pcap` | P376 | `11181`/`11182` echo pair (Remove All = `{gun_id}` only) and `11164` into **slot 1** — the reply is echo-only and slots are 1-based |
+| the **Remove All** reply for weapon attachments (`11068` slot-less → `11069` ×4) | `haoplay-3.0.5388-remove-all-261129.pcap` | P519 | one main message, four packets: `slot 1..4`, each with the **removed** mod id, no weapon id — and nothing else |
 | **Growth Data inventory** (the flowers) | `steam3.0-5388-growth-data.pcap` | P378 | 430 entries in nine `11163` pages, 375 distinct variants, 2-3 rolls each, 100 % coverage — the tile number is an attribute stat total, not a rarity |
 | a **gzip-compressed** client message (`CS_StageResultNext`) | `steam3.0-5388-stage-result.pcap` + `golden/msg_10312_6752B_3.0-5388.bin` | P269 | field 2 is `1f 8b` — inflates 6,749 → 61,787 B |
 | a **3.0 battle cycle** — `StageStart` → `UsableGuns` → `Into` → `Result` → `Next` | `steam3.0-5388-battle.pcap` | P267 | the first 3.0-era capture in the project; 65 messages, 22 ids, 100 % coverage |

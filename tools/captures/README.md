@@ -1,7 +1,7 @@
 # `tools/captures/` — capture fixtures
 
 **Status:** populated 2026-10-29 (audit Phase 264), log fixtures added P280, 3.0-era captures added
-P267–P341. **19 captures, 17 golden payloads**, two log excerpts, 21 MB total.
+P267–P341, the Remove All exchange added P519. **20 captures, 17 golden payloads**, two log excerpts, 21 MB total.
 
 These are the **evidence** every tool in `tools/` self-tests against. They are committed deliberately: until
 now they lived in `~/AppData/Local/hermes/cache/scratch/`, which is pruned after 24 hours idle, and three
@@ -52,6 +52,7 @@ repository only.
 | `steam3.0-target-study.pcap` | 1,285,500 | — | **Steam (Haoplay) `3.0.5388`**, Xray TUN | Supply screen + the 22 × `SC_GunWeaponMods` emissions (1,097 entries — the number the store counts) + `20066` for `27108` at a later login | full |
 | `steam3.0-calibration-polarization.pcap` | 6,388 | 22 / 0 | Steam `3.0.5388`, Xray TUN, filter `TCP 7010/7023` | **The calibration capture** (2026-10-31): one `[MG] Foldable Bipod` (`stc_id 130113353`) calibrated twice. `CS/SC_GunWeaponModPolarization` (11073/11074) carry the whole `GunWeaponMod` back with a new `suit` — `0x0000_02BC_0384_02BC` = `[700,900,700]` and `0x0000_0320_06A4_00C8` = `[200,1700,800]`, i.e. crit/attack/boost in tenths of a percent. This is what decoded `suit` (P336). | full — 22 messages, 13 ids, 100 % coverage |
 | `steam3.0-target-study-clear.pcap` | 60,600 | 201 / 0 | **Steam (Haoplay) `3.0.5388`**, Xray TUN, filter `TCP 7010/7022` | **The only capture of a Target Study clear** (mission VIII, `27108`, 2026-10-30): `SC_StageResult` 339 B with `drops.drop.drop_cache_` groups — 16 attachment entries (4 kept via `relate`, 11 auto-dismantled via `tran_items {8307: n}`), gold ×945 / Combat Report ×1140, crystals ×30 — then 4 × `SC_NewGunWeaponMod` (3737–3740) and the `20066` ack | full — 128 messages, 59 ids, 100 % coverage |
+| `haoplay-3.0.5388-remove-all-261129.pcap` | 19,688 | 246 / 0 | **Steam (Haoplay) `3.0.5388`**, Wintun TUN, port 7015 | **THE Remove All exchange, captured live 2026-11-29**: `CS_GunWeaponModBelong { weaponId: 40 }` (seq 304, 2 B) answered by **ONE main message with FOUR `SC_GunWeaponModBelong` packets** — `10 01 18 dc 05 … 10 04 18 ea 05`, slot 1..4 each carrying the mod id **just removed** (732/1255/598/746) and **no weapon id** — and nothing else. Every reply shape P508–P518 tried was wrong in at least one of those four ways (zeros, weapon id, roster, separate messages) | full — 64 messages, 6 ids, 100 % |
 | `retail-gacha.pcapng` | 1,496,824 | — | retail, V2Ray TUN | Second gacha capture, for cross-checking the contract | full for the gacha bundle |
 
 ## Deliberately **not** committed

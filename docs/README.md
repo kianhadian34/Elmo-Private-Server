@@ -54,6 +54,7 @@ Consequences:
 | start the stack and know the launch rules | **Operational scripts** below |
 | find out what was tried in an earlier phase, and why it failed | [`audit/README.md`](audit/README.md) — the phase index |
 | **take a capture, decode one, or work on the tooling** | [`tools/README.md`](tools/README.md) — one page per tool, plus the fixture set |
+| **drive the client for an in-game test (attachments, panels, a battle)** | [`tools/gamedrv.md`](tools/gamedrv.md) — one script, gated navigation, DB/OCR asserts, seconds instead of minutes |
 
 ## Tools
 
@@ -71,6 +72,7 @@ and the test plan.
 | protocol coverage | [`tools/coverage.md`](tools/coverage.md) | **verified** (P281) | "how much of the client's 960 requests do we actually answer, and which ids are we missing?" |
 | request replay | [`tools/replay.md`](tools/replay.md) | **verified** (P282) | "does our reply match retail's, byte for byte — without asking anyone to click?" |
 | capture fixtures | [`tools/captures.md`](tools/captures.md) | established | "which capture proves X?" |
+| scripted client drive | [`tools/gamedrv.md`](tools/gamedrv.md) | **in use** (P519–P520) | "run this in-game test in seconds and assert it against the DB/OCR" |
 
 Conventions, status vocabulary and the fixed document skeleton: [`tools/README.md`](tools/README.md).
 
@@ -92,9 +94,9 @@ line numbers; this table is a copy of its summary:**
 | [`audit/03-phases-100-149.md`](audit/03-phases-100-149.md) | 100–149 | 42 |
 | [`audit/04-phases-150-199.md`](audit/04-phases-150-199.md) | 150–199 | 23 |
 | [`audit/05-phases-200-240.md`](audit/05-phases-200-240.md) | 200–240 | 24 |
-| [`audit/06-phases-241-332.md`](audit/06-phases-241-332.md) | **241–508** | **254** |
+| [`audit/06-phases-241-332.md`](audit/06-phases-241-332.md) | **241–520** | **266** |
 
-Total **428 chapters** (recounted 2026-11-20 at Phase 508; the file kept growing past its original 300 ceiling, hence the
+Total **440 chapters** (recounted 2026-11-29 at Phase 520; the file kept growing past its original 300 ceiling, hence the
 name).
 
 The split was verified lossless — 15,855 non-blank lines, 0 missing, 0 extra, original order preserved.

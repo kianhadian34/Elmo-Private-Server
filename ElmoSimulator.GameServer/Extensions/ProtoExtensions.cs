@@ -147,14 +147,22 @@ public static class ProtoExtensions
             LPEEABKNKKE = weapon.Flags == 0 ? OwnedWeaponBaseline : weapon.Flags,
         };
 
-        if (weapon.EquippedModIds is { Length: > 0 })
+        // `weapon_mods` is POSITIONAL: one entry per slot, an empty slot is an empty entry. The list is NEVER omitted —
+        // P512 measured that a record with no entries leaves the open attachment page drawing nothing (the row keeps
+        // its old icons), while the four-entry shape re-binds it to four empty tiles (P510).
+        //
+        // What separates a worn slot from a placeholder is `gun_id`: the refitting-room tile counts the entries that
+        // carry it (P511/P513, measured — one worn + three placeholders = ONE pip at login, and four placeholders with
+        // `gun_id` set on every one = four pips). So an empty slot must stay a len-0 message, exactly as retail's
+        // placeholders are (`f8` with len 0, e.g. weapon 328 in `steam6`), and only a worn slot names the doll's gun.
+        if (weapon.EquippedModIds is { Length: > 0 } modSlots)
         {
-            foreach (uint modId in weapon.EquippedModIds)
+            foreach (uint modId in modSlots)
             {
                 proto.WeaponMods.Add(new GunWeaponLite.Types.WeaponMod
                 {
                     Id = modId,
-                    GunId = weapon.GunId,
+                    GunId = modId != 0 ? weapon.GunId : 0,
                 });
             }
         }

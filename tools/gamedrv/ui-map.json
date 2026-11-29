@@ -1,0 +1,26 @@
+{
+  "_comment": "Named click targets for the GF2 client, in 1920x1080 client coordinates. gamedrv scales them to the real window rect. Screens mirror the client's own screens: campaign lobby -> refitting room (doll overview) -> weapon page -> attachments.",
+  "campaign": {
+    "time_limited_events": [1790, 275],
+    "refitting_room": [1790, 368],
+    "crew_deck": [1790, 465],
+    "recruitment": [1790, 567],
+    "shop": [1790, 675]
+  },
+  "room": {
+    "back": [40, 53],
+    "weapon_card": [1689, 686],
+    "staging_area": [400, 1013],
+    "level_up": [1780, 1013]
+  },
+  "weapon": {
+    "back": [40, 53],
+    "weapons_tab": [1573, 53],
+    "attachments_tab": [1755, 53]
+  },
+  "attachments": {
+    "back": [40, 53],
+    "quick_equip": [178, 1013],
+    "remove_all": [396, 1013]
+  }
+}

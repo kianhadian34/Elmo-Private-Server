@@ -236,6 +236,33 @@ namespace ElmoSimulator.Common.Networking
             SendWithSequence(0, 0, messages);
         }
 
+        /// <summary>
+        /// Send one message with an explicit sequence id. Kept as a networking capability for experiments that need a
+        /// message the client treats as a distinct response; the real Remove All reply does not need it — P519 captured
+        /// retail answering a slot-less request with four packets in ONE message at the request's own sequence id.
+        /// </summary>
+        public void SendSequenced(ushort sequenceId, params IMessage[] messages)
+        {
+            ArgumentNullException.ThrowIfNull(messages);
+
+            if (messages.Length == 0)
+            {
+                return;
+            }
+
+            BasePacket[] basePackets = BuildBasePackets(messages);
+            if (basePackets.Length == 0)
+            {
+                return;
+            }
+
+            ushort bodyLength = checked((ushort)basePackets.Sum(
+                packet => BasePacketHeader.HeaderLength + packet.Header.IMessageLength));
+            byte encryptionByte = MainMessageHeader.ComputeEncryptionByte(bodyLength);
+
+            Send(new MainMessage(sequenceId, encryptionByte, basePackets));
+        }
+
         public void SendUnsequenced(byte encryptionFlag, params IMessage[] messages)
         {
             SendWithSequence(0, encryptionFlag, messages);

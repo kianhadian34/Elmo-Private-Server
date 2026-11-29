@@ -62,21 +62,32 @@ a shape retail does not send (usually empty); **MISSING** = no override exists, 
 |---|---|---|
 | `{ weaponId, slot 1..4, weaponModId }` | equip that slot | echo of the slot's new contents |
 | `{ weaponId, slot 1..4 }` | unequip that slot | echo with `weaponModId = 0` |
-| **`{ weaponId }`** — no slot at all | **Remove All** | four echoes, one per slot, **then** the weapon list |
+| **`{ weaponId }`** — no slot at all | **Remove All** | four `SC_GunWeaponModBelong` packets: slot 1..4, each with the **removed** mod id, no weapon id |
 
 The third form was read as "slot 1" for a long time, so the button appeared to do nothing on a weapon with several
-attachments: it cleared `slots[0]` and left the rest (P508). It now clears every slot and answers with
-`{ slot 1..4, weaponModId 0 }` per slot **plus** the full `SC_GunWeapons`.
+attachments: it cleared `slots[0]` and left the rest (P508). It now clears every slot and answers with retail's reply,
+captured live from the Steam (Haoplay `3.0.5388`) client (P519,
+`tools/captures/haoplay-3.0.5388-remove-all-261129.pcap`):
 
-**Why both, and why that order.** The refitting room's weapon tile is updated by the **per-slot echoes** — the same
-deltas a Quick Equip produces, which is why Quick Equip has always repainted the room and Remove All did not. The
-attachment window's own slot row is not rebuilt from them: it paints the *selected* slot from the first echo and ignores
-the rest, so the other tiles keep their icons until the screen is re-entered. Sending the weapon list as well makes the
-room correct in every attempt; nothing available on the server fixes the panel's cosmetic row.
+```
+client seq 304   CS_GunWeaponModBelong  08 28            { weaponId: 40 }
+server seq 304   ONE main message, four packets:
+                 10 01 18 dc 05   slot 1, mod 732      10 02 18 e7 09   slot 2, mod 1255
+                 10 03 18 d6 04   slot 3, mod 598      10 04 18 ea 05   slot 4, mod 746
+```
 
-**Known cosmetic limitation (P508, open):** after Remove All the attachment window shows only the first slot emptied,
-while the data is fully cleared — leaving and re-entering the tab, or reselecting the weapon, repaints it correctly.
-The refitting room tile, which is what the rest of the game reads, is correct immediately.
+**The four rules that shape encodes** (each one cost a phase to learn):
+
+- **echo the removed mod, not `0`** — the echoes tell the client which instances were detached; `0` says "nothing was
+  removed" and moved nothing (P509);
+- **no weapon id** — correlation is by sequence id; retail sends only `slot` + `weaponModId`;
+- **one message, four packets** — separate messages with the same seq are de-duplicated by this client (P509);
+- **nothing else** — no roster, no `SC_RemoveGunWeapon`, no `SC_GunWeaponMods`, no second message.
+
+**Verified in game on our client (P519), driven end to end:** `Weapons.EquippedModIds` `{433,440,449,465}` →
+`{0,0,0,0}`; the attachment page goes to "No attribute bonus" with four empty slots; the doll overview drops from
+**148 %** to **145 %** and its weapon-card region is **pixel-identical** to a zero-attachment reference; `Player.log`
+carries neither `same key has already been added` nor `HLCDNNPNAIA`.
 
 ### 1.2 Neural Helix (per-doll talent tree)
 
@@ -133,7 +144,7 @@ has none of that. The click itself is still refused by the client, so the activa
 | 12702 → 12703 | `CS_GunWeaponModContinuouslyPolarization` (**Confirm** on the success dialog) | `GunWeaponHandler` | **VERIFIED** (P367). Not the Extreme button — see 11058 |
 | 11077 → 11078 | `CS_WeaponModPolarityRollBack` (**Restore**) | `WeaponHandler` (its base owns the message) | **VERIFIED** (P367) — undo from `WeaponMods.PreviousSuit` |
 | 11066 | `CS_GunWeaponModDismantle` | — | **MISSING** |
-| 11068 → 11069 | `CS/SC_GunWeaponModBelong` (**equip / unequip an attachment**) | `GunWeaponHandler.HandleGunWeaponModBelong` | **VERIFIED** (P429–P430) — `weapon_id` = the **Weapons row id**, `slot` **1-based**, `weapon_mod_id` = the **WeaponMods row id**; persists into `Weapons.EquippedModIds`, one instance in one slot, `weapon_mod_id = 0` clears. **Survives relog** (operator, P430): the worn state reaches the client through `GunWeaponLite.WeaponMods` in the login `SC_GunWeapons` (`ProtoExtensions.cs:150`), so it is server-sourced, not a client cache. **Stats:** the room computes its own line over the instance record (P430), while the **battle card gets them from `f22`** — the server prices each worn piece at `value × (1 + suit/1000)` (P435/P436) |
+| 11068 → 11069 | `CS/SC_GunWeaponModBelong` (**equip / unequip an attachment**) | `GunWeaponHandler.HandleGunWeaponModBelong` | **VERIFIED** (P429–P430) — `weapon_id` = the **Weapons row id**, `slot` **1-based**, `weapon_mod_id` = the **WeaponMods row id**; persists into `Weapons.EquippedModIds`, one instance in one slot, `weapon_mod_id = 0` clears. **Remove All** is the slot-less third form — reply is retail's, captured live (P519): one message, four packets, each `slot 1..4` with the mod id **just removed** and no weapon id. **Verified in game on our client** (page, tile and DB all agree; §1.1a). **Survives relog** (operator, P430): the worn state reaches the client through `GunWeaponLite.WeaponMods` in the login `SC_GunWeapons` (`ProtoExtensions.cs:150`), so it is server-sourced, not a client cache. **Stats:** the room computes its own line over the instance record (P430), while the **battle card gets them from `f22`** — the server prices each worn piece at `value × (1 + suit/1000)` (P435/P436) |
 | 11070 | `CS_GunWeaponModLvUp` | — | **MISSING** |
 | 11075 | `CS_GunWeaponModCalibration` (deprecated in the proto, never fires) | — | n/a — `deprecated = true` |
 | 11056 | `CS_GunWeaponModRedDotClear` | `GunWeaponHandler.HandleGunWeaponModRedDotClear` | IMPL. (P429) — echo of `repeated uint32 EIONDNAHHFF`; it fires seconds after an equip, so this is the message that proved the client consumed the `11069` |

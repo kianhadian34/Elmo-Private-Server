@@ -268,6 +268,21 @@ namespace ElmoSimulator.GameServer.Handlers
             foreach (WeaponModEntity mod in inventoryService.GetPlayerInventory<WeaponModEntity>(uid))
                 response.Mods.Add(mod.ToProtoWeaponMod());
 
+            // `OKPBGHGHPCH` (f2) is the account's installed-attachment index: modId -> weapon row id. Retail sends it
+            // with every `SC_GunWeaponMods` (107 entries on `steam6`, never more than four per weapon), and this server
+            // never filled it — an empty map while the weapons carried attachments (P517). The refitting room's weapon
+            // tile reads the map, which is why the pip survives a cleared weapon record: the client adds entries for
+            // its own per-slot equips (Quick Equip works) and never removes them for a slot-less Remove All.
+            foreach (WeaponEntity weapon in inventoryService.GetPlayerInventory<WeaponEntity>(uid))
+            {
+                if (weapon.EquippedModIds is not { Length: > 0 } slots) continue;
+
+                foreach (uint modId in slots)
+                {
+                    if (modId != 0) response.OKPBGHGHPCH[modId] = weapon.Id;
+                }
+            }
+
             return response;
         }
 
@@ -331,8 +346,13 @@ namespace ElmoSimulator.GameServer.Handlers
         /// claim an equip that did not happen.
         /// </para>
         /// <para>
-        /// Not yet verified: whether the client repaints the weapon's slot from this echo alone. If it keeps sending
-        /// 11068 without the panel changing, the next input is a targeted `SC_GunWeapons` push — one variable.
+        /// **Remove All's reply is retail's, measured** (P519, `gf2-captures/20261129-141429-retail-remove-all`): ONE
+        /// main message at the request's sequence id, holding four `SC_GunWeaponModBelong` packets — slot 1..4, each
+        /// carrying the mod id that was **just removed** (the pre-clear value) and **no weapon id**. Nothing follows:
+        /// no roster, no mod list, no remove/add. The client knows it asked for Remove All; the echoes tell it which
+        /// instances were detached, and the slots clear from the request's own context. Four *separate* messages with
+        /// the same sequence id are de-duplicated by this client (P509), which is why every earlier shape moved at
+        /// most one tile.
         /// </para>
         /// </remarks>
         public override void HandleGunWeaponModBelong(CS_GunWeaponModBelong request, Connection connection)
@@ -358,45 +378,38 @@ namespace ElmoSimulator.GameServer.Handlers
 
             // "Remove All": the client sends `{ weaponId }` alone — no slot, no attachment. That is not slot 1;
             // treating it as such cleared `slots[0]` and left the other three attached, so the button appeared to
-            // do nothing on a weapon with several attachments (P508). Clear every slot and echo the weapon.
+            // do nothing on a weapon with several attachments (P508). Clear every slot.
             if (request.Slot == 0 && request.WeaponModId == 0)
             {
+                // P519 — the retail capture ends the guessing. A slot-less Remove All is answered with ONE main message
+                // holding FOUR SC_GunWeaponModBelong packets, all at the request's sequence id, each naming the slot
+                // and the mod id that was just REMOVED (the pre-clear value), with weapon_id omitted (0):
+                //
+                //   client seq 304  11068  { weaponId: 40 }
+                //   server seq 304  11069  slot 1, mod 732 | slot 2, mod 1255 | slot 3, mod 598 | slot 4, mod 746
+                //
+                // Nothing else follows — no roster, no mod list, no remove/add. And it works: retail's open attachment
+                // page cleared to "No attribute bonus" with that reply alone. The client knows it asked for Remove All;
+                // the echoes tell it which instances were detached (so the mod store can free them), and the slots are
+                // cleared by the request's context. Four separate messages with the same seq are de-duplicated (P509),
+                // which is why our earlier attempts only ever moved one tile.
+                uint[] removed = (uint[])slots.Clone();
                 Array.Clear(slots);
                 weapon.EquippedModIds = slots;
                 db.SaveChanges();
 
-                Log.Information("GunWeaponModBelong: uid {Uid} weapon {Weapon} remove-all -> every slot cleared", uid, weapon.Id);
+                Log.Information(
+                    "GunWeaponModBelong: uid {Uid} weapon {Weapon} remove-all -> cleared [{Removed}]",
+                    uid, weapon.Id, string.Join(",", removed));
 
-                // Quick Equip works because the client sends one 11068 PER SLOT and so receives one reply per
-                // slot, applying each as a delta to the cached weapon — which is what makes the refitting room's
-                // weapon tile update. Remove All arrives as a single slot-less request, and a single slot-less
-                // reply gives that tile nothing to apply: the attachment window repaints, the room keeps its
-                // cached record and its indicators (P508).
-                //
-                // So answer it the way a per-slot unequip would be answered: one echo per slot, each naming the
-                // slot and an empty attachment. No roster push — that was what made the client re-ask.
-                for (uint clearedSlot = 1; clearedSlot <= AttachmentSlots; clearedSlot++)
-                {
-                    connection.Send(new SC_GunWeaponModBelong
+                connection.Send(removed
+                    .Take(AttachmentSlots)
+                    .Select((modId, index) => new SC_GunWeaponModBelong
                     {
-                        WeaponId = weapon.Id,
-                        Slot = clearedSlot,
-                        WeaponModId = 0,
-                    });
-                }
-
-                // The four echoes fix the refitting room's tile but the attachment window only applies the FIRST
-                // of them to its slot row — it paints the selected slot, not the slot named in the message — so
-                // slots 2-4 keep their icons until the panel is reopened (P508). Follow the echoes with the weapon
-                // list the panel reads its slots from, so its cosmetic state is rebuilt from the record.
-                SC_GunWeapons repaint = new();
-                foreach (WeaponEntity candidate in inventoryService.GetPlayerInventory<WeaponEntity>(uid))
-                {
-                    repaint.Weapons.Add(candidate.ToProtoWeapon());
-                    if (candidate.GunId != 0) repaint.FEDCFGGDNBN[candidate.Id] = candidate.GunId;
-                }
-
-                connection.SendAutoEncrypted(repaint);
+                        Slot = (uint)(index + 1),
+                        WeaponModId = modId,
+                    })
+                    .ToArray());
 
                 return;
             }
