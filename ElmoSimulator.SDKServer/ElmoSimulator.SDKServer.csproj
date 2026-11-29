@@ -22,6 +22,16 @@
     </None>
   </ItemGroup>
 
+  <!-- The Web SDK copies appsettings.json by default. This project is a library hosted by
+       ElmoSimulator, whose own appsettings.json is the one the server reads; publishing both
+       collides on the same relative path (NETSDK1152). Keep the copy in bin for local runs,
+       never in the published release. -->
+  <ItemGroup>
+    <Content Update="appsettings.json">
+      <CopyToPublishDirectory>Never</CopyToPublishDirectory>
+    </Content>
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\ElmoSimulator.Common\ElmoSimulator.Common.csproj" />
     <ProjectReference Include="..\ElmoSimulator.Database\ElmoSimulator.Database.csproj" />

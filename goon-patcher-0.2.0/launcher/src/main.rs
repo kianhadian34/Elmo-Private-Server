@@ -19,21 +19,18 @@ use windows::Win32::System::Threading::{
     PROCESS_INFORMATION, PROCESS_NAME_WIN32, STARTUPINFOA,
 };
 
-/// The only executable this launcher may ever start.
+/// Legacy fallback target for the development machine.
 ///
-/// Absolute on purpose. The previous version passed the bare name `GF2_Exilium.exe` with
-/// `lpCurrentDirectory = NULL`, so the target was decided by whatever directory the launcher
-/// happened to be started from — run it from the Steam library and it injected into the
-/// original installation instead of the working copy.
+/// The release contract is **portable**: the installer copies `launcher.exe` and `goon.dll` into the
+/// game folder the user chose, and the launcher starts the `GF2_Exilium.exe` that sits next to it.
+/// This constant is only the fallback when the launcher runs from a folder with no game beside it
+/// (the development shortcut). `--target <path>` overrides both.
 const EXPECTED_TARGET: &str = r"F:\Exilium Standalone Global\GF2Exilium\GF2 Game\GF2_Exilium.exe";
 
-/// Working directory handed to the child, so its own relative loads are deterministic.
+/// Working directory for the legacy fallback target.
 const EXPECTED_DIR: &str = r"F:\Exilium Standalone Global\GF2Exilium\GF2 Game";
 
 const INJECT_DLL: &str = "goon.dll";
-
-/// Any path containing this component is the Steam-managed original and is refused outright.
-const FORBIDDEN_COMPONENT: &str = "steamapps";
 
 const EXIT_BAD_TARGET: i32 = 2;
 const EXIT_IMAGE_MISMATCH: i32 = 3;
@@ -89,15 +86,16 @@ fn inject_standard(h_target: HANDLE, dll_path: &str) -> bool {
     }
 }
 
-/// Directory the executable must sit in, directly.
-///
-/// `EXILIUM` is the Steam/HaoPlay layout; `GF2 Game` is the standalone launcher's layout
-/// (`F:\Exilium Standalone Global\GF2Exilium\GF2 Game`). Both are checked exactly, and the
-/// `steamapps` rejection below still catches the Steam-managed original regardless.
-const ALLOWED_PARENT_DIRS: [&str; 2] = ["EXILIUM", "GF2 Game"];
-
 /// Structural validation of an already-absolute path. No filesystem access, so it is
 /// deterministic and unit-testable on any machine.
+///
+/// **Steam is a supported install as of the release work (P521).** The old guard refused any path
+/// containing `steamapps` and required the parent to be named `EXILIUM` or `GF2 Game`; both rules
+/// existed to protect the Steam-managed original from accidental injection, and both make a
+/// user-chosen folder impossible. The protection that remains is the one that matters: the DLL
+/// verifies the loaded `GameAssembly.dll` against its known profiles and installs nothing on an
+/// unrecognised build (fail-closed), and the image check below still proves the OS started the
+/// exact executable this launcher resolved.
 fn validate_target(path: &Path) -> Result<(), String> {
     if !path.is_absolute() {
         return Err(format!("target is not absolute: {}", path.display()));
@@ -109,38 +107,6 @@ fn validate_target(path: &Path) -> Result<(), String> {
         .is_some_and(|n| n.eq_ignore_ascii_case("GF2_Exilium.exe"));
     if !name_ok {
         return Err(format!("target is not GF2_Exilium.exe: {}", path.display()));
-    }
-
-    // Checked across every component, and before the directory test, so no arrangement of
-    // separators or nesting can smuggle the original past this gate.
-    for component in path.components() {
-        if component
-            .as_os_str()
-            .to_string_lossy()
-            .eq_ignore_ascii_case(FORBIDDEN_COMPONENT)
-        {
-            return Err(format!(
-                "refusing Steam-managed path (contains '{FORBIDDEN_COMPONENT}'): {}",
-                path.display()
-            ));
-        }
-    }
-
-    let parent_ok = path
-        .parent()
-        .and_then(|p| p.file_name())
-        .and_then(|n| n.to_str())
-        .is_some_and(|n| {
-            ALLOWED_PARENT_DIRS
-                .iter()
-                .any(|allowed| n.eq_ignore_ascii_case(allowed))
-        });
-    if !parent_ok {
-        return Err(format!(
-            "target is not inside a recognised install directory ({}): {}",
-            ALLOWED_PARENT_DIRS.join(", "),
-            path.display()
-        ));
     }
 
     Ok(())
@@ -447,13 +413,56 @@ fn watch_and_inject(dll_path: &str, mut handled: Vec<u32>) {
     }
 }
 
+/// Value of `--flag value` or `--flag=value`, if present.
+fn arg_value(flag: &str) -> Option<String> {
+    let mut args = std::env::args().skip(1);
+    while let Some(arg) = args.next() {
+        if arg == flag {
+            return args.next();
+        }
+        if let Some(rest) = arg.strip_prefix(&format!("{flag}=")) {
+            return Some(rest.to_string());
+        }
+    }
+    None
+}
+
+/// Resolve what to launch: `--target <exe>` if given, else the `GF2_Exilium.exe` beside this
+/// launcher (the release contract), else the legacy development path.
+///
+/// Returns `(target, working dir)` as raw strings; the guard validates both.
+fn resolved_request() -> (String, String) {
+    if let Some(raw) = arg_value("--target") {
+        let dir = Path::new(&raw)
+            .parent()
+            .map(|p| p.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        return (raw, dir);
+    }
+
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            let candidate = dir.join("GF2_Exilium.exe");
+            if candidate.is_file() {
+                return (
+                    candidate.to_string_lossy().into_owned(),
+                    dir.to_string_lossy().into_owned(),
+                );
+            }
+        }
+    }
+
+    (EXPECTED_TARGET.to_string(), EXPECTED_DIR.to_string())
+}
+
 fn main() {
     let check_only = std::env::args().any(|a| a == "--check-only");
     let no_watch = std::env::args().any(|a| a == "--no-watch");
 
     // ---- 1. Resolve and validate everything before any process exists. -------------------
+    let (target_raw, dir_raw) = resolved_request();
     let (expected_image, work_dir, dll_path) =
-        match guard_target(EXPECTED_TARGET, EXPECTED_DIR, check_only) {
+        match guard_target(&target_raw, &dir_raw, check_only) {
             Ok(Guarded::CheckOnly { target, work_dir }) => {
                 println!("verified target   : {}", target.display());
                 println!("verified workdir  : {}", work_dir.display());
@@ -478,8 +487,10 @@ fn main() {
     println!("verified dll      : {}", dll_path.display());
 
     // ---- 2. Create the child suspended, with explicit image and working directory. -------
-    let target_cstr = CString::new(EXPECTED_TARGET).unwrap();
-    let dir_cstr = CString::new(EXPECTED_DIR).unwrap();
+    let target_str = expected_image.to_string_lossy().into_owned();
+    let dir_str = work_dir.to_string_lossy().into_owned();
+    let target_cstr = CString::new(target_str.as_str()).unwrap();
+    let dir_cstr = CString::new(dir_str.as_str()).unwrap();
 
     let mut startup_info = STARTUPINFOA::default();
     startup_info.cb = std::mem::size_of::<STARTUPINFOA>() as u32;
@@ -572,22 +583,21 @@ mod tests {
     }
 
     #[test]
-    fn rejects_the_steam_original() {
-        let err = validate_target(Path::new(
+    fn accepts_the_steam_install_now_that_it_is_supported() {
+        assert!(validate_target(Path::new(
             r"C:\Personal Programs\Steam\steamapps\common\EXILIUM\GF2_Exilium.exe",
         ))
-        .unwrap_err();
-        assert!(err.contains("Steam-managed"), "unexpected error: {err}");
+        .is_ok());
     }
 
     #[test]
-    fn rejects_steamapps_in_any_position() {
+    fn accepts_steamapps_in_any_position() {
         for p in [
             r"F:\steamapps\EXILIUM\GF2_Exilium.exe",
             r"F:\EXILIUM\steamapps\GF2_Exilium.exe",
             r"C:\STEAMAPPS\EXILIUM\GF2_Exilium.exe",
         ] {
-            assert!(validate_target(Path::new(p)).is_err(), "should reject {p}");
+            assert!(validate_target(Path::new(p)).is_ok(), "should accept {p}");
         }
     }
 
@@ -599,9 +609,9 @@ mod tests {
     }
 
     #[test]
-    fn rejects_a_different_directory() {
-        assert!(validate_target(Path::new(r"F:\SOMEWHERE\GF2_Exilium.exe")).is_err());
-        assert!(validate_target(Path::new(r"F:\EXILIUM\sub\GF2_Exilium.exe")).is_err());
+    fn accepts_any_install_directory_with_the_right_executable() {
+        assert!(validate_target(Path::new(r"F:\SOMEWHERE\GF2_Exilium.exe")).is_ok());
+        assert!(validate_target(Path::new(r"F:\EXILIUM\sub\GF2_Exilium.exe")).is_ok());
     }
 
     #[test]
@@ -670,18 +680,18 @@ mod tests {
     }
 
     #[test]
-    fn a_path_resolving_into_steamapps_is_refused() {
-        // Junction escape analogue: symlink/junction creation needs elevation, so this
-        // reproduces the *result* of such a link — the check runs on the canonical path,
-        // which is exactly where a junction would land.
-        let root = scratch("escape");
+    fn a_path_inside_steamapps_resolves() {
+        // The junction analogue still proves the check runs on the canonical path; Steam is a
+        // supported install now, so the result is a resolved target rather than a refusal.
+        let root = scratch("steam-resolve");
         let inner = root.join("steamapps").join("common").join("EXILIUM");
         std::fs::create_dir_all(&inner).unwrap();
         let exe = inner.join("GF2_Exilium.exe");
         touch(&exe);
 
-        let err = resolve_target(exe.to_str().unwrap()).unwrap_err();
-        assert!(err.contains("Steam-managed"), "unexpected: {err}");
+        let resolved = resolve_target(exe.to_str().unwrap())
+            .expect("a Steam-managed path must resolve since P521");
+        assert!(resolved.is_file());
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -738,13 +748,20 @@ mod tests {
     }
 
     #[test]
-    fn check_only_still_rejects_the_steam_original() {
-        let original = r"C:\Personal Programs\Steam\steamapps\common\EXILIUM\GF2_Exilium.exe";
-        let original_dir = r"C:\Personal Programs\Steam\steamapps\common\EXILIUM";
+    fn check_only_accepts_a_steam_layout() {
+        let root = scratch("checkonly-steam");
+        let inner = root.join("steamapps").join("common").join("EXILIUM");
+        std::fs::create_dir_all(&inner).unwrap();
+        touch(&inner.join("GF2_Exilium.exe"));
+        let exe = inner.join("GF2_Exilium.exe");
 
-        let err = guard_target(original, original_dir, true)
-            .expect_err("check-only must still refuse the protected original");
-        assert!(err.contains("Steam-managed"), "unexpected error: {err}");
+        let guarded = guard_target(exe.to_str().unwrap(), inner.to_str().unwrap(), true)
+            .expect("check-only must accept a Steam layout");
+        match guarded {
+            Guarded::CheckOnly { target, .. } => assert!(target.ends_with("GF2_Exilium.exe")),
+            Guarded::Launch { .. } => panic!("check-only must never return the launch plan"),
+        }
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

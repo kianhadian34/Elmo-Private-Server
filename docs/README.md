@@ -94,9 +94,9 @@ line numbers; this table is a copy of its summary:**
 | [`audit/03-phases-100-149.md`](audit/03-phases-100-149.md) | 100–149 | 42 |
 | [`audit/04-phases-150-199.md`](audit/04-phases-150-199.md) | 150–199 | 23 |
 | [`audit/05-phases-200-240.md`](audit/05-phases-200-240.md) | 200–240 | 24 |
-| [`audit/06-phases-241-332.md`](audit/06-phases-241-332.md) | **241–520** | **266** |
+| [`audit/06-phases-241-332.md`](audit/06-phases-241-332.md) | **241–521** | **267** |
 
-Total **440 chapters** (recounted 2026-11-29 at Phase 520; the file kept growing past its original 300 ceiling, hence the
+Total **441 chapters** (recounted 2026-11-29 at Phase 521; the file kept growing past its original 300 ceiling, hence the
 name).
 
 The split was verified lossless — 15,855 non-blank lines, 0 missing, 0 extra, original order preserved.
@@ -154,6 +154,7 @@ table row, or an in-game observation with the screen it came from.
 | `scripts\verify-client-patch.cmd` | **run before playing**: launcher present, watchdog present, game carries `goon.dll`, binaries match `artifacts/client-baseline.txt` | `RESULT: OK` or the exact line that failed |
 | `scripts\weapon-coverage.py` | **run after touching the weapon record**: proves all 194 weapon definitions resolve and that the id space is consistent across `GunWeaponData` / `BattleWeaponData` / `ItemData` | `RESULT: OK`, exit 0; writes `artifacts/weapon-coverage.csv` (P453) |
 | `scripts\reset-starter.cmd` | backup → starter account → 666-row stage baseline → verify counts | any new account-scoped table must be added to `starter-account.sql` |
+| `scripts\build-release.ps1` | publishes the server + setup, drops the patcher pair into the payload, writes the README | produces `dist/ElmoSimulator-<version>/`; see P521 |
 
 Launch rule in one line: **start the game through the patcher** (desktop shortcut `GF2 Exilium (Patched)`), never
 `GF2_Exilium.exe` directly — an unpatched start reaches the retail updater.

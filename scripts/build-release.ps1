@@ -1,0 +1,95 @@
+<#
+.SYNOPSIS
+    Build the ElmoSimulator release folder.
+
+.DESCRIPTION
+    Publishes the server and the setup app, drops the patcher pair into the payload, and writes the
+    README. The result is what a user downloads: one folder, one exe, a wizard.
+
+    Layout produced:
+        <Output>\
+            ElmoSimulator.Setup.exe      the wizard / launcher
+            Server\                      published ElmoSimulator (framework-dependent)
+            payload\Patcher\             goon.dll + launcher.exe
+            README.md                    install + requirements
+
+.PARAMETER Version
+    Folder suffix, default 0.1.0.
+
+.PARAMETER PatcherDir
+    Directory holding the built goon.dll and launcher.exe (release build).
+#>
+param(
+    [string]$Version = "0.1.0",
+    [string]$Output = "",
+    [string]$PatcherDir = ""
+)
+
+$ErrorActionPreference = "Stop"
+$repo = Split-Path -Parent $PSScriptRoot
+if ([string]::IsNullOrWhiteSpace($Output)) { $Output = Join-Path $repo "dist\ElmoSimulator-$Version" }
+if ([string]::IsNullOrWhiteSpace($PatcherDir)) {
+    $candidates = @(
+        (Join-Path $repo "goon-patcher-0.2.0\target\release"),
+        (Join-Path $repo "goon-patcher-0.2.0\target-alt\release")
+    )
+    $PatcherDir = $candidates | Where-Object { Test-Path (Join-Path $_ "goon.dll") } | Select-Object -First 1
+}
+
+if (-not $PatcherDir) { throw "no built goon.dll found; run: cargo build --release in goon-patcher-0.2.0" }
+
+Write-Host "release  : $Output"
+Write-Host "patcher  : $PatcherDir"
+
+if (Test-Path $Output) { Remove-Item $Output -Recurse -Force }
+New-Item -ItemType Directory -Path $Output | Out-Null
+
+# 1. Server (framework-dependent: needs the .NET 8 ASP.NET Core runtime).
+dotnet publish (Join-Path $repo "ElmoSimulator\ElmoSimulator.csproj") -c Release -o (Join-Path $Output "Server") --no-restore
+if ($LASTEXITCODE -ne 0) { throw "server publish failed" }
+
+# 2. Setup app at the release root.
+dotnet publish (Join-Path $repo "ElmoSimulator.Setup\ElmoSimulator.Setup.csproj") -c Release -o $Output --no-restore
+if ($LASTEXITCODE -ne 0) { throw "setup publish failed" }
+
+# 3. Patcher payload.
+$payload = Join-Path $Output "payload\Patcher"
+New-Item -ItemType Directory -Path $payload -Force | Out-Null
+Copy-Item (Join-Path $PatcherDir "goon.dll") $payload
+Copy-Item (Join-Path $PatcherDir "launcher.exe") $payload
+
+# 4. README.
+@"
+ElmoSimulator $Version - private server for Girls' Frontline 2: Exilium
+
+Requirements
+  * Windows 10/11 x64
+  * .NET 8 Desktop Runtime AND ASP.NET Core 8 Runtime
+      https://dotnet.microsoft.com/download/dotnet/8.0
+  * PostgreSQL 16 (psql.exe must be present)
+      https://www.postgresql.org/download/windows/
+  * A legal copy of the game - Steam (HaoPlay) or the Darkwinter standalone client.
+
+Install
+  1. Run ElmoSimulator.Setup.exe.
+  2. Pick the game folder (the one holding GF2_Exilium.exe and GameAssembly.dll).
+     Steam:  ...\steamapps\common\EXILIUM
+     Darkwinter standalone: the folder holding GF2_Exilium.exe
+  3. Enter the PostgreSQL superuser password, test the connection, continue.
+  4. Install, then Start server and Launch game.
+
+What the setup changes
+  * current-user certificate store: one self-signed cert (SAN IP 127.0.0.1), trusted for this account
+  * PostgreSQL: creates the empty database "elmosimulator" (the server migrates it on start)
+  * the game folder: adds goon.dll and launcher.exe (existing files are backed up)
+
+Uninstall
+  * delete this folder
+  * drop the "elmosimulator" database
+  * remove the "ElmoSimulator Localhost" certificate from CurrentUser\My and CurrentUser\Root
+  * delete goon.dll, launcher.exe and their .bak-* copies from the game folder
+"@ | Set-Content -Path (Join-Path $Output "README.md") -Encoding UTF8
+
+Write-Host ""
+Write-Host "release built: $Output"
+Get-ChildItem $Output | Select-Object Name, Length | Format-Table -AutoSize

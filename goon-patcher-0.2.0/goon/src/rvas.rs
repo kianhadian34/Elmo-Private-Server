@@ -177,9 +177,31 @@ static STANDALONE_GLOBAL_3_0: BuildProfile = BuildProfile {
     },
 };
 
+/// HaoPlay **Steam** client `3.0.5388` — the retail build.
+///
+/// Derived 2026-11-29 (see `util::IMAGE_SIZE_HAOPLAY_3_0` for the derivation). Its SDK host is
+/// `gf2-zoneinfo-intl.haoplay.com`, which the `GlobalHaoplay` policy already allows, so only the
+/// image size and the two RVAs differ from the standalone profile.
+static HAOPLAY_3_0: BuildProfile = BuildProfile {
+    id: "haoplay-3.0.5388",
+    client_version: "3.0.5388",
+    image_size: util::IMAGE_SIZE_HAOPLAY_3_0,
+    policy: util::HostPolicy::GlobalHaoplay,
+    make_initial_url: HookSite {
+        name: "MakeInitialUrl",
+        rva: 0x0384_93F0,
+        sig: SIG_MAKE_INITIAL_URL,
+    },
+    set_request_header: HookSite {
+        name: "SetRequestHeader",
+        rva: 0x0384_13A0,
+        sig: SIG_SET_REQUEST_HEADER,
+    },
+};
+
 /// All supported builds. Private: a raw profile must not leave this module.
-static PROFILES: [&BuildProfile; 4] =
-    [&CN, &GLOBAL, &STANDALONE_GLOBAL, &STANDALONE_GLOBAL_3_0];
+static PROFILES: [&BuildProfile; 5] =
+    [&CN, &GLOBAL, &STANDALONE_GLOBAL, &STANDALONE_GLOBAL_3_0, &HAOPLAY_3_0];
 
 /// Select the profile whose `SizeOfImage` matches.
 ///
@@ -302,7 +324,7 @@ unsafe fn check_site(base: usize, image_size: u64, site: &HookSite) -> Result<()
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::util::{IMAGE_SIZE_CN, IMAGE_SIZE_GLOBAL};
+    use crate::util::{IMAGE_SIZE_CN, IMAGE_SIZE_GLOBAL, IMAGE_SIZE_HAOPLAY_3_0};
 
     const S4: &[u8] = &[0xDE, 0xAD, 0xBE, 0xEF];
 
@@ -323,6 +345,17 @@ mod tests {
         let global = select_profile(IMAGE_SIZE_GLOBAL).expect("Global size must select a profile");
         assert_eq!(global.id, "global-2.0.3936.14631");
         assert_eq!(global.set_request_header.rva, 0x034D_82F0);
+
+        let steam = select_profile(IMAGE_SIZE_HAOPLAY_3_0)
+            .expect("HaoPlay 3.0.5388 size must select a profile");
+        assert_eq!(steam.id, "haoplay-3.0.5388");
+        assert_eq!(steam.make_initial_url.rva, 0x0384_93F0);
+        assert_eq!(steam.set_request_header.rva, 0x0384_13A0);
+        assert_eq!(
+            steam.make_initial_url.rva - steam.set_request_header.rva,
+            0x8050,
+            "the Steam pair must keep the layout's 0x8050 delta"
+        );
     }
 
     #[test]

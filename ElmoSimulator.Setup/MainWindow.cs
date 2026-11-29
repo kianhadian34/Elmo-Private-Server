@@ -1,0 +1,538 @@
+using System.Diagnostics;
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Threading;
+using Microsoft.Win32;
+
+namespace ElmoSimulator.Setup;
+
+/// <summary>
+/// The release wizard: welcome → game folder → prerequisites → install → play.
+/// Code-only WPF on purpose: one file, no XAML generator, easy to audit.
+/// </summary>
+public sealed class MainWindow : Window
+{
+    private static readonly Brush Bg = new SolidColorBrush(Color.FromRgb(0x0F, 0x12, 0x16));
+    private static readonly Brush Panel = new SolidColorBrush(Color.FromRgb(0x16, 0x1B, 0x22));
+    private static readonly Brush Fg = new SolidColorBrush(Color.FromRgb(0xE6, 0xE6, 0xE6));
+    private static readonly Brush Muted = new SolidColorBrush(Color.FromRgb(0x8B, 0x94, 0x9E));
+    private static readonly Brush Accent = new SolidColorBrush(Color.FromRgb(0xD8, 0xA2, 0x4A));
+    private static readonly Brush Ok = new SolidColorBrush(Color.FromRgb(0x3F, 0xB9, 0x50));
+    private static readonly Brush Bad = new SolidColorBrush(Color.FromRgb(0xF8, 0x51, 0x49));
+
+    private readonly InstallerService service = new();
+    private readonly List<GameInstall> installs = new();
+    private readonly string[] stepNames = { "Welcome", "Game folder", "Prerequisites", "Install", "Play" };
+
+    private int step;
+    private GameInstall? selected;
+    private bool postgresOk;
+    private bool installOk;
+    private string thumbprint = "";
+
+    private readonly StackPanel stepList = new();
+    private readonly ContentControl body = new();
+    private readonly Button backButton;
+    private readonly Button nextButton;
+    private readonly TextBlock status = new();
+
+    // Prerequisite fields (created once, read during install).
+    private readonly TextBox hostBox = Field("localhost");
+    private readonly TextBox portBox = Field("5432");
+    private readonly TextBox userBox = Field("postgres");
+    private readonly PasswordBox passwordBox = new() { Password = "password", Width = 220, Background = Panel, Foreground = Fg, BorderBrush = Muted };
+    private readonly TextBlock probeResult = new() { Foreground = Muted, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0) };
+    private readonly TextBlock portResult = new() { Foreground = Muted, TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock runtimeResult = new() { Foreground = Muted, TextWrapping = TextWrapping.Wrap };
+    private bool runtimeOk;
+
+    // Install log.
+    private readonly TextBox installLog = new()
+    {
+        IsReadOnly = true,
+        AcceptsReturn = true,
+        VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+        Background = Panel,
+        Foreground = Fg,
+        BorderBrush = Muted,
+        Height = 300,
+        FontFamily = new FontFamily("Consolas"),
+        FontSize = 12,
+    };
+
+    private readonly TextBlock finishStatus = new() { Foreground = Muted, Margin = new Thickness(0, 10, 0, 0) };
+    private DispatcherTimer? portTimer;
+
+    public MainWindow()
+    {
+        Title = "ElmoSimulator — setup";
+        Width = 940;
+        Height = 660;
+        Background = Bg;
+        WindowStartupLocation = WindowStartupLocation.CenterScreen;
+
+        installs.AddRange(service.Discover());
+
+        var root = new Grid();
+        root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(230) });
+        root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+        var left = new Border
+        {
+            Background = Panel,
+            Padding = new Thickness(20),
+            Child = new StackPanel
+            {
+                Children =
+                {
+                    new TextBlock
+                    {
+                        Text = "ELMOSIMULATOR",
+                        FontSize = 18,
+                        FontWeight = FontWeights.SemiBold,
+                        Foreground = Accent,
+                        Margin = new Thickness(0, 0, 0, 4),
+                    },
+                    new TextBlock
+                    {
+                        Text = "Private server setup",
+                        FontSize = 12,
+                        Foreground = Muted,
+                        Margin = new Thickness(0, 0, 0, 24),
+                    },
+                    stepList,
+                },
+            },
+        };
+        Grid.SetColumn(left, 0);
+        root.Children.Add(left);
+
+        var right = new Grid();
+        right.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        right.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+        var content = new Border { Padding = new Thickness(32, 24, 32, 8), Child = body };
+        Grid.SetRow(content, 0);
+        right.Children.Add(content);
+
+        backButton = MakeButton("Back", () => ShowStep(step - 1));
+        nextButton = MakeButton("Next", Advance);
+        var bar = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            Margin = new Thickness(24, 0, 24, 18),
+            Children = { status, backButton, nextButton },
+        };
+        status.Foreground = Muted;
+        status.VerticalAlignment = VerticalAlignment.Center;
+        status.Margin = new Thickness(0, 0, 16, 0);
+        Grid.SetRow(bar, 1);
+        right.Children.Add(bar);
+
+        Grid.SetColumn(right, 1);
+        root.Children.Add(right);
+        Content = root;
+
+        ShowStep(0);
+        RefreshStepList();
+    }
+
+    // ---- chrome --------------------------------------------------------------------------
+
+    private static TextBox Field(string text) => new()
+    {
+        Text = text, Width = 220, Background = Panel, Foreground = Fg, BorderBrush = Muted,
+    };
+
+    private Button MakeButton(string text, Action action)
+    {
+        var button = new Button
+        {
+            Content = text,
+            Padding = new Thickness(18, 7, 18, 7),
+            Margin = new Thickness(8, 0, 0, 0),
+            Background = Panel,
+            Foreground = Fg,
+            BorderBrush = Muted,
+        };
+        button.Click += (_, _) => action();
+        return button;
+    }
+
+    private static TextBlock Heading(string text) => new()
+    {
+        Text = text, FontSize = 22, FontWeight = FontWeights.SemiBold, Foreground = Fg,
+        Margin = new Thickness(0, 0, 0, 14),
+    };
+
+    private TextBlock Para(string text) => new()
+    {
+        Text = text, TextWrapping = TextWrapping.Wrap, Foreground = Muted,
+        Margin = new Thickness(0, 0, 0, 10), LineHeight = 20,
+    };
+
+    private void RefreshStepList()
+    {
+        stepList.Children.Clear();
+        for (int i = 0; i < stepNames.Length; i++)
+        {
+            stepList.Children.Add(new TextBlock
+            {
+                Text = $"{(i == step ? "▸ " : "   ")}{i + 1}. {stepNames[i]}",
+                Foreground = i == step ? Accent : (i < step ? Ok : Muted),
+                FontSize = 13,
+                Margin = new Thickness(0, 0, 0, 10),
+            });
+        }
+    }
+
+    private void ShowStep(int index)
+    {
+        step = Math.Clamp(index, 0, stepNames.Length - 1);
+        body.Content = step switch
+        {
+            0 => WelcomePage(),
+            1 => FolderPage(),
+            2 => PrereqPage(),
+            3 => InstallPage(),
+            4 => FinishPage(),
+            _ => WelcomePage(),
+        };
+        RefreshStepList();
+        backButton.IsEnabled = step > 0 && step < 4;
+        nextButton.IsEnabled = CanAdvance();
+        nextButton.Content = step == 3 ? "Continue" : step == 4 ? "Done" : "Next";
+        status.Text = step == 1 && selected is not null && !selected.Supported
+            ? "This build is not supported — choose another folder."
+            : "";
+    }
+
+    private void Advance()
+    {
+        if (step == 4)
+        {
+            Close();
+            return;
+        }
+        if (CanAdvance()) ShowStep(step + 1);
+    }
+
+    private bool CanAdvance() => step switch
+    {
+        1 => selected is { Supported: true },
+        2 => postgresOk && runtimeOk,
+        3 => installOk,
+        _ => true,
+    };
+
+    // ---- pages ---------------------------------------------------------------------------
+
+    private UIElement WelcomePage()
+    {
+        var panel = new StackPanel();
+        panel.Children.Add(Heading("Welcome"));
+        panel.Children.Add(Para(
+            "This wizard installs the ElmoSimulator private server for Girls' Frontline 2: Exilium. " +
+            "It finds the game you already own, prepares the local certificate and database, deploys the " +
+            "patcher, and starts the server and the game."));
+        panel.Children.Add(Para(
+            "Nothing here modifies the game's data files. The patcher is two files placed next to " +
+            "GF2_Exilium.exe, and the certificate is installed for your Windows account only."));
+
+        var found = new TextBlock
+        {
+            Text = installs.Count == 0
+                ? "No game installation detected yet — the next page lets you browse for one."
+                : $"Detected {installs.Count} installation(s):",
+            Foreground = installs.Count == 0 ? Muted : Ok,
+            Margin = new Thickness(0, 10, 0, 6),
+        };
+        panel.Children.Add(found);
+
+        foreach (GameInstall install in installs)
+        {
+            panel.Children.Add(new TextBlock
+            {
+                Text = $"  {install.Version}  ·  {install.Path}",
+                Foreground = install.Supported ? Fg : Muted,
+                Margin = new Thickness(0, 0, 0, 4),
+                TextWrapping = TextWrapping.Wrap,
+            });
+        }
+
+        return panel;
+    }
+
+    private UIElement FolderPage()
+    {
+        var panel = new StackPanel();
+        panel.Children.Add(Heading("Game folder"));
+        panel.Children.Add(Para(
+            "Select the folder that contains GF2_Exilium.exe and GameAssembly.dll — a Steam install " +
+            "(Steam / HaoPlay) or the Darkwinter standalone client. The build is identified from " +
+            "GameAssembly.dll the same way the patcher identifies it."));
+
+        var detail = new TextBlock { Foreground = Muted, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 10) };
+
+        var list = new ListBox
+        {
+            Height = 150,
+            Background = Panel,
+            Foreground = Fg,
+            BorderBrush = Muted,
+            Margin = new Thickness(0, 0, 0, 10),
+        };
+        foreach (GameInstall install in installs)
+        {
+            var item = new ListBoxItem
+            {
+                Content = $"{install.Version}   ·   {install.Source}\n{install.Path}",
+                Tag = install,
+                Foreground = install.Supported ? Fg : Muted,
+                Padding = new Thickness(8, 5, 8, 5),
+            };
+            list.Items.Add(item);
+            if (install.Path == selected?.Path) list.SelectedItem = item;
+        }
+        if (list.SelectedItem is null && list.Items.Count > 0) list.SelectedIndex = 0;
+        list.SelectionChanged += (_, _) =>
+        {
+            if (list.SelectedItem is ListBoxItem { Tag: GameInstall install })
+            {
+                selected = install;
+                detail.Text = $"{install.Detail}\nBuild: {install.BuildId ?? "unknown"}";
+                detail.Foreground = install.Supported ? Ok : Bad;
+                status.Text = install.Supported ? "" : "This build is not supported — choose another folder.";
+                nextButton.IsEnabled = CanAdvance();
+            }
+        };
+
+        // The initial selection is set before the handler exists, so adopt it explicitly —
+        // otherwise Next starts disabled until the user clicks a row.
+        if (list.SelectedItem is ListBoxItem { Tag: GameInstall preselected })
+        {
+            selected = preselected;
+            detail.Text = $"{preselected.Detail}\nBuild: {preselected.BuildId ?? "unknown"}";
+            detail.Foreground = preselected.Supported ? Ok : Bad;
+        }
+
+        var browse = MakeButton("Browse…", BrowseFolder);
+        browse.HorizontalAlignment = HorizontalAlignment.Left;
+        browse.Margin = new Thickness(0, 0, 0, 10);
+
+        if (selected is not null)
+        {
+            detail.Text = $"{selected.Detail}\nBuild: {selected.BuildId ?? "unknown"}";
+            detail.Foreground = selected.Supported ? Ok : Bad;
+        }
+
+        panel.Children.Add(list);
+        panel.Children.Add(browse);
+        panel.Children.Add(detail);
+        return panel;
+    }
+
+    private void BrowseFolder()
+    {
+        var dialog = new OpenFolderDialog { Title = "Select the GF2 Exilium game folder" };
+        if (dialog.ShowDialog(this) != true) return;
+
+        GameInstall? install = InstallerService.Inspect(dialog.FolderName);
+        if (install is null)
+        {
+            MessageBox.Show(this, "That folder has no GF2_Exilium.exe.", "ElmoSimulator setup",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        installs.RemoveAll(i => i.Path.Equals(install.Path, StringComparison.OrdinalIgnoreCase));
+        installs.Add(install);
+        selected = install;
+        ShowStep(1);
+    }
+
+    private UIElement PrereqPage()
+    {
+        var panel = new StackPanel();
+        panel.Children.Add(Heading("Prerequisites"));
+        panel.Children.Add(Para(
+            "The server needs PostgreSQL. Enter the superuser credentials it may use to create the " +
+            "'elmosimulator' database (nothing else is created). Ports 443 and 7001 must be free."));
+
+        var grid = new Grid { Margin = new Thickness(0, 6, 0, 10) };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(120) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        string[] labels = { "Host", "Port", "User", "Password" };
+        UIElement[] fields = { hostBox, portBox, userBox, passwordBox };
+        for (int i = 0; i < labels.Length; i++)
+        {
+            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            var label = new TextBlock { Text = labels[i], Foreground = Muted, Margin = new Thickness(0, 6, 0, 6) };
+            Grid.SetRow(label, i);
+            grid.Children.Add(label);
+            Grid.SetRow(fields[i], i);
+            Grid.SetColumn(fields[i], 1);
+            grid.Children.Add(fields[i]);
+        }
+        panel.Children.Add(grid);
+
+        var test = MakeButton("Test connection", TestPostgres);
+        test.HorizontalAlignment = HorizontalAlignment.Left;
+        test.Margin = new Thickness(0, 4, 0, 10);
+        panel.Children.Add(test);
+        panel.Children.Add(probeResult);
+        panel.Children.Add(portResult);
+        panel.Children.Add(runtimeResult);
+
+        TestPorts();
+        return panel;
+    }
+
+    private void TestPorts()
+    {
+        bool p7001 = InstallerService.PortIsFree(7001);
+        bool p443 = InstallerService.PortIsFree(443);
+        portResult.Text = $"Port 7001: {(p7001 ? "free" : "in use (a server may already be running)")}\n" +
+                          $"Port 443:  {(p443 ? "free" : "in use (a server may already be running)")}";
+        portResult.Foreground = p7001 && p443 ? Ok : Muted;
+
+        (runtimeOk, string detail) = InstallerService.CheckDotNetRuntime();
+        runtimeResult.Text = $".NET 8 runtime: {(runtimeOk ? "present" : detail)}";
+        runtimeResult.Foreground = runtimeOk ? Ok : Bad;
+    }
+
+    private void TestPostgres()
+    {
+        var probe = InstallerService.ProbePostgres(hostBox.Text, int.Parse(portBox.Text), userBox.Text, passwordBox.Password);
+        postgresOk = probe.Ok;
+        probeResult.Text = probe.Ok ? $"OK — {probe.ServerVersion}" : $"Failed: {probe.Message}";
+        probeResult.Foreground = probe.Ok ? Ok : Bad;
+        nextButton.IsEnabled = CanAdvance();
+        TestPorts();
+    }
+
+    private UIElement InstallPage()
+    {
+        var panel = new StackPanel();
+        panel.Children.Add(Heading("Install"));
+        panel.Children.Add(Para(
+            "This creates the local certificate (trusted for your account), creates the database, " +
+            "deploys goon.dll + launcher.exe next to the game, and writes the server configuration."));
+
+        var run = MakeButton("Install now", RunInstall);
+        run.HorizontalAlignment = HorizontalAlignment.Left;
+        run.Margin = new Thickness(0, 0, 0, 12);
+        panel.Children.Add(run);
+        panel.Children.Add(installLog);
+        return panel;
+    }
+
+    private void RunInstall()
+    {
+        if (selected is null) return;
+
+        installOk = false;
+        installLog.Clear();
+        nextButton.IsEnabled = false;
+
+        void Log(string message)
+        {
+            installLog.AppendText($"[{DateTime.Now:HH:mm:ss}] {message}\n");
+            installLog.ScrollToEnd();
+        }
+
+        try
+        {
+            Log($"target: {selected.Path} ({selected.Version}, {selected.BuildId})");
+
+            thumbprint = InstallerService.EnsureCertificate(out bool reused);
+            Log($"certificate {(reused ? "reused" : "created")} — SAN IP:127.0.0.1, trusted in CurrentUser\\Root");
+            Log($"thumbprint: {thumbprint}");
+
+            var (dbOk, dbMessage) = InstallerService.CreateDatabase(
+                hostBox.Text, int.Parse(portBox.Text), userBox.Text, passwordBox.Password, "elmosimulator");
+            Log($"database: {dbMessage}");
+            if (!dbOk) throw new InvalidOperationException(dbMessage);
+
+            InstallerService.StepResult deploy = service.DeployPatcher(selected, Log);
+            if (!deploy.Ok) throw new InvalidOperationException(deploy.Message);
+
+            string connection =
+                $"Host={hostBox.Text};Port={portBox.Text};Database=elmosimulator;Username={userBox.Text};Password={passwordBox.Password}";
+            InstallerService.StepResult config = service.WriteConfiguration(connection, thumbprint, Log);
+            if (!config.Ok) throw new InvalidOperationException(config.Message);
+
+            InstallerService.StepResult script = service.WriteRunScript(selected, 7001, Log);
+            if (!script.Ok) throw new InvalidOperationException(script.Message);
+
+            installOk = true;
+            Log("install complete — continue to start the server and the game");
+            status.Text = "";
+        }
+        catch (Exception ex)
+        {
+            Log($"FAILED: {ex.Message}");
+            status.Text = "Install failed — see the log.";
+            status.Foreground = Bad;
+        }
+
+        nextButton.IsEnabled = CanAdvance();
+    }
+
+    private UIElement FinishPage()
+    {
+        var panel = new StackPanel();
+        panel.Children.Add(Heading("Play"));
+        panel.Children.Add(Para(
+            "Start the server, wait for port 7001, then launch the patched client. The launcher starts " +
+            "the GF2_Exilium.exe in the folder you selected and injects goon.dll."));
+
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 6) };
+        var start = MakeButton("Start server", () =>
+        {
+            var result = service.StartServer(m => { finishStatus.Text = m; });
+            finishStatus.Foreground = result.Ok ? Ok : Bad;
+            finishStatus.Text = result.Message;
+            BeginPolling();
+        });
+        var play = MakeButton("Launch game", () =>
+        {
+            if (selected is null) return;
+            var result = service.LaunchGame(selected, m => { });
+            finishStatus.Text = result.Message;
+            finishStatus.Foreground = result.Ok ? Ok : Bad;
+        });
+        var folder = MakeButton("Open server folder", () =>
+            Process.Start(new ProcessStartInfo("explorer.exe", $"\"{service.InstallRoot}\"") { UseShellExecute = true }));
+        start.Margin = new Thickness(0);
+        row.Children.Add(start);
+        row.Children.Add(play);
+        row.Children.Add(folder);
+        panel.Children.Add(row);
+        panel.Children.Add(finishStatus);
+
+        BeginPolling();
+        return panel;
+    }
+
+    private void BeginPolling()
+    {
+        portTimer ??= new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        portTimer.Tick -= PollPort;
+        portTimer.Tick += PollPort;
+        portTimer.Start();
+    }
+
+    private void PollPort(object? sender, EventArgs e)
+    {
+        bool up = InstallerService.IsServerUp(7001);
+        if (up && !finishStatus.Text.Contains("listening"))
+        {
+            finishStatus.Text = "server is listening on 7001 — you can launch the game";
+            finishStatus.Foreground = Ok;
+        }
+    }
+}

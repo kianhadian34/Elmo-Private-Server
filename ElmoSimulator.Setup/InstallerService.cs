@@ -1,0 +1,553 @@
+using System.Diagnostics;
+using System.IO;
+using System.Net;
+using System.Net.Sockets;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Microsoft.Win32;
+
+namespace ElmoSimulator.Setup;
+
+/// <summary>One game installation the setup can target.</summary>
+public sealed record GameInstall(
+    string Path,
+    string Source,
+    string? BuildId,
+    string Version,
+    bool Supported,
+    string Detail);
+
+/// <summary>
+/// Everything the setup does, with no UI dependency: discovery, validation, certificate, database,
+/// payload deployment, configuration and process control. The wizard is a thin shell over this.
+/// </summary>
+public sealed class InstallerService
+{
+    public const string ServerExe = "ElmoSimulator.exe";
+    public const string PatcherDll = "goon.dll";
+    public const string LauncherExe = "launcher.exe";
+
+    public string InstallRoot { get; }
+    public string PayloadRoot { get; }
+
+    public InstallerService(string? installRoot = null, string? payloadRoot = null)
+    {
+        // Release layout:
+        //   ElmoSimulator.Setup.exe      (this app, at the release root)
+        //   Server\                      (published server: ElmoSimulator.exe + appsettings.json)
+        //   payload\Patcher\             (goon.dll + launcher.exe to deploy next to the game)
+        // In a development tree the setup runs from its own bin folder; it then uses that folder.
+        string baseDir = AppContext.BaseDirectory;
+        string siblingServer = Path.Combine(baseDir, "Server");
+        string siblingPayload = Path.Combine(baseDir, "payload");
+
+        InstallRoot = installRoot ?? (Directory.Exists(siblingServer) ? siblingServer : baseDir);
+        PayloadRoot = payloadRoot ?? (Directory.Exists(siblingPayload) ? siblingPayload : Path.Combine(InstallRoot, "payload"));
+    }
+
+    // ---- discovery -----------------------------------------------------------------------
+
+    /// <summary>Known install locations plus every Steam library folder, deduplicated.</summary>
+    public IReadOnlyList<GameInstall> Discover()
+    {
+        var candidates = new List<(string Path, string Source)>();
+
+        foreach (string known in new[]
+                 {
+                     @"F:\Exilium Standalone Global\GF2Exilium\GF2 Game",
+                     @"C:\Personal Programs\Steam\steamapps\common\EXILIUM",
+                 })
+        {
+            candidates.Add((known, "known path"));
+        }
+
+        foreach (string library in SteamLibraryRoots())
+        {
+            candidates.Add((Path.Combine(library, "common", "EXILIUM"), $"Steam library ({library})"));
+        }
+
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var result = new List<GameInstall>();
+        foreach ((string path, string source) in candidates)
+        {
+            string full;
+            try { full = Path.GetFullPath(path); }
+            catch { continue; }
+
+            if (!seen.Add(full)) continue;
+            GameInstall? install = Inspect(full, source);
+            if (install is not null) result.Add(install);
+        }
+
+        return result;
+    }
+
+    /// <summary>Read the Steam library list from HKCU and libraryfolders.vdf.</summary>
+    private static IEnumerable<string> SteamLibraryRoots()
+    {
+        string? steamPath = null;
+        try
+        {
+            steamPath = Registry.GetValue(@"HKEY_CURRENT_USER\Software\Valve\Steam", "SteamPath", null) as string;
+        }
+        catch { }
+
+        var roots = new List<string>();
+        if (string.IsNullOrWhiteSpace(steamPath)) return roots;
+
+        roots.Add(steamPath);
+        string vdf = Path.Combine(steamPath, "steamapps", "libraryfolders.vdf");
+        if (!File.Exists(vdf)) return roots;
+
+        foreach (string line in File.ReadLines(vdf))
+        {
+            int idx = line.IndexOf("\"path\"", StringComparison.OrdinalIgnoreCase);
+            if (idx < 0) continue;
+            string[] parts = line[idx..].Split('"', StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length >= 2)
+            {
+                string lib = parts[^1].Trim();
+                if (lib.Length > 2) roots.Add(lib);
+            }
+        }
+
+        return roots.Distinct(StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Validate one folder and identify its build from GameAssembly.dll's SizeOfImage.</summary>
+    public static GameInstall? Inspect(string folder, string source = "browse")
+    {
+        string exe = Path.Combine(folder, "GF2_Exilium.exe");
+        string assembly = Path.Combine(folder, "GameAssembly.dll");
+        if (!File.Exists(exe)) return null;
+
+        if (!File.Exists(assembly))
+            return new GameInstall(folder, source, null, "?", false, "GameAssembly.dll is missing — is this the game folder?");
+
+        uint? size = SizeOfImage(assembly);
+        return size switch
+        {
+            0x05E1C000 => new GameInstall(folder, source, "global-3.0.5400-mica-us", "3.0.5400", true,
+                "Darkwinter standalone 3.0.5400 — fully supported"),
+            0x05525000 => new GameInstall(folder, source, "haoplay-3.0.5388", "3.0.5388", true,
+                "Steam / HaoPlay 3.0.5388 — supported (profile derived 2026-11-29)"),
+            0x05D72000 => new GameInstall(folder, source, "cn-4.0.5136", "4.0.5136", false,
+                "CN client 4.0.5136 — out of scope for this release"),
+            0x04E81000 => new GameInstall(folder, source, "global-2.0.3936.14631", "2.0.3936", false,
+                "HaoPlay 2.0.3936 — the server's version pins target 3.0; not supported"),
+            0x05740000 => new GameInstall(folder, source, "global-2.7.4330-mica-us", "2.7.4330", false,
+                "Standalone 2.7.4330 — superseded; not supported"),
+            null => new GameInstall(folder, source, null, "?", false, "GameAssembly.dll could not be read"),
+            _ => new GameInstall(folder, source, null, "?", false,
+                $"Unrecognised GameAssembly.dll (SizeOfImage 0x{size:X}) — the patcher would refuse it"),
+        };
+    }
+
+    /// <summary>PE SizeOfImage — the patcher's own build discriminator.</summary>
+    public static uint? SizeOfImage(string pePath)
+    {
+        try
+        {
+            using var fs = File.OpenRead(pePath);
+            using var br = new BinaryReader(fs);
+            if (br.ReadUInt16() != 0x5A4D) return null;   // MZ
+            fs.Seek(0x3C, SeekOrigin.Begin);
+            int peOffset = br.ReadInt32();
+            fs.Seek(peOffset, SeekOrigin.Begin);
+            if (br.ReadUInt32() != 0x00004550) return null; // PE\0\0
+            fs.Seek(peOffset + 24 + 56, SeekOrigin.Begin);
+            return br.ReadUInt32();
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    // ---- prerequisites -------------------------------------------------------------------
+
+    public sealed record PostgresProbe(bool Ok, string Message, string ServerVersion);
+
+    /// <summary>
+    /// Locate psql.exe — every PostgreSQL install ships it, so the setup needs no database driver
+    /// and no NuGet dependency. Highest versioned install under Program Files wins; PATH is the
+    /// fallback.
+    /// </summary>
+    public static string? FindPsql()
+    {
+        foreach (string root in new[] { @"C:\Program Files\PostgreSQL", @"C:\Program Files (x86)\PostgreSQL" })
+        {
+            if (!Directory.Exists(root)) continue;
+
+            foreach (string dir in Directory.GetDirectories(root).OrderByDescending(d => d, StringComparer.OrdinalIgnoreCase))
+            {
+                string candidate = Path.Combine(dir, "bin", "psql.exe");
+                if (File.Exists(candidate)) return candidate;
+            }
+        }
+
+        return null;
+    }
+
+    private static (int ExitCode, string Output) RunPsql(
+        string psql, string host, int port, string user, string password, string database, string sql)
+    {
+        var info = new ProcessStartInfo
+        {
+            FileName = psql,
+            Arguments = $"-h \"{host}\" -p {port} -U \"{user}\" -d \"{database}\" -t -A -v ON_ERROR_STOP=1 -c \"{sql}\"",
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        };
+        info.Environment["PGPASSWORD"] = password;
+        info.Environment["PGCLIENTENCODING"] = "UTF8";
+
+        using Process process = Process.Start(info)!;
+        string output = process.StandardOutput.ReadToEnd() + process.StandardError.ReadToEnd();
+        process.WaitForExit(15000);
+        return (process.HasExited ? process.ExitCode : -1, output.Trim());
+    }
+
+    public static PostgresProbe ProbePostgres(string host, int port, string user, string password)
+    {
+        string? psql = FindPsql();
+        if (psql is null)
+            return new PostgresProbe(false,
+                "psql.exe not found. Install PostgreSQL 16 (postgresql.org/download) and re-run the setup.", "");
+
+        var (code, output) = RunPsql(psql, host, port, user, password, "postgres", "SELECT version()");
+        return code == 0
+            ? new PostgresProbe(true, "PostgreSQL reachable", output)
+            : new PostgresProbe(false, output, "");
+    }
+
+    public static (bool Ok, string Message) CreateDatabase(string host, int port, string user, string password, string database)
+    {
+        string? psql = FindPsql();
+        if (psql is null) return (false, "psql.exe not found — install PostgreSQL first");
+
+        var (existsCode, existsOut) = RunPsql(psql, host, port, user, password, "postgres",
+            $"SELECT 1 FROM pg_database WHERE datname = '{database.Replace("'", "''")}'");
+        if (existsCode != 0) return (false, existsOut);
+        if (existsOut.Trim() == "1") return (true, $"database '{database}' already exists");
+
+        var (createCode, createOut) = RunPsql(psql, host, port, user, password, "postgres",
+            $"CREATE DATABASE \"{database.Replace("\"", "\"\"")}\"");
+        return createCode == 0
+            ? (true, $"database '{database}' created")
+            : (false, createOut);
+    }
+
+    public static bool PortIsFree(int port)
+    {
+        try
+        {
+            using var listener = new TcpListener(IPAddress.Loopback, port);
+            listener.Start();
+            listener.Stop();
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// The framework-dependent server needs .NET 8 (both the base and ASP.NET Core runtimes).
+    /// `dotnet --list-runtimes` is the authoritative view; a missing dotnet counts as missing.
+    /// </summary>
+    public static (bool Ok, string Detail) CheckDotNetRuntime()
+    {
+        try
+        {
+            var info = new ProcessStartInfo
+            {
+                FileName = "dotnet",
+                Arguments = "--list-runtimes",
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+            };
+            using Process process = Process.Start(info)!;
+            string output = process.StandardOutput.ReadToEnd();
+            process.WaitForExit(10000);
+
+            bool core = output.Split('\n').Any(l =>
+                l.StartsWith("Microsoft.NETCore.App 8.", StringComparison.OrdinalIgnoreCase));
+            bool asp = output.Split('\n').Any(l =>
+                l.StartsWith("Microsoft.AspNetCore.App 8.", StringComparison.OrdinalIgnoreCase));
+
+            return core && asp
+                ? (true, ".NET 8 runtime present")
+                : (false, $"missing {(core ? "" : ".NET 8 ") }{(asp ? "" : "ASP.NET Core 8 ")}".Trim());
+        }
+        catch
+        {
+            return (false, "dotnet not found — install the .NET 8 runtime (dotnet.microsoft.com/download/dotnet/8.0)");
+        }
+    }
+
+    // ---- certificate ---------------------------------------------------------------------
+
+    public const string CertificateSubject = "ElmoSimulator Localhost";
+
+    /// <summary>
+    /// Create (or reuse) a self-signed certificate with SAN IP:127.0.0.1, store it in
+    /// CurrentUser\My with its private key, and trust it in CurrentUser\Root. Returns the thumbprint.
+    /// </summary>
+    public static string EnsureCertificate(out bool reused)
+    {
+        using (var my = new X509Store(StoreName.My, StoreLocation.CurrentUser))
+        {
+            my.Open(OpenFlags.ReadWrite);
+            foreach (X509Certificate2 existing in my.Certificates.Find(
+                         X509FindType.FindBySubjectDistinguishedName, $"CN={CertificateSubject}", false))
+            {
+                if (HasLoopbackSan(existing) && existing.HasPrivateKey &&
+                    existing.NotAfter > DateTime.Now.AddDays(30))
+                {
+                    reused = true;
+                    TrustRoot(existing);
+                    return existing.Thumbprint;
+                }
+            }
+        }
+
+        using var rsa = RSA.Create(2048);
+        var request = new CertificateRequest(
+            $"CN={CertificateSubject}", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+
+        request.CertificateExtensions.Add(new X509BasicConstraintsExtension(false, false, 0, false));
+        request.CertificateExtensions.Add(new X509KeyUsageExtension(
+            X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.KeyEncipherment, false));
+        request.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension(
+            new OidCollection { new("1.3.6.1.5.5.7.3.1") }, false));
+
+        var san = new SubjectAlternativeNameBuilder();
+        san.AddIpAddress(IPAddress.Loopback);
+        san.AddDnsName("localhost");
+        request.CertificateExtensions.Add(san.Build());
+
+        using X509Certificate2 ephemeral = request.CreateSelfSigned(
+            DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(5));
+
+        // Persist with the private key in the user's store (CreateSelfSigned alone keeps it in memory).
+        byte[] pfx = ephemeral.Export(X509ContentType.Pfx);
+        var persisted = new X509Certificate2(
+            pfx, (string?)null, X509KeyStorageFlags.PersistKeySet | X509KeyStorageFlags.UserKeySet);
+
+        using (var my = new X509Store(StoreName.My, StoreLocation.CurrentUser))
+        {
+            my.Open(OpenFlags.ReadWrite);
+            my.Add(persisted);
+        }
+
+        TrustRoot(persisted);
+        reused = false;
+        return persisted.Thumbprint;
+    }
+
+    private static void TrustRoot(X509Certificate2 certificate)
+    {
+        using var root = new X509Store(StoreName.Root, StoreLocation.CurrentUser);
+        root.Open(OpenFlags.ReadWrite);
+        bool present = root.Certificates.Find(
+            X509FindType.FindByThumbprint, certificate.Thumbprint, false).Count > 0;
+        if (!present)
+        {
+            root.Add(new X509Certificate2(certificate.Export(X509ContentType.Cert)));
+        }
+    }
+
+    private static bool HasLoopbackSan(X509Certificate2 certificate)
+    {
+        foreach (X509Extension extension in certificate.Extensions)
+        {
+            if (extension is X509SubjectAlternativeNameExtension san)
+            {
+                foreach (IPAddress address in san.EnumerateIPAddresses())
+                {
+                    if (address.Equals(IPAddress.Loopback)) return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    // ---- deployment ----------------------------------------------------------------------
+
+    public sealed record StepResult(bool Ok, string Message);
+
+    /// <summary>Copy goon.dll + launcher.exe next to the game executable, backing up what was there.</summary>
+    public StepResult DeployPatcher(GameInstall game, Action<string> log)
+    {
+        string source = Path.Combine(PayloadRoot, "Patcher");
+        if (!Directory.Exists(source))
+            return new StepResult(false, $"patcher payload missing: {source}");
+
+        foreach (string name in new[] { PatcherDll, LauncherExe })
+        {
+            string from = Path.Combine(source, name);
+            if (!File.Exists(from)) return new StepResult(false, $"payload file missing: {from}");
+
+            string to = Path.Combine(game.Path, name);
+            if (File.Exists(to))
+            {
+                string backup = $"{to}.bak-{DateTime.Now:yyyyMMdd-HHmmss}";
+                File.Copy(to, backup, overwrite: false);
+                log($"backed up {name} -> {Path.GetFileName(backup)}");
+            }
+
+            File.Copy(from, to, overwrite: true);
+            log($"deployed {name} ({new FileInfo(to).Length:N0} B)");
+        }
+
+        return new StepResult(true, "patcher payload deployed");
+    }
+
+    /// <summary>Write the connection string and certificate thumbprint into the server configuration.</summary>
+    public StepResult WriteConfiguration(string connectionString, string thumbprint, Action<string> log)
+    {
+        string path = Path.Combine(InstallRoot, "appsettings.json");
+        if (!File.Exists(path))
+            return new StepResult(false, $"server configuration not found: {path}");
+
+        JsonNode root = JsonNode.Parse(File.ReadAllText(path)) ?? new JsonObject();
+        root["ConnectionStrings"] ??= new JsonObject();
+        root["ConnectionStrings"]!["Postgres"] = connectionString;
+        root["Tls"] ??= new JsonObject();
+        root["Tls"]!["Thumbprint"] = thumbprint;
+        root["Kestrel"] ??= new JsonObject();
+        root["Kestrel"]!["Certificates"] ??= new JsonObject();
+        root["Kestrel"]!["Certificates"]!["Default"] ??= new JsonObject();
+        JsonNode cert = root["Kestrel"]!["Certificates"]!["Default"]!;
+        cert["Thumbprint"] = thumbprint;
+        cert["Store"] = "My";
+        cert["Location"] = "CurrentUser";
+
+        File.WriteAllText(path, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+        log("appsettings.json updated (connection string + certificate thumbprint)");
+        return new StepResult(true, "configuration written");
+    }
+
+    /// <summary>
+    /// Per-build server pins. Darkwinter 3.0.5400 values are the ones the project ships; the HaoPlay
+    /// 3.0.5388 pins are derived from its own build string and are marked unverified in the log.
+    /// </summary>
+    public StepResult WriteRunScript(GameInstall game, int gamePort, Action<string> log)
+    {
+        string cmdPath = Path.Combine(InstallRoot, "run-server.cmd");
+        bool steam = game.BuildId?.StartsWith("haoplay", StringComparison.OrdinalIgnoreCase) == true;
+
+        var env = new List<string>
+        {
+            "set \"HTTPS_PROXY=\"",
+            "set \"HTTP_PROXY=\"",
+            "set \"ALL_PROXY=\"",
+        };
+
+        if (steam)
+        {
+            env.AddRange(new[]
+            {
+                "set ELMO_CLIENT_VERSION=3.0.5388.0.0",
+                "set ELMO_GAME_CLIENT_VERSION=3.0.5388",
+                "set ELMO_STC_VERSION=1212770",
+                "set ELMO_CODE_RES_VERSION=3.0.5388",
+                "set ELMO_RES_VERSION=3.0.5388.15383.29578",
+                "set ELMO_BINARY_VERSION=3.0.5388.3378",
+                "set ELMO_MUST_UPDATE_CLIENT=0",
+                "set ELMO_MUST_UPDATE_BIN=0",
+                "set ELMO_MUST_UPDATE_STC=0",
+            });
+            log("HaoPlay 3.0.5388 pins written (derived — treat as unverified until played)");
+        }
+        else
+        {
+            env.AddRange(new[]
+            {
+                "set ELMO_CLIENT_VERSION=3.0.5400.0.0",
+                "set ELMO_GAME_CLIENT_VERSION=3.0.5400",
+                "set ELMO_STC_VERSION=1212770",
+                "set ELMO_CODE_RES_VERSION=3.0.5400",
+                "set ELMO_RES_VERSION=3.0.5400.15383.29578",
+                "set ELMO_BINARY_VERSION=3.0.5400.3378",
+                "set ELMO_MUST_UPDATE_CLIENT=15368.29578",
+                "set ELMO_MUST_UPDATE_BIN=3378",
+                "set ELMO_MUST_UPDATE_STC=1212472",
+            });
+        }
+
+        env.Add($"set RUST_LOG=Information");
+        env.Add($"cd /d \"{InstallRoot}\"");
+        env.Add($"{ServerExe}");
+
+        File.WriteAllLines(cmdPath, env);
+        log($"run-server.cmd written for {(steam ? "HaoPlay 3.0.5388" : "Darkwinter 3.0.5400")}");
+        return new StepResult(true, "launch script written");
+    }
+
+    // ---- process control -----------------------------------------------------------------
+
+    public Process? Server { get; private set; }
+
+    public StepResult StartServer(Action<string> log)
+    {
+        if (Server is { HasExited: false }) return new StepResult(true, "server already running");
+
+        string script = Path.Combine(InstallRoot, "run-server.cmd");
+        if (!File.Exists(script)) return new StepResult(false, "run-server.cmd is missing");
+
+        Directory.CreateDirectory(Path.Combine(InstallRoot, "logs"));
+        string logFile = Path.Combine(InstallRoot, "logs", "server.log");
+
+        var info = new ProcessStartInfo
+        {
+            FileName = "cmd.exe",
+            Arguments = $"/c \"\"{script}\" > \"{logFile}\" 2>&1\"",
+            WorkingDirectory = InstallRoot,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        };
+
+        Server = Process.Start(info);
+        log($"server started (pid {Server?.Id}), log: {logFile}");
+        return new StepResult(true, "server starting");
+    }
+
+    public StepResult LaunchGame(GameInstall game, Action<string> log)
+    {
+        string launcher = Path.Combine(game.Path, LauncherExe);
+        if (!File.Exists(launcher))
+            return new StepResult(false, $"{LauncherExe} is not deployed in {game.Path}");
+
+        Process.Start(new ProcessStartInfo
+        {
+            FileName = launcher,
+            WorkingDirectory = game.Path,
+            UseShellExecute = true,
+        });
+        log($"launcher started from {game.Path}");
+        return new StepResult(true, "game launching");
+    }
+
+    public static bool IsServerUp(int port)
+    {
+        try
+        {
+            using var client = new TcpClient();
+            var task = client.ConnectAsync(IPAddress.Loopback, port);
+            return task.Wait(TimeSpan.FromMilliseconds(400)) && client.Connected;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+}

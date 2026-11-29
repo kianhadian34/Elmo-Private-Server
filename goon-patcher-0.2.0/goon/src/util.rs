@@ -105,6 +105,16 @@ pub const IMAGE_SIZE_STANDALONE_GLOBAL: u64 = 0x0574_0000;
 /// emulator saw no traffic at all (see docs/neural-helix.md for how that was diagnosed).
 pub const IMAGE_SIZE_STANDALONE_GLOBAL_3_0: u64 = 0x05E1_C000;
 
+/// HaoPlay **Steam** client `3.0.5388` — the retail build, 12 builds behind the standalone
+/// `3.0.5400` and a different image (`85,782,000` B on disk).
+///
+/// Derived 2026-11-29 from the installed Steam image by the same method as the `3.0.5400`
+/// profile: a 32-byte window taken from the known `MakeInitialUrl` body occurs **exactly once**
+/// in it (16 B: 26 hits, 24 B: 11, 32 B: 1, 48 B: 0), the `SetRequestHeader` site sits at the
+/// layout's `0x8050` delta below it, and the bytes before that site are `CC` padding — a function
+/// boundary rather than a coincidence inside a body.
+pub const IMAGE_SIZE_HAOPLAY_3_0: u64 = 0x0552_5000;
+
 /// Hosts the standalone Global (Mica, US region) client uses for SDK traffic.
 ///
 /// Taken from that client's own log during a clean start: it requests

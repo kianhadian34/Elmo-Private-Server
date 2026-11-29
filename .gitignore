@@ -452,3 +452,9 @@ UnityPlayer.dll
 
 # pktmon raw capture (the .pcap is the committed evidence)
 tools/captures/*.etl
+
+# Release output (scripts/build-release.ps1)
+dist/
+
+# Alternate cargo target used when a running launcher locks target/release
+goon-patcher-0.2.0/target-alt/
