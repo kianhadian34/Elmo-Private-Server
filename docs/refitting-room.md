@@ -54,6 +54,30 @@ a shape retail does not send (usually empty); **MISSING** = no override exists, 
 > the newest doll is guilty — P503 blamed Koleda for a fixture that was poisoning every pull, and P504 blamed Ksenia for a
 > costume the grant path wrote.
 
+### 1.1a Attachments — Remove All is a slot-less request
+
+`CS_GunWeaponModBelong` (11068) is one message doing three jobs, distinguished only by its fields:
+
+| Request | Meaning | Answer |
+|---|---|---|
+| `{ weaponId, slot 1..4, weaponModId }` | equip that slot | echo of the slot's new contents |
+| `{ weaponId, slot 1..4 }` | unequip that slot | echo with `weaponModId = 0` |
+| **`{ weaponId }`** — no slot at all | **Remove All** | four echoes, one per slot, **then** the weapon list |
+
+The third form was read as "slot 1" for a long time, so the button appeared to do nothing on a weapon with several
+attachments: it cleared `slots[0]` and left the rest (P508). It now clears every slot and answers with
+`{ slot 1..4, weaponModId 0 }` per slot **plus** the full `SC_GunWeapons`.
+
+**Why both, and why that order.** The refitting room's weapon tile is updated by the **per-slot echoes** — the same
+deltas a Quick Equip produces, which is why Quick Equip has always repainted the room and Remove All did not. The
+attachment window's own slot row is not rebuilt from them: it paints the *selected* slot from the first echo and ignores
+the rest, so the other tiles keep their icons until the screen is re-entered. Sending the weapon list as well makes the
+room correct in every attempt; nothing available on the server fixes the panel's cosmetic row.
+
+**Known cosmetic limitation (P508, open):** after Remove All the attachment window shows only the first slot emptied,
+while the data is fully cleared — leaving and re-entering the tab, or reselecting the weapon, repaints it correctly.
+The refitting room tile, which is what the rest of the game reads, is correct immediately.
+
 ### 1.2 Neural Helix (per-doll talent tree)
 
 | id | message | handler | status |
