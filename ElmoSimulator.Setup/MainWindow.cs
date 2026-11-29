@@ -690,50 +690,64 @@ public sealed class MainWindow : Window
         return panel;
     }
 
-    private void RunInstall()
+    private async void RunInstall()
     {
         if (selected is null) return;
+
+        GameInstall target = selected;
+        string host = hostBox.Text;
+        string portText = portBox.Text;
+        string user = userBox.Text;
+        string password = passwordBox.Password;
 
         installOk = false;
         installLog.Clear();
         nextButton.IsEnabled = false;
+        status.Text = "installing…";
 
-        void Log(string message)
+        void Log(string message) => Dispatcher.BeginInvoke(() =>
         {
             installLog.AppendText($"[{DateTime.Now:HH:mm:ss}] {message}\n");
             installLog.ScrollToEnd();
-        }
+        });
 
         try
         {
-            Log($"target: {selected.Path} ({selected.Version}, {selected.BuildId})");
+            // Everything below is blocking (certificate store, psql processes, file copies, the
+            // WScript.Shell shortcut). On the UI thread it froze the window for seconds; the log
+            // lines are marshalled back instead.
+            await Task.Run(() =>
+            {
+                Log($"target: {target.Path} ({target.Version}, {target.BuildId})");
 
-            thumbprint = InstallerService.EnsureCertificate(out bool reused);
-            Log($"certificate {(reused ? "reused" : "created")} — SAN IP:127.0.0.1, trusted in CurrentUser\\Root");
-            Log($"thumbprint: {thumbprint}");
+                thumbprint = InstallerService.EnsureCertificate(out bool reused);
+                Log($"certificate {(reused ? "reused" : "created")} — SAN IP:127.0.0.1, trusted in CurrentUser\\Root");
+                Log($"thumbprint: {thumbprint}");
 
-            var (dbOk, dbMessage) = InstallerService.CreateDatabase(
-                hostBox.Text, int.Parse(portBox.Text), userBox.Text, passwordBox.Password, "elmosimulator");
-            Log($"database: {dbMessage}");
-            if (!dbOk) throw new InvalidOperationException(dbMessage);
+                var (dbOk, dbMessage) = InstallerService.CreateDatabase(
+                    host, int.Parse(portText), user, password, "elmosimulator");
+                Log($"database: {dbMessage}");
+                if (!dbOk) throw new InvalidOperationException(dbMessage);
 
-            InstallerService.StepResult deploy = service.DeployPatcher(selected, Log);
-            if (!deploy.Ok) throw new InvalidOperationException(deploy.Message);
+                InstallerService.StepResult deploy = service.DeployPatcher(target, Log);
+                if (!deploy.Ok) throw new InvalidOperationException(deploy.Message);
 
-            string connection =
-                $"Host={hostBox.Text};Port={portBox.Text};Database=elmosimulator;Username={userBox.Text};Password={passwordBox.Password}";
-            InstallerService.StepResult config = service.WriteConfiguration(connection, thumbprint, Log);
-            if (!config.Ok) throw new InvalidOperationException(config.Message);
+                string connection =
+                    $"Host={host};Port={portText};Database=elmosimulator;Username={user};Password={password}";
+                InstallerService.StepResult config = service.WriteConfiguration(connection, thumbprint, Log);
+                if (!config.Ok) throw new InvalidOperationException(config.Message);
 
-            InstallerService.StepResult script = service.WriteRunScript(selected, 7001, Log);
-            if (!script.Ok) throw new InvalidOperationException(script.Message);
+                InstallerService.StepResult script = service.WriteRunScript(target, 7001, Log);
+                if (!script.Ok) throw new InvalidOperationException(script.Message);
 
-            installOk = true;
-            InstallerService.SaveLastFolder(selected.Path);
-            string launcherPath = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "ElmoSimulator.exe"));
-            if (!File.Exists(launcherPath)) launcherPath = Path.Combine(AppContext.BaseDirectory, "ElmoSimulator.Client.exe");
-            InstallerService.CreateDesktopShortcut(launcherPath, "ElmoSimulator", Log);
-            Log("install complete — open ElmoSimulator.Client to start the server and the game");
+                installOk = true;
+                InstallerService.SaveLastFolder(target.Path);
+                string launcherPath = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "ElmoSimulator.exe"));
+                if (!File.Exists(launcherPath)) launcherPath = Path.Combine(AppContext.BaseDirectory, "ElmoSimulator.Client.exe");
+                InstallerService.CreateDesktopShortcut(launcherPath, "ElmoSimulator", Log);
+                Log("install complete — open ElmoSimulator.Client to start the server and the game");
+            });
+
             status.Text = "";
         }
         catch (Exception ex)
