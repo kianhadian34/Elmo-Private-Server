@@ -323,6 +323,23 @@ public sealed class MainWindow : Window
         browse.HorizontalAlignment = HorizontalAlignment.Left;
         browse.Margin = new Thickness(0, 0, 0, 10);
 
+        var scan = MakeButton("Scan drives", () =>
+        {
+            var found = service.ScanDrives(m => status.Text = m);
+            foreach (GameInstall install in found)
+            {
+                if (installs.All(i => !i.Path.Equals(install.Path, StringComparison.OrdinalIgnoreCase)))
+                    installs.Add(install);
+            }
+            ShowStep(1);
+        });
+        scan.HorizontalAlignment = HorizontalAlignment.Left;
+        scan.Margin = new Thickness(0, 0, 0, 10);
+
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal };
+        buttons.Children.Add(browse);
+        buttons.Children.Add(scan);
+
         if (selected is not null)
         {
             detail.Text = $"{selected.Detail}\nBuild: {selected.BuildId ?? "unknown"}";
@@ -330,7 +347,7 @@ public sealed class MainWindow : Window
         }
 
         panel.Children.Add(list);
-        panel.Children.Add(browse);
+        panel.Children.Add(buttons);
         panel.Children.Add(detail);
         return panel;
     }

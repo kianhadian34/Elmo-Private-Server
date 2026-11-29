@@ -6,6 +6,7 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using Microsoft.Win32;
 
 namespace ElmoSimulator.Setup;
@@ -49,25 +50,91 @@ public sealed class InstallerService
 
     // ---- discovery -----------------------------------------------------------------------
 
-    /// <summary>Known install locations plus every Steam library folder, deduplicated.</summary>
+    /// <summary>
+    /// Targeted discovery at wizard start — no filesystem walk. Sources, in order:
+    /// a running client's image path, the Steam root + every library in libraryfolders.vdf, and
+    /// Windows' own uninstall registry (both the Steam copy and the Darkwinter launcher register
+    /// there). Portable copies the registries do not know about come from ScanDrives or Browse.
+    /// </summary>
     public IReadOnlyList<GameInstall> Discover()
     {
         var candidates = new List<(string Path, string Source)>();
 
-        foreach (string known in new[]
-                 {
-                     @"F:\Exilium Standalone Global\GF2Exilium\GF2 Game",
-                     @"C:\Personal Programs\Steam\steamapps\common\EXILIUM",
-                 })
+        // 1. A running client says exactly where it is.
+        foreach (Process process in Process.GetProcessesByName("GF2_Exilium"))
         {
-            candidates.Add((known, "known path"));
+            try
+            {
+                string? image = process.MainModule?.FileName;
+                if (!string.IsNullOrEmpty(image) && Path.GetDirectoryName(image) is { } dir)
+                    candidates.Add((dir, "running client"));
+            }
+            catch
+            {
+                // Another user's process: no access. Not an error.
+            }
         }
 
+        // 2. Steam: the install root from the registry, then every library folder.
         foreach (string library in SteamLibraryRoots())
+            candidates.Add((Path.Combine(library, "steamapps", "common", "EXILIUM"), $"Steam library ({library})"));
+
+        // 3. Windows' application registry: the Steam copy has InstallLocation, the Darkwinter
+        //    launcher registers DisplayIcon = ...\PCLauncher.exe (the game is one level down).
+        foreach ((string name, string location, string icon) in UninstallEntries())
         {
-            candidates.Add((Path.Combine(library, "common", "EXILIUM"), $"Steam library ({library})"));
+            if (!string.IsNullOrWhiteSpace(location))
+            {
+                candidates.Add((location, $"uninstall entry: {name}"));
+                candidates.Add((Path.Combine(location, "GF2 Game"), $"uninstall entry: {name}"));
+            }
+
+            string iconPath = icon.Split(',')[0].Trim();
+            if (!string.IsNullOrWhiteSpace(iconPath) && Path.GetDirectoryName(iconPath) is { Length: > 0 } iconDir)
+            {
+                candidates.Add((iconDir, $"uninstall icon: {name}"));
+                candidates.Add((Path.Combine(iconDir, "GF2 Game"), $"uninstall icon: {name}"));
+            }
         }
 
+        return DedupeAndInspect(candidates);
+    }
+
+    /// <summary>
+    /// Explicit bounded search for portable copies the registry does not know about. Checks the
+    /// usual layouts at the drive root and one level down — no recursive walk.
+    /// </summary>
+    public IReadOnlyList<GameInstall> ScanDrives(Action<string>? log = null)
+    {
+        var candidates = new List<(string Path, string Source)>();
+        foreach (DriveInfo drive in DriveInfo.GetDrives())
+        {
+            if (!drive.IsReady || drive.DriveType != DriveType.Fixed) continue;
+
+            string root = drive.RootDirectory.FullName;
+            candidates.Add((Path.Combine(root, "GF2Exilium", "GF2 Game"), $"drive scan {root}"));
+            candidates.Add((Path.Combine(root, "Exilium Standalone Global", "GF2Exilium", "GF2 Game"), $"drive scan {root}"));
+
+            foreach (string top in SafeDirectories(root))
+            {
+                candidates.Add((Path.Combine(top, "GF2Exilium", "GF2 Game"), $"drive scan {root}"));
+                candidates.Add((Path.Combine(top, "GF2 Game"), $"drive scan {root}"));
+            }
+
+            log?.Invoke($"scanned {root}");
+        }
+
+        return DedupeAndInspect(candidates);
+    }
+
+    private static IEnumerable<string> SafeDirectories(string path)
+    {
+        try { return Directory.GetDirectories(path); }
+        catch { return Array.Empty<string>(); }
+    }
+
+    private static IReadOnlyList<GameInstall> DedupeAndInspect(IEnumerable<(string Path, string Source)> candidates)
+    {
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var result = new List<GameInstall>();
         foreach ((string path, string source) in candidates)
@@ -84,13 +151,14 @@ public sealed class InstallerService
         return result;
     }
 
-    /// <summary>Read the Steam library list from HKCU and libraryfolders.vdf.</summary>
+    /// <summary>Steam roots: HKCU SteamPath (fallback HKLM InstallPath) plus every libraryfolders.vdf path.</summary>
     private static IEnumerable<string> SteamLibraryRoots()
     {
         string? steamPath = null;
         try
         {
-            steamPath = Registry.GetValue(@"HKEY_CURRENT_USER\Software\Valve\Steam", "SteamPath", null) as string;
+            steamPath = Registry.GetValue(@"HKEY_CURRENT_USER\Software\Valve\Steam", "SteamPath", null) as string
+                        ?? Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Valve\Steam", "InstallPath", null) as string;
         }
         catch { }
 
@@ -114,6 +182,39 @@ public sealed class InstallerService
         }
 
         return roots.Distinct(StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Uninstall entries whose display name mentions the game, from machine and user roots.</summary>
+    private static IEnumerable<(string Name, string Location, string Icon)> UninstallEntries()
+    {
+        var result = new List<(string, string, string)>();
+        foreach (RegistryKey hive in new[] { Registry.LocalMachine, Registry.CurrentUser })
+        {
+            foreach (string sub in new[]
+                     {
+                         @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall",
+                         @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall",
+                     })
+            {
+                using RegistryKey? key = hive.OpenSubKey(sub);
+                if (key is null) continue;
+
+                foreach (string name in key.GetSubKeyNames())
+                {
+                    using RegistryKey? entry = key.OpenSubKey(name);
+                    string? display = entry?.GetValue("DisplayName") as string;
+                    if (string.IsNullOrWhiteSpace(display)) continue;
+                    if (!Regex.IsMatch(display, "exilium|frontline|gf2", RegexOptions.IgnoreCase)) continue;
+
+                    result.Add((
+                        display,
+                        entry?.GetValue("InstallLocation") as string ?? "",
+                        entry?.GetValue("DisplayIcon") as string ?? ""));
+                }
+            }
+        }
+
+        return result;
     }
 
     /// <summary>Validate one folder and identify its build from GameAssembly.dll's SizeOfImage.</summary>
