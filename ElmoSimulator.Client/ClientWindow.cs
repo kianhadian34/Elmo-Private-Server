@@ -265,8 +265,7 @@ public sealed class ClientWindow : Window
 
     private void LaunchInstaller()
     {
-        string setup = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "Setup", "ElmoSimulator.Setup.exe"));
-        if (!File.Exists(setup)) setup = Path.Combine(AppContext.BaseDirectory, "ElmoSimulator.Setup.exe");
+        string setup = Path.Combine(AppContext.BaseDirectory, "ElmoSimulator.Setup.exe");
         if (!File.Exists(setup))
         {
             message.Foreground = Theme.Bad;

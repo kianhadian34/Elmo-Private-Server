@@ -262,7 +262,7 @@ public sealed class MainWindow : Window
     private bool CanAdvance() => step switch
     {
         1 => selected is { Supported: true },
-        2 => postgresOk && runtimeOk,
+        2 => postgresOk,   // the runtime ships with the build, so it is reported, not required
         3 => installOk,
         _ => true,
     };
@@ -786,8 +786,7 @@ public sealed class MainWindow : Window
 
     private void LaunchClient()
     {
-        string client = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "Client", "ElmoSimulator.Client.exe"));
-        if (!File.Exists(client)) client = Path.Combine(AppContext.BaseDirectory, "ElmoSimulator.Client.exe");
+        string client = Path.Combine(AppContext.BaseDirectory, "ElmoSimulator.Client.exe");
         if (!File.Exists(client))
         {
             finishStatus.Foreground = Bad;

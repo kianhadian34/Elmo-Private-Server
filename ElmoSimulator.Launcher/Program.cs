@@ -18,8 +18,8 @@ public static class Program
         string root = AppContext.BaseDirectory;
         bool forceSetup = args.Any(argument => argument.Equals("--setup", StringComparison.OrdinalIgnoreCase));
 
-        string setup = Path.Combine(root, "app", "Setup", "ElmoSimulator.Setup.exe");
-        string client = Path.Combine(root, "app", "Client", "ElmoSimulator.Client.exe");
+        string setup = Path.Combine(root, "app", "ElmoSimulator.Setup.exe");
+        string client = Path.Combine(root, "app", "ElmoSimulator.Client.exe");
 
         bool installed = IsInstalled(root);
         string target = forceSetup || !installed ? setup : client;

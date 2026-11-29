@@ -52,20 +52,20 @@ if (Test-Path $Output) {
 New-Item -ItemType Directory -Path $Output -Force | Out-Null
 
 # 1. Server (framework-dependent: needs the .NET 8 ASP.NET Core runtime).
-dotnet publish (Join-Path $repo "ElmoSimulator\ElmoSimulator.csproj") -c Release -o (Join-Path $Output "Server") --no-restore
+dotnet publish (Join-Path $repo "ElmoSimulator\ElmoSimulator.csproj") -c Release -o (Join-Path $Output "Server") -r win-x64 --self-contained true -p:RestoreIgnoreFailedSources=true -p:DebugType=None
 if ($LASTEXITCODE -ne 0) { throw "server publish failed" }
 
 # 2. Setup app at the release root.
-dotnet publish (Join-Path $repo "ElmoSimulator.Setup\ElmoSimulator.Setup.csproj") -c Release -o (Join-Path $Output "app\Setup") --no-restore -p:DebugType=None
+dotnet publish (Join-Path $repo "ElmoSimulator.Setup\ElmoSimulator.Setup.csproj") -c Release -o (Join-Path $Output "app") -r win-x64 --self-contained true -p:RestoreIgnoreFailedSources=true -p:DebugType=None
 if ($LASTEXITCODE -ne 0) { throw "setup publish failed" }
 
 # 2d. The control panel (a second executable: the installer does not run the server).
-dotnet publish (Join-Path $repo "ElmoSimulator.Client\ElmoSimulator.Client.csproj") -c Release -o (Join-Path $Output "app\Client") --no-restore -p:DebugType=None
+dotnet publish (Join-Path $repo "ElmoSimulator.Client\ElmoSimulator.Client.csproj") -c Release -o (Join-Path $Output "app") -r win-x64 --self-contained true -p:RestoreIgnoreFailedSources=true -p:DebugType=None
 if ($LASTEXITCODE -ne 0) { throw "client publish failed" }
-Write-Host "client   : app\Client\ElmoSimulator.Client.exe"
+Write-Host "client   : app\ElmoSimulator.Client.exe"
 
 # 2e. The one executable a user clicks. It opens the installer or the panel, depending on state.
-dotnet publish (Join-Path $repo "ElmoSimulator.Launcher\ElmoSimulator.Launcher.csproj") -c Release -o $Output -r win-x64 --self-contained false -p:PublishSingleFile=true -p:DebugType=None -p:RestoreIgnoreFailedSources=true
+dotnet publish (Join-Path $repo "ElmoSimulator.Launcher\ElmoSimulator.Launcher.csproj") -c Release -o $Output -r win-x64 --self-contained true -p:PublishSingleFile=true -p:DebugType=None -p:RestoreIgnoreFailedSources=true
 if ($LASTEXITCODE -ne 0) { throw "launcher publish failed" }
 Write-Host "launcher : ElmoSimulator.exe"
 
