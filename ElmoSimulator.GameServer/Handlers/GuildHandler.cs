@@ -1,6 +1,7 @@
 using Google.Protobuf;
 using ElmoSimulator.Common.Networking;
 using ElmoSimulator.Common.Proto;
+using ElmoSimulator.Common.Utils;
 using Serilog;
 
 namespace ElmoSimulator.GameServer.Handlers
@@ -15,13 +16,18 @@ namespace ElmoSimulator.GameServer.Handlers
                 {
                     Id = 123123,
                     Name = "ElmoSimulator",
-                    Level = 23,
+                    // Retail's own numbers, from the growth-data capture: level 28, exp 977480. Ours were
+                    // 23 / 32, i.e. a large level with a near-zero exp — the client computes the bar as
+                    // exp minus the level's base, which rendered "Lv.8  -316528 / 172800" (P507).
+                    Level = 28,
                     NLDDNFLPMNI = "elmosimulator",
-                    Exp = 32,
+                    Exp = 977480,
                     NEDCICLLAGJ = 0,
                     CPAHOGDFLFH = 3,
                     NDIFIFKGALK = 4,
-                    PBMLPPJBCHN = 123123,
+                    // f11 is a timestamp in retail (1793562947 = 2026-11-01), not the guild id; we were
+                    // sending 123123 here, which is the id from f1.
+                    PBMLPPJBCHN = StaticConfig.ServerTimeUnix,
                     GBJBCGBOMAC = "elmosimulator",
                     FFFHMCINLBK = false,
                     FAIMMOELGOE = 0,
@@ -30,16 +36,38 @@ namespace ElmoSimulator.GameServer.Handlers
                     FKMGNLFONKO = 1,
                     LBCCLINKDMP = 0,
                 },
-                QuestId = 10004,
+                QuestId = 10001,
                 MDDICHKNEPE = false,
-                SeasonId = 10032,
+                SeasonId = 10033,
                 ONBCNAAHJMA = 60,
             });
         }
 
         public override void HandleGetGuildBattleMissionInfo(CS_GetGuildBattleMissionInfo request, Connection connection)
         {
-         
+            // The event screen polls this once a second until it gets a record it accepts — an empty reply or
+            // one carrying only the season id keeps the poll going and leaves the banner printing
+            // "Gunsmoke Frontline will open in" with no value (P507).
+            // Mirror retail's own record byte for byte, from the growth-data capture (53 B):
+            //   f1 season_id 10033, f2 2, f3 35751, f4 1045998, f5 = 1..16, f6 = 1..20
+            // Answering only f1 (or nothing) leaves the client polling once a second and printing
+            // "Gunsmoke Frontline will open in" with no value — the record is what carries the season's
+            // dates, boss and phase types (P507). f2 = 2 matches the two phase types on season 33
+            // (Corrosion + Hydro), and 10033 is season 33 in this event's 10000 + n numbering.
+            SC_GetGuildBattleMissionInfo reply = new()
+            {
+                SeasonId = 10033,
+                IOLHEKBEICG = 2,
+                LOBPPGFMEDH = 35751,
+                DPLLIJABLHM = 1045998,
+            };
+
+            for (uint i = 1; i <= 16; i++) reply.PDECLNCELBO.Add(i);
+            for (uint i = 1; i <= 20; i++) reply.OBGPLFLAPIO.Add(i);
+
+            connection.SendAutoEncrypted(reply);
+            Log.Information("GuildBattleMissionInfo: retail-shaped season 10033 (boss {Boss}, phases {Phases}, {D1}/{D2} day entries)",
+                reply.LOBPPGFMEDH, reply.IOLHEKBEICG, reply.PDECLNCELBO.Count, reply.OBGPLFLAPIO.Count);
         }
         public override void HandleGuildMemberList(CS_GuildMemberList request, Connection connection)
         {

@@ -356,6 +356,51 @@ namespace ElmoSimulator.GameServer.Handlers
             uint[] slots = (uint[])weapon.EquippedModIds.Clone();
             if (slots.Length < AttachmentSlots) Array.Resize(ref slots, AttachmentSlots);
 
+            // "Remove All": the client sends `{ weaponId }` alone — no slot, no attachment. That is not slot 1;
+            // treating it as such cleared `slots[0]` and left the other three attached, so the button appeared to
+            // do nothing on a weapon with several attachments (P508). Clear every slot and echo the weapon.
+            if (request.Slot == 0 && request.WeaponModId == 0)
+            {
+                Array.Clear(slots);
+                weapon.EquippedModIds = slots;
+                db.SaveChanges();
+
+                Log.Information("GunWeaponModBelong: uid {Uid} weapon {Weapon} remove-all -> every slot cleared", uid, weapon.Id);
+
+                // Quick Equip works because the client sends one 11068 PER SLOT and so receives one reply per
+                // slot, applying each as a delta to the cached weapon — which is what makes the refitting room's
+                // weapon tile update. Remove All arrives as a single slot-less request, and a single slot-less
+                // reply gives that tile nothing to apply: the attachment window repaints, the room keeps its
+                // cached record and its indicators (P508).
+                //
+                // So answer it the way a per-slot unequip would be answered: one echo per slot, each naming the
+                // slot and an empty attachment. No roster push — that was what made the client re-ask.
+                for (uint clearedSlot = 1; clearedSlot <= AttachmentSlots; clearedSlot++)
+                {
+                    connection.Send(new SC_GunWeaponModBelong
+                    {
+                        WeaponId = weapon.Id,
+                        Slot = clearedSlot,
+                        WeaponModId = 0,
+                    });
+                }
+
+                // The four echoes fix the refitting room's tile but the attachment window only applies the FIRST
+                // of them to its slot row — it paints the selected slot, not the slot named in the message — so
+                // slots 2-4 keep their icons until the panel is reopened (P508). Follow the echoes with the weapon
+                // list the panel reads its slots from, so its cosmetic state is rebuilt from the record.
+                SC_GunWeapons repaint = new();
+                foreach (WeaponEntity candidate in inventoryService.GetPlayerInventory<WeaponEntity>(uid))
+                {
+                    repaint.Weapons.Add(candidate.ToProtoWeapon());
+                    if (candidate.GunId != 0) repaint.FEDCFGGDNBN[candidate.Id] = candidate.GunId;
+                }
+
+                connection.SendAutoEncrypted(repaint);
+
+                return;
+            }
+
             // 1-based on the wire; slot 0 is treated as the first slot, as the Remoulding Pattern's handler does.
             int slot = request.Slot == 0 ? 0 : (int)request.Slot - 1;
 
