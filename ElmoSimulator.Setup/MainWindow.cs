@@ -35,6 +35,9 @@ public sealed class MainWindow : Window
     private bool installOk;
     private InstallerService.PostgresInstall? detectedPostgres;
     private bool prereqScanned;
+
+    /// <summary>QA: pretend no PostgreSQL is registered, so the portable path can be exercised.</summary>
+    public static bool ForcePortable;
     private string thumbprint = "";
 
     private readonly StackPanel stepList = new();
@@ -55,6 +58,15 @@ public sealed class MainWindow : Window
     private readonly TextBlock probeResult = new() { Foreground = Muted, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0) };
     private readonly TextBlock portResult = new() { Foreground = Muted, TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock runtimeResult = new() { Foreground = Muted, TextWrapping = TextWrapping.Wrap };
+    private readonly ProgressBar pgProgress = new()
+    {
+        Height = 6, Minimum = 0, Maximum = 100, Value = 0,
+        Background = Theme.FieldBg, Foreground = Accent, BorderBrush = Theme.BorderColor,
+        Visibility = Visibility.Collapsed, Margin = new Thickness(0, 6, 0, 6),
+    };
+    private readonly TextBlock pgInstallStatus = new() { Foreground = Muted, TextWrapping = TextWrapping.Wrap };
+    private readonly Button pgInstallButton = new();
+    private StackPanel? pgInstallPanel;
     private bool runtimeOk;
 
     // Install log.
@@ -459,6 +471,20 @@ public sealed class MainWindow : Window
         panel.Children.Add(portResult);
         panel.Children.Add(runtimeResult);
 
+        pgInstallPanel = new StackPanel { Visibility = Visibility.Collapsed, Margin = new Thickness(0, 14, 0, 0) };
+        if (pgInstallButton.Content is null)
+        {
+            pgInstallButton.Content = "Install PostgreSQL for me (about 317 MB)";
+            pgInstallButton.Style = Theme.ButtonStyle;
+            pgInstallButton.HorizontalAlignment = HorizontalAlignment.Left;
+            pgInstallButton.Click += (_, _) => InstallPostgres();
+        }
+
+        pgInstallPanel.Children.Add(pgInstallButton);
+        pgInstallPanel.Children.Add(pgProgress);
+        pgInstallPanel.Children.Add(pgInstallStatus);
+        panel.Children.Add(pgInstallPanel);
+
         var download = new TextBlock { Margin = new Thickness(0, 10, 0, 0) };
         var hyperlink = new Hyperlink(new Run("Download PostgreSQL 16 — postgresql.org/download")) { Foreground = Accent };
         hyperlink.RequestNavigate += (_, e) =>
@@ -486,16 +512,27 @@ public sealed class MainWindow : Window
     /// </summary>
     private void ScanPostgres()
     {
-        IReadOnlyList<InstallerService.PostgresInstall> found = InstallerService.DetectPostgresInstalls();
+        if (pgInstallPanel is not null) pgInstallPanel.Visibility = Visibility.Collapsed;
+
+        IReadOnlyList<InstallerService.PostgresInstall> found = ForcePortable
+            ? Array.Empty<InstallerService.PostgresInstall>()
+            : InstallerService.DetectPostgresInstalls();
+
         if (found.Count == 0)
         {
+            if (PostgresPortable.IsInstalled)
+            {
+                UsePortablePostgres();
+                return;
+            }
+
             detectedPostgres = null;
             postgresOk = false;
             probeResult.Foreground = Bad;
             probeResult.Text =
-                "PostgreSQL was not found on this machine. Install PostgreSQL 16 from postgresql.org/download " +
-                "(remember the password it asks for), then reopen this wizard — or point the fields above at " +
-                "another server.";
+                "No PostgreSQL on this machine. The setup can install a private copy for you — no administrator " +
+                "password, no Windows service, and it lives inside this wizard's folder so it is removed with it.";
+            if (pgInstallPanel is not null) pgInstallPanel.Visibility = Visibility.Visible;
             nextButton.IsEnabled = CanAdvance();
             return;
         }
@@ -536,6 +573,72 @@ public sealed class MainWindow : Window
         }
 
         nextButton.IsEnabled = CanAdvance();
+    }
+
+    /// <summary>The private PostgreSQL the setup installed itself (no service, no registry entry).</summary>
+    private void UsePortablePostgres()
+    {
+        int port = InstallerService.LoadPort() ?? PostgresPortable.PickPort();
+        (bool running, string message) = PostgresPortable.EnsureRunning(port);
+
+        hostBox.Text = "localhost";
+        portBox.Text = port.ToString();
+        userBox.Text = "postgres";
+        passwordBox.Password = "";
+
+        if (!running)
+        {
+            postgresOk = false;
+            probeResult.Foreground = Bad;
+            probeResult.Text = $"The private PostgreSQL is installed but did not start: {message}";
+            nextButton.IsEnabled = CanAdvance();
+            return;
+        }
+
+        InstallerService.PostgresProbe probe = InstallerService.ProbePostgres("localhost", port, "postgres", "");
+        postgresOk = probe.Ok;
+        probeResult.Foreground = probe.Ok ? Ok : Bad;
+        probeResult.Text = probe.Ok
+            ? $"Private PostgreSQL is running on port {port} — nothing to fill in here."
+            : $"Private PostgreSQL started ({message}) but did not answer: {probe.Message}";
+        nextButton.IsEnabled = CanAdvance();
+    }
+
+    /// <summary>Download, unpack, initdb — with the percentage the operator asked for.</summary>
+    private async void InstallPostgres()
+    {
+        pgInstallButton.IsEnabled = false;
+        pgProgress.Visibility = Visibility.Visible;
+        pgProgress.Value = 0;
+        pgInstallStatus.Foreground = Muted;
+
+        var progress = new Progress<PostgresPortable.Progress>(p =>
+        {
+            pgProgress.Value = p.Fraction * 100;
+            pgInstallStatus.Text = $"{p.Phase} — {p.Detail} ({p.Fraction * 100:0}%)";
+        });
+
+        try
+        {
+            await Task.Run(async () => await PostgresPortable.InstallAsync(progress, CancellationToken.None));
+
+            int port = PostgresPortable.PickPort();
+            InstallerService.SavePort(port);
+            (bool running, string message) = PostgresPortable.EnsureRunning(port);
+            pgProgress.Value = 100;
+            pgInstallStatus.Foreground = running ? Ok : Bad;
+            pgInstallStatus.Text = running ? $"PostgreSQL ready on port {port}." : message;
+
+            prereqScanned = true;
+            UsePortablePostgres();
+        }
+        catch (Exception ex)
+        {
+            pgProgress.Visibility = Visibility.Collapsed;
+            pgInstallStatus.Foreground = Bad;
+            pgInstallStatus.Text = $"Install failed: {ex.Message}";
+            pgInstallButton.IsEnabled = true;
+        }
     }
 
     private void TestPorts()

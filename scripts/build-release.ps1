@@ -70,7 +70,9 @@ Requirements
       https://www.postgresql.org/download/windows/
       The setup finds an installed PostgreSQL itself, reads the service and port from
       its registry entry, and connects with the usual passwords - you normally type
-      nothing. If PostgreSQL is missing, the Prerequisites step says so.
+      nothing. If PostgreSQL is missing, Prerequisites offers to install a private
+      copy (about 317 MB, no administrator rights); it lands in
+      %LOCALAPPDATA%\ElmoSimulator\postgres and is removed with that folder.
   * A legal copy of the game - Steam (HaoPlay) or the Darkwinter standalone client.
 
 Install

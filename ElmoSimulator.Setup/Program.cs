@@ -88,6 +88,35 @@ public static class Program
             return;
         }
 
+        // Headless portable PostgreSQL install (download + extract + initdb + start):
+        //   ElmoSimulator.Setup.exe --install-postgres [out.json]
+        if (args.Length >= 1 && args[0] == "--install-postgres")
+        {
+            var stages = new List<object>();
+            var progress = new Progress<PostgresPortable.Progress>(p =>
+                stages.Add(new { phase = p.Phase, percent = Math.Round(p.Fraction * 100), detail = p.Detail }));
+
+            PostgresPortable.InstallAsync(progress, CancellationToken.None).GetAwaiter().GetResult();
+            int port = PostgresPortable.PickPort();
+            InstallerService.SavePort(port);
+            (bool running, string message) = PostgresPortable.EnsureRunning(port);
+
+            string installPath = args.Length >= 2 ? args[1] : "setup-postgres.json";
+            File.WriteAllText(installPath, JsonSerializer.Serialize(new
+            {
+                installed = PostgresPortable.IsInstalled,
+                root = PostgresPortable.Root,
+                port,
+                running,
+                message,
+                stages,
+            }, new JsonSerializerOptions { WriteIndented = true }));
+            return;
+        }
+
+        // QA: open the wizard as if the machine had no PostgreSQL.
+        if (args.Contains("--portable", StringComparer.OrdinalIgnoreCase)) MainWindow.ForcePortable = true;
+
         // QA switch: open on a given step (0 Welcome … 4 Play).
         int page = 0;
         if (args.Length >= 2 && args[0] == "--page" && int.TryParse(args[1], out int parsed)) page = parsed;

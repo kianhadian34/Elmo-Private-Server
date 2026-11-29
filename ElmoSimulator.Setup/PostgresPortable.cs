@@ -1,0 +1,228 @@
+using System.Diagnostics;
+using System.IO;
+using System.IO.Compression;
+using System.Net.Http;
+using System.Text;
+
+namespace ElmoSimulator.Setup;
+
+/// <summary>
+/// A private PostgreSQL that the setup installs itself, when the machine has none.
+///
+/// It uses the official portable binaries (no Windows service, no elevation, no UAC) and lives under
+/// %LOCALAPPDATA%\ElmoSimulator\postgres, so the whole thing is user-scoped: initdb here, pg_ctl here,
+/// delete the folder to remove it. That is also why the database is reachable only from 127.0.0.1 and
+/// uses trust auth — there is no password to store or leak.
+/// </summary>
+internal static class PostgresPortable
+{
+    public const string DownloadUrl =
+        "https://get.enterprisedb.com/postgresql/postgresql-16.15-1-windows-x64-binaries.zip";
+
+    public static string Root => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ElmoSimulator", "postgres");
+
+    public static string BinRoot => Path.Combine(Root, "pgsql");
+    public static string DataDir => Path.Combine(Root, "data");
+    public static string PsqlPath => Path.Combine(BinRoot, "bin", "psql.exe");
+    private static string ZipPath => Path.Combine(Root, "pg16-binaries.zip");
+
+    public static bool IsInstalled =>
+        File.Exists(Path.Combine(BinRoot, "bin", "pg_ctl.exe")) &&
+        Directory.Exists(Path.Combine(DataDir, "base"));
+
+    public sealed record Progress(string Phase, double Fraction, string Detail);
+
+    /// <summary>Download → extract → initdb. Safe to re-run: each step is skipped if already done.</summary>
+    public static async Task InstallAsync(IProgress<Progress> progress, CancellationToken cancellation)
+    {
+        Directory.CreateDirectory(Root);
+
+        bool binaries = File.Exists(Path.Combine(BinRoot, "bin", "pg_ctl.exe"));
+        if (!binaries)
+        {
+            if (!File.Exists(ZipPath) || new FileInfo(ZipPath).Length < 100_000_000)
+                await DownloadAsync(progress, cancellation);
+
+            progress.Report(new Progress("extracting", 0, "unpacking PostgreSQL…"));
+            Extract(progress, cancellation);
+
+            try { File.Delete(ZipPath); } catch { /* keep it if it is locked; harmless */ }
+        }
+
+        progress.Report(new Progress("initialising", 0.97, "creating the database cluster…"));
+        (bool ok, string message) = InitCluster();
+        if (!ok) throw new InvalidOperationException(message);
+
+        progress.Report(new Progress("done", 1, "PostgreSQL is ready"));
+    }
+
+    private static async Task DownloadAsync(IProgress<Progress> progress, CancellationToken cancellation)
+    {
+        using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(30) };
+        using HttpResponseMessage response =
+            await http.GetAsync(DownloadUrl, HttpCompletionOption.ResponseHeadersRead, cancellation);
+        response.EnsureSuccessStatusCode();
+
+        long total = response.Content.Headers.ContentLength ?? 332_000_000;
+        string temp = ZipPath + ".part";
+
+        await using (Stream source = await response.Content.ReadAsStreamAsync(cancellation))
+        await using (var target = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 20, true))
+        {
+            byte[] buffer = new byte[1 << 20];
+            long done = 0;
+            int read;
+            while ((read = await source.ReadAsync(buffer, cancellation)) > 0)
+            {
+                await target.WriteAsync(buffer.AsMemory(0, read), cancellation);
+                done += read;
+                progress.Report(new Progress(
+                    "downloading",
+                    total > 0 ? (double)done / total : 0,
+                    $"{done / 1048576} of {total / 1048576} MB"));
+            }
+
+            if (total > 0 && done != total)
+                throw new IOException($"download stopped at {done} of {total} bytes");
+        }
+
+        File.Move(temp, ZipPath, overwrite: true);
+    }
+
+    private static void Extract(IProgress<Progress> progress, CancellationToken cancellation)
+    {
+        string root = Path.GetFullPath(Root + Path.DirectorySeparatorChar);
+        using ZipArchive archive = ZipFile.OpenRead(ZipPath);
+        int total = archive.Entries.Count;
+        int done = 0;
+
+        foreach (ZipArchiveEntry entry in archive.Entries)
+        {
+            cancellation.ThrowIfCancellationRequested();
+
+            string target = Path.GetFullPath(Path.Combine(root, entry.FullName));
+            if (!target.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException($"zip entry escapes the install folder: {entry.FullName}");
+
+            if (entry.Name.Length == 0)
+            {
+                Directory.CreateDirectory(target);
+            }
+            else
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                entry.ExtractToFile(target, overwrite: true);
+            }
+
+            if (++done % 40 == 0 || done == total)
+                progress.Report(new Progress("extracting", (double)done / total, $"{done} of {total} files"));
+        }
+    }
+
+    private static (bool Ok, string Message) InitCluster(string superUser = "postgres")
+    {
+        if (Directory.Exists(DataDir) && Directory.EnumerateFileSystemEntries(DataDir).Any())
+            return (true, "cluster already exists");
+
+        var info = new ProcessStartInfo(Path.Combine(BinRoot, "bin", "initdb.exe"))
+        {
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true,
+        };
+        foreach (string argument in new[] { "-D", DataDir, "-U", superUser, "-A", "trust", "-E", "UTF8", "--locale=C" })
+            info.ArgumentList.Add(argument);
+        info.Environment["PGCLIENTENCODING"] = "UTF8";
+
+        using Process process = Process.Start(info)!;
+        var collected = new StringBuilder();
+        process.OutputDataReceived += (_, e) => { if (e.Data is not null) lock (collected) collected.AppendLine(e.Data); };
+        process.ErrorDataReceived += (_, e) => { if (e.Data is not null) lock (collected) collected.AppendLine(e.Data); };
+        process.BeginOutputReadLine();
+        process.BeginErrorReadLine();
+
+        if (!process.WaitForExit(240_000))
+        {
+            try { process.Kill(entireProcessTree: true); } catch { /* gone */ }
+            return (false, "initdb did not finish within four minutes");
+        }
+
+        try
+        {
+            process.CancelOutputRead();
+            process.CancelErrorRead();
+        }
+        catch
+        {
+            // The pipe is already gone.
+        }
+
+        lock (collected)
+            return process.ExitCode == 0 ? (true, "cluster created") : (false, collected.ToString().Trim());
+    }
+
+    /// <summary>5432 when free, otherwise the next free port — a machine may already run PostgreSQL.</summary>
+    public static int PickPort()
+    {
+        foreach (int port in new[] { 5432, 5433, 5434, 5435 })
+            if (InstallerService.PortIsFree(port)) return port;
+
+        return 5433;
+    }
+
+    public static (bool Ok, string Message) EnsureRunning(int port)
+    {
+        if (!IsInstalled) return (false, "PostgreSQL is not installed");
+
+        (int statusCode, _) = Run(Path.Combine(BinRoot, "bin", "pg_ctl.exe"), new[] { "-D", DataDir, "status" });
+        if (statusCode == 0) return (true, "already running");
+
+        string log = Path.Combine(Root, "postgres.log");
+        (int startCode, string output) = Run(Path.Combine(BinRoot, "bin", "pg_ctl.exe"),
+            new[] { "-D", DataDir, "-l", log, "-o", $"-p {port} -c listen_addresses=127.0.0.1", "-w", "start" });
+
+        return startCode == 0 ? (true, $"started on port {port}") : (false, output);
+    }
+
+    private static (int ExitCode, string Output) Run(string exe, string[] arguments)
+    {
+        var info = new ProcessStartInfo(exe)
+        {
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true,
+        };
+        foreach (string argument in arguments) info.ArgumentList.Add(argument);
+
+        var collected = new StringBuilder();
+        using Process process = Process.Start(info)!;
+        process.OutputDataReceived += (_, e) => { if (e.Data is not null) lock (collected) collected.AppendLine(e.Data); };
+        process.ErrorDataReceived += (_, e) => { if (e.Data is not null) lock (collected) collected.AppendLine(e.Data); };
+        process.BeginOutputReadLine();
+        process.BeginErrorReadLine();
+
+        // WaitForExit(timeout) returns when *this* process exits. `pg_ctl start` leaves the postmaster
+        // holding the redirected pipes, so waiting for the streams to close (ReadToEnd/.Result) would
+        // never return — read what has arrived, then cancel the readers.
+        if (!process.WaitForExit(90_000))
+        {
+            try { process.Kill(entireProcessTree: true); } catch { /* gone */ }
+            return (-1, "timed out");
+        }
+
+        try
+        {
+            process.CancelOutputRead();
+            process.CancelErrorRead();
+        }
+        catch
+        {
+            // The pipe is already gone.
+        }
+
+        lock (collected) return (process.ExitCode, collected.ToString().Trim());
+    }
+}

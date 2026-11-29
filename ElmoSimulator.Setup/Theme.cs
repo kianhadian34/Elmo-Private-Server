@@ -62,7 +62,10 @@ internal static class Theme
         template.Triggers.Add(pressed);
 
         var disabled = new Trigger { Property = UIElement.IsEnabledProperty, Value = false };
-        disabled.Setters.Add(new Setter(Control.OpacityProperty, 0.45));
+        disabled.Setters.Add(new Setter(Control.BackgroundProperty, Panel));
+        disabled.Setters.Add(new Setter(Control.ForegroundProperty, Muted));
+        disabled.Setters.Add(new Setter(Control.BorderBrushProperty, BorderColor));
+        disabled.Setters.Add(new Setter(UIElement.OpacityProperty, 0.6));
         template.Triggers.Add(disabled);
 
         return template;

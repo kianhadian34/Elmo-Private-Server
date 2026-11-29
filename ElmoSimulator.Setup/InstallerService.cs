@@ -246,12 +246,44 @@ public sealed class InstallerService
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(StatePath)!);
-            var node = new JsonObject { ["gameFolder"] = folder };
+            JsonNode? existing = File.Exists(StatePath) ? JsonNode.Parse(File.ReadAllText(StatePath)) : null;
+            var node = existing as JsonObject ?? new JsonObject();
+            node["gameFolder"] = folder;
             File.WriteAllText(StatePath, node.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
         }
         catch
         {
             // A read-only profile must not break an install.
+        }
+    }
+
+    /// <summary>The port the portable PostgreSQL listens on, remembered across runs.</summary>
+    public static int? LoadPort()
+    {
+        try
+        {
+            JsonNode? node = JsonNode.Parse(File.ReadAllText(StatePath));
+            return node?["pgPort"]?.GetValue<int>();
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    public static void SavePort(int port)
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(StatePath)!);
+            JsonNode? existing = File.Exists(StatePath) ? JsonNode.Parse(File.ReadAllText(StatePath)) : null;
+            var node = existing as JsonObject ?? new JsonObject();
+            node["pgPort"] = port;
+            File.WriteAllText(StatePath, node.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+        }
+        catch
+        {
+            // Not fatal: the default port is used next time.
         }
     }
 
@@ -516,6 +548,9 @@ public sealed class InstallerService
     /// </summary>
     public static string? FindPsql()
     {
+        // The portable install the setup made itself wins: it is the one whose cluster we manage.
+        if (File.Exists(PostgresPortable.PsqlPath)) return PostgresPortable.PsqlPath;
+
         foreach (string root in new[] { @"C:\Program Files\PostgreSQL", @"C:\Program Files (x86)\PostgreSQL" })
         {
             if (!Directory.Exists(root)) continue;
@@ -852,6 +887,14 @@ public sealed class InstallerService
     public StepResult StartServer(Action<string> log)
     {
         if (Server is { HasExited: false }) return new StepResult(true, "server already running");
+
+        // A portable PostgreSQL does not run as a Windows service — it must be up before the server is.
+        if (PostgresPortable.IsInstalled)
+        {
+            (bool pgOk, string pgMessage) = PostgresPortable.EnsureRunning(LoadPort() ?? 5432);
+            log($"portable PostgreSQL: {pgMessage}");
+            if (!pgOk) return new StepResult(false, pgMessage);
+        }
 
         string script = Path.Combine(InstallRoot, "run-server.cmd");
         if (!File.Exists(script)) return new StepResult(false, "run-server.cmd is missing");
