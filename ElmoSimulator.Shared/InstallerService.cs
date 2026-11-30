@@ -6,6 +6,7 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.IO.Compression;
 using System.Text.RegularExpressions;
 using Microsoft.Win32;
 
@@ -933,6 +934,50 @@ public sealed class InstallerService
             "SELECT (SELECT count(*) FROM \"Guns\"), (SELECT count(*) FROM \"Items\"), (SELECT count(*) FROM \"StageRecords\")");
         log($"starter account restored{(countCode == 0 ? $" — guns/items/stages: {counts}" : "")}");
         return new StepResult(true, "starter account restored");
+    }
+
+    /// <summary>
+    /// The server refuses to start without Resources\Tables, and it would otherwise fetch 204 MB from the
+    /// CDN. The release carries that data zipped in payload\Tables; this unpacks it once.
+    /// </summary>
+    public StepResult EnsureTables(Action<string> log)
+    {
+        string tablesDir = Path.Combine(InstallRoot, "Resources", "Tables");
+        string versionFile = Path.Combine(tablesDir, "version.txt");
+        if (File.Exists(versionFile)) return new StepResult(true, "tables present");
+
+        string payloadDir = Path.Combine(PayloadRoot, "Tables");
+        string? zip = Directory.Exists(payloadDir)
+            ? Directory.GetFiles(payloadDir, "tables-*.zip").FirstOrDefault()
+            : null;
+        if (zip is null) return new StepResult(false, "payload/Tables is missing - the table data was not bundled");
+
+        string version = Path.GetFileNameWithoutExtension(zip)["tables-".Length..];
+        string root = Path.GetFullPath(tablesDir + Path.DirectorySeparatorChar);
+        Directory.CreateDirectory(tablesDir);
+
+        using (ZipArchive archive = ZipFile.OpenRead(zip))
+        {
+            foreach (ZipArchiveEntry entry in archive.Entries)
+            {
+                string target = Path.GetFullPath(Path.Combine(root, entry.FullName));
+                if (!target.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException($"zip entry escapes the tables folder: {entry.FullName}");
+
+                if (entry.Name.Length == 0)
+                {
+                    Directory.CreateDirectory(target);
+                    continue;
+                }
+
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                entry.ExtractToFile(target, overwrite: true);
+            }
+        }
+
+        File.WriteAllText(versionFile, version);
+        log($"tables: {Directory.GetFiles(tablesDir, "*.bytes", SearchOption.AllDirectories).Length} files, version {version}");
+        return new StepResult(true, $"tables installed (version {version})");
     }
 
     /// <summary>Desktop shortcut to the panel, so day two starts from an icon rather than a folder.</summary>

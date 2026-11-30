@@ -740,6 +740,9 @@ public sealed class MainWindow : Window
                 InstallerService.StepResult script = service.WriteRunScript(target, 7001, Log);
                 if (!script.Ok) throw new InvalidOperationException(script.Message);
 
+                InstallerService.StepResult tables = service.EnsureTables(Log);
+                if (!tables.Ok) throw new InvalidOperationException(tables.Message);
+
                 installOk = true;
                 InstallerService.SaveLastFolder(target.Path);
                 string launcherPath = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "ElmoSimulator.exe"));
@@ -786,27 +789,13 @@ public sealed class MainWindow : Window
 
     private void LaunchClient()
     {
-        string client = Path.Combine(AppContext.BaseDirectory, "ElmoSimulator.Client.exe");
-        if (!File.Exists(client))
-        {
-            finishStatus.Foreground = Bad;
-            finishStatus.Text = "ElmoSimulator.Client.exe was not found next to this installer";
-            return;
-        }
-
-        Process.Start(new ProcessStartInfo(client) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(client)! });
+        new PanelWindow().Show();
+        Close();
     }
 
     private void CreateShortcut()
     {
-        string launcher = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "ElmoSimulator.exe"));
-        if (!File.Exists(launcher)) launcher = Path.Combine(AppContext.BaseDirectory, "ElmoSimulator.Client.exe");
-        if (!File.Exists(launcher))
-        {
-            finishStatus.Foreground = Bad;
-            finishStatus.Text = "ElmoSimulator.exe was not found in the release folder";
-            return;
-        }
+        string launcher = Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "ElmoSimulator.exe");
 
         bool ok = InstallerService.CreateDesktopShortcut(launcher, "ElmoSimulator", line =>
         {

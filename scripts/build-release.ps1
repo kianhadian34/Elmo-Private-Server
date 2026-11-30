@@ -56,32 +56,28 @@ dotnet publish (Join-Path $repo "ElmoSimulator\ElmoSimulator.csproj") -c Release
 if ($LASTEXITCODE -ne 0) { throw "server publish failed" }
 
 # 2. Setup app at the release root.
-dotnet publish (Join-Path $repo "ElmoSimulator.Setup\ElmoSimulator.Setup.csproj") -c Release -o (Join-Path $Output "app") -r win-x64 --self-contained true -p:RestoreIgnoreFailedSources=true -p:DebugType=None
+dotnet publish (Join-Path $repo "ElmoSimulator.Setup\ElmoSimulator.Setup.csproj") -c Release -o $Output -r win-x64 --self-contained true -p:RestoreIgnoreFailedSources=true -p:DebugType=None -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
 if ($LASTEXITCODE -ne 0) { throw "setup publish failed" }
 
-# 2d. The control panel (a second executable: the installer does not run the server).
-dotnet publish (Join-Path $repo "ElmoSimulator.Client\ElmoSimulator.Client.csproj") -c Release -o (Join-Path $Output "app") -r win-x64 --self-contained true -p:RestoreIgnoreFailedSources=true -p:DebugType=None
 if ($LASTEXITCODE -ne 0) { throw "client publish failed" }
-Write-Host "client   : app\ElmoSimulator.Client.exe"
 
-# 2e. The one executable a user clicks. It opens the installer or the panel, depending on state.
-dotnet publish (Join-Path $repo "ElmoSimulator.Launcher\ElmoSimulator.Launcher.csproj") -c Release -o $Output -r win-x64 --self-contained true -p:PublishSingleFile=true -p:DebugType=None -p:RestoreIgnoreFailedSources=true
 if ($LASTEXITCODE -ne 0) { throw "launcher publish failed" }
-Write-Host "launcher : ElmoSimulator.exe"
 
 # 2b. Game tables. The server refuses to start without Resources\Tables - it would otherwise fetch a
 #     204 MB archive from the CDN on first launch, which is exactly the wait the release must not have.
-$tablesSource = Join-Path $repo "ElmoSimulator\bin\Debug\net8.0\Resources\Tables"
-$tablesTarget = Join-Path $Output "Server\Resources\Tables"
+$tablesSource = Join-Path $repo "ElmoSimulator/bin/Debug/net8.0/Resources/Tables"
 if (-not (Test-Path (Join-Path $tablesSource "version.txt"))) {
     throw "tables missing at $tablesSource - start the dev server once so it downloads them, then rebuild"
 }
-
-New-Item -ItemType Directory -Path $tablesTarget -Force | Out-Null
-Copy-Item (Join-Path $tablesSource "*") $tablesTarget -Recurse -Force
-$tableCount = (Get-ChildItem $tablesTarget -File).Count
-$tableVersion = Get-Content (Join-Path $tablesTarget "version.txt")
-Write-Host "tables   : $tableCount files, version $tableVersion"
+$tableVersion = (Get-Content (Join-Path $tablesSource "version.txt")).Trim()
+$tablesPayload = Join-Path $Output "payload\Tables"
+New-Item -ItemType Directory -Path $tablesPayload -Force | Out-Null
+$tablesZip = Join-Path $tablesPayload "tables-$tableVersion.zip"
+Write-Host "tables   : zipping $tableVersion (one-off, a few minutes)"
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+[System.IO.Compression.ZipFile]::CreateFromDirectory($tablesSource, $tablesZip, [System.IO.Compression.CompressionLevel]::Optimal, $false)
+$tablesMb = [int]((Get-Item $tablesZip).Length / 1MB)
+Write-Host "tables   : payload\Tables	ables-$tableVersion.zip ($tablesMb MB, unpacked at install)"
 
 # 2c. Strip everything the install owns. The repository's appsettings.json carries the developer's
 #     connection string (and publish copies it) - a release must never ship that, and an empty

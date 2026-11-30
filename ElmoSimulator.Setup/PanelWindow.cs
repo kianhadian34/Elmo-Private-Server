@@ -6,16 +6,15 @@ using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
-using ElmoSimulator.Setup;
 
-namespace ElmoSimulator.Client;
+namespace ElmoSimulator.Setup;
 
 /// <summary>
 /// The control panel — what a player opens after the installer has run once. It never installs:
 /// it starts/stops the server, launches the patched client, resets the starter account and opens
 /// the folder or log. A machine without an installation gets an invitation to run the installer.
 /// </summary>
-public sealed class ClientWindow : Window
+public sealed class PanelWindow : Window
 {
     private readonly InstallerService service = new();
     private readonly TextBlock headline = new() { FontSize = 15, FontWeight = FontWeights.SemiBold, Foreground = Theme.Fg, Margin = new Thickness(0, 0, 0, 10) };
@@ -26,7 +25,7 @@ public sealed class ClientWindow : Window
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(1) };
     private string lastState = "";
 
-    public ClientWindow()
+    public PanelWindow()
     {
         Title = "ElmoSimulator";
         Width = 700;
@@ -265,15 +264,8 @@ public sealed class ClientWindow : Window
 
     private void LaunchInstaller()
     {
-        string setup = Path.Combine(AppContext.BaseDirectory, "ElmoSimulator.Setup.exe");
-        if (!File.Exists(setup))
-        {
-            message.Foreground = Theme.Bad;
-            message.Text = "ElmoSimulator.Setup.exe was not found next to this panel";
-            return;
-        }
-
-        Process.Start(new ProcessStartInfo(setup) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(setup)! });
+        new MainWindow().Show();
+        Close();
     }
 
     private void Poll()

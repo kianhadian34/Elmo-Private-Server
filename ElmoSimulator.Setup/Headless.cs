@@ -1,0 +1,161 @@
+using System.IO;
+using System.Text.Json;
+
+namespace ElmoSimulator.Setup;
+
+/// <summary>
+/// Shell entry points. A GUI app whose windows cannot be clicked from a shell is untestable, so every
+/// behaviour the release depends on has a headless switch that writes JSON:
+///   --check &lt;folder|all&gt; [out.json]      discover / inspect installs + payload + ports
+///   --resolve &lt;picked&gt; [out.json]         what the folder picker would resolve to
+///   --prereq [out.json]                     PostgreSQL detection, service state, auto-connect, bundled zip
+///   --install-postgres [out.json]           unpack the bundled PostgreSQL, initdb, start it
+///   --reset-starter &lt;out.json&gt; [--database x]  starter snapshot against a database
+/// </summary>
+internal static class Headless
+{
+    public static bool Run(string[] args)
+    {
+        if (args.Length == 0) return false;
+
+        switch (args[0])
+        {
+            case "--check":
+                Check(args);
+                return true;
+            case "--resolve":
+                Resolve(args);
+                return true;
+            case "--prereq":
+                Prereq(args);
+                return true;
+            case "--install-postgres":
+                InstallPostgres(args);
+                return true;
+            case "--reset-starter":
+                ResetStarter(args);
+                return true;
+        }
+
+        // QA: pretend the machine has no PostgreSQL, then continue into the window.
+        if (args.Contains("--portable", StringComparer.OrdinalIgnoreCase)) MainWindow.ForcePortable = true;
+        return false;
+    }
+
+    private static string OutPath(string[] args, int index, string fallback) =>
+        args.Length > index ? args[index] : fallback;
+
+    private static readonly JsonSerializerOptions Pretty = new() { WriteIndented = true };
+
+    private static void Check(string[] args)
+    {
+        if (args.Length < 2) return;
+
+        var service = new InstallerService();
+        IReadOnlyList<GameInstall> installs = args[1].Equals("all", StringComparison.OrdinalIgnoreCase)
+            ? service.Discover()
+            : InstallerService.Inspect(args[1]) is { } one ? new[] { one } : Array.Empty<GameInstall>();
+
+        File.WriteAllText(OutPath(args, 2, "setup-check.json"), JsonSerializer.Serialize(new
+        {
+            installs = installs.Select(i => new
+            {
+                path = i.Path, source = i.Source, buildId = i.BuildId,
+                version = i.Version, supported = i.Supported, detail = i.Detail,
+            }),
+            payloadRoot = service.PayloadRoot,
+            payloadPresent = Directory.Exists(service.PayloadRoot),
+            port7001Free = InstallerService.PortIsFree(7001),
+            port443Free = InstallerService.PortIsFree(443),
+        }, Pretty));
+    }
+
+    private static void Resolve(string[] args)
+    {
+        if (args.Length < 2) return;
+
+        (GameInstall? install, string message) = InstallerService.ResolvePicked(args[1]);
+        File.WriteAllText(OutPath(args, 2, "setup-resolve.json"), JsonSerializer.Serialize(new
+        {
+            picked = args[1],
+            message,
+            install = install is null ? null : (object)new
+            {
+                path = install.Path, source = install.Source, buildId = install.BuildId,
+                version = install.Version, supported = install.Supported, detail = install.Detail,
+            },
+        }, Pretty));
+    }
+
+    private static void Prereq(string[] args)
+    {
+        var rows = new List<object>();
+        foreach (InstallerService.PostgresInstall install in InstallerService.DetectPostgresInstalls())
+        {
+            string state = InstallerService.ServiceState(install.ServiceName);
+            bool autoOk = false;
+            string message = "";
+            if (state == "running")
+            {
+                (InstallerService.PostgresProbe probe, _) = InstallerService.AutoConnect(install);
+                autoOk = probe.Ok;
+                message = probe.Ok ? probe.ServerVersion : probe.Message;
+            }
+
+            rows.Add(new
+            {
+                branding = install.Branding, version = install.Version, baseDir = install.BaseDirectory,
+                service = install.ServiceName, state, superUser = install.SuperUser, port = install.Port,
+                autoConnectOk = autoOk, message,
+            });
+        }
+
+        File.WriteAllText(OutPath(args, 1, "setup-prereq.json"), JsonSerializer.Serialize(new
+        {
+            found = rows.Count,
+            bundledZip = PostgresPortable.BundledZip,
+            rows,
+        }, Pretty));
+    }
+
+    private static void InstallPostgres(string[] args)
+    {
+        var stages = new List<object>();
+        var progress = new Progress<PostgresPortable.Progress>(p =>
+            stages.Add(new { phase = p.Phase, percent = Math.Round(p.Fraction * 100), detail = p.Detail }));
+
+        PostgresPortable.InstallAsync(progress, CancellationToken.None).GetAwaiter().GetResult();
+        int port = PostgresPortable.PickPort();
+        InstallerService.SavePort(port);
+        (bool running, string message) = PostgresPortable.EnsureRunning(port);
+
+        File.WriteAllText(OutPath(args, 1, "setup-postgres.json"), JsonSerializer.Serialize(new
+        {
+            installed = PostgresPortable.IsInstalled,
+            root = PostgresPortable.Root,
+            port,
+            running,
+            message,
+            stages,
+        }, Pretty));
+    }
+
+    private static void ResetStarter(string[] args)
+    {
+        string? database = null;
+        for (int i = 1; i < args.Length - 1; i++)
+            if (args[i] == "--database") database = args[i + 1];
+
+        var service = new InstallerService();
+        var lines = new List<string>();
+        InstallerService.StepResult result = service.ResetStarter(lines.Add, database);
+
+        File.WriteAllText(OutPath(args, 1, "setup-reset.json"), JsonSerializer.Serialize(new
+        {
+            ok = result.Ok,
+            message = result.Message,
+            database = database ?? "(from appsettings)",
+            log = lines,
+        }, Pretty));
+    }
+}

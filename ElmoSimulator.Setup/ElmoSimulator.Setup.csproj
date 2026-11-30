@@ -1,11 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
+    <PublishSingleFile Condition="'$(Configuration)'=='Release'">true</PublishSingleFile>
     <TargetFramework>net8.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <AssemblyName>ElmoSimulator.Setup</AssemblyName>
+    <AssemblyName>ElmoSimulator</AssemblyName>
     <RootNamespace>ElmoSimulator.Setup</RootNamespace>
   </PropertyGroup>
 
