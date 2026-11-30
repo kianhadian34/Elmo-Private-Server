@@ -57,7 +57,6 @@ public sealed class MainWindow : Window
     };
     private readonly TextBlock probeResult = new() { Foreground = Muted, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0) };
     private readonly TextBlock portResult = new() { Foreground = Muted, TextWrapping = TextWrapping.Wrap };
-    private readonly TextBlock runtimeResult = new() { Foreground = Muted, TextWrapping = TextWrapping.Wrap };
     private readonly ProgressBar pgProgress = new()
     {
         Height = 6, Minimum = 0, Maximum = 100, Value = 0,
@@ -67,7 +66,6 @@ public sealed class MainWindow : Window
     private readonly TextBlock pgInstallStatus = new() { Foreground = Muted, TextWrapping = TextWrapping.Wrap };
     private readonly Button pgInstallButton = new();
     private StackPanel? pgInstallPanel;
-    private bool runtimeOk;
 
     // Install log.
     private readonly CheckBox defenderExclusion = new()
@@ -499,7 +497,6 @@ public sealed class MainWindow : Window
         panel.Children.Add(test);
         panel.Children.Add(probeResult);
         panel.Children.Add(portResult);
-        panel.Children.Add(runtimeResult);
 
         pgInstallPanel = new StackPanel { Visibility = Visibility.Collapsed, Margin = new Thickness(0, 14, 0, 0) };
         if (pgInstallButton.Content is null)
@@ -688,9 +685,10 @@ public sealed class MainWindow : Window
                           $"Port 443:  {(p443 ? "free" : "in use (a server may already be running)")}";
         portResult.Foreground = p7001 && p443 ? Ok : Muted;
 
-        (runtimeOk, string detail) = InstallerService.CheckDotNetRuntime();
-        runtimeResult.Text = $".NET 8 runtime: {(runtimeOk ? "present" : detail)}";
-        runtimeResult.Foreground = runtimeOk ? Ok : Bad;
+        // P537: no .NET check. Both the setup exe and the published server are **self-contained**
+        // (`-r win-x64 --self-contained true`), so a machine with no .NET at all runs this fine — the
+        // previous "dotnet not found — install the .NET 8 runtime" line made fresh-VM users think the
+        // install was blocked by something they had to go and download. There is nothing to check.
     }
 
     private void TestPostgres()
@@ -821,7 +819,7 @@ public sealed class MainWindow : Window
                 string launcherPath = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "ElmoSimulator.exe"));
                 if (!File.Exists(launcherPath)) launcherPath = Path.Combine(AppContext.BaseDirectory, "ElmoSimulator.Client.exe");
                 InstallerService.CreateDesktopShortcut(launcherPath, "ElmoSimulator", Log);
-            service.RegisterUninstall("0.1.0", Log);
+            service.RegisterUninstall(InstallerService.ReleaseVersion, Log);
                 Log("install complete — open ElmoSimulator.Client to start the server and the game");
             });
 

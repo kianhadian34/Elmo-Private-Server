@@ -51,12 +51,13 @@ if (Test-Path $Output) {
 }
 New-Item -ItemType Directory -Path $Output -Force | Out-Null
 
-# 1. Server (framework-dependent: needs the .NET 8 ASP.NET Core runtime).
-dotnet publish (Join-Path $repo "ElmoSimulator\ElmoSimulator.csproj") -c Release -o (Join-Path $Output "Server") -r win-x64 --self-contained true -p:RestoreIgnoreFailedSources=true -p:DebugType=None
+# 1. Server (self-contained: the .NET runtime travels in the folder, so the target machine needs no .NET).
+dotnet publish (Join-Path $repo "ElmoSimulator\ElmoSimulator.csproj") -c Release -o (Join-Path $Output "Server") -r win-x64 --self-contained true -p:RestoreIgnoreFailedSources=true -p:DebugType=None -p:Version=$Version
 if ($LASTEXITCODE -ne 0) { throw "server publish failed" }
 
-# 2. Setup app at the release root.
-dotnet publish (Join-Path $repo "ElmoSimulator.Setup\ElmoSimulator.Setup.csproj") -c Release -o $Output -r win-x64 --self-contained true -p:RestoreIgnoreFailedSources=true -p:DebugType=None -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
+# 2. Setup app at the release root. `-p:Version` is what Apps & Features shows: InstallerService.RegisterUninstall
+#    takes InstallerService.ReleaseVersion, which reads the assembly's informational version.
+dotnet publish (Join-Path $repo "ElmoSimulator.Setup\ElmoSimulator.Setup.csproj") -c Release -o $Output -r win-x64 --self-contained true -p:RestoreIgnoreFailedSources=true -p:DebugType=None -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:Version=$Version
 if ($LASTEXITCODE -ne 0) { throw "setup publish failed" }
 
 if ($LASTEXITCODE -ne 0) { throw "client publish failed" }
@@ -162,8 +163,9 @@ ElmoSimulator $Version - private server for Girls' Frontline 2: Exilium
 
 Requirements
   * Windows 10/11 x64
-  * .NET 8 Desktop Runtime AND ASP.NET Core 8 Runtime
-      https://dotnet.microsoft.com/download/dotnet/8.0
+  * .NET: nothing to install. The setup and the server in this download are self-contained
+      (they carry their own .NET 8 runtime), so this works on a machine that has never had
+      .NET on it.
   * PostgreSQL 16 - optional. If you already have it, the setup finds it and connects
       itself (registry, service, port) with the usual passwords; you normally type
       nothing. If you do not have it, the wizard installs the copy bundled in this

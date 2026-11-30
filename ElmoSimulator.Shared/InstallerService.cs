@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Net;
 using System.Net.Sockets;
+using System.Reflection;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
@@ -720,42 +721,6 @@ public sealed class InstallerService
         }
     }
 
-    /// <summary>
-    /// The framework-dependent server needs .NET 8 (both the base and ASP.NET Core runtimes).
-    /// `dotnet --list-runtimes` is the authoritative view; a missing dotnet counts as missing.
-    /// </summary>
-    public static (bool Ok, string Detail) CheckDotNetRuntime()
-    {
-        try
-        {
-            var info = new ProcessStartInfo
-            {
-                FileName = "dotnet",
-                Arguments = "--list-runtimes",
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-                CreateNoWindow = true,
-            };
-            using Process process = Process.Start(info)!;
-            string output = process.StandardOutput.ReadToEnd();
-            process.WaitForExit(10000);
-
-            bool core = output.Split('\n').Any(l =>
-                l.StartsWith("Microsoft.NETCore.App 8.", StringComparison.OrdinalIgnoreCase));
-            bool asp = output.Split('\n').Any(l =>
-                l.StartsWith("Microsoft.AspNetCore.App 8.", StringComparison.OrdinalIgnoreCase));
-
-            return core && asp
-                ? (true, ".NET 8 runtime present")
-                : (false, $"missing {(core ? "" : ".NET 8 ") }{(asp ? "" : "ASP.NET Core 8 ")}".Trim());
-        }
-        catch
-        {
-            return (false, "dotnet not found — install the .NET 8 runtime (dotnet.microsoft.com/download/dotnet/8.0)");
-        }
-    }
-
     // ---- certificate ---------------------------------------------------------------------
 
     public const string CertificateSubject = "ElmoSimulator Localhost";
@@ -1029,7 +994,33 @@ public sealed class InstallerService
     }
 
     /// <summary>
-    /// The per-user Apps & features entry. Windows users look there to uninstall, and without this key a
+    /// The version this build was published as — `-p:Version=…` from `scripts/build-release.ps1`, surfaced through the
+    /// assembly's informational version.
+    /// </summary>
+    /// <remarks>
+    /// P536 §3: `DisplayVersion` was a hardcoded `"0.1.0"` literal at both call sites, so Apps &amp; Features showed
+    /// `0.1.0` for every release since the first one, whatever the folder or the zip said.
+    /// </remarks>
+    public static string ReleaseVersion
+    {
+        get
+        {
+            Assembly? entry = Assembly.GetEntryAssembly();
+
+            string? informational = entry?.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
+            if (!string.IsNullOrWhiteSpace(informational))
+            {
+                int plus = informational.IndexOf('+');   // SourceLink appends "+<commit>"
+                return plus > 0 ? informational[..plus] : informational;
+            }
+
+            Version? version = entry?.GetName().Version;
+            return version is null ? "0.0.0" : $"{version.Major}.{version.Minor}.{version.Build}";
+        }
+    }
+
+    /// <summary>
+    /// The per-user Apps &amp; features entry. Windows users look there to uninstall, and without this key a
     /// working install looks missing. Per-user, so no elevation; removed by --uninstall.
     /// </summary>
     public StepResult RegisterUninstall(string version, Action<string> log)

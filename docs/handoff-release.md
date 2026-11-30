@@ -56,7 +56,8 @@ rows from `artifacts\GachaData.koleda-asteria-welrod-cecilia.bytes`, blanks inst
 
 | item | state |
 |---|---|
-| **`DisplayVersion` is hardcoded `0.1.0`** | found during the 0.1.5 install pass (P536 §3): `RegisterUninstall` takes a literal in `Headless.cs:161` and `MainWindow.cs:824`, so Apps & Features shows 0.1.0 for every release. Fix = `-p:Version=$Version` on the Setup publish + register the assembly's informational version; **not** applied to 0.1.5, because it would invalidate the artifact the operator verified. Goes into 0.1.6 |
+| **`DisplayVersion` was hardcoded `0.1.0`** | **fixed (P537)** — `InstallerService.ReleaseVersion` reads the assembly's informational version and `build-release.ps1` passes `-p:Version=$Version`, so Apps & Features follows the release. It was never in 0.1.5; the first build carrying it is the next one |
+| **the wizard demanded .NET on a machine that needs none** | **fixed (P537)** — the Prerequisites page no longer checks for a machine-wide .NET (server and setup are self-contained) and the generated README says "nothing to install". Cosmetic in 0.1.5: it never gated **Next** |
 | Microsoft false-positive submission | pending; submit `82b307e0…` (launcher) as incorrectly detected |
 | code signing | **declined** (Phase 529); the installer's Defender exclusion is the supported path |
 | 50/50 guarantee (`GachaProgress.SsrUp`) | instrumented in Phase 522 §4; the `Gacha pick:` lines stay in the log until a second occurrence is captured |
