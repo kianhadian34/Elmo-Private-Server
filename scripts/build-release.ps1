@@ -137,6 +137,10 @@ $sqlPayload = Join-Path $Output "payload\sql"
 New-Item -ItemType Directory -Path $sqlPayload -Force | Out-Null
 Copy-Item (Join-Path $repo "scripts\starter-account.sql") $sqlPayload
 Copy-Item (Join-Path $repo "scripts\seed-stage-records.sql") $sqlPayload
+
+# The server applies this itself when it creates the first account: without it a fresh install
+# replays the tutorial, because the installer only creates an empty database.
+Copy-Item (Join-Path $repo "scripts\starter-account.sql") (Join-Path $Output "Server\Data\starter-account.sql") -Force
 Write-Host "sql      : starter-account.sql shipped"
 
 # 5. README.

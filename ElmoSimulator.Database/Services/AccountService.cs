@@ -1,5 +1,8 @@
+using Microsoft.EntityFrameworkCore;
+using ElmoSimulator.Database.Core;
 using ElmoSimulator.Database.Entities;
 using ElmoSimulator.Database.Repositories;
+using Serilog;
 
 namespace ElmoSimulator.Database.Services
 {
@@ -11,7 +14,7 @@ namespace ElmoSimulator.Database.Services
         void UpdateLastLogin(AccountEntity account, DateTime nowUtc);
     }
 
-    public sealed class AccountService(IAccountRepository accountRepository) : IAccountService
+    public sealed class AccountService(IAccountRepository accountRepository, ElmoSimulatorDbContext db) : IAccountService
     {
         public AccountEntity? GetByUid(uint accountUid)
         {
@@ -37,7 +40,41 @@ namespace ElmoSimulator.Database.Services
 
             accountRepository.Add(account);
             accountRepository.SaveChanges();
+
+            // A brand-new database gets its first account here, minutes after the installer ran. The
+            // starter snapshot (P341) is what makes that account the documented starting state -- campaign
+            // progress, 25 items, 698 stage records, tutorial group 9201 recorded -- instead of a client
+            // that replays the tutorial. The snapshot is written for uid 1, which is this account.
+            if (account.Uid == 1u) ApplyStarterSnapshot();
+
             return account;
+        }
+
+        /// <summary>
+        /// Runs Data\starter-account.sql once, for the first account on a fresh database. Failure is
+        /// logged and swallowed: an account that logs in with an empty inventory is better than a
+        /// sign-in that throws.
+        /// </summary>
+        private void ApplyStarterSnapshot()
+        {
+            if (Environment.GetEnvironmentVariable("ELMO_STARTER_SNAPSHOT") == "0") return;
+
+            try
+            {
+                string file = Path.Combine(AppContext.BaseDirectory, "Data", "starter-account.sql");
+                if (!File.Exists(file))
+                {
+                    Log.Warning("Starter snapshot not found at {File}; uid 1 starts empty", file);
+                    return;
+                }
+
+                db.Database.ExecuteSqlRaw(File.ReadAllText(file));
+                Log.Information("Starter snapshot applied to uid 1");
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex, "Starter snapshot failed for uid 1");
+            }
         }
 
         public void UpdateLastLogin(AccountEntity account, DateTime nowUtc)
