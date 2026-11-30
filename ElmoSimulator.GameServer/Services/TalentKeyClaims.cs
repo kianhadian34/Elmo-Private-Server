@@ -536,18 +536,70 @@ namespace ElmoSimulator.GameServer.Services
         /// **`ReplaceSkillData` is the table** (P473): one row per doll+skill, up to four `before → now` pairs, and the pair
         /// is chosen by the skill's own level — row `102705` maps `10270501 → [10270511, 102705111]` and
         /// `10270502 → [10270512, …]`. Retail Qiongjiu carries `10270512` and `10270712` in her skills list because her
-        /// skills are levelled; this server sends the base ids, so the client kept playing the **unmodified** skill — which
-        /// is why keys `202704` (Guide to Victory) and `202705` (Common Rail) did nothing even with their skills in `f12`.
+        /// skills are levelled; this server used to send the base ids, so the client kept playing the **unmodified**
+        /// skill — which is why keys `202704` (Guide to Victory) and `202705` (Common Rail) did nothing even with their
+        /// skills in `f12`.
+        /// <para>
+        /// P532: the pair is selected by the id itself rather than by a `levelled` boolean, the table has **three**
+        /// pairs (`…01 → 11`, `…02 → 12`, `…03 → 13`) and a level-3 id (`10270403`) is now a normal member of a
+        /// fortified doll's list.
+        /// </para>
+        /// <para>
+        /// **Row selection (P532).** `ReplaceSkillData.id` is `gunId*100 + line`, which is exactly `skill / 100`, so
+        /// the row whose id matches is authoritative: `10270502` belongs to row `102705`, not to the cross-line row
+        /// `102701` that also lists it. Before this rule the first row in file order won — for Qiongjiu that was
+        /// `102701`, whose `now` list is `[10270511, 10270510]`, so the module sent was `10270510` instead of retail's
+        /// `102705111`, and for Groza (`1017`) the same mechanism replaced her line-5 skill `10170501` with **doll
+        /// 1005's `10080501`** because a header-shaped row (`id = 5`) precedes hers. Rows with an id below `100000`
+        /// cannot be a doll+line id and are skipped outright; a row with no exact match is still used, so dolls whose
+        /// table packs several lines into one row (1066, 1055) keep their mapping.
+        /// </para>
         /// </remarks>
-        public static uint ReplacementSkill(ITableService tables, uint baseSkill, bool levelled)
+        public static uint ReplacementSkill(ITableService tables, uint skill, IReadOnlySet<uint> groups) =>
+            Lookup(tables, skill, groups).Skill;
+
+        /// <summary>
+        /// The `ReplaceSkillData` rows a doll's **installed fixed keys** own — `TalentKeyData.f14`, one per key.
+        /// </summary>
+        /// <remarks>
+        /// P533: the substitution is a key's doing, so it must be gated on the key being installed. 60 of the 402 fixed
+        /// keys carry `f14` (all of them `f13 = 1`, the "replaces a skill" flag) and **every other key family is empty**
+        /// — no Common, Expansion or affinity key names a `ReplaceSkillData` row, so the fixed ring (`Gun.f42`) is the
+        /// whole gate. A keyless doll keeps her plain skills: `…0502`, never the key-modified `…0512`.
+        /// </remarks>
+        public static IReadOnlySet<uint> ReplacementGroups(ITableService tables, GunEntity gun)
         {
-            // The pair is chosen by the skill's level: `…01 → 11` for level 1 and `…02 → 12` for level 2 upward, so the
-            // base id is advanced by one for a levelled skill. The **first** element of the `now` list is the skill
-            // itself; any further elements are type-15 modules, never the skill.
-            uint wanted = levelled ? baseSkill + 1 : baseSkill;
+            HashSet<uint> groups = [];
+
+            if (gun.PrivateTalentSkillItems.Length == 0) return groups;
+
+            Dictionary<uint, uint> owned = tables.GetTable<TalentKeyData>()
+                .Where(row => row.TalentKeyType == 1 && row.NJKMAMOIMHG != 0)
+                .ToDictionary(row => row.TalentKeyId, row => row.NJKMAMOIMHG);
+
+            foreach (uint key in gun.PrivateTalentSkillItems)
+            {
+                if (key != 0 && owned.TryGetValue(key, out uint group)) groups.Add(group);
+            }
+
+            return groups;
+        }
+
+        /// <summary>Pair lookup shared by <see cref="ReplacementSkill"/> and <see cref="ReplacementModules"/>.</summary>
+        private static (uint Skill, uint[] Modules) Lookup(ITableService tables, uint skill, IReadOnlySet<uint> groups)
+        {
+            uint group = skill / 100;
+
+            // No installed key owns this skill's line, so the doll keeps the skill the table gave her.
+            if (!groups.Contains(group)) return (0, []);
+
+            (uint Skill, uint[] Modules)? fallback = null;
 
             foreach (ReplaceSkillData row in tables.GetTable<ReplaceSkillData>())
             {
+                // Header-shaped rows carry ids 1..5 and cannot be `gunId*100 + line`.
+                if (row.Id < 100_000) continue;
+
                 for (int pair = 0; pair < 4; pair++)
                 {
                     uint before = pair switch
@@ -558,7 +610,7 @@ namespace ElmoSimulator.GameServer.Services
                         _ => row.BeforeSkillGroupId4.FirstOrDefault()
                     };
 
-                    if (before != wanted) continue;
+                    if (before != skill) continue;
 
                     uint[] now = pair switch
                     {
@@ -570,70 +622,105 @@ namespace ElmoSimulator.GameServer.Services
 
                     if (now.Length == 0) continue;
 
-                    return now[0];
+                    (uint Skill, uint[] Modules) pair_ = (now[0], now.Length > 1 ? now[1..] : []);
+
+                    if (row.Id == group) return pair_;
+
+                    fallback ??= pair_;
                 }
             }
 
-            return 0;
+            return fallback ?? (0, []);
         }
 
         /// <summary>
         /// The type-15 **module** skills a doll's grade unlocks — the tail of the camp record's skill list.
         /// </summary>
         /// <remarks>
-        /// **`GunGradeData` is the table** (P475): one row per doll per grade (`id = gunId*100 + grade`), where `f4` lists the
+        /// **`GunGradeData` is the table** (P475): one row per doll per grade (`id = gunId*100 + N`), where `f4` lists the
         /// skills that grade reaches and **`f5` lists the modules they carry**. Qiongjiu at **grade 6** is row `102706`,
         /// whose `f5` is `[102705001, 102704011, 102704033]` — three of the four ids retail appends to her skill list. The
         /// fourth, `102705111`, is the module belonging to the Common Rail replacement (see <see cref="ReplacementSkill"/>),
         /// so `GunGradeData.f5` + the replacement's own module list reproduces retail's tail **exactly**.
+        /// <para>
+        /// **Row N is the doll at grade N-1** (P532): row 1 carries no cost and the four base skills, rows 2…7 each carry
+        /// `cost_piece = 30` — six paid steps for six fortification levels. A grade-g doll therefore reads row `g + 1`;
+        /// the earlier `grade == 0 ? 1 : grade` read one grade behind, so the module of the skill the fortification just
+        /// upgraded was never sent.
+        /// </para>
         /// </remarks>
         public static IReadOnlyList<uint> GradeModules(ITableService tables, uint gunId, uint grade)
         {
-            // An unfortified doll sits at grade 0, which has no row of its own; grade 1 is the base row every doll has.
-            uint effectiveGrade = grade == 0 ? 1 : grade;
+            uint rowNumber = Math.Clamp(grade, 0, 6) + 1;
 
             GunGradeData? row = tables.GetTable<GunGradeData>()
-                .FirstOrDefault(candidate => candidate.Id == gunId * 100 + effectiveGrade);
+                .FirstOrDefault(candidate => candidate.Id == gunId * 100 + rowNumber);
 
             return row is null ? [] : [.. row.AddAbbr];
+        }
+
+        /// <summary>
+        /// The doll's five skill ids **at her fortification grade** — the list the battle actually executes.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// **`GunGradeData.f4` is the source** (P532). Row `gunId*100 + N` is the doll at grade N-1, and that row's `f4`
+        /// names the skill the grade *reaches* — one upgrade per fortification level. Qiongjiu: V0 has
+        /// `0401/0501/0701/0801`, V1 reaches `0502`, V2 `0702`, V3 `0802`, V4 `0402`, V5 `0403`, V6 `0803`.
+        /// Taking the highest level seen per skill line across rows 1…grade+1 therefore yields her current set, and at V6
+        /// that is `10270101, 10270403, 10270502, 10270702, 10270803` — the exact ids retail's captured record carries
+        /// once the fixed-key substitution is applied on top (audit P475 §1).
+        /// </para>
+        /// <para>
+        /// **`f11` is not used**, although it looks like the answer: it is a display CSV of four actives that omits the
+        /// 08xx line (retail sends it) and, on doll 1045, holds a module id in a skill's place. `f4` is complete, per
+        /// grade, and already in the doll's own order — which is why five dolls (1015, 1021, 1028, 1035, 1058) are
+        /// ordered differently from the hardcoded `{101,401,501,701,801}` this replaced.
+        /// </para>
+        /// <para>
+        /// The line-1 skill (`…0101`) is never upgraded and never appears in `f4`; it is the doll's own id. The other four
+        /// come from the row rather than being rebuilt from the doll id, because doll 1035's set belongs to 1005
+        /// (`10050401…`), and rebuilding it would send five ids that exist in no table — which is what the hardcoded
+        /// suffixes did for her.
+        /// </para>
+        /// </remarks>
+        public static IReadOnlyList<uint> GradeSkills(ITableService tables, uint gunId, uint grade)
+        {
+            uint effectiveGrade = (uint)Math.Clamp(grade, 0, 6);
+            uint firstRow = gunId * 100 + 1;
+            uint lastRow = gunId * 100 + effectiveGrade + 1;
+
+            List<uint> order = [];
+            Dictionary<uint, uint> byLine = [];
+
+            foreach (GunGradeData row in tables.GetTable<GunGradeData>().OrderBy(candidate => candidate.Id))
+            {
+                if (row.Id < firstRow || row.Id > lastRow) continue;
+
+                foreach (uint skill in row.Abbr)
+                {
+                    // Skills are `gunId*10000 + a four-digit line/level code`; the tail of the list also carries modules
+                    // (nine or ten digits) and those must never be mistaken for a line.
+                    if (skill / 10000 is < 1000 or > 9999) continue;
+
+                    uint line = (skill % 10000) / 100;
+
+                    if (!byLine.ContainsKey(line)) order.Add(line);
+                    byLine[line] = skill;   // a later row is a higher level of the same line
+                }
+            }
+
+            if (order.Count == 0) return [];
+
+            return [gunId * 10000 + 101, .. order.Select(line => byLine[line])];
         }
 
         /// <summary>
         /// The modules that ride with a replacement skill — everything in `ReplaceSkillData`'s `now` list after the skill
         /// itself. Empty when the skill has no replacement.
         /// </summary>
-        public static IReadOnlyList<uint> ReplacementModules(ITableService tables, uint baseSkill, bool levelled)
-        {
-            uint wanted = levelled ? baseSkill + 1 : baseSkill;
-
-            foreach (ReplaceSkillData row in tables.GetTable<ReplaceSkillData>())
-            {
-                for (int pair = 0; pair < 4; pair++)
-                {
-                    uint before = pair switch
-                    {
-                        0 => row.BeforeSkillGroupId1.FirstOrDefault(),
-                        1 => row.BeforeSkillGroupId2.FirstOrDefault(),
-                        2 => row.BeforeSkillGroupId3.FirstOrDefault(),
-                        _ => row.BeforeSkillGroupId4.FirstOrDefault()
-                    };
-
-                    if (before != wanted) continue;
-
-                    uint[] now = pair switch
-                    {
-                        0 => [.. row.NowSkillGroupId1],
-                        1 => [.. row.NowSkillGroupId2],
-                        2 => [.. row.NowSkillGroupId3],
-                        _ => [.. row.NowSkillGroupId4]
-                    };
-
-                    return now.Length > 1 ? now[1..] : [];
-                }
-            }
-
-            return [];
-        }
+        public static IReadOnlyList<uint> ReplacementModules(ITableService tables, uint skill, IReadOnlySet<uint> groups) =>
+            Lookup(tables, skill, groups).Modules;
 
         /// <summary>Base-128 varint — the encoding every packed field in the camp record uses.</summary>
         private static byte[] Varint(ulong value)

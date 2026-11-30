@@ -246,12 +246,9 @@ namespace ElmoSimulator.GameServer.Handlers
                 // Only the fields retail populates, and only as plain numbers: serialising our own Gun
                 // message here made the client drop the whole reply (236 retries of CS_StageInto), because a
                 // field whose wire type differs from 2.7's Gun schema poisons the parse.
-                // Every doll. The skill block is generated from the doll's own id: every
-                // captured doll carries exactly dollId*10000 + {0101,0401,0501,0701,0801}, so the abilities are
-                // hers rather than borrowed. The two stat maps are still a placeholder.
+                // Every doll. The skill block is generated from the doll's own grade (P532): `GunGradeData.f4` for her
+                // fortification level, so a V6 doll executes her levelled abilities rather than the base set.
                 if (!gunsById.TryGetValue(d.Gun, out GunEntity? unknown)) return [];
-
-                ulong[] skillSuffixes = [101, 401, 501, 701, 801];
 
                 // P452: the weapon's own skills, resolved from the weapon she is wearing (WeaponBreakData.skill,
                 // BattleWeaponData.IHDKEPFCNJB / IADBOPNDJMN). Retail's field order inside this block is
@@ -267,9 +264,10 @@ namespace ElmoSimulator.GameServer.Handlers
                         : default;
 
                 byte[] skillBlock = Concat(
-                    // P473: the list comes prebuilt — base `dollId*10000 + {101,401,501,701,801}`, with a
-                    // `ReplaceSkillData` substitution for any skill a fixed key modifies (Qiongjiu's Common Rail and Guide
-                    // to Victory become 1027051x / 1027071x once her keys are installed, exactly as retail's record shows).
+                    // P532: the list comes prebuilt from the doll's fortification grade — `GunGradeData.f4`, one level per
+                    // grade (a V6 Qiongjiu carries `…0403 / …0502 / …0702 / …0803`), with a `ReplaceSkillData`
+                    // substitution for any skill a fixed key modifies (her Common Rail and Guide to Victory become
+                    // `10270512` / `10270712` once those keys are installed, exactly as retail's record shows).
                     LenDelim(6, skillLists.GetValueOrDefault(unknown.GunId) ?? []),
                     weaponSkillsOff || skills.WeaponEffect == 0 ? VarintField(9, 5110091) : VarintField(9, skills.WeaponEffect),
                     // P481: `f11` — the boost-stat skills the equipped Growth Data plugins grant, packed. Retail's lists
@@ -1810,39 +1808,67 @@ namespace ElmoSimulator.GameServer.Handlers
         }
 
         /// <summary>
-        /// The doll's five skill ids for the camp record's `f6` — base ids, with `ReplaceSkillData` applied for any skill
-        /// a fixed key modifies.
+        /// The doll's five skill ids for the camp record's `f6` — **at her fortification grade**, with `ReplaceSkillData`
+        /// applied for any skill a fixed key modifies.
         /// </summary>
         /// <remarks>
+        /// <para>
         /// A key that "modifies Guide to Victory" does it by naming a **different skill id**; the record's `f6` is what
         /// decides which one the client executes. Retail Qiongjiu with keys `202701/202705/202704` sends
-        /// `10270512` and `10270712` where the bases are `10270501`/`10270701`. Our dolls' skills are unlevelled, so the
-        /// level-1 member of each replacement pair is used.
+        /// `10270512` and `10270712` where the bases are `10270501`/`10270701`.
+        /// </para>
+        /// <para>
+        /// **P532 — fortification reaches the battle here.** The list used to be hardcoded to
+        /// `dollId*10000 + {101,401,501,701,801}`, which is the V0 set: the room rendered a V6 doll's upgraded abilities
+        /// (it reads `Gun.grade` and its own table) while the fight executed her level-1 skills, because this list is the
+        /// only thing the camp record carries. `TalentKeyClaims.GradeSkills` now derives the set from `GunGradeData.f4`,
+        /// and `GradeModules` reads the row for the grade actually reached, so a fortification changes both the skill id
+        /// and its module tail.
+        /// </para>
         /// </remarks>
         private byte[] BuildSkillList(GunEntity gun)
         {
             List<byte[]> parts = [];
             List<uint> modules = [];
             List<uint> replacementModules = [];
+            List<uint> emitted = [];
 
-            foreach (uint suffix in (uint[])[101, 401, 501, 701, 801])
+            uint grade = (uint)Math.Max(gun.Grade, 0);
+
+            // P533: a `ReplaceSkillData` row belongs to a key. Only the fixed keys this doll actually carries open
+            // theirs, so a keyless doll keeps her plain abilities instead of a modified variant she never earned.
+            IReadOnlySet<uint> groups = TalentKeyClaims.ReplacementGroups(tableService, gun);
+
+            foreach (uint skill in TalentKeyClaims.GradeSkills(tableService, gun.GunId, grade))
             {
-                uint baseSkill = gun.GunId * 10000 + suffix;
-                uint replacement = TalentKeyClaims.ReplacementSkill(tableService, baseSkill, levelled: false);
+                uint replacement = TalentKeyClaims.ReplacementSkill(tableService, skill, groups);
+                uint resolved = replacement != 0 ? replacement : skill;
 
-                parts.Add(Varint(replacement != 0 ? replacement : baseSkill));
+                parts.Add(Varint(resolved));
+                emitted.Add(resolved);
 
                 // P475: a replacement carries its own module ids after the skill itself (Common Rail's replacement
                 // `10270512` brings `102705111`), and retail carries those in the tail of this list.
-                if (replacement != 0) replacementModules.AddRange(TalentKeyClaims.ReplacementModules(tableService, baseSkill, levelled: false));
+                if (replacement != 0) replacementModules.AddRange(TalentKeyClaims.ReplacementModules(tableService, skill, groups));
             }
 
             // P475: retail's tail order is the grade's modules first, then the replacement modules — Qiongjiu:
-            // `102705001, 102704011, 102704033` (GunGradeData[102706].f5) then `102705111` (the Common Rail pair).
-            modules.AddRange(TalentKeyClaims.GradeModules(tableService, gun.GunId, (uint)Math.Max(gun.Grade, 0)));
+            // `102705001, 102704011, 102704033` (GunGradeData[102707].f5) then `102705111` (the Common Rail pair).
+            modules.AddRange(TalentKeyClaims.GradeModules(tableService, gun.GunId, grade));
             modules.AddRange(replacementModules);
 
-            foreach (uint module in modules.Distinct()) parts.Add(Varint(module));
+            foreach (uint module in modules.Distinct())
+            {
+                parts.Add(Varint(module));
+                emitted.Add(module);
+            }
+
+            // One line per doll per deployment: this is the list the client executes, so a fortification that did not
+            // reach the record is visible here without a battle screenshot (P532). The group list, when present, says
+            // which key-owned substitutions were applied (P533).
+            Log.Information("StageInto: gun {Gun} grade {Grade} skills [{Skills}]{Keys}",
+                gun.GunId, grade, string.Join(",", emitted),
+                groups.Count == 0 ? string.Empty : $" keys [{string.Join(",", groups.OrderBy(group => group))}]");
 
             return Concat(parts.ToArray());
         }
