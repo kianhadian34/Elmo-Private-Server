@@ -68,7 +68,24 @@ namespace ElmoSimulator.Database.Services
                     return;
                 }
 
-                db.Database.ExecuteSqlRaw(File.ReadAllText(file));
+                // DbCommand, not ExecuteSqlRaw: EF treats a raw SQL string as a composite format string,
+                // and the snapshot's JSON-ish seed data contains '{', which threw FormatException
+                // ("Format item ends prematurely") and silently skipped the whole seed.
+                System.Data.Common.DbConnection connection = db.Database.GetDbConnection();
+                bool opened = connection.State != System.Data.ConnectionState.Open;
+                if (opened) connection.Open();
+                try
+                {
+                    using System.Data.Common.DbCommand command = connection.CreateCommand();
+                    command.CommandText = File.ReadAllText(file);
+                    command.CommandTimeout = 120;
+                    command.ExecuteNonQuery();
+                }
+                finally
+                {
+                    if (opened) connection.Close();
+                }
+
                 Log.Information("Starter snapshot applied to uid 1");
             }
             catch (Exception ex)

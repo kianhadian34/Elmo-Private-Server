@@ -329,6 +329,14 @@ public sealed class PanelWindow : Window
                 headline.Text = "Server is listening on 7001";
                 serverLine.Text = "server: running";
                 serverLine.Foreground = Theme.Ok;
+
+                // The headline and the status line say "listening"; the small line below still showed the
+                // last action's message ("server starting") forever because nothing replaced it.
+                if (message.Text.Contains("starting", StringComparison.OrdinalIgnoreCase))
+                {
+                    message.Foreground = Theme.Muted;
+                    message.Text = "server ready — press Launch game";
+                }
             }
         }
         else if (service.Server is { HasExited: false })
