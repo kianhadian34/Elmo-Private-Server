@@ -9,6 +9,11 @@ row's own length prefix is rewritten. Fields are re-encoded canonically (varints
 delimited, fixed32/64), which is byte-compatible for everything read here.
 
     python patch-gacha-rateups.py <file.bytes> <banner-id> <add-doll-id> [--dry-run]
+    python patch-gacha-rateups.py <file.bytes> --same-length "<old>" "<new>"
+
+The second form exists because the CLIENT's copy of this table is length-sensitive: growing a row
+made the client reject it and the banner disappeared. Same-length substitutions keep every row at
+its original size and are the only safe edit for that copy.
 """
 import struct
 import sys
@@ -72,7 +77,22 @@ def encode(field, wire, value):
     return key + value
 
 
+def same_length(path, old, new):
+    data = open(path, "rb").read()
+    if len(old) != len(new):
+        raise SystemExit(f"lengths differ: {len(old)} vs {len(new)}")
+    if data.count(old) != 1:
+        raise SystemExit(f"anchor occurs {data.count(old)} times, refusing")
+    open(path + ".bak-rateup", "wb").write(data)
+    open(path, "wb").write(data.replace(old, new))
+    print(f"replaced {old.decode()} -> {new.decode()} in place ({len(data)} bytes unchanged)")
+
+
 def main():
+    if sys.argv[2] == "--same-length":
+        same_length(sys.argv[1], sys.argv[3].encode(), sys.argv[4].encode())
+        return
+
     path, banner_id, doll_id = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
     dry = "--dry-run" in sys.argv
 
