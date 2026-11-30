@@ -1,5 +1,6 @@
 using System.IO;
 using System.Text.Json;
+using System.Windows;
 
 namespace ElmoSimulator.Setup;
 
@@ -31,6 +32,18 @@ internal static class Headless
                 return true;
             case "--install-postgres":
                 InstallPostgres(args);
+                return true;
+            case "--register-uninstall":
+                RegisterUninstall(args);
+                return true;
+            case "--uninstall":
+                Uninstall(args);
+                return true;
+            case "--uninstall-postgres":
+                UninstallPostgres(args);
+                return true;
+            case "--prune-postgres":
+                PrunePostgres(args);
                 return true;
             case "--reset-starter":
                 ResetStarter(args);
@@ -137,6 +150,59 @@ internal static class Headless
             running,
             message,
             stages,
+        }, Pretty));
+    }
+
+    private static void RegisterUninstall(string[] args)
+    {
+        var service = new InstallerService();
+        var log = new List<string>();
+        InstallerService.StepResult result = service.RegisterUninstall("0.1.0", log.Add);
+        File.WriteAllText(OutPath(args, 1, "setup-register.json"),
+            JsonSerializer.Serialize(new { ok = result.Ok, message = result.Message, log }, Pretty));
+    }
+
+    private static void Uninstall(string[] args)
+    {
+        if (!args.Contains("--yes", StringComparer.OrdinalIgnoreCase))
+        {
+            MessageBoxResult answer = System.Windows.MessageBox.Show(
+                "Uninstall ElmoSimulator?\n\nThis stops the server, removes the private PostgreSQL, the per-user "
+                + "certificate, the desktop shortcut and this folder.",
+                "Uninstall ElmoSimulator", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+            if (answer != MessageBoxResult.Yes) return;
+        }
+
+        var service = new InstallerService();
+        var log = new List<string>();
+        InstallerService.StepResult result = service.Uninstall(log.Add);
+        File.WriteAllText("setup-uninstall.json",
+            JsonSerializer.Serialize(new { ok = result.Ok, message = result.Message, log }, Pretty));
+    }
+
+    private static void UninstallPostgres(string[] args)
+    {
+        var service = new InstallerService();
+        var log = new List<string>();
+        InstallerService.StepResult result = service.RemovePortablePostgres(log.Add);
+        File.WriteAllText("setup-uninstall-postgres.json",
+            JsonSerializer.Serialize(new { ok = result.Ok, message = result.Message, log }, Pretty));
+    }
+
+    private static void PrunePostgres(string[] args)
+    {
+        if (args.Length < 3) return;
+
+        var log = new List<string>();
+        (int entries, long bytes) = PostgresPortable.PruneArchive(args[1], args[2], log.Add);
+        File.WriteAllText(OutPath(args, 3, "setup-prune.json"), JsonSerializer.Serialize(new
+        {
+            source = args[1],
+            destination = args[2],
+            entries,
+            unpackedMb = bytes / 1048576,
+            packedMb = File.Exists(args[2]) ? new FileInfo(args[2]).Length / 1048576 : 0,
+            log,
         }, Pretty));
     }
 

@@ -748,6 +748,7 @@ public sealed class MainWindow : Window
                 string launcherPath = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "ElmoSimulator.exe"));
                 if (!File.Exists(launcherPath)) launcherPath = Path.Combine(AppContext.BaseDirectory, "ElmoSimulator.Client.exe");
                 InstallerService.CreateDesktopShortcut(launcherPath, "ElmoSimulator", Log);
+            service.RegisterUninstall("0.1.0", Log);
                 Log("install complete — open ElmoSimulator.Client to start the server and the game");
             });
 

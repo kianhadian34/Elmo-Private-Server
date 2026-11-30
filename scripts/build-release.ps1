@@ -103,6 +103,7 @@ Copy-Item (Join-Path $PatcherDir "launcher.exe") $payload
 #    rebuild does not download it again; the setup unpacks it when the machine has no PostgreSQL,
 #    which is why the end user never waits on a download.
 $pgZipName = "postgresql-16.15-1-windows-x64-binaries.zip"
+$pgPrunedName = "postgresql-16.15-server-only.zip"
 $pgCacheDir = Join-Path (Split-Path $Output -Parent) "_cache"
 $pgCache = Join-Path $pgCacheDir $pgZipName
 if (-not (Test-Path $pgCache)) {
@@ -120,8 +121,16 @@ if (-not (Test-Path $pgCache)) {
 
 $pgPayload = Join-Path $Output "payload\PostgreSQL"
 New-Item -ItemType Directory -Path $pgPayload -Force | Out-Null
-Copy-Item $pgCache (Join-Path $pgPayload $pgZipName) -Force
-Write-Host "bundled  : PostgreSQL $([int]((Get-Item $pgCache).Length / 1MB)) MB"
+# PowerShell does not wait for a GUI-subsystem exe; one pre-quoted argument string keeps the
+# spaces in the paths intact (an array gets re-split by Start-Process).
+$pruneTarget = Join-Path $pgPayload $pgPrunedName
+$pruneJson = Join-Path $env:TEMP "prune.json"
+$pruneLine = '--prune-postgres "' + $pgCache + '" "' + $pruneTarget + '" "' + $pruneJson + '"'
+$prune = Start-Process -FilePath (Join-Path $Output "ElmoSimulator.exe") -ArgumentList $pruneLine -Wait -PassThru -NoNewWindow
+if ($prune.ExitCode -ne 0) { throw "prune failed with exit code $($prune.ExitCode)" }
+if (-not (Test-Path $pruneTarget)) { throw "prune produced no archive" }
+$pgMb = [int]((Get-Item (Join-Path $pgPayload $pgPrunedName)).Length / 1MB)
+Write-Host "bundled  : PostgreSQL $pgMb MB (pgAdmin and StackBuilder pruned)"
 
 # 4b. Starter-reset SQL, used by the Play panel's "Reset starter account".
 $sqlPayload = Join-Path $Output "payload\sql"
@@ -179,6 +188,9 @@ After the first install
     Start server / Stop server, Launch game, Reset starter account, Open server folder,
     Open log, and "Setup again" for repairs.
   Reset starter account dumps the database into Serverackups first, then re-applies the
+  ElmoSimulator also appears in Settings > Apps > Installed apps: Uninstall there removes the
+  certificate, the private PostgreSQL, the shortcut and this folder. The panel has its own
+  "Remove PostgreSQL" button when only the database should be replaced.
   starter snapshot shipped in payload\sql\starter-account.sql.
 
 Uninstall

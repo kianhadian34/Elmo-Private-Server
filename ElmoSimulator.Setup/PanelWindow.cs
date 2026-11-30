@@ -131,6 +131,7 @@ public sealed class PanelWindow : Window
         row.Children.Add(MakeButton("Open server folder", () =>
             Process.Start(new ProcessStartInfo("explorer.exe", $"\"{service.InstallRoot}\"") { UseShellExecute = true })));
         row.Children.Add(MakeButton("Open log", OpenLog));
+        if (PostgresPortable.IsInstalled) row.Children.Add(MakeButton("Remove PostgreSQL", RemovePostgres));
         row.Children.Add(MakeButton("Setup / repair", LaunchInstaller));
         return row;
     }
@@ -259,6 +260,37 @@ public sealed class PanelWindow : Window
                 message.Text = result.Ok
                     ? $"starter account restored{(detail.Length > 0 ? $" — {detail}" : "")}"
                     : $"reset failed: {result.Message}";
+            }, TaskScheduler.FromCurrentSynchronizationContext());
+    }
+
+    /// <summary>Remove the private cluster the installer unpacked, so the user is not stuck with it.</summary>
+    private void RemovePostgres()
+    {
+        MessageBoxResult answer = MessageBox.Show(this,
+            "Remove the private PostgreSQL?\n\nThis stops the database, deletes its folder and clears the connection "
+            + "string, so the app counts as not installed until you run setup again. Your account data in that "
+            + "database is lost.",
+            "Remove PostgreSQL", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+        if (answer != MessageBoxResult.Yes) return;
+
+        message.Foreground = Theme.Muted;
+        message.Text = "removing the private PostgreSQL…";
+        var lines = new List<string>();
+
+        Task.Run(() => service.RemovePortablePostgres(line => { lock (lines) lines.Add(line); }))
+            .ContinueWith(task =>
+            {
+                InstallerService.StepResult result = task.IsFaulted
+                    ? new InstallerService.StepResult(false, task.Exception?.GetBaseException().Message ?? "failed")
+                    : task.Result;
+
+                string detail;
+                lock (lines) detail = string.Join(" · ", lines);
+                message.Foreground = result.Ok ? Theme.Ok : Theme.Bad;
+                message.Text = result.Ok
+                    ? $"private PostgreSQL removed{(detail.Length > 0 ? $" — {detail}" : "")} — run Setup / repair to reinstall"
+                    : $"removal failed: {result.Message}";
+                RefreshFacts();
             }, TaskScheduler.FromCurrentSynchronizationContext());
     }
 

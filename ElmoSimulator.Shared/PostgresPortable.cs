@@ -16,7 +16,7 @@ namespace ElmoSimulator.Setup;
 /// </summary>
 public static class PostgresPortable
 {
-    public const string ZipFileName = "postgresql-16.15-1-windows-x64-binaries.zip";
+    public const string ZipFileName = "postgresql-16.15-server-only.zip";
     public const string DownloadUrl = "https://get.enterprisedb.com/postgresql/" + ZipFileName;
 
     public static string Root => Path.Combine(
@@ -61,13 +61,13 @@ public static class PostgresPortable
                      Path.Combine(baseDirectory, ZipFileName),
                  })
         {
-            if (File.Exists(candidate) && new FileInfo(candidate).Length > 100_000_000) return candidate;
+            if (File.Exists(candidate) && new FileInfo(candidate).Length > 20_000_000) return candidate;
         }
 
         if (Directory.Exists(payload))
         {
             foreach (string file in Directory.GetFiles(payload, "*.zip"))
-                if (new FileInfo(file).Length > 100_000_000) return file;
+                if (new FileInfo(file).Length > 20_000_000) return file;
         }
 
         return null;
@@ -220,12 +220,55 @@ public static class PostgresPortable
     }
 
     /// <summary>5432 when free, otherwise the next free port — a machine may already run PostgreSQL.</summary>
+    /// <summary>
+    /// The EDB "binaries" archive carries pgAdmin 4 (683 MB unpacked) and StackBuilder. We use psql,
+    /// initdb, pg_ctl, pg_dump and the server itself, so the release ships bin/, lib/ and share/ only.
+    /// </summary>
+    public static (int Entries, long Bytes) PruneArchive(string source, string destination, Action<string> log)
+    {
+        string[] keep = { "pgsql/bin/", "pgsql/lib/", "pgsql/share/" };
+        int entries = 0;
+        long bytes = 0;
+
+        using (ZipArchive input = ZipFile.OpenRead(source))
+        {
+            if (File.Exists(destination)) File.Delete(destination);
+            using ZipArchive output = ZipFile.Open(destination, ZipArchiveMode.Create);
+
+            foreach (ZipArchiveEntry entry in input.Entries)
+            {
+                string name = entry.FullName;   // EDB archives use forward slashes
+                if (entry.Name.Length == 0) continue;
+                if (!keep.Any(prefix => name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))) continue;
+
+                ZipArchiveEntry created = output.CreateEntry(name, CompressionLevel.SmallestSize);
+                using Stream from = entry.Open();
+                using Stream to = created.Open();
+                from.CopyTo(to);
+                entries++;
+                bytes += entry.Length;
+            }
+        }
+
+        log($"pruned {Path.GetFileName(source)} -> {Path.GetFileName(destination)}: {entries} entries, {bytes / 1048576} MB unpacked");
+        return (entries, bytes);
+    }
+
     public static int PickPort()
     {
         foreach (int port in new[] { 5432, 5433, 5434, 5435 })
             if (InstallerService.PortIsFree(port)) return port;
 
         return 5433;
+    }
+
+    /// <summary>Stop the private cluster if it is running.</summary>
+    public static (bool Ok, string Message) Stop()
+    {
+        if (!IsInstalled) return (true, "not installed");
+
+        (int code, _) = Run(Path.Combine(BinRoot, "bin", "pg_ctl.exe"), new[] { "-D", DataDir, "stop", "-m", "fast" });
+        return code == 0 ? (true, "stopped") : (false, "stop failed");
     }
 
     public static (bool Ok, string Message) EnsureRunning(int port)

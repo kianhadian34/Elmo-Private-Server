@@ -980,6 +980,151 @@ public sealed class InstallerService
         return new StepResult(true, $"tables installed (version {version})");
     }
 
+    /// <summary>
+    /// The per-user Apps & features entry. Windows users look there to uninstall, and without this key a
+    /// working install looks missing. Per-user, so no elevation; removed by --uninstall.
+    /// </summary>
+    public StepResult RegisterUninstall(string version, Action<string> log)
+    {
+        try
+        {
+            using RegistryKey key = Registry.CurrentUser.CreateSubKey(
+                @"Software\Microsoft\Windows\CurrentVersion\Uninstall\ElmoSimulator")!;
+            string exe = Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "ElmoSimulator.exe");
+            key.SetValue("DisplayName", "ElmoSimulator");
+            key.SetValue("Publisher", "ElmoSimulator");
+            key.SetValue("DisplayVersion", version);
+            key.SetValue("InstallLocation", Path.GetDirectoryName(exe)!);
+            key.SetValue("DisplayIcon", exe + ",0");
+            key.SetValue("UninstallString", "\"" + exe + "\" --uninstall");
+            key.SetValue("QuietUninstallString", "\"" + exe + "\" --uninstall --yes");
+            key.SetValue("NoModify", 1, RegistryValueKind.DWord);
+            key.SetValue("NoRepair", 1, RegistryValueKind.DWord);
+            key.SetValue("EstimatedSize", (int)FolderSizeKB(Path.GetDirectoryName(exe)!), RegistryValueKind.DWord);
+            log("registered in Apps & features");
+            return new StepResult(true, "uninstall entry written");
+        }
+        catch (Exception ex)
+        {
+            log($"could not register in Apps & features: {ex.Message}");
+            return new StepResult(false, ex.Message);
+        }
+    }
+
+    private static long FolderSizeKB(string folder)
+    {
+        try
+        {
+            return Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories)
+                .Sum(file => new FileInfo(file).Length) / 1024;
+        }
+        catch
+        {
+            return 0;
+        }
+    }
+
+    /// <summary>Remove the private PostgreSQL: stop the cluster, delete its folder, forget the connection.</summary>
+    public StepResult RemovePortablePostgres(Action<string> log)
+    {
+        if (!PostgresPortable.IsInstalled && !Directory.Exists(PostgresPortable.Root))
+            return new StepResult(false, "there is no private PostgreSQL to remove");
+
+        (_, string message) = PostgresPortable.Stop();
+        log($"private PostgreSQL: {message}");
+
+        try
+        {
+            Directory.Delete(PostgresPortable.Root, recursive: true);
+            log($"deleted {PostgresPortable.Root}");
+        }
+        catch (Exception ex)
+        {
+            return new StepResult(false, $"could not delete {PostgresPortable.Root}: {ex.Message}");
+        }
+
+        try
+        {
+            string settings = Path.Combine(InstallRoot, "appsettings.json");
+            if (File.Exists(settings))
+            {
+                JsonNode root = JsonNode.Parse(File.ReadAllText(settings)) ?? new JsonObject();
+                root["ConnectionStrings"] ??= new JsonObject();
+                root["ConnectionStrings"]!["Postgres"] = "";
+                File.WriteAllText(settings, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+                log("connection string cleared - run setup again to reinstall");
+            }
+        }
+        catch (Exception ex)
+        {
+            log($"could not clear the connection string: {ex.Message}");
+        }
+
+        return new StepResult(true, "private PostgreSQL removed");
+    }
+
+    /// <summary>Full uninstall: processes, private cluster, certificates, shortcut, registry, then the folder.</summary>
+    public StepResult Uninstall(Action<string> log)
+    {
+        StopServer(log);
+        if (PostgresPortable.IsInstalled) RemovePortablePostgres(log);
+
+        int certs = 0;
+        foreach (string storeName in new[] { "My", "Root" })
+        {
+            using var store = new X509Store(storeName, StoreLocation.CurrentUser);
+            store.Open(OpenFlags.ReadWrite);
+            foreach (X509Certificate2 cert in store.Certificates
+                         .Where(c => c.Subject.Contains("ElmoSimulator", StringComparison.OrdinalIgnoreCase)))
+            {
+                store.Remove(cert);
+                certs++;
+            }
+        }
+
+        log($"certificates removed: {certs}");
+
+        string shortcut = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "ElmoSimulator.lnk");
+        try
+        {
+            if (File.Exists(shortcut))
+            {
+                File.Delete(shortcut);
+                log("desktop shortcut removed");
+            }
+        }
+        catch
+        {
+            // Not fatal.
+        }
+
+        try
+        {
+            Registry.CurrentUser.DeleteSubKeyTree(
+                @"Software\Microsoft\Windows\CurrentVersion\Uninstall\ElmoSimulator", throwOnMissingSubKey: false);
+            log("Apps & features entry removed");
+        }
+        catch
+        {
+            // Not fatal.
+        }
+
+        string releaseRoot = Path.GetFullPath(Path.Combine(InstallRoot, ".."));
+        string command = "/c timeout /t 2 /nobreak >nul & rmdir /s /q \"" + releaseRoot + "\"";
+        try
+        {
+            Process.Start(new ProcessStartInfo("cmd.exe", command) { CreateNoWindow = true, UseShellExecute = false });
+            log($"deleting {releaseRoot} in two seconds");
+        }
+        catch (Exception ex)
+        {
+            log($"could not schedule the folder delete: {ex.Message}");
+        }
+
+        return new StepResult(true, "uninstalled");
+    }
+
     /// <summary>Desktop shortcut to the panel, so day two starts from an icon rather than a folder.</summary>
     public static bool CreateDesktopShortcut(string target, string name, Action<string> log)
     {

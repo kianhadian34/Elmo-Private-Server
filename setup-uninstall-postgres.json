@@ -1,0 +1,9 @@
+{
+  "ok": true,
+  "message": "private PostgreSQL removed",
+  "log": [
+    "private PostgreSQL: stopped",
+    "deleted C:\\Users\\IMMorTal34\\AppData\\Local\\ElmoSimulator\\postgres",
+    "connection string cleared - run setup again to reinstall"
+  ]
+}
