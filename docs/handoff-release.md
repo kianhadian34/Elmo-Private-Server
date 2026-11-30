@@ -1,29 +1,33 @@
-# Release handoff — ElmoSimulator 0.1.5 (2026-11-30)
+# Release handoff — ElmoSimulator 0.1.6 (2026-11-30)
 
 Everything a fresh session needs to ship, rebuild, install or debug the packaged release. The reasoning behind each
-decision is in the audit, **Phases 522–535** of [`audit/06-phases-241-332.md`](audit/06-phases-241-332.md).
+decision is in the audit, **Phases 522–539** of [`audit/06-phases-241-332.md`](audit/06-phases-241-332.md).
 
-**0.1.5 is a gameplay release on the same installer.** Three server-side fixes: fortification's ability levels reach combat
-(P532), a key's skill substitution now requires the key (P533), and attachment auto-lock defaults on (P534). The wizard,
-certificate, Defender handling, table payload and patcher pair are unchanged from 0.1.4.
+**0.1.6 is the release that makes an installed build behave like this checkout.** P539: the gacha read its banner
+schedule from an absolute `F:\` client path, so a machine that is not the dev box had rate-ups on the four hardcoded
+banners and none of the rest — and the table the release ships was only 104/228 readable because its header index is
+short. P537/P538: the wizard no longer demands a .NET runtime the self-contained build does not use, prints a green
+"Installation complete. Press Next to finish.", writes a desktop shortcut that points at the panel, and
+`DisplayVersion` follows the build. Gameplay from 0.1.5 (P532 fortification, P533 key gate, P534 auto-lock) is unchanged.
 
 ## 1. Where it stands
 
 | | |
 |---|---|
-| install | **verified end to end by the operator at 0.1.5** (Phase 536) — from a machine with nothing left of the previous install: wizard, game folder, prerequisites, install, panel. Certificate, database, tables, patcher pair and shortcut were all created as listed in §6 of the audit chapter |
-| artifact | `dist\ElmoSimulator-0.1.5\` (536 MB) and `dist\ElmoSimulator-0.1.5.zip` (**362 MB**, 382 entries, `testzip` clean, `ElmoSimulator-0.1.5/` prefix like 0.1.4) |
-| exe | `ElmoSimulator.exe`, 162,434,672 B single self-contained WPF file, `sha256 2c6fefb6…`; self-signed certificate prompt + Defender exclusion are the only user prompts |
-| patcher payload | `goon.dll` (`sha256 8f6825f8…`) + `launcher.exe` (`sha256 82b307e0…`, **identical to 0.1.4**) |
+| install | **verified end to end at 0.1.5 from an empty machine** (Phase 536), and **0.1.6 installed and played by the operator** (Phase 539) — banners resolve their rate-up dolls in game on the fresh install |
+| artifact | `dist\ElmoSimulator-0.1.6\` (536 MB) and `dist\ElmoSimulator-0.1.6.zip` (**380,023,546 B**, 382 entries, `testzip` clean, `ElmoSimulator-0.1.6/` prefix) |
+| exe | `ElmoSimulator.exe`, 162,434,160 B single self-contained WPF file, `sha256 c1785aec…`; self-signed certificate prompt + Defender exclusion are the only user prompts |
+| patcher payload | `goon.dll` (`sha256 8f6825f8…`) + `launcher.exe` (`sha256 82b307e0…`, unchanged since 0.1.4) |
 | dependency payload | `payload\PostgreSQL\postgresql-16.15-server-only.zip` (42 MB, pruned), `payload\Tables\tables-1212770.zip` (205 MB), `payload\sql\starter-account.sql` (+ `seed-stage-records.sql`) |
 | shipped config | `Server\appsettings.json` connection string and both thumbprints **blank** — that blank *is* the "not installed" signal. Verified by reading it back **from inside the zip** |
 | not shipped | `run-server.cmd` and `Data\mod-lock-plans.json` are install-owned; 0.1.4's zip carried a `run-server.cmd` because it captured an installed tree |
+| shipped server table | `Server\Resources\Tables\us\GachaData.bytes` is the copy `GachaBannerTable` reads — **never** an absolute client path (P539) |
 
 ## 2. Build and run
 
 ```
-scripts\build-release.ps1 -Version 0.1.5      # or a new version; never build over a running install
-dist\ElmoSimulator-0.1.5\ElmoSimulator.exe    # wizard when not installed, panel afterwards, --setup forces the wizard
+scripts\build-release.ps1 -Version 0.1.6      # or a new version; never build over a running install
+dist\ElmoSimulator-0.1.6\ElmoSimulator.exe    # wizard when not installed, panel afterwards, --setup forces the wizard
 Server\run-server.cmd                          # from the panel's Start server; log at Server\logs\server.log
 ```
 
@@ -32,8 +36,8 @@ base directory included so the layout matches 0.1.4:
 
 ```powershell
 Add-Type -AssemblyName System.IO.Compression.FileSystem
-[System.IO.Compression.ZipFile]::CreateFromDirectory("dist\ElmoSimulator-0.1.5",
-    "dist\ElmoSimulator-0.1.5.zip", [System.IO.Compression.CompressionLevel]::Optimal, $true)
+[System.IO.Compression.ZipFile]::CreateFromDirectory("dist\ElmoSimulator-0.1.6",
+    "dist\ElmoSimulator-0.1.6.zip", [System.IO.Compression.CompressionLevel]::Optimal, $true)
 ```
 
 The build script publishes the server and the app, prunes the PostgreSQL archive, zips the tables, overlays the gacha
@@ -56,7 +60,7 @@ rows from `artifacts\GachaData.koleda-asteria-welrod-cecilia.bytes`, blanks inst
 
 | item | state |
 |---|---|
-| **`DisplayVersion` was hardcoded `0.1.0`** | **fixed (P537)** — `InstallerService.ReleaseVersion` reads the assembly's informational version and `build-release.ps1` passes `-p:Version=$Version`, so Apps & Features follows the release. It was never in 0.1.5; the first build carrying it is the next one |
+| `DisplayVersion` was hardcoded `0.1.0` | **fixed (P537, shipped in 0.1.6)** — `InstallerService.ReleaseVersion` reads the assembly's informational version and `build-release.ps1` passes `-p:Version=$Version`; Apps & Features shows `0.1.6` |
 | **the wizard demanded .NET on a machine that needs none** | **fixed (P537)** — the Prerequisites page no longer checks for a machine-wide .NET (server and setup are self-contained) and the generated README says "nothing to install". Cosmetic in 0.1.5: it never gated **Next** |
 | Microsoft false-positive submission | pending; submit `82b307e0…` (launcher) as incorrectly detected |
 | code signing | **declined** (Phase 529); the installer's Defender exclusion is the supported path |
