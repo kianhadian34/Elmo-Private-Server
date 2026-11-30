@@ -1390,6 +1390,18 @@ public sealed class InstallerService
     /// <summary>Unix time the served banner rotation is pinned to (2027-01-04 08:30 UTC).</summary>
     public const long ServerClockPin = 1799051400;
 
+    /// <summary>
+    /// The second rate-up doll per banner — `ELMO_SECOND_UP` as `scripts/run-server-global-3.0.cmd` sets it.
+    /// </summary>
+    /// <remarks>
+    /// P539: the banner table's `f27` lists two dolls inside the featured class (246001 → `1080:1079`,
+    /// 257001 → `1063:1082`) but the server takes only `f30` as featured unless this variable names the second
+    /// one, so an installed build could never drop **Koleda 1079** or **Cecilia 1082** as rate-ups while the dev
+    /// script could. The generated `run-server.cmd` never wrote it — the same class of omission as the clock pin,
+    /// one line, invisible until a player pulls on those banners.
+    /// </remarks>
+    public const string SecondUp = "246001:1079,257001:1082";
+
     public StepResult WriteRunScript(GameInstall game, int gamePort, Action<string> log)
     {
         string cmdPath = Path.Combine(InstallRoot, "run-server.cmd");
@@ -1444,6 +1456,9 @@ public sealed class InstallerService
         // script always set this; the generated script did not, so a release ran on the host's clock and
         // every banner outside today's windows was closed. ELMO_SERVER_TIME=0 restores the host clock.
         env.Add($"set ELMO_SERVER_TIME={ServerClockPin}");
+
+        // P539: without this the second featured doll of a banner is not in the pool at all (see SecondUp).
+        env.Add($"set ELMO_SECOND_UP={SecondUp}");
 
         env.Add($"set RUST_LOG=Information");
         env.Add($"cd /d \"{InstallRoot}\"");

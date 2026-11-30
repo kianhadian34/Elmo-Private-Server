@@ -46,6 +46,16 @@ public sealed class MainWindow : Window
     private readonly Button nextButton;
     private readonly TextBlock status = new();
 
+    /// <summary>The install outcome, in the page rather than only in the log — a fresh-VM user needs to be told the
+    /// install succeeded and that **Next** is the way forward (P538).</summary>
+    private readonly TextBlock installResult = new()
+    {
+        Foreground = Ok,
+        TextWrapping = TextWrapping.Wrap,
+        Margin = new Thickness(0, 0, 0, 10),
+        Visibility = Visibility.Collapsed,
+    };
+
     // Prerequisite fields (created once, read during install).
     private readonly TextBox hostBox = Field("localhost");
     private readonly TextBox portBox = Field("5432");
@@ -730,6 +740,7 @@ public sealed class MainWindow : Window
         run.HorizontalAlignment = HorizontalAlignment.Left;
         run.Margin = new Thickness(0, 0, 0, 12);
         panel.Children.Add(run);
+        panel.Children.Add(installResult);
         panel.Children.Add(installLog);
         return panel;
     }
@@ -747,6 +758,8 @@ public sealed class MainWindow : Window
 
         installOk = false;
         installLog.Clear();
+        installResult.Visibility = Visibility.Collapsed;
+        installResult.Text = string.Empty;
         nextButton.IsEnabled = false;
         status.Text = "installing…";
 
@@ -816,20 +829,28 @@ public sealed class MainWindow : Window
 
                 installOk = true;
                 InstallerService.SaveLastFolder(target.Path);
-                string launcherPath = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "ElmoSimulator.exe"));
-                if (!File.Exists(launcherPath)) launcherPath = Path.Combine(AppContext.BaseDirectory, "ElmoSimulator.Client.exe");
+
+                // The panel **is** this exe; the old `..\..\ElmoSimulator.exe` guess pointed at nothing and WScript
+                // wrote a shortcut with an empty target (P538).
+                string launcherPath = Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "ElmoSimulator.exe");
                 InstallerService.CreateDesktopShortcut(launcherPath, "ElmoSimulator", Log);
             service.RegisterUninstall(InstallerService.ReleaseVersion, Log);
-                Log("install complete — open ElmoSimulator.Client to start the server and the game");
+                Log("install complete");
             });
 
             status.Text = "";
+            installResult.Foreground = Ok;
+            installResult.Text = "Installation complete. Press Next to finish.";
+            installResult.Visibility = Visibility.Visible;
         }
         catch (Exception ex)
         {
             Log($"FAILED: {ex.Message}");
             status.Text = "Install failed — see the log.";
             status.Foreground = Bad;
+            installResult.Foreground = Bad;
+            installResult.Text = "Installation did not complete — fix the cause above and press Install now again.";
+            installResult.Visibility = Visibility.Visible;
         }
 
         nextButton.IsEnabled = CanAdvance();
@@ -840,13 +861,13 @@ public sealed class MainWindow : Window
         var panel = new StackPanel();
         panel.Children.Add(Heading(service.IsInstalled ? "Installed" : "Finish"));
         panel.Children.Add(Para(service.IsInstalled
-            ? "Setup is done. From now on you use ElmoSimulator.Client — it starts the server, launches the game and " +
-              "resets the starter account. Keep this installer for repairs: running it again rewrites the certificate, " +
-              "database connection and patched files."
+            ? "Setup is done. From now on you use this same ElmoSimulator.exe — the panel starts the server, launches "
+              + "the game and resets the starter account. Keep this installer for repairs: running it again rewrites "
+              + "the certificate, database connection and patched files."
             : "Setup is not complete yet — go back to the Install step."));
 
         var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 6) };
-        var launch = MakeButton("Open ElmoSimulator.Client", LaunchClient, primary: true);
+        var launch = MakeButton("Open ElmoSimulator", LaunchClient, primary: true);
         launch.Margin = new Thickness(0);
         var folder = MakeButton("Open folder", () =>
             Process.Start(new ProcessStartInfo("explorer.exe", $"\"{AppContext.BaseDirectory}\"") { UseShellExecute = true }));

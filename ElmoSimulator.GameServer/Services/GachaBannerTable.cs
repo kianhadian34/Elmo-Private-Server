@@ -4,6 +4,7 @@ namespace ElmoSimulator.GameServer.Services
     using System.Collections.Generic;
     using System.IO;
     using System.Linq;
+    using ElmoSimulator.Common.Table;
 
     /// <summary>
     /// One row of the client's gacha schedule, decoded from <c>GachaData.bytes</c>.
@@ -91,10 +92,39 @@ namespace ElmoSimulator.GameServer.Services
     /// </remarks>
     public static class GachaBannerTable
     {
-        /// <summary>Overridable because the client tree is not part of this repository.</summary>
-        public static string Path =>
-            Environment.GetEnvironmentVariable("ELMO_GACHA_TABLE")
-            ?? @"F:\Exilium Standalone Global\GF2Exilium\GF2 Game\GF2_Exilium_Data\LocalCache\Data\Table\us\GachaData.bytes";
+        /// <summary>
+        /// The banner schedule: the server's **own** table copy, overridable for experiments.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// P539: this used to default to the **client's** `LocalCache` on an absolute `F:\` path. Any machine that is
+        /// not the development box therefore loaded no banner table at all — `Find()` returned null for every banner,
+        /// `GachaRules.FeaturedFor` fell back to its four hardcoded entries (`168001, 248001, 201001, 209001`), and
+        /// **every other banner drew with no rate-up doll**. On the dev box the file was there, which is why the
+        /// defect only ever appeared on a fresh install.
+        /// </para>
+        /// <para>
+        /// The release ships the same table at `Server\Resources\Tables\us\GachaData.bytes`, unpacked by the
+        /// installer, so the default is now that file — relative to the server's own resource directory, never an
+        /// absolute path. `ELMO_GACHA_TABLE` still wins when set.
+        /// </para>
+        /// </remarks>
+        public static string Path
+        {
+            get
+            {
+                string? overridden = Environment.GetEnvironmentVariable("ELMO_GACHA_TABLE");
+                if (!string.IsNullOrWhiteSpace(overridden)) return overridden;
+
+                string regional = System.IO.Path.Combine(ResourceDir(), "Tables", "us", "GachaData.bytes");
+                if (File.Exists(regional)) return regional;
+
+                string root = System.IO.Path.Combine(ResourceDir(), "Tables", "GachaData.bytes");
+                return File.Exists(root) ? root : regional;
+            }
+        }
+
+        private static string ResourceDir() => TableService.ResourceDir;
 
         private static readonly Lazy<IReadOnlyDictionary<uint, GachaBanner>> Rows = new(Load);
 
@@ -173,6 +203,26 @@ namespace ElmoSimulator.GameServer.Services
 
                 GachaBanner? banner = Decode(record.AsSpan(pos, len).ToArray());
                 if (banner is not null) result[banner.Id] = banner;
+            }
+
+            // P539: the header index is **not always complete**. The GachaData this release ships is a patched
+            // table whose index covers 104 of its 228 rows, and every banner past that point — 246001 among
+            // them — was invisible to the server while the client, which reads the rows themselves, listed it
+            // normally. Walking the body as well and merging costs one pass over ~116 KB and removes the index
+            // from the trust path: the wrapper is a flat run of `0A <len> <row>` entries.
+            int cursor = 4 + headerSize;
+            while (cursor < data.Length && data[cursor] == 0x0A)
+            {
+                int pos = cursor + 1;
+                if (!TryReadVarint(data, ref pos, out long lengthValue)) break;
+
+                int rowLength = (int)lengthValue;
+                if (rowLength <= 0 || pos + rowLength > data.Length) break;
+
+                GachaBanner? fromBody = Decode(data.AsSpan(pos, rowLength).ToArray());
+                if (fromBody is not null) result.TryAdd(fromBody.Id, fromBody);   // an indexed row wins
+
+                cursor = pos + rowLength;
             }
 
             return result;
