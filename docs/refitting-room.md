@@ -89,6 +89,27 @@ server seq 304   ONE main message, four packets:
 **148 %** to **145 %** and its weapon-card region is **pixel-identical** to a zero-attachment reference; `Player.log`
 carries neither `same key has already been added` nor `HLCDNNPNAIA`.
 
+### 1.1b Fortification (V0–V6) — the ability levels, and how they reach combat
+
+| id | message | handler | status |
+|---:|---|---|---|
+| 11103 → 11104 | `CS/SC_GunUpgrade` | `GunHandler.HandleGunUpgrade` | **VERIFIED** — 30 archives per level (`GunData.CoreItemId`), cap V6, echoes the grade **and** the new archive count (a spent-to-zero item must be sent as an explicit `0`; P143) |
+| — | the ability levels a grade grants (not a message) | `TalentKeyClaims.GradeSkills` / `GradeModules` | **VERIFIED (P532)** — `GunGradeData.f4` at the doll's grade, `f5` for the module tail; operator-confirmed in game on Makiatto `1034` at **V1, V3 and V6**, each record matching a list printed before she was fortified (V6: `0403/0502/0702/0803`, two level-3 ids) |
+| — | key-modified skill variants (`ReplaceSkillData`) | `TalentKeyClaims.ReplacementGroups` | **VERIFIED (P533)** — only a **fixed** key the doll carries opens its row (`TalentKeyData.f14`, 60/60 resolve; no Common/Expansion/affinity key names one). A keyless V6 doll keeps `…0502 / …0702`; on Makiatto only line 7 loses the key's two extra effect clauses, line 5's variant being data-identical to its plain skill |
+
+**Why this needed wiring at all.** The Fortification tab paints from `Gun.grade` (field 6 of `SC_Guns`) plus the
+client's own `GunGradeData`, so it has always looked right. The **battle** executes the five skill ids the camp record
+carries, which were hardcoded to the V0 set — a V6 doll fought with level-1 abilities and the module tail of the grade
+below her. `GunGradeData` row `gunId*100 + N` is the doll at **grade N-1** (row 1 has no cost, rows 2…7 each carry
+`cost_piece = 30`), and its `f4` names the one skill each level reaches; taking the highest level per line reproduces
+retail's captured V6 list exactly. `f11` — the CSV that looks like the answer — is display-only: it omits the 08xx
+line and on doll `1045` holds a module in a skill's place.
+
+A fortification changes **no stats** in this build: `GunGradeData` has no stat field and `BuildStatMap` has no
+fortification term. The observable difference is the skill id in the fight (e.g. `1034` at V1: `10340501 → 10340502`,
+module `103405011 → 103405022`), which the server logs once per deployment as
+`StageInto: gun N grade G skills […]`.
+
 ### 1.2 Neural Helix (per-doll talent tree)
 
 | id | message | handler | status |

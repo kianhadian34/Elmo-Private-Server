@@ -25,9 +25,9 @@ those chapters are byte-faithful history — fixing them would mean editing the 
 | [`03-phases-100-149.md`](03-phases-100-149.md) | 100–149 | 42 |
 | [`04-phases-150-199.md`](04-phases-150-199.md) | 150–199 | 23 |
 | [`05-phases-200-240.md`](05-phases-200-240.md) | 200–240 | 24 |
-| [`06-phases-241-332.md`](06-phases-241-332.md) | 241–521 | 267 |
+| [`06-phases-241-332.md`](06-phases-241-332.md) | 241–533 | 279 |
 
-Total: **441 chapter headings** across the six era files — 50 + 35 + 42 + 23 + 24 + 267, counted with `grep -cE '^#{1,2} Phases? '` (the plural matters: `06` has one `## Phases 250–257` chapter). Recounted 2026-11-29 at Phase 521; 374 when this file was re-split at Phase 451. The counts include the duplicate-numbered chapters (19,
+Total: **453 chapter headings** across the six era files — 50 + 35 + 42 + 23 + 24 + 279, counted with `grep -cE '^#{1,2} Phases? '` (the plural matters: `06` has one `## Phases 250–257` chapter). Recounted 2026-11-30 at Phase 533 — the total had not followed the chapters added after 521; 374 when this file was re-split at Phase 451. The counts include the duplicate-numbered chapters (19,
 108, 110, 165), because both copies were written, which is why they exceed the number of distinct phase numbers. The `06`
 file mixes `#` and `##` chapter headings (everything from Phase 358 on is `#`), so a `^## (Phase|Phases)` count reads
 110 there and understates the total. It is named `241-332` because it kept growing past its original 300 ceiling.
@@ -497,6 +497,8 @@ file mixes `#` and `##` chapter headings (everything from Phase 358 on is `#`), 
 | 529 | Code signing declined; the Defender exclusion is the shipped solution | 17383 |
 | 530 | The app icon | 17429 |
 | 531 | The icon that killed the installer, and the guard that stops the class | 17465 |
+| 532 | Fortification reaches the battle: the skill list is the doll's grade | 17507 |
+| 533 | The key substitution is gated on the key | 17591 |
 
 ## 06-phases-241-332.md
 
