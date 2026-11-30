@@ -1,25 +1,39 @@
-# Release handoff — ElmoSimulator 0.1.4 (2026-11-30)
+# Release handoff — ElmoSimulator 0.1.5 (2026-11-30)
 
 Everything a fresh session needs to ship, rebuild, install or debug the packaged release. The reasoning behind each
-decision is in the audit, **Phases 522–531** of [`audit/06-phases-241-332.md`](audit/06-phases-241-332.md).
+decision is in the audit, **Phases 522–535** of [`audit/06-phases-241-332.md`](audit/06-phases-241-332.md).
+
+**0.1.5 is a gameplay release on the same installer.** Three server-side fixes: fortification's ability levels reach combat
+(P532), a key's skill substitution now requires the key (P533), and attachment auto-lock defaults on (P534). The wizard,
+certificate, Defender handling, table payload and patcher pair are unchanged from 0.1.4.
 
 ## 1. Where it stands
 
 | | |
 |---|---|
-| install | **verified end to end by the operator** — wizard, bundled PostgreSQL, certificate prompt, Defender exclusion, installer, panel, server, game |
-| artifact | `dist\ElmoSimulator-0.1.4\` (536 MB) and `dist\ElmoSimulator-0.1.4.zip` (**373 MB**, 383 entries, `testzip` clean) |
-| exe | `ElmoSimulator.exe`, single self-contained WPF file, `sha256 8ec152f3…`, self-signed certificate prompt + Defender exclusion are the only user prompts |
-| patcher payload | `goon.dll` + `launcher.exe` (`sha256 82b307e0…`) |
-| dependency payload | `payload\PostgreSQL\postgresql-16.15-server-only.zip` (42 MB, pruned), `payload\Tables\tables-1212770.zip` (205 MB), `payload\sql\starter-account.sql` |
-| shipped config | `Server\appsettings.json` connection string and both thumbprints **blank** — that blank *is* the "not installed" signal |
+| install | **verified end to end by the operator at 0.1.4** — wizard, bundled PostgreSQL, certificate prompt, Defender exclusion, installer, panel, server, game. 0.1.5 changes no installer code |
+| artifact | `dist\ElmoSimulator-0.1.5\` (536 MB) and `dist\ElmoSimulator-0.1.5.zip` (**362 MB**, 382 entries, `testzip` clean, `ElmoSimulator-0.1.5/` prefix like 0.1.4) |
+| exe | `ElmoSimulator.exe`, 162,434,672 B single self-contained WPF file, `sha256 2c6fefb6…`; self-signed certificate prompt + Defender exclusion are the only user prompts |
+| patcher payload | `goon.dll` (`sha256 8f6825f8…`) + `launcher.exe` (`sha256 82b307e0…`, **identical to 0.1.4**) |
+| dependency payload | `payload\PostgreSQL\postgresql-16.15-server-only.zip` (42 MB, pruned), `payload\Tables\tables-1212770.zip` (205 MB), `payload\sql\starter-account.sql` (+ `seed-stage-records.sql`) |
+| shipped config | `Server\appsettings.json` connection string and both thumbprints **blank** — that blank *is* the "not installed" signal. Verified by reading it back **from inside the zip** |
+| not shipped | `run-server.cmd` and `Data\mod-lock-plans.json` are install-owned; 0.1.4's zip carried a `run-server.cmd` because it captured an installed tree |
 
 ## 2. Build and run
 
 ```
-scripts\build-release.ps1 -Version 0.1.4      # or a new version; never build over a running install
-dist\ElmoSimulator-0.1.4\ElmoSimulator.exe    # wizard when not installed, panel afterwards, --setup forces the wizard
+scripts\build-release.ps1 -Version 0.1.5      # or a new version; never build over a running install
+dist\ElmoSimulator-0.1.5\ElmoSimulator.exe    # wizard when not installed, panel afterwards, --setup forces the wizard
 Server\run-server.cmd                          # from the panel's Start server; log at Server\logs\server.log
+```
+
+The script builds the folder, not the archive. Zip it **after** the build and before anyone installs from it, with the
+base directory included so the layout matches 0.1.4:
+
+```powershell
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+[System.IO.Compression.ZipFile]::CreateFromDirectory("dist\ElmoSimulator-0.1.5",
+    "dist\ElmoSimulator-0.1.5.zip", [System.IO.Compression.CompressionLevel]::Optimal, $true)
 ```
 
 The build script publishes the server and the app, prunes the PostgreSQL archive, zips the tables, overlays the gacha
@@ -42,6 +56,7 @@ rows from `artifacts\GachaData.koleda-asteria-welrod-cecilia.bytes`, blanks inst
 
 | item | state |
 |---|---|
+| **0.1.5 install pass** | **not run yet** — the installer, certificate, Defender handling and payload are unchanged from 0.1.4, so the operator's 0.1.4 pass is the reference; the delta is three server-side fixes |
 | Microsoft false-positive submission | pending; submit `82b307e0…` (launcher) as incorrectly detected |
 | code signing | **declined** (Phase 529); the installer's Defender exclusion is the supported path |
 | 50/50 guarantee (`GachaProgress.SsrUp`) | instrumented in Phase 522 §4; the `Gacha pick:` lines stay in the log until a second occurrence is captured |
