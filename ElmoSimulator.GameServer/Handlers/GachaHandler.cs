@@ -493,6 +493,7 @@ namespace ElmoSimulator.GameServer.Handlers
             // The lost-50/50 flag is per banner and outlives the draw, so it is carried through the whole
             // ten-pull and written back with the counter.
             bool ssrUp = progress.SsrUp;
+            Log.Information("Gacha: banner {Banner} draw of {Count} starts with ssrUp={Up}", gachaId, count, ssrUp);
 
             for (int i = 0; i < count; i++)
             {
@@ -922,13 +923,20 @@ namespace ElmoSimulator.GameServer.Handlers
                 return fallbackPick;
             }
 
-            if (ssrUp || Random.Shared.NextDouble() < featuredShare)
+            bool guaranteed = ssrUp;
+            bool won = Random.Shared.NextDouble() < featuredShare;
+            if (guaranteed || won)
             {
                 ssrUp = false;
-                return FeaturedPick(pools, gachaId);
+                uint picked = FeaturedPick(pools, gachaId);
+                Log.Information("Gacha pick: banner {Banner} featured {Featured} -> {Picked} ({Why}); ssrUp now false",
+                    gachaId, pools.Featured, picked, guaranteed ? "guarantee honoured" : "won the 50/50");
+                return picked;
             }
 
             ssrUp = true;
+            Log.Information("Gacha pick: banner {Banner} featured {Featured} -> {Picked} (lost the 50/50); ssrUp armed",
+                gachaId, pools.Featured, fallbackPick);
             return fallbackPick;
         }
 
