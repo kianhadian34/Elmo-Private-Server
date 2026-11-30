@@ -489,6 +489,7 @@ file mixes `#` and `##` chapter headings (everything from Phase 358 on is `#`), 
 | 521 | public release: the setup wizard, the Steam profile, and a portable launcher | 16683 |
 | 522 | Release packaging for strangers: one exe, everything bundled, a panel and an uninstall | 17041 |
 | 523 | The certificate prompt: visible, not absent | 17136 |
+| 524 | The server clock, and a neural-archive report that was not a defect | 17158 |
 
 ## 06-phases-241-332.md
 

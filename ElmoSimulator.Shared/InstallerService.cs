@@ -1291,6 +1291,9 @@ public sealed class InstallerService
     /// Per-build server pins. Darkwinter 3.0.5400 values are the ones the project ships; the HaoPlay
     /// 3.0.5388 pins are derived from its own build string and are marked unverified in the log.
     /// </summary>
+    /// <summary>Unix time the served banner rotation is pinned to (2027-01-04 08:30 UTC).</summary>
+    public const long ServerClockPin = 1799051400;
+
     public StepResult WriteRunScript(GameInstall game, int gamePort, Action<string> log)
     {
         string cmdPath = Path.Combine(InstallRoot, "run-server.cmd");
@@ -1339,6 +1342,12 @@ public sealed class InstallerService
         // not host the table version these builds pin (404 → the server dies while fetching tables).
         env.Add("set ELMO_RES_CDN=https://gf2-us-cdn.sunborngame.com/prod");
         env.Add("set ELMO_RES_OSS=https://gf2-us-cdn.sunborngame.com/prod");
+
+        // The server clock is pinned, not read from the host: the banner schedule is a real calendar and
+        // this server serves the rotation at a fixed point (2027-01-04 08:30 UTC = 1799051400). The dev
+        // script always set this; the generated script did not, so a release ran on the host's clock and
+        // every banner outside today's windows was closed. ELMO_SERVER_TIME=0 restores the host clock.
+        env.Add($"set ELMO_SERVER_TIME={ServerClockPin}");
 
         env.Add($"set RUST_LOG=Information");
         env.Add($"cd /d \"{InstallRoot}\"");
