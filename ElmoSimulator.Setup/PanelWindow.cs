@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 
 namespace ElmoSimulator.Setup;
@@ -28,6 +29,7 @@ public sealed class PanelWindow : Window
     public PanelWindow()
     {
         Title = "ElmoSimulator";
+        Icon = new BitmapImage(new Uri("pack://application:,,,/Assets/app.ico"));
         Width = 700;
         Height = 470;
         MinWidth = 640;

@@ -6,6 +6,7 @@ using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using Microsoft.Win32;
 
 namespace ElmoSimulator.Setup;
@@ -105,6 +106,7 @@ public sealed class MainWindow : Window
     public MainWindow(int startStep = 0)
     {
         Title = "ElmoSimulator — setup";
+        Icon = new BitmapImage(new Uri("pack://application:,,,/Assets/app.ico"));
         Width = 940;
         Height = 660;
         Background = Bg;

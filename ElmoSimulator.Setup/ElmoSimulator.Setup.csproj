@@ -2,6 +2,7 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <PublishSingleFile Condition="'$(Configuration)'=='Release'">true</PublishSingleFile>
+    <ApplicationIcon>Assets/app.ico</ApplicationIcon>
     <TargetFramework>net8.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
     <Nullable>enable</Nullable>
@@ -13,4 +14,9 @@
   <ItemGroup>
     <ProjectReference Include="..\ElmoSimulator.Shared\ElmoSimulator.Shared.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- Embedded so the window can carry the same mark as the exe. -->
+    <Resource Include="Assets/app.ico" />
+  </ItemGroup>
+
 </Project>
