@@ -380,7 +380,27 @@ fn watch_and_inject(dll_path: &str, mut handled: Vec<u32>) {
         "watching for {WATCH_EXE} relaunch (Steam handoff) — inject {INJECT_DLL}, Ctrl+C to stop"
     );
 
+    // A standalone client never relaunches, so this loop used to leave its console window open
+    // forever after the game closed. It now exits once no client has been running for GRACE - long
+    // enough for the Steam handoff, where the client exits and Steam starts the managed copy within
+    // a few seconds.
+    const GRACE: std::time::Duration = std::time::Duration::from_secs(20);
+    let mut gone_since: Option<std::time::Instant> = None;
+
     loop {
+        if process_ids_named(WATCH_EXE).is_empty() {
+            let started = *gone_since.get_or_insert_with(std::time::Instant::now);
+            if started.elapsed() >= GRACE {
+                println!(
+                    "no {WATCH_EXE} running for {}s; launcher exiting",
+                    GRACE.as_secs()
+                );
+                return;
+            }
+        } else {
+            gone_since = None;
+        }
+
         for pid in process_ids_named(WATCH_EXE) {
             if handled.contains(&pid) {
                 continue;

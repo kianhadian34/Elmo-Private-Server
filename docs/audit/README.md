@@ -492,6 +492,7 @@ file mixes `#` and `##` chapter headings (everything from Phase 358 on is `#`), 
 | 524 | The server clock, and a neural-archive report that was not a defect | 17158 |
 | 525 | Defender's false positive on the launcher, and what the installer does about it | 17210 |
 | 526 | The black window: a verbatim path handed to the client | 17261 |
+| 527 | The launcher's console outlived the game | 17306 |
 
 ## 06-phases-241-332.md
 
