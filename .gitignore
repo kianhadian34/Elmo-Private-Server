@@ -458,3 +458,6 @@ dist/
 
 # Alternate cargo target used when a running launcher locks target/release
 goon-patcher-0.2.0/target-alt/
+
+# headless QA output
+setup-*.json
