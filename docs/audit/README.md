@@ -488,6 +488,7 @@ file mixes `#` and `##` chapter headings (everything from Phase 358 on is `#`), 
 | 520 | the driver: a test is a script, not a conversation | 16619 |
 | 521 | public release: the setup wizard, the Steam profile, and a portable launcher | 16683 |
 | 522 | Release packaging for strangers: one exe, everything bundled, a panel and an uninstall | 17041 |
+| 523 | The certificate prompt: visible, not absent | 17136 |
 
 ## 06-phases-241-332.md
 
