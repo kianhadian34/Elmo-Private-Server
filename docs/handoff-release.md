@@ -11,7 +11,7 @@ certificate, Defender handling, table payload and patcher pair are unchanged fro
 
 | | |
 |---|---|
-| install | **verified end to end by the operator at 0.1.4** — wizard, bundled PostgreSQL, certificate prompt, Defender exclusion, installer, panel, server, game. 0.1.5 changes no installer code |
+| install | **verified end to end by the operator at 0.1.5** (Phase 536) — from a machine with nothing left of the previous install: wizard, game folder, prerequisites, install, panel. Certificate, database, tables, patcher pair and shortcut were all created as listed in §6 of the audit chapter |
 | artifact | `dist\ElmoSimulator-0.1.5\` (536 MB) and `dist\ElmoSimulator-0.1.5.zip` (**362 MB**, 382 entries, `testzip` clean, `ElmoSimulator-0.1.5/` prefix like 0.1.4) |
 | exe | `ElmoSimulator.exe`, 162,434,672 B single self-contained WPF file, `sha256 2c6fefb6…`; self-signed certificate prompt + Defender exclusion are the only user prompts |
 | patcher payload | `goon.dll` (`sha256 8f6825f8…`) + `launcher.exe` (`sha256 82b307e0…`, **identical to 0.1.4**) |
@@ -56,7 +56,7 @@ rows from `artifacts\GachaData.koleda-asteria-welrod-cecilia.bytes`, blanks inst
 
 | item | state |
 |---|---|
-| **0.1.5 install pass** | **not run yet** — the installer, certificate, Defender handling and payload are unchanged from 0.1.4, so the operator's 0.1.4 pass is the reference; the delta is three server-side fixes |
+| **`DisplayVersion` is hardcoded `0.1.0`** | found during the 0.1.5 install pass (P536 §3): `RegisterUninstall` takes a literal in `Headless.cs:161` and `MainWindow.cs:824`, so Apps & Features shows 0.1.0 for every release. Fix = `-p:Version=$Version` on the Setup publish + register the assembly's informational version; **not** applied to 0.1.5, because it would invalidate the artifact the operator verified. Goes into 0.1.6 |
 | Microsoft false-positive submission | pending; submit `82b307e0…` (launcher) as incorrectly detected |
 | code signing | **declined** (Phase 529); the installer's Defender exclusion is the supported path |
 | 50/50 guarantee (`GachaProgress.SsrUp`) | instrumented in Phase 522 §4; the `Gacha pick:` lines stay in the log until a second occurrence is captured |
@@ -88,3 +88,12 @@ rows from `artifacts\GachaData.koleda-asteria-welrod-cecilia.bytes`, blanks inst
 the `HKCU\…\Uninstall\ElmoSimulator` key, and `goon.dll`/`launcher.exe`/`.bak-*` in the game folder. Kill the PostgreSQL
 cluster **before** deleting its directory, filter processes by path (Steam's client is also `GF2_Exilium.exe`), and
 remember that the game's own `LocalCache\Data\Table\us\GachaData.bytes` carries a same-length patch that must survive.
+
+**Last exercised 2026-11-30 for the 0.1.5 install pass (P536)** — it produced a machine the wizard could not distinguish
+from a fresh one, and the pass succeeded. Two refinements from doing it:
+
+- **Dump the database first.** `pg_dump -Fc` while the cluster still runs; the account survives the wipe as
+  `artifacts/backups/elmosimulator-pre-cleanup-<date>.dump` and can be restored into the new install if wanted.
+- **Do not delete the dev certificate.** `2AA9B1C6…` (`CN=127.0.0.1`) is what `ElmoSimulator/appsettings.json` names for
+  `scripts\run-server-global-3.0.cmd`; it is not install state and the installer creates its own
+  (`CN=ElmoSimulator Localhost`). Removing it breaks the dev server, not the install.
