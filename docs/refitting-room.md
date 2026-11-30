@@ -155,6 +155,12 @@ has none of that. The click itself is still refused by the client, so the activa
 
 ### 1.5 Attachments (weapon mods)
 
+**Auto-lock (P534).** The plan dialog's rules are per **mod power** — row 9 is `WeaponPart_ModPower_Ice`, row 0 is
+"No Set Effects" — and a matching roll is stamped `exp = 1` at grant time. The master switch (`11144`) **defaults on**,
+as retail's captured reply carries `KJDFHNBFOMB = true`; until P534 ours defaulted off, and because this client only sends
+`11144` when the toggle is touched, a saved plan locked nothing and reported nothing. A rule whose `count` equals its
+attribute count requires every one of them.
+
 | id | message | handler | status |
 |---:|---|---|---|
 | 11060 → 11061 | `CS/SC_GunWeaponMods` | `GunWeaponHandler.HandleGunWeaponMods` (+ login push, twice) | **VERIFIED** |
