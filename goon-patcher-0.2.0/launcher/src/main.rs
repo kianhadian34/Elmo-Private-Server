@@ -140,7 +140,7 @@ fn resolve_target(raw: &str) -> Result<PathBuf, String> {
         return Err(format!("target is not a file: {}", canonical.display()));
     }
 
-    Ok(canonical)
+    Ok(plain(&canonical))
 }
 
 /// Resolve the child's working directory, which must be a directory.
@@ -160,7 +160,7 @@ fn resolve_dir(raw: &str) -> Result<PathBuf, String> {
             canonical.display()
         ));
     }
-    Ok(canonical)
+    Ok(plain(&canonical))
 }
 
 /// The DLL must resolve inside the verified working directory.
@@ -174,13 +174,32 @@ fn resolve_dll(work_dir: &Path) -> Result<PathBuf, String> {
             canonical.display()
         ));
     }
-    if canonical.parent() != Some(work_dir) {
+    if plain(&canonical).parent() != Some(work_dir) {
         return Err(format!(
             "{INJECT_DLL} resolves outside the target directory: {}",
             canonical.display()
         ));
     }
-    Ok(canonical)
+    Ok(plain(&canonical))
+}
+
+/// Strip the Windows verbatim prefix that `canonicalize` adds.
+///
+/// `std::fs::canonicalize` returns a `\\?\` path. Handing that to CreateProcessA as the image or
+/// working directory makes the child see a mangled prefix and it can no longer build its own data paths - this
+/// client lands in `IOException: Error 123` from GameAOTLoader and shows a black window. Validation keeps the
+/// canonical form; the process receives the plain one.
+fn plain(path: &Path) -> PathBuf {
+    let text = path.to_string_lossy();
+
+    if let Some(rest) = text.strip_prefix("\\\\?\\") {
+        if let Some(unc) = rest.strip_prefix("UNC\\") {
+            return PathBuf::from(format!("\\\\{unc}"));
+        }
+        return PathBuf::from(rest.to_string());
+    }
+
+    path.to_path_buf()
 }
 
 /// Compare the image the OS actually created against the canonical expected path.
@@ -191,12 +210,22 @@ fn image_matches(observed: &str, expected: &Path) -> bool {
     if observed.is_empty() {
         return false;
     }
-    match std::fs::canonicalize(observed) {
-        Ok(observed_canonical) => observed_canonical
-            .to_string_lossy()
-            .eq_ignore_ascii_case(&expected.to_string_lossy()),
-        Err(_) => false,
-    }
+
+    // Both sides are canonicalised and then stripped to the plain form: the OS reports the image with
+    // a verbatim prefix, while `expected` is deliberately plain for CreateProcessA. Comparing the two
+    // forms directly rejected identical paths ("expected X, observed X").
+    let observed_canonical = match std::fs::canonicalize(observed) {
+        Ok(path) => path,
+        Err(_) => return false,
+    };
+    let expected_canonical = match std::fs::canonicalize(expected) {
+        Ok(path) => path,
+        Err(_) => return false,
+    };
+
+    plain(&observed_canonical)
+        .to_string_lossy()
+        .eq_ignore_ascii_case(&plain(&expected_canonical).to_string_lossy())
 }
 
 /// Read the full image path of a process we own.
