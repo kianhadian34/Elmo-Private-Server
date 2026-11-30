@@ -158,7 +158,7 @@ internal static class Headless
     {
         var service = new InstallerService();
         var log = new List<string>();
-        InstallerService.StepResult result = service.RegisterUninstall("0.1.0", log.Add);
+        InstallerService.StepResult result = service.RegisterUninstall(InstallerService.ReleaseVersion, log.Add);
         File.WriteAllText(OutPath(args, 1, "setup-register.json"),
             JsonSerializer.Serialize(new { ok = result.Ok, message = result.Message, log }, Pretty));
     }
