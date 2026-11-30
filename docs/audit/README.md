@@ -494,6 +494,7 @@ file mixes `#` and `##` chapter headings (everything from Phase 358 on is `#`), 
 | 526 | The black window: a verbatim path handed to the client | 17261 |
 | 527 | The launcher's console outlived the game | 17306 |
 | 528 | Release verification pass: install to game, confirmed by the operator | 17339 |
+| 529 | Code signing declined; the Defender exclusion is the shipped solution | 17383 |
 
 ## 06-phases-241-332.md
 

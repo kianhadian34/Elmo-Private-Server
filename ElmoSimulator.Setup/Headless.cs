@@ -78,6 +78,7 @@ internal static class Headless
             }),
             payloadRoot = service.PayloadRoot,
             payloadPresent = Directory.Exists(service.PayloadRoot),
+            payloadMissing = service.MissingPayloadFile(),
             port7001Free = InstallerService.PortIsFree(7001),
             port443Free = InstallerService.PortIsFree(443),
         }, Pretty));

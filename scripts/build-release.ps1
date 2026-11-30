@@ -195,6 +195,9 @@ Windows Defender
   behaviour the heuristic looks for) and the binary is unsigned. The installer offers to add a
   Defender exclusion for the game folder - it asks for administrator once. Accept it, otherwise
   Defender quarantines launcher.exe and "Launch game" stops working.
+  If Defender already removed launcher.exe from the extracted payload, the Install page names the
+  missing file; add the exclusion (Windows Security > Virus & threat protection > Exclusions),
+  extract the release again, and reopen the wizard.
 
 Copied installs
   Copying the game to another folder is supported and is the recommended way to keep

@@ -1235,6 +1235,32 @@ public sealed class InstallerService
         return new StepResult(true, "server stopped");
     }
 
+    /// <summary>
+    /// The first payload file that is missing, or null when the release is complete. Defender can
+    /// quarantine launcher.exe out of the extracted folder before the installer ever runs; naming the
+    /// file turns that into an instruction instead of "payload file missing".
+    /// </summary>
+    public string? MissingPayloadFile()
+    {
+        foreach (string name in new[] { PatcherDll, LauncherExe })
+        {
+            if (!File.Exists(Path.Combine(PayloadRoot, "Patcher", name))) return $"payload/Patcher/{name}";
+        }
+
+        string tables = Path.Combine(PayloadRoot, "Tables");
+        if (!Directory.Exists(tables) || Directory.GetFiles(tables, "tables-*.zip").Length == 0)
+            return "payload/Tables/tables-*.zip";
+
+        string postgres = Path.Combine(PayloadRoot, "PostgreSQL");
+        if (!Directory.Exists(postgres) || Directory.GetFiles(postgres, "*.zip").Length == 0)
+            return "payload/PostgreSQL/*.zip";
+
+        if (!File.Exists(Path.Combine(PayloadRoot, "sql", "starter-account.sql")))
+            return "payload/sql/starter-account.sql";
+
+        return null;
+    }
+
     // ---- Windows Defender ------------------------------------------------------------------
 
     /// <summary>

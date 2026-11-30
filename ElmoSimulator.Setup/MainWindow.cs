@@ -699,6 +699,20 @@ public sealed class MainWindow : Window
             "This creates the local certificate (trusted for your account), creates the database, " +
             "deploys goon.dll + launcher.exe next to the game, and writes the server configuration."));
 
+        string? missingPayload = service.MissingPayloadFile();
+        if (missingPayload is not null)
+        {
+            panel.Children.Add(new TextBlock
+            {
+                Text = $"This release is incomplete: {missingPayload} is missing. Windows Defender can quarantine "
+                     + "launcher.exe out of an extracted folder before setup runs. Add the exclusion below, then "
+                     + "extract the release again (or re-download it) and reopen this installer.",
+                Foreground = Bad,
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 0, 0, 10),
+            });
+        }
+
         panel.Children.Add(defenderExclusion);
         panel.Children.Add(defenderNote);
 
