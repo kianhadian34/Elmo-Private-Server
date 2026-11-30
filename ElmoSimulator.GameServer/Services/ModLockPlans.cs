@@ -54,7 +54,21 @@ namespace ElmoSimulator.GameServer.Services
 
         private sealed class AccountPlan
         {
-            public bool AutoLock;
+            /// <summary>
+            /// The auto-lock switch, **on until the player turns it off**.
+            /// </summary>
+            /// <remarks>
+            /// P534: retail's `SC_GetGunWeaponModLockPlan` carries `KJDFHNBFOMB = true` in every committed capture
+            /// (306 B, five rule rows), so "on" is the state a player starts in. Ours defaulted to false, which meant a
+            /// plan full of rules locked nothing until the player also found and flipped a separate switch — and this
+            /// client never sends `11144` unless it is touched, so the dialogs sat at "rules assigned, no locks" with
+            /// nothing in the log to say why.
+            /// </remarks>
+            public bool AutoLock = true;
+
+            /// <summary>Whether the player has ever sent `11144` — a stored `autoLock: false` without this is our old default, not a choice.</summary>
+            public bool AutoLockChosen;
+
             public readonly Dictionary<uint, Dictionary<uint, Rule>> Rows = [];
         }
 
@@ -75,13 +89,17 @@ namespace ElmoSimulator.GameServer.Services
         public static void SetAutoLock(uint uid, bool enabled)
         {
             AccountPlan plan = ForAccount(uid);
-            lock (plan) plan.AutoLock = enabled;
+            lock (plan)
+            {
+                plan.AutoLock = enabled;
+                plan.AutoLockChosen = true;
+            }
 
             Save();
-            Log.Information("ModLockPlan: uid {Uid} auto-lock = {State}", uid, enabled ? "on" : "off");
+            Log.Information("ModLockPlan: uid {Uid} auto-lock = {State} (chosen by the client)", uid, enabled ? "on" : "off");
         }
 
-        /// <summary>Whether this account has auto-lock on; off until the client says otherwise.</summary>
+        /// <summary>Whether this account has auto-lock on — **on unless the player turned it off** (P534).</summary>
         public static bool IsAutoLockOn(uint uid)
         {
             AccountPlan plan = ForAccount(uid);
@@ -244,7 +262,14 @@ namespace ElmoSimulator.GameServer.Services
                         if (!uint.TryParse(account.Name, out uint uid)) continue;
 
                         AccountPlan plan = Plans.GetOrAdd(uid, _ => new AccountPlan());
-                        plan.AutoLock = account.Value.TryGetProperty("autoLock", out JsonElement flag) && flag.GetBoolean();
+
+                        // P534: `autoLockChosen` marks a switch the player actually set. A file written before it
+                        // existed carries our old `autoLock: false` default, which is not a choice — such a plan loads
+                        // with auto-lock on, matching retail's captured `KJDFHNBFOMB = true`.
+                        plan.AutoLockChosen = account.Value.TryGetProperty("autoLockChosen", out JsonElement chosen)
+                            && chosen.GetBoolean();
+                        plan.AutoLock = !plan.AutoLockChosen
+                            || (account.Value.TryGetProperty("autoLock", out JsonElement flag) && flag.GetBoolean());
 
                         if (account.Value.TryGetProperty("rows", out JsonElement rows))
                         {
@@ -267,8 +292,9 @@ namespace ElmoSimulator.GameServer.Services
                             }
                         }
 
-                        Log.Information("ModLockPlans: uid {Uid} loaded from {Path} - {Rows} row(s), auto-lock {State}",
-                            uid, StorePath, plan.Rows.Count, plan.AutoLock ? "on" : "off");
+                        Log.Information("ModLockPlans: uid {Uid} loaded from {Path} - {Rows} row(s), auto-lock {State} ({Origin})",
+                            uid, StorePath, plan.Rows.Count, plan.AutoLock ? "on" : "off",
+                            plan.AutoLockChosen ? "player-set" : "default");
                     }
                 }
                 catch (Exception ex)
@@ -300,7 +326,12 @@ namespace ElmoSimulator.GameServer.Services
                                 rows[row.ToString()] = rules;
                             }
 
-                            accounts[uid.ToString()] = new { autoLock = plan.AutoLock, rows };
+                            accounts[uid.ToString()] = new
+                            {
+                                autoLock = plan.AutoLock,
+                                autoLockChosen = plan.AutoLockChosen,
+                                rows,
+                            };
                         }
                     }
 
