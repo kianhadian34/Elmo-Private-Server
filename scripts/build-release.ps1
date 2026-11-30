@@ -65,6 +65,19 @@ if ($LASTEXITCODE -ne 0) { throw "launcher publish failed" }
 
 # 2b. Game tables. The server refuses to start without Resources\Tables - it would otherwise fetch a
 #     204 MB archive from the CDN on first launch, which is exactly the wait the release must not have.
+# The banner rows live in us\GachaData.bytes. This artifact carries the rate-up list the dev table
+# must ship (Koleda 1079 added to banner 246001 so she shares the featured rate with Asteria 1080;
+# 257001 already names Welrod 1063 + Cecilia 1082). Overlaying it keeps the release reproducible
+# without needing the Python tool on the build machine.
+$gachaArtifact = Join-Path $repo "artifacts\GachaData.koleda-asteria-welrod-cecilia.bytes"
+if (Test-Path $gachaArtifact) {
+    $gachaTarget = Join-Path $repo "ElmoSimulator\bin\Debug\net8.0\Resources\Tables\us\GachaData.bytes"
+    if (Test-Path $gachaTarget) {
+        Copy-Item $gachaArtifact $gachaTarget -Force
+        Write-Host "gacha    : banner rate-ups overlaid from artifacts"
+    }
+}
+
 $tablesSource = Join-Path $repo "ElmoSimulator/bin/Debug/net8.0/Resources/Tables"
 if (-not (Test-Path (Join-Path $tablesSource "version.txt"))) {
     throw "tables missing at $tablesSource - start the dev server once so it downloads them, then rebuild"

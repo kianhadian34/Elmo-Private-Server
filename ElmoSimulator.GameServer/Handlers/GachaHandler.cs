@@ -885,10 +885,22 @@ namespace ElmoSimulator.GameServer.Handlers
 
         private static uint SecondUpFor(GachaPools pools, uint gachaId)
         {
-            if (!SecondUpByBanner.TryGetValue(gachaId, out uint second) && !SecondUpByBanner.TryGetValue(0, out second))
-                return 0;
+            // The banner row names its rate-ups (f27). ELMO_SECOND_UP still wins when set, so the env var
+            // remains usable for probing a banner whose data has not been touched.
+            if (SecondUpByBanner.TryGetValue(gachaId, out uint configured) ||
+                SecondUpByBanner.TryGetValue(0, out configured))
+            {
+                return configured != pools.Featured && pools.Elite.Contains(configured) ? configured : 0;
+            }
 
-            return second != pools.Featured && pools.Elite.Contains(second) ? second : 0;
+            if (GachaBannerTable.Find(gachaId) is not { } banner) return 0;
+
+            foreach (uint id in banner.RateUpElites)
+            {
+                if (id != pools.Featured && pools.Elite.Contains(id)) return id;
+            }
+
+            return 0;
         }
 
         private static uint FeaturedPick(GachaPools pools, uint gachaId)
