@@ -1,0 +1,75 @@
+# Release handoff — ElmoSimulator 0.1.4 (2026-11-30)
+
+Everything a fresh session needs to ship, rebuild, install or debug the packaged release. The reasoning behind each
+decision is in the audit, **Phases 522–531** of [`audit/06-phases-241-332.md`](audit/06-phases-241-332.md).
+
+## 1. Where it stands
+
+| | |
+|---|---|
+| install | **verified end to end by the operator** — wizard, bundled PostgreSQL, certificate prompt, Defender exclusion, installer, panel, server, game |
+| artifact | `dist\ElmoSimulator-0.1.4\` (536 MB) and `dist\ElmoSimulator-0.1.4.zip` (**373 MB**, 383 entries, `testzip` clean) |
+| exe | `ElmoSimulator.exe`, single self-contained WPF file, `sha256 8ec152f3…`, self-signed certificate prompt + Defender exclusion are the only user prompts |
+| patcher payload | `goon.dll` + `launcher.exe` (`sha256 82b307e0…`) |
+| dependency payload | `payload\PostgreSQL\postgresql-16.15-server-only.zip` (42 MB, pruned), `payload\Tables\tables-1212770.zip` (205 MB), `payload\sql\starter-account.sql` |
+| shipped config | `Server\appsettings.json` connection string and both thumbprints **blank** — that blank *is* the "not installed" signal |
+
+## 2. Build and run
+
+```
+scripts\build-release.ps1 -Version 0.1.4      # or a new version; never build over a running install
+dist\ElmoSimulator-0.1.4\ElmoSimulator.exe    # wizard when not installed, panel afterwards, --setup forces the wizard
+Server\run-server.cmd                          # from the panel's Start server; log at Server\logs\server.log
+```
+
+The build script publishes the server and the app, prunes the PostgreSQL archive, zips the tables, overlays the gacha
+rows from `artifacts\GachaData.koleda-asteria-welrod-cecilia.bytes`, blanks install-owned config, copies
+`payload\sql`, and writes the README. Headless switches: `--check`, `--resolve`, `--prereq`, `--install-postgres`,
+`--prune-postgres`, `--register-uninstall`, `--uninstall`, `--uninstall-postgres`, `--reset-starter`, `--page`.
+
+## 3. Architecture in one screen
+
+| piece | what it is |
+|---|---|
+| `ElmoSimulator.exe` | WPF app: `MainWindow` (wizard) and `PanelWindow` (panel) over `ElmoSimulator.Shared` (`InstallerService`, `PostgresPortable`, `Theme`, `Headless`) |
+| `Server\` | self-contained ASP.NET server; tables come from `Resources\Tables`, unpacked by `EnsureTables` at install and before every start |
+| `payload\` | patcher pair, pruned PostgreSQL, table archive, starter SQL |
+| database | private PostgreSQL 16.15 under `%LOCALAPPDATA%\ElmoSimulator\postgres`, trust auth on 127.0.0.1, port = first free of 5432–5435, remembered in `setup-state.json` |
+| account | created by the SDK server on first sign-in; `AccountService.CreateAccount` applies the starter snapshot for uid 1 (campaign progress, 25 items, 698 stage records) so the tutorial does not replay |
+| clock | `ELMO_SERVER_TIME=1799051400` (2027-01-04 08:30 UTC) written into the generated `run-server.cmd` — the banner calendar is pinned, not the host clock |
+
+## 4. Open items
+
+| item | state |
+|---|---|
+| Microsoft false-positive submission | pending; submit `82b307e0…` (launcher) as incorrectly detected |
+| code signing | **declined** (Phase 529); the installer's Defender exclusion is the supported path |
+| 50/50 guarantee (`GachaProgress.SsrUp`) | instrumented in Phase 522 §4; the `Gacha pick:` lines stay in the log until a second occurrence is captured |
+| Steam 3.0.5388 login | builds and installs; never played end to end |
+
+## 5. Traps that already cost time — do not re-learn them
+
+- **Defender flags `launcher.exe`** as `Trojan:Win32/Bearfoos.A!ml` (unsigned injector). It quarantines the file from the
+  game folder, the payload *and* the build's `target\release`. Exclusions needed for all three; the installer offers the
+  first two, the build machine needs its own. `Get-MpThreatDetection` before blaming a missing binary.
+- **WPF cannot decode the multi-size `.ico`** Pillow writes — `FileFormatException` in the window constructor kills the
+  app before any UI exists. The window uses `Assets/app-256.png`; the `.ico` is only the exe's shell resource.
+- **`std::fs::canonicalize` returns `\\?\F:\…`.** Passing that to `CreateProcessA` makes the client fail with
+  `IOException: Error 123`. Validate canonical, hand the child the plain path.
+- **EF's `ExecuteSqlRaw` is a format string.** Seed SQL containing `{` throws `FormatException`; run scripts through a
+  `DbCommand`.
+- **The client's table copy is length-sensitive; the server's is not.** Patch client tables in place, same byte count.
+- **Never zip a release folder a running install is writing to** — the zip captures installed state (and fails on a
+  locked `server.log`). Reset the tree, zip, then read the config back **from inside the zip**.
+- **PowerShell quirks:** it does not wait for GUI-subsystem exes (`Start-Process -Wait` with one pre-quoted argument
+  string), a BOM-less `.ps1` is read as ANSI (an em dash becomes a string delimiter), `-NoExit` keeps an elevated window
+  open, and `X509Store.Remove` on `Root` can block — use `certutil -user -delstore`.
+- **A dev watchdog or a second launcher defeats any single-instance guard.** Account for every process that can start the
+  client, not just the product's own.
+
+## 6. Cleaning up for another install pass
+
+`%LOCALAPPDATA%\ElmoSimulator` (private cluster + state), both `CurrentUser` certificate stores, the desktop shortcut,
+the `HKCU\…\Uninstall\ElmoSimulator` key, and `goon.dll`/`launcher.exe`/`.bak-*` in the game folder. Kill the PostgreSQL
+cluster **before** deleting its directory, filter processes by path (Steam's client is also `GF2_Exilium.exe`), and
+remember that the game's own `LocalCache\Data\Table\us\GachaData.bytes` carries a same-length patch that must survive.
