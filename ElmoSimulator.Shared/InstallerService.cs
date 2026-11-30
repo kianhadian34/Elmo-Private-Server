@@ -762,9 +762,9 @@ public sealed class InstallerService
 
     /// <summary>
     /// Create (or reuse) a self-signed certificate with SAN IP:127.0.0.1, store it in
-    /// CurrentUser\My with its private key, and trust it in CurrentUser\Root. Returns the thumbprint.
+    /// CurrentUser\My with its private key, and trust it in CurrentUser\\Root. Returns the thumbprint.
     /// </summary>
-    public static string EnsureCertificate(out bool reused)
+    public static string EnsureCertificate(out bool reused, out string trustMessage)
     {
         using (var my = new X509Store(StoreName.My, StoreLocation.CurrentUser))
         {
@@ -776,7 +776,7 @@ public sealed class InstallerService
                     existing.NotAfter > DateTime.Now.AddDays(30))
                 {
                     reused = true;
-                    TrustRoot(existing);
+                    TrustRoot(existing, out trustMessage);
                     return existing.Thumbprint;
                 }
             }
@@ -811,20 +811,68 @@ public sealed class InstallerService
             my.Add(persisted);
         }
 
-        TrustRoot(persisted);
+        TrustRoot(persisted, out trustMessage);
         reused = false;
         return persisted.Thumbprint;
     }
 
-    private static void TrustRoot(X509Certificate2 certificate)
+    /// <summary>
+    /// Trust the certificate for this Windows account. Uses certutil rather than X509Store.Add: adding a CA
+    /// to CurrentUser\\Root from a GUI process makes Windows raise its own Security Warning, and that dialog
+    /// opened *behind* the installer -- the wizard sat on "installing..." while the prompt waited for a Yes
+    /// nobody could see. certutil performs the same store write from a console process, so no dialog exists.
+    /// </summary>
+    private static bool TrustRoot(X509Certificate2 certificate, out string message)
     {
-        using var root = new X509Store(StoreName.Root, StoreLocation.CurrentUser);
-        root.Open(OpenFlags.ReadWrite);
-        bool present = root.Certificates.Find(
-            X509FindType.FindByThumbprint, certificate.Thumbprint, false).Count > 0;
-        if (!present)
+        using (var root = new X509Store(StoreName.Root, StoreLocation.CurrentUser))
         {
-            root.Add(new X509Certificate2(certificate.Export(X509ContentType.Cert)));
+            root.Open(OpenFlags.ReadOnly);
+            if (root.Certificates.Find(X509FindType.FindByThumbprint, certificate.Thumbprint, false).Count > 0)
+            {
+                message = "already trusted in CurrentUser\\Root";
+                return true;
+            }
+        }
+
+        string cerFile = Path.Combine(Path.GetTempPath(), $"elmo-trust-{Guid.NewGuid():N}.cer");
+        try
+        {
+            File.WriteAllBytes(cerFile, certificate.Export(X509ContentType.Cert));
+
+            var info = new ProcessStartInfo("certutil", $"-user -addstore -f Root \"{cerFile}\"")
+            {
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true,
+            };
+
+            using Process? process = Process.Start(info);
+            if (process is null)
+            {
+                message = "certutil could not be started";
+                return false;
+            }
+
+            string output = process.StandardOutput.ReadToEnd() + process.StandardError.ReadToEnd();
+            process.WaitForExit(60_000);
+            if (!process.HasExited || process.ExitCode != 0)
+            {
+                message = $"certutil failed (exit {(process.HasExited ? process.ExitCode : -1)}): {output.Trim()}";
+                return false;
+            }
+
+            message = "trusted in CurrentUser\\Root (certutil)";
+            return true;
+        }
+        catch (Exception ex)
+        {
+            message = $"could not trust the certificate: {ex.Message}";
+            return false;
+        }
+        finally
+        {
+            try { File.Delete(cerFile); } catch { /* temp file */ }
         }
     }
 

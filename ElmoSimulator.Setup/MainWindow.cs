@@ -720,8 +720,10 @@ public sealed class MainWindow : Window
             {
                 Log($"target: {target.Path} ({target.Version}, {target.BuildId})");
 
-                thumbprint = InstallerService.EnsureCertificate(out bool reused);
-                Log($"certificate {(reused ? "reused" : "created")} — SAN IP:127.0.0.1, trusted in CurrentUser\\Root");
+                thumbprint = InstallerService.EnsureCertificate(out bool reused, out string trustMessage);
+                if (!trustMessage.Contains("trusted", StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException(trustMessage);
+                Log($"certificate {(reused ? "reused" : "created")} — SAN IP:127.0.0.1, {trustMessage}");
                 Log($"thumbprint: {thumbprint}");
 
                 var (dbOk, dbMessage) = InstallerService.CreateDatabase(
