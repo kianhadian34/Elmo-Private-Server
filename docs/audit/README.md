@@ -54,7 +54,6 @@ file mixes `#` and `##` chapter headings (everything from Phase 358 on is `#`), 
 | 17 | REA Evaluation for Native IL2CPP Login-Schema Attribution | 2824 |
 | 18 | Verifiable Login Type-Mapping Path | 2961 |
 | 19 | Exhaustive Login-Schema Search Across All Client Resources | 3115 |
-| 19 | Correction Notice (superseded, retained for the record) | 3409 |
 | 20 | Reconciling Phase 18/19 and the Real Cause of the Discrepancy | 3428 |
 | 21 | Authorized Source Acquisition and Login-Schema Go/No-Go Probe | 3745 |
 | 22 | Authorized Protocol-Schema Request (Sourcing Record) | 3940 |
@@ -135,9 +134,7 @@ file mixes `#` and `##` chapter headings (everything from Phase 358 on is `#`), 
 | 106 | Controlled Config-Shape Experiment | 753 |
 | 107 | Full Patcher Console Capture | 905 |
 | 108 | Root Envelope Experiment (`msg` → `message`) | 1025 |
-| 108 | Correction: invalid screenshot artifact | 1120 |
 | 110 | Why the Global client rejects `/configs/10001` (root cause and fix) | 1154 |
-| 110 | Correction: `D-5710` is dialog artwork, not an error code | 1217 |
 | 111 | Post-init investigation: what the SDK actually reads | 1261 |
 | 112 | Door closures (what cannot be read, and why) | 1344 |
 | 113 | Network excluded by measurement; memory dump analysed | 1408 |
@@ -190,7 +187,6 @@ file mixes `#` and `##` chapter headings (everything from Phase 358 on is `#`), 
 | 163 | Hunting the empty battle team: two hypotheses tested, both wrong | 793 |
 | 164 | Instrumenting the client: what the build actually is, and the end-of-battle gap | 885 |
 | 165 | 174 — The battle team: a real capture, the wrong schema, and a working side | 983 |
-| 165 | What the client build actually is | 990 |
 | 166 | A real capture settles the protocol | 1008 |
 | 167 | 172 — What was tried and what it cost | 1031 |
 | 173 | Two structural discoveries | 1041 |
@@ -226,6 +222,272 @@ file mixes `#` and `##` chapter headings (everything from Phase 358 on is `#`), 
 | 238 | the unlock map: `SC_CountSection` achievement rewards, not counters | 938 |
 | 239 | Pattern Remolder: data IS on the wire; my decoder could not read it | 994 |
 | 240 | Neural Helix: activation, phantom rewards, and the persistence dead end | 1048 |
+| 241 | 3.0.5400 client: the patcher was the whole failure, and the update gate is beaten | 6 |
+| 242 | 3.0.5400 content gates: the clock decides dolls, the tables only decided two smaller things | 148 |
+| 243 | Future dolls: models ship, visibility is clock-gated, and the gate stops at Cecilia | 215 |
+| 244 | A granted doll with no weapon collapses the deploy list (`Deploy 0/0`) | 283 |
+| 245 | Why Koleda empties the deploy list: a client-side `ArgumentOutOfRangeException`, not a data gap | 330 |
+| 246 | All banners live at once, deduplicated to one card per featured item | 414 |
+| 247 | Weapon banners are a separate family and must be extended by `f4 == 4` | 456 |
+| 248 | Resetting the account to the starter account (snapshot, not an ad-hoc wipe) | 495 |
+| 249 | Neural Helix: the relog restore is field 51, and it was never being sent | 552 |
+| 258 | Why the client cannot be decompiled, and the tool that proves it | 655 |
+| 259 | The key column: what the keys are, the equip mistake, and the agreed workaround | 760 |
+| 260 | Key installation: persistence, uninstall intent, and the Peak key field | 813 |
+| 261 | Common Keys are universal; Fixed and Peak Keys are doll-bound | 901 |
+| 262 | The three key rings: what was fixed, and what is deferred and brute-forced | 924 |
+| 263 | A universal key lives in one ring: move it on install, and repaint the doll that lost it | 959 |
+| 264 | Tooling: a tracked home for the capture pipeline, and two facts the fixtures settled | 1000 |
+| 265 | `capture`: the arming tool, and the two defects its own checks found | 1094 |
+| 266 | The Steam client is a valid capture target; three blind checks fixed; and why the live session cannot be captured | 1158 |
+| 267 | The first live capture: a 3.0.5388 battle, 1.47 M packets, 0 drops | 1249 |
+| 268 | Closing the two gaps before calling the capture tool finished | 1338 |
+| 269 | `CS_StageResultNext` is gzip-compressed on 3.0, and the capture tool proves it | 1408 |
+| 270 | Tightening that disproved its own first answer: what a live capture can actually prove | 1475 |
+| 271 | `gf2cap` lands: the seventh decoder is the first tracked one, and it closes the P239 gap | 1565 |
+| 272 | Hole tolerance proved against a real loss, and the inference it replaced was wrong | 1663 |
+| 273 | The 3.0-vs-2.7 `SC_StageInto` diff: the outer map holds, the unit record does not | 1747 |
+| 274 | The level confound is broken: two of P273's claims were wrong | 1843 |
+| 275 | The growth is equipment, not level: keys and attachments are in `f30`, as slots | 1923 |
+| 276 | Keys are equipment, proven: a level-3 doll with three keys fills `f30.f8` | 1990 |
+| 277 | Attachments land in `f9`, and the last five fields are level-correlated after all | 2051 |
+| 278 | Fortification eliminated: the group is level-gated, with computable capacities | 2123 |
+| 279 | `ntrtables`: the table reader/writer the last two phases kept hand-rolling | 2186 |
+| 280 | `ntrlog`: which install wrote this log, what is failing, and what was never answered | 2247 |
+| 281 | `coverage`: 20 % of the client's protocol, and 2,112 ids that number themselves | 2343 |
+| 282 | `replay`: the emulator is drivable headlessly, and `SC_Index` differs only in its payloads | 2434 |
+| 283 | `replay script` found a real protocol gap: `SC_Sync.active_time` was never sent | 2542 |
+| 284 | Replaying the whole capture: 49 shape mismatches across 34 requests | 2597 |
+| 285 | Proto-aware comparison: two of P284's gaps were the tool's own fault | 2705 |
+| 286 | `StageRecord` is a canned fixture, and sequence replay flatters itself | 2774 |
+| 287 | `StageRecord`, corrected: the key is right, the data is invented | 2827 |
+| 288 | `StageRecords` foundation: entity, DbSet, table — and no migration tool | 2879 |
+| 289 | The `StageRecords` migration, attempt 1: a hand-written `Migration` is silently ignored | 2930 |
+| 290 | Attempt 2: scaffolding from the server project builds against an **empty model** | 2953 |
+| 291 | Attempt 3: the duplicate-context error, and a snapshot that a failed scaffold had rewritten | 2975 |
+| 292 | `AddStageRecords` applied: one migration, and a re-emitted table removed by hand | 2997 |
+| 293 | Opening the `StageRecord` switch-over: where the seam actually is | 3034 |
+| 294 | `IStageRecordService`: the seam both paths will use | 3078 |
+| 295 | Stage-clear write path: `StageResultHandler` records cleared stages (win only) | 3109 |
+| 296 | `SC_StageRecord` answers from the database; 9,510 lines of constants deleted | 3132 |
+| 297 | `CS_StageInto` without a formation block: a real `NullReferenceException` at battle load | 3151 |
+| 298 | The account was reset to "new player": the constants WERE the history | 3184 |
+| 299 | The gap list, re-derived from the running server: 93 % of what the client asks, not 20 % | 3219 |
+| 300 | Closing the top of the gap list: two real replies and two honest stubs | 3261 |
+| 301 | The clear path grows a reply, a stored value and a live push | 3298 |
+| 302 | `complete_challenges` is an objective **bitmask**, measured by direct manipulation | 3321 |
+| 303 | `CS_GachaSelectUp` implemented; `CS_ChapterTakeReward` blocked on data, not on code | 3356 |
+| 304 | Up-selection verified live; the permanent banner had never been offered | 3410 |
+| 305 | The rate-up banner: an inferred featured doll, and rule 3 | 3463 |
+| 306 | The starter-account reset still works, and had silently stopped resetting progress | 3514 |
+| 307 | The starter reset is now one command, and it verifies itself | 3558 |
+| 308 | Fidelity sweep: 24/25 answered, 16 shape matches, and the `GunWeaponLite` gap | 3595 |
+| 309 | Two shape differences decoded: they are account *content*, not builder defects | 3648 |
+| 310 | Why "grant everything, then sweep" would not have measured anything | 3690 |
+| 311 | `SC_Guns` decoded: field map, grade gate, and three fields we cannot name yet | 3735 |
+| 312 | The `Exp = 120`: not level-gate residue, and not cosmetic | 3809 |
+| 313 | `f9` analysed and shelved; `SC_GetBgm` decoded | 3870 |
+| 314 | Second capture: `f6`/`f9`/`f12` are per-doll data, and the capture tool mis-verdicted | 3918 |
+| 315 | Weapon mods: the read path dropped two fields; acquisition is the real gap | 3982 |
+| 316 | Where weapon mods actually come from: Target Study (Supply) | 4019 |
+| 317 | Target Study decoded: the ladder is 271xx, and `StageRecord` type 21 does not cover it | 4059 |
+| 318 | Target Study is SimCombat, and the attachment grant is `SC_NewGunWeaponMod` | 4113 |
+| 319 | The drop chain reaches `DropPackageData`, and the selection rule is still unknown | 4165 |
+| 320 | Target Study attachments work end to end | 4210 |
+| 321 | Why the Target Study screen was black: the Supply list was never answered | 4270 |
+| 322 | The Supply list is answered and the screen is still black: the weekly ladder is a zero stub | 4305 |
+| 323 | `gf2cap` learns to read map values, and the Supply screen gets retail's real ladder | 4353 |
+| 324 | The spinner is `CS_Plan`: our default branch answered nothing | 4401 |
+| 325 | Target Study now pays its real rewards, not just attachments | 4437 |
+| 326 | Target Study progress lives under `type 41`, which we never mapped | 4488 |
+| 327 | One launcher, not four | 4528 |
+| 328 | An unpatched launch let the retail updater run; here is what it changed and how it is prevented | 4556 |
+| 329 | The launcher is now guaranteed resident, and the version advert agrees with the client | 4609 |
+| 330 | The launcher now runs hidden, and only ever starts when none is running | 4665 |
+| 331 | The one-shot launcher could die; it is now a watchdog | 4707 |
+| 332 | Why the game opened unpatched, proved end to end | 4748 |
+| 333 | Weapon Attachments: the store was empty because a list entry is not a collection member | 4792 |
+| 334 | Target Study drops belong to the clear, not to the claim | 4904 |
+| 335 | Attachment instances: what actually carries stats, and a generator instead of a fixture | 4956 |
+| 336 | The `suit` vector decoded: calibration is polarization, and it is three percentages | 5012 |
+| 337 | `locked` is the base stat roll, and a drop is never calibrated | 5059 |
+| 338 | Auto Mode is a raid, and the set filter is the open thread | 5108 |
+| 339 | The selector is a suit plan, not a set: the drops now carry the chosen power | 5122 |
+| 340 | Every Target Study mission cleared at once, and `type 41` covers four ladders, not one | 5194 |
+| 341 | The starter snapshot is regenerated from live state, and the reset can no longer forget a table | 5244 |
+| 342 | Every rolled attachment is kept: there is no duplicate drop, and the crystal chip was a no-op | 5291 |
+| 343 | Every dropped attachment showed as Locked: the lock plan we sent was invented | 5354 |
+| 344 | The lock toggle answered, and a drop now announces itself unlocked | 5435 |
+| 345 | The operator's rule for auto-lock, and the plan shape that satisfies it | 5485 |
+| 346 | Why every attachment arrived Locked: the switch the server never sent | 5530 |
+| 347 | The lock-plan dialog no longer freezes: plan editing implemented | 5575 |
+| 348 | Attachment stats are generated, not replayed from retail's survivors | 5770 |
+| 349 | The attribute *count* is a property of the definition, not a coin flip | 5820 |
+| 350 | Muzzles were locking because every drop carried the Burn power | 5868 |
+| 351 | The set effect is drawn per drop, not once per mission — **WITHDRAWN by P360** | 5911 |
+| 352 | The Lock Plan set list: inventory-derived on this build, not a server bug | 5952 |
+| 353 | Reverted: the suit plan decides the set effect again | 5989 |
+| 354 | Placeholder plan rows: rejected, they crash the client | 6014 |
+| 355 | Row 0: the plan has seventeen rows, and "No Set Effects" is one of them | 6048 |
+| 356 | The Lock Plan set list, closed: it is the account's collection | 6081 |
+| 357 | Why the card list collapses: it is keyed on the powers the bag covers | 6123 |
+| 358 | ATTACHMENT CATALOGUE IN THE LOCK PLAN DIALOG — **UNSOLVED** — CONTINUE HERE | 6167 |
+| 359 | The Lock Plan catalogue: a login-time snapshot of the bag's powers — **our build's behaviour; NOT retail (see P361)** | 6331 |
+| 360 | Correction: the "per-drop set effect" was a duplicate announcement — **P351 WITHDRAWN** | 6404 |
+| 361 | The catalogue defect restated: **retail shows every card at count 0**, our build hides the uncovered ones — **RESOLVED in P362** | 6472 |
+| 362 | FOUND AND FIXED: the Lock Plan catalogue is built from the **enrolment stream** (11062), which login must not send | 6531 |
+| 363 | Target Study: the other three categories now award attachments (24 stages implemented) | 6596 |
+| 364 | Refitting Room: the panel-by-panel inventory, and three stale documents corrected | 6663 |
+| 365 | A doll drawn mid-session is level 1 immediately: the unlock map and the room's doll list are re-sent on the draw | 6709 |
+| 366 | The Common Key node is solved: field 47 was the paint input, and the activation is derived | 6823 |
+| 367 | Attachment calibration: the roll, the two dialog buttons, and a 100 %–200 % floor | 6917 |
+| 368 | Extreme Calibration: the button is 11058, and the base stat climbs to its line | 7009 |
+| 369 | Calibration moved three of four stats: the vector is one multiplier per base-roll word | 7100 |
+| 370 | Dormitory inventory: six messages, four handlers, a gate whose input is on the wire and unread | 7189 |
+| 371 | Dorm T-poses: the client was sent a combat suit, and the fix is the outfit's `Type` | 7266 |
+| 372 | Every outfit locked: `SC_Index` was dying on a duplicate attachment id | 7353 |
+| 373 | Dorm poses: every pose is unlocked, and the achievement map was the gate | 7423 |
+| 374 | Affinity: gifts, levels, rewards, and the Affinity Key ring | 7498 |
+| 375 | The Covenant: level 5, the Covenant Ring, the 5 % endowment and the hand ring | 7575 |
+| 376 | Remoulding Pattern: the gate was `grass_group`, the slots are 1-based, and the reply is echo-only | 7636 |
+| 377 | Universal key evolution: the `locked` word is three 16-bit row states | 7743 |
+| 378 | Growth Data flowers: a real retail capture, and the tile number is an attribute total | 7823 |
+| 379 | Banners: patch the client's windows, then dedupe reruns | 7894 |
+| 380 | Combat blocker 1: the 3.0 camp record, and the stat source that does not exist | 7930 |
+| 381 | Combat blocker 2: one of the three arrays can be honest | 8104 |
+| 382 | Blocker 2 continued: the battle panel reads `f22` verbatim, so the key's stats must ride in it | 8215 |
+| 383 | Every f22 attribute now has a name, and the percentages are wired | 8315 |
+| 384 | The stat formula, from the operator: `(Initial + Flat) × (1 + %)` | 8415 |
+| 385 | The card prints the attribute; it does not apply the percentage | 8508 |
+| 386 | The per-level stat ladder exists, and the invented curve is gone | 8579 |
+| 387 | Retraction: the per-level row is not the doll's battle stat, and the refitting room is additive | 8666 |
+| 388 | The stat model, from the operator's DPS simulator | 8746 |
+| 389 | The level curve was in our own tables: `GunLevelExpData.PropertyId` → `PropertyData[100000 + level]` | 8862 |
+| 390 | The level curve is wired: `LevelFactor()` replaces the invented 5 %-per-level formula | 8924 |
+| 391 | Neural Helix flats are projected: `PropertyData[8000000 + treeId × 100 + node]` | 8977 |
+| 392 | The stat map is multiplicative: `ceil((base × curve + flats) × (1 + Σ%))` | 9051 |
+| 393 | The percentages are sourced and they reproduce the panel exactly: 17 % / 17 % / 27 % | 9119 |
+| 394 | Affinity projected: `LovePropertyGroupData` → `PropertyData`, and it matches the panel exactly | 9183 |
+| 395 | Covenant is a percentage of the pre-percentage total, so it divides out | 9245 |
+| 396 | The formula applied to the panel itself: every line is post-formula, and all three reconcile | 9301 |
+| 397 | Chasing the Initial: the grade ladder is not it | 9358 |
+| 398 | The base block and the pattern are data, and the chain now closes | 9406 |
+| 400 | The helix node index was the group-local index, and it was counted eight times | 9467 |
+| 401 | Verified in game: the battle card now equals the refitting room | 9536 |
+| 402 | The base-stat curve, from two dolls: Pow grows faster than HP/DEF | 9608 |
+| 403 | Pow's growth depends on rarity; MaxHp and ShieldArmor do not | 9693 |
+| 404 | The per-doll attack growth is field 7 of the doll's own property row | 9773 |
+| 405 | Soppo settles the tier question and exposes the weapon's percentage | 9850 |
+| 406 | Verified in game: Soppo, and with her the weapon-percentage path | 9927 |
+| 407 | Welrod sets the model's precision limit: ±1 point, and that is the floor | 9978 |
+| 408 | Why the last point can't be closed: the game multiplies a fractional Pow we cannot read | 10046 |
+| 409 | Operator confirmation: combat and refitting room agree | 10111 |
+| 410 | Bug fix: a universal key's evolution now follows the key, not the doll | 10162 |
+| 411 | Bug fix, second pass: the key state was still stranded, and why | 10218 |
+| 412 | Key evolution, third pass: the uid names the MINTING doll, so routing by it was wrong | 10289 |
+| 413 | The actual bug: the move reply hard-coded `Locked = 0` | 10348 |
+| 414 | The architectural fix the operator identified: key evolution is ACCOUNT state | 10411 |
+| 415 | Regression: the key-state import crashed the key list, and what it cost | 10475 |
+| 416 | `f23` is now retail-shaped, and it was exact on the first try | 10532 |
+| 417 | `f51` (helix mask) in the camp record, and a correction about the affinity ring | 10593 |
+| 418 | Starting on the ±1: the level curve is not the whole growth, and that was never tested | 10649 |
+| 419 | Harpsy at level 30 proves ATK is over-reported for every non-60 doll | 10720 |
+| 420 | Faye at level 1: our model inflates every low-level doll's stats | 10783 |
+| 421 | Faye at level 10: the curve is exact there, so `G` engages between 10 and 30 | 10841 |
+| 422 | Faye at level 20: `G` is 1 through level 20, and the ascension-cap theory is dead | 10899 |
+| 423 | Neural Expansion grants flat stats: the missing term, and the end of the fitted constants | 10958 |
+| 424 | the expansion grant verified in game, and the one line still missing | 11030 |
+| 425 | a falsifiable prediction ladder for levels 21–59 | 11092 |
+| 426 | the prediction ladder came back 11 for 11; levels 1–60 are closed | 11148 |
+| 427 | attachments: the `f9` shape and the `f2` join are sourced; the stat path is not | 11211 |
+| 428 | Combat & deployment closed out for handoff; attachments blocked at `11068` | 11294 |
+| 429 | attachments can be equipped: `11068` answered, and the equip is persisted | 11364 |
+| 430 | the equip survives a relog because the *reader* already existed; the refitting room computes attachment stats itself | 11478 |
+| 431 | the `f9` probe is on the wire, and `f9.f3` is the stat roll (P427/P429 corrected) | 11556 |
+| 432 | the weapon block carries no level (so `f11.f3` is it); three of four worn attachments share a slot, and retail's did too | 11616 |
+| 433 | the room's breakdown names two terms the map never had: Dispatch and the attachments | 11671 |
+| 434 | `f9.f1` is the attachment instance, and its absence is why the battle had no attachment at all | 11726 |
+| 435 | outcome B: the client never computes attachments in battle; and the room panel was cached | 11775 |
+| 436 | the attachment formula, from the attachment's own panel: `value × (1 + suit/1000)` | 11827 |
+| 437 | weapon effects and set bonuses are rendered but never applied; the one record gap is `f11.f8` | 11926 |
+| 438 | the weapon trait is not applied; the attachment set is untestable on this doll | 11975 |
+| 439 | the "elite weapon" fields were in a capture all along: `f11.f7` is rarity, `f11.f5` is conditional | 12028 |
+| 440 | effects are inert with the record at parity: closed, with the only two levers named | 12076 |
+| 441 | the weapon swap proved the client recomputes the loadout; `f11.f5` is the last candidate for effects | 12121 |
+| 442 | `f11.f5` is the weapon instance (proved by a broken rig), and the skills block carries an `f15` we never send | 12168 |
+| 443 | with `f5`+`f15` the room and the card finally agree, and damage rose 20 %; isolating which switch did it | 12223 |
+| 444 | `f15` is a battle-buff entry, and it is what carries the damage modifier | 12258 |
+| 445 | `f15` is a server-supplied battle buff, and it explains how set effects are meant to arrive | 12301 |
+| 447 | Sharkry's card vs her room: dispatch is not universal, and attachment HP %/Def % were dropped | 12343 |
+| 449 | sets are NOT client-computed: measured on a Burn doll, and the buff id is still unknown | 12386 |
+| 450 | the retail capture: `f15` is the set's buff (1011 on a Burn set), and `f9` carries three more fields | 12434 |
+| 451 | set effects implemented: the buff is derived from what the doll wears | 12484 |
+| 452 | the skills block is three table lookups, not three unknowns; the weapon trait applies in battle | 12533 |
+| 453 | all 194 weapons cross-checked against three independent sources; the imprint gate was wrong for 7 dolls | 12659 |
+| 454 | every attachment set is a table lookup: the set is the piece's **power id**, not the definition's plan | 12782 |
+| 455 | trait classes: the HP-threshold class is proven, and the effect layer grew a third witness | 12893 |
+| 456 | the on-buff class fires, and the screenshot shows a three-link chain | 12957 |
+| 457 | the client labels them the other way round: `f9` is the **Weapon Effect**, `f16` is the **Trait** | 13028 |
+| 458 | Trait class 4: the Confectance Index gain fires on an active attack | 13083 |
+| 459 | Goal A closed by operator decision, with the level of assurance stated | 13123 |
+| 460 | `client-migration.md` retitled and tightened, and the patch-day answer written into it | 13164 |
+| 461 | attachment sets closed: all sixteen ids audited, one dead-plan edge recorded | 13201 |
+| 462 | `f30.f6` is the Growth Data plugin array, not "fixed keys"; the next wiring is a decision | 13258 |
+| 463 | the attachment slot is retail-shaped: level and calibration wired, and the calibration is **not** double-counted | 13312 |
+| 464 | muzzles never carry a set: the rule is enforced in the record, and three legacy rows were caught by it | 13374 |
+| 465 | the starter account carries **zero attachments**; the snapshot was the source of the stamped muzzles | 13439 |
+| 466 | post-reset drop audit: 128 attachments, 34 muzzles, none corrupted | 13490 |
+| 467 | Phase Strike is the third set seen live | 13517 |
+| 468 | fixed keys are now fully in the battle record, and the record is not what applies them | 13539 |
+| 469 | the two key flags in the core (`f44` / `f47`) | 13591 |
+| 470 | a retail capture with fixed keys installed | 13598 |
+| 471 | the operator's doll set to that state, and a wrong turn taken | 13605 |
+| 472 | fixed keys work: `f12` in the skills block carries their skill ids | 13615 |
+| 473 | `ReplaceSkillData`: a "modify skill X" key is a different skill id | 13673 |
+| 474 | the levelled variants: wrong hypothesis, and a wrong record | 13690 |
+| 475 | fixed keys work: a key's modification is a *module skill* in the tail of the skill list | 13701 |
+| 476 | `f12` carries every installed key, not just the fixed ring; and the Expansion entry is sent twice | 13755 |
+| 477 | the dispatch buff is Vanguard-class only, and a key's baked stat now reaches `f22` | 13902 |
+| 478 | the launcher watchdog matched an image name, so Steam's client launched our private client | 14066 |
+| 479 | the Remoulding Pattern reaches combat: the camp core's `f55` was never sent | 14129 |
+| 480 | the pattern's plugin slots: `f30.f6` is an instance record, not a definition id | 14187 |
+| 481 | a plugin's effect is the skills block's `f11`, and its source is `FeaturesEntryData` | 14257 |
+| 482 | the `f11` tail is the pattern's **Master Entries** — six per doll, and we cannot source them yet | 14348 |
+| 484 | Imagoform implemented: the factor is the plugins' class nodes, and the gate refuses all six | 14516 |
+| 485 | `grass_group.f3` is a **core id**, not a core level: the "Qiuhua" bug and what it corrects | 14602 |
+| 486 | the pattern's flats are the **core row × 7**, not a constant (P483 answered) | 14677 |
+| 487 | the Imagoform gate now prints its own shortfall, and the loadout that unlocks all six | 14729 |
+| 488 | the loadout lands: Imagoform 6/6, all six entries active, and duplicates don't stack | 14776 |
+| 489 | the core matcher was wrong for two doll names, and now it says so | 14823 |
+| 490 | the project is renamed: ElmoSimulator, Goon Patcher, `goon.dll` | 14892 |
+| 491 | the Vanguard dispatch case, proven in the positive direction | 14945 |
+| 492 | `f32` is **defence**, not stability damage: two numberings the server had conflated | 14985 |
+| 495 | the dispatch buff at Lv.36: a per-class ladder, not a Vanguard-only block | 15060 |
+| 496 | the deployment preview omits the Dispatch Room term in this client build | 15094 |
+| 497 | the deployment preview is fed by nothing this server sends | 15130 |
+| 499 | "is the preview evaluated at level 0?" — tested, and no | 15178 |
+| 501 | THE FIX: `SC_StageUsableGuns` was shipping the roster, and the deployment preview believed it | 15210 |
+| 502 | the 3.0.5400 content hot-update: new tables, new versions, and the clock that had to move with them | 15271 |
+| 503 | the empty doll rail: Koleda suspected, then cleared — and seven other dolls left as the prime suspects | 15518 |
+| 504 | five defects behind "a doll breaks the refitting room", and the costume that actually did | 15599 |
+| 505 | a banner for an unreleased doll, and the two dolls sharing one rate-up | 15664 |
+| 506 | the Eagletta probe: a doll that is complete in every table and still invisible | 15784 |
+| 507 | the guild screen: a spinner on a one-second beat, and an event that will not open | 15881 |
+| 508 | Remove All: one slot-less request, four deltas, and a panel that will not rebuild | 15960 |
+| 509 | Remove All, second pass: the reply was ordered backwards, and the roster push broke it | 16020 |
+| 510 | Remove All: re-bind the page first, then let the deltas own the tile | 16111 |
+| 511 | the pips are the list length: an all-zero `weapon_mods` is not an empty one | 16206 |
+| 512 | the deltas were the pollution: Remove All is one roster and nothing else | 16255 |
+| 513 | the list is positional; `gun_id` is what makes a slot "worn" | 16304 |
+| 514 | the add has to be legal: remove the record, then the roster replaces it | 16345 |
+| 515 | remove and add must travel in one main message | 16384 |
+| 516 | `11021` is a page stream, not an update: remove + page + deltas in one message | 16425 |
+| 517 | the tile reads the installed index, not the weapon record | 16473 |
+| 518 | one reply per sequence id: mimic Quick Equip's four request/reply pairs | 16512 |
+| 519 | retail's actual Remove All, captured: four echoes of the removed mods, one message | 16553 |
+| 520 | the driver: a test is a script, not a conversation | 16619 |
+| 521 | public release: the setup wizard, the Steam profile, and a portable launcher | 16683 |
+| 522 | Release packaging for strangers: one exe, everything bundled, a panel and an uninstall | 17041 |
 
 ## 06-phases-241-332.md
 
