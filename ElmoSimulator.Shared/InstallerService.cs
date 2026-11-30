@@ -1343,6 +1343,14 @@ public sealed class InstallerService
         if (!File.Exists(launcher))
             return new StepResult(false, $"{LauncherExe} is not deployed in {game.Path}");
 
+        // The client enforces a single instance of itself: starting a second copy is what produced the
+        // game's "Another instance is already running" dialog. Never launch on top of a live one.
+        if (RunningFrom("GF2_Exilium", game.Path))
+            return new StepResult(false, "the game is already running");
+
+        if (RunningFrom("launcher", game.Path))
+            return new StepResult(false, "the patcher is already starting the game");
+
         Process.Start(new ProcessStartInfo
         {
             FileName = launcher,
@@ -1351,6 +1359,25 @@ public sealed class InstallerService
         });
         log($"launcher started from {game.Path}");
         return new StepResult(true, "game launching");
+    }
+
+    /// <summary>True when a process of that name runs with its image inside the game folder.</summary>
+    private static bool RunningFrom(string processName, string folder)
+    {
+        foreach (Process process in Process.GetProcessesByName(processName))
+        {
+            try
+            {
+                string? image = process.MainModule?.FileName;
+                if (image is not null && image.StartsWith(folder, StringComparison.OrdinalIgnoreCase)) return true;
+            }
+            catch
+            {
+                // Another user's process, or exited between enumeration and inspection.
+            }
+        }
+
+        return false;
     }
 
     public static bool IsServerUp(int port)

@@ -19,7 +19,9 @@ public static class Program
         for (int i = 0; i < args.Length - 1; i++)
             if (args[i] == "--page" && int.TryParse(args[i + 1], out int parsed)) page = parsed;
 
-        var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
+        // OnLastWindowClose, not OnMainWindowClose: the wizard and the panel hand over to each other in
+        // process, and closing the first one used to shut the whole application down mid-handover.
+        var app = new Application { ShutdownMode = ShutdownMode.OnLastWindowClose };
         app.Run(service.IsInstalled && !forceSetup ? new PanelWindow() : new MainWindow(page));
     }
 }

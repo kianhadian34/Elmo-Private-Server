@@ -790,7 +790,9 @@ public sealed class MainWindow : Window
 
     private void LaunchClient()
     {
-        new PanelWindow().Show();
+        var panel = new PanelWindow();
+        Application.Current.MainWindow = panel;
+        panel.Show();
         Close();
     }
 

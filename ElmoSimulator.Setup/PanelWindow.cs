@@ -296,7 +296,9 @@ public sealed class PanelWindow : Window
 
     private void LaunchInstaller()
     {
-        new MainWindow().Show();
+        var wizard = new MainWindow();
+        Application.Current.MainWindow = wizard;
+        wizard.Show();
         Close();
     }
 
