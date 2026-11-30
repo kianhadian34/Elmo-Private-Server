@@ -1235,6 +1235,85 @@ public sealed class InstallerService
         return new StepResult(true, "server stopped");
     }
 
+    // ---- Windows Defender ------------------------------------------------------------------
+
+    /// <summary>
+    /// Real-time protection plus our launcher is a false-positive generator: it is unsigned and its job is
+    /// CreateProcessA (suspended) → WriteProcessMemory → CreateRemoteThread, which is the shape
+    /// Trojan:Win32/Bearfoos.A!ml flags. Ask Defender whether this machine would eat the file.
+    /// </summary>
+    public static (bool NeedsExclusion, string Detail) DefenderExclusionState(string path)
+    {
+        try
+        {
+            string quoted = path.Replace("'", "''");
+            var info = new ProcessStartInfo("powershell",
+                "-NoProfile -Command \"if (-not (Get-MpComputerStatus).RealTimeProtectionEnabled) { 'no-realtime' } " +
+                $"elseif ((Get-MpPreference).ExclusionPath -contains '{quoted}') {{ 'excluded' }} else {{ 'needs-exclusion' }}\"")
+            {
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true,
+            };
+
+            using Process? process = Process.Start(info);
+            if (process is null) return (false, "Defender state unknown (could not run PowerShell)");
+
+            string output = process.StandardOutput.ReadToEnd().Trim();
+            process.WaitForExit(30_000);
+
+            return output switch
+            {
+                "no-realtime" => (false, "real-time protection is off"),
+                "excluded" => (false, "the game folder is already excluded"),
+                "needs-exclusion" => (true, "real-time protection is on and the game folder is not excluded"),
+                _ => (false, $"Defender state unknown ({output})"),
+            };
+        }
+        catch (Exception ex)
+        {
+            return (false, $"Defender state unknown ({ex.Message})");
+        }
+    }
+
+    /// <summary>Adds Defender exclusions; the call needs an administrator, so Windows shows a UAC prompt.</summary>
+    public static bool AddDefenderExclusion(IEnumerable<string> paths, out string message)
+    {
+        string list = string.Join(",", paths.Select(p => "'" + p.Replace("'", "''") + "'"));
+        try
+        {
+            var info = new ProcessStartInfo("powershell",
+                $"-NoProfile -ExecutionPolicy Bypass -Command \"Add-MpPreference -ExclusionPath {list}\"")
+            {
+                UseShellExecute = true,       // required for the runas verb
+                Verb = "runas",
+                WindowStyle = ProcessWindowStyle.Hidden,
+            };
+
+            using Process? process = Process.Start(info);
+            if (process is null)
+            {
+                message = "the elevated process could not be started";
+                return false;
+            }
+
+            process.WaitForExit(180_000);
+            message = process.ExitCode == 0 ? "exclusion added" : $"elevated command exited {process.ExitCode}";
+            return process.ExitCode == 0;
+        }
+        catch (System.ComponentModel.Win32Exception)
+        {
+            message = "administrator approval was declined";
+            return false;
+        }
+        catch (Exception ex)
+        {
+            message = ex.Message;
+            return false;
+        }
+    }
+
     /// <summary>Copy goon.dll + launcher.exe next to the game executable, backing up what was there.</summary>
     public StepResult DeployPatcher(GameInstall game, Action<string> log)
     {

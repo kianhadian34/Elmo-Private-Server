@@ -189,6 +189,13 @@ What the setup changes
       no administrator rights.
   * the game folder: adds goon.dll and launcher.exe (existing files are backed up)
 
+Windows Defender
+  Defender's machine-learning heuristic flags launcher.exe as Trojan:Win32/Bearfoos.A!ml. It is
+  a false positive: the launcher starts the game suspended and patches it in memory (that is the
+  behaviour the heuristic looks for) and the binary is unsigned. The installer offers to add a
+  Defender exclusion for the game folder - it asks for administrator once. Accept it, otherwise
+  Defender quarantines launcher.exe and "Launch game" stops working.
+
 Copied installs
   Copying the game to another folder is supported and is the recommended way to keep
   the original untouched. A copy has no registry or Steam entry, so the wizard cannot

@@ -69,6 +69,23 @@ public sealed class MainWindow : Window
     private bool runtimeOk;
 
     // Install log.
+    private readonly CheckBox defenderExclusion = new()
+    {
+        Content = "Add a Windows Defender exclusion for the game folder (asks for administrator)",
+        IsChecked = true,
+        Foreground = Fg,
+        Margin = new Thickness(0, 0, 0, 6),
+    };
+    private readonly TextBlock defenderNote = new()
+    {
+        Text = "Windows Defender flags our launcher — an unsigned program that patches the game in memory — as "
+             + "Trojan:Win32/Bearfoos.A!ml. That is a false positive, but Defender quarantines the file without an "
+             + "exclusion and Launch game stops working.",
+        Foreground = Muted,
+        TextWrapping = TextWrapping.Wrap,
+        Margin = new Thickness(0, 0, 0, 12),
+    };
+
     private readonly TextBox installLog = new()
     {
         IsReadOnly = true,
@@ -682,6 +699,9 @@ public sealed class MainWindow : Window
             "This creates the local certificate (trusted for your account), creates the database, " +
             "deploys goon.dll + launcher.exe next to the game, and writes the server configuration."));
 
+        panel.Children.Add(defenderExclusion);
+        panel.Children.Add(defenderNote);
+
         var run = MakeButton("Install now", RunInstall);
         run.HorizontalAlignment = HorizontalAlignment.Left;
         run.Margin = new Thickness(0, 0, 0, 12);
@@ -699,6 +719,7 @@ public sealed class MainWindow : Window
         string portText = portBox.Text;
         string user = userBox.Text;
         string password = passwordBox.Password;
+        bool wantExclusion = defenderExclusion.IsChecked == true;
 
         installOk = false;
         installLog.Clear();
@@ -731,8 +752,32 @@ public sealed class MainWindow : Window
                 Log($"database: {dbMessage}");
                 if (!dbOk) throw new InvalidOperationException(dbMessage);
 
+                if (wantExclusion)
+                {
+                    (bool needsExclusion, string defenderDetail) = InstallerService.DefenderExclusionState(target.Path);
+                    Log($"Windows Defender: {defenderDetail}");
+                    string exclusionMessage = "";
+                    bool added = needsExclusion &&
+                                 InstallerService.AddDefenderExclusion(
+                                     new[] { target.Path, Path.Combine(service.PayloadRoot, "Patcher") }, out exclusionMessage);
+
+                    if (added)
+                        Log("Defender exclusion added for the game folder and the patcher payload (administrator)");
+                    else if (needsExclusion)
+                        Log($"Defender exclusion not added: {exclusionMessage} — the launcher may be quarantined");
+                }
+
                 InstallerService.StepResult deploy = service.DeployPatcher(target, Log);
                 if (!deploy.Ok) throw new InvalidOperationException(deploy.Message);
+
+                // Defender removes the pair the moment it sees it; say so instead of reporting success.
+                foreach (string deployed in new[] { InstallerService.PatcherDll, InstallerService.LauncherExe })
+                {
+                    if (!File.Exists(Path.Combine(target.Path, deployed)))
+                        throw new InvalidOperationException(
+                            $"{deployed} is missing after deployment — Windows Defender quarantined it. " +
+                            "Add the exclusion (it needs administrator) and press Install now again.");
+                }
 
                 string connection =
                     $"Host={host};Port={portText};Database=elmosimulator;Username={user};Password={password}";
