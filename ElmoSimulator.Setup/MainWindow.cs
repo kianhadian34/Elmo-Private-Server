@@ -106,7 +106,17 @@ public sealed class MainWindow : Window
     public MainWindow(int startStep = 0)
     {
         Title = "ElmoSimulator — setup";
-        Icon = new BitmapImage(new Uri("pack://application:,,,/Assets/app.ico"));
+        // PNG, not the .ico: WPF's decoder rejects the multi-size ico Pillow writes
+        // (System.IO.FileFormatException at construction, which killed the whole window).
+        // Guarded as well - a missing cosmetic asset must never stop the installer.
+        try
+        {
+            Icon = new BitmapImage(new Uri("pack://application:,,,/Assets/app-256.png"));
+        }
+        catch (Exception)
+        {
+            // Keep the default icon.
+        }
         Width = 940;
         Height = 660;
         Background = Bg;
