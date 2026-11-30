@@ -729,9 +729,10 @@ namespace ElmoSimulator.GameServer.Handlers
             connection.SendAutoEncrypted<IMessage>(resp);
             connection.SendAutoEncrypted(reply.ToArray());
 
-            Log.Information("Gacha: banner {Banner} drew {Count}; pity {Step}; roster now {Roster}; pools E{Elite}+up{Featured}/S{Standard}/SW{StandardWeapon}/RW{Retired}",
+            Log.Information("Gacha: banner {Banner} drew {Count}; pity {Step}; roster now {Roster}; pools E{Elite}+up{Featured}+up2{Second}/S{Standard}/SW{StandardWeapon}/RW{Retired}",
                 gachaId, resp.Drops.Count, progress.Step, roster.Guns.Count,
-                pools.Elite.Count, pools.Featured, pools.Standard.Count, pools.StandardWeapons.Count, pools.RetiredWeapons.Count);
+                pools.Elite.Count, pools.Featured, SecondUpFor(pools, gachaId),
+                pools.Standard.Count, pools.StandardWeapons.Count, pools.RetiredWeapons.Count);
         }
 
         private GunEntity? GrantDoll(uint uid, uint itemId, List<GunData> allDolls, HashSet<uint> owned)
