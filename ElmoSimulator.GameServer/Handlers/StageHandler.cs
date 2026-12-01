@@ -38,6 +38,29 @@ namespace ElmoSimulator.GameServer.Handlers
         }
 
         /// <summary>
+        /// The stage's own recommended level — what retail carries in `StageBattle.battle_level`.
+        /// </summary>
+        /// <remarks>
+        /// P540: both send paths hardcoded `6` ("retail's own SC_StageStart carries 6, live 2.7 capture"). That constant
+        /// was the level of whatever stage that 2.7 capture happened to be, not a property of the field: three committed
+        /// captures show `battle_level` following the stage — `34305 → 19`, `27108 → 58` (target practice), `80970 → 60`
+        /// — and `us/StageData.f7` (`recommanded_playerlevel`) carries exactly those numbers. The client spawns the
+        /// stage's enemies at that level, so a hardcoded 6 produced a level-6 target-practice dummy with level-6 stats.
+        /// </remarks>
+        private uint StageBattleLevel(uint stageId)
+        {
+            StageData? row = tableService.GetTable<StageData>().FirstOrDefault(candidate => candidate.Id == stageId);
+
+            if (row is null || row.RecommandedPlayerlevel == 0)
+            {
+                Serilog.Log.Warning("StageLevel: stage {Stage} has no StageData row or no recommended level — falling back to 1", stageId);
+                return 1;
+            }
+
+            return row.RecommandedPlayerlevel;
+        }
+
+        /// <summary>
         /// Answers <c>CS_StageInto</c> — the message behind Target Practice's <b>Combat Start</b> button. It
         /// carries the committed lineup (<c>guns</c> map, <c>actionSequence</c>); leaving it unimplemented
         /// hides the deployment UI and hangs the client on a battle that never begins (P162).
@@ -52,9 +75,11 @@ namespace ElmoSimulator.GameServer.Handlers
 
             StageSession.Last[connection] = new StageSession.Battle(battle.StageId, battle.Id);
 
+            uint battleLevel = StageBattleLevel(battle.StageId);
+
             Serilog.Log.Information(
-                "StageInto: uid {Uid} stage {Stage} lineup [{Guns}] -> battle {Battle} seed {Seed}",
-                connection.Account.Uid, battle.StageId,
+                "StageInto: uid {Uid} stage {Stage} level {Level} lineup [{Guns}] -> battle {Battle} seed {Seed}",
+                connection.Account.Uid, battle.StageId, battleLevel,
                 string.Join(",", request.Guns.Values), battle.Id, battle.Seed);
 
             // Captured from retail (Steam client, live battle): the player occupies side 1, NOT side 0, and
@@ -70,7 +95,7 @@ namespace ElmoSimulator.GameServer.Handlers
                 StcStageId = battle.StageId,
                 StageClass = JLHABLIBDCH.Pve,
                 RandomSeed = battle.Seed,
-                BattleLevel = 6,   // retail's own SC_StageStart carries 6 (live 2.7 capture)
+                BattleLevel = battleLevel,   // P540: the stage's own recommended level
                 Side = FMMHAOHCKFN.Player1,
                 // Serialised by hand at the end of the stage instead, so the fields come out in the same order
                 // as retail's (f9 camps, then f16): appending camps to an already-serialised stage put f9 after
@@ -2218,7 +2243,7 @@ namespace ElmoSimulator.GameServer.Handlers
                 StcStageId = request.StcStageId,
                 StageClass = JLHABLIBDCH.Pve,
                 RandomSeed = seed,
-                BattleLevel = 6,   // retail's own SC_StageStart carries 6 (live 2.7 capture)
+                BattleLevel = StageBattleLevel(request.StcStageId),   // P540: the stage's own recommended level
                 Side = FMMHAOHCKFN.Player1,
                 Auto = request.IsAuto,
                 FormationId = FormationId,

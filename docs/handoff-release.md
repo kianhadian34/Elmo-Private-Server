@@ -1,9 +1,9 @@
-# Release handoff — ElmoSimulator 0.1.6 (2026-11-30)
+# Release handoff — ElmoSimulator 0.1.7 (2026-12-01)
 
 Everything a fresh session needs to ship, rebuild, install or debug the packaged release. The reasoning behind each
 decision is in the audit, **Phases 522–539** of [`audit/06-phases-241-332.md`](audit/06-phases-241-332.md).
 
-**0.1.6 is the release that makes an installed build behave like this checkout.** P539: the gacha read its banner
+**0.1.7 adds P540:** `StageBattle.battle_level` was the constant `6`, so target practice spawned its dummy at level 6; it now carries the stage's own `StageData.recommanded_playerlevel` (27108 → 58, the tier family 23…58). **0.1.6 is the release that made an installed build behave like this checkout.** P539: the gacha read its banner
 schedule from an absolute `F:\` client path, so a machine that is not the dev box had rate-ups on the four hardcoded
 banners and none of the rest — and the table the release ships was only 104/228 readable because its header index is
 short. P537/P538: the wizard no longer demands a .NET runtime the self-contained build does not use, prints a green
@@ -15,8 +15,8 @@ short. P537/P538: the wizard no longer demands a .NET runtime the self-contained
 | | |
 |---|---|
 | install | **verified end to end at 0.1.5 from an empty machine** (Phase 536), and **0.1.6 installed and played by the operator** (Phase 539) — banners resolve their rate-up dolls in game on the fresh install |
-| artifact | `dist\ElmoSimulator-0.1.6\` (536 MB) and `dist\ElmoSimulator-0.1.6.zip` (**380,023,546 B**, 382 entries, `testzip` clean, `ElmoSimulator-0.1.6/` prefix) |
-| exe | `ElmoSimulator.exe`, 162,434,160 B single self-contained WPF file, `sha256 c1785aec…`; self-signed certificate prompt + Defender exclusion are the only user prompts |
+| artifact | `dist\ElmoSimulator-0.1.7\` (536 MB) and `dist\ElmoSimulator-0.1.7.zip` (**380,023,817 B**, 382 entries, `testzip` clean, `ElmoSimulator-0.1.7/` prefix) |
+| exe | `ElmoSimulator.exe`, 162,434,160 B single self-contained WPF file, `sha256 106be816…`; self-signed certificate prompt + Defender exclusion are the only user prompts |
 | patcher payload | `goon.dll` (`sha256 8f6825f8…`) + `launcher.exe` (`sha256 82b307e0…`, unchanged since 0.1.4) |
 | dependency payload | `payload\PostgreSQL\postgresql-16.15-server-only.zip` (42 MB, pruned), `payload\Tables\tables-1212770.zip` (205 MB), `payload\sql\starter-account.sql` (+ `seed-stage-records.sql`) |
 | shipped config | `Server\appsettings.json` connection string and both thumbprints **blank** — that blank *is* the "not installed" signal. Verified by reading it back **from inside the zip** |
@@ -26,8 +26,8 @@ short. P537/P538: the wizard no longer demands a .NET runtime the self-contained
 ## 2. Build and run
 
 ```
-scripts\build-release.ps1 -Version 0.1.6      # or a new version; never build over a running install
-dist\ElmoSimulator-0.1.6\ElmoSimulator.exe    # wizard when not installed, panel afterwards, --setup forces the wizard
+scripts\build-release.ps1 -Version 0.1.7      # or a new version; never build over a running install
+dist\ElmoSimulator-0.1.7\ElmoSimulator.exe    # wizard when not installed, panel afterwards, --setup forces the wizard
 Server\run-server.cmd                          # from the panel's Start server; log at Server\logs\server.log
 ```
 
@@ -36,8 +36,8 @@ base directory included so the layout matches 0.1.4:
 
 ```powershell
 Add-Type -AssemblyName System.IO.Compression.FileSystem
-[System.IO.Compression.ZipFile]::CreateFromDirectory("dist\ElmoSimulator-0.1.6",
-    "dist\ElmoSimulator-0.1.6.zip", [System.IO.Compression.CompressionLevel]::Optimal, $true)
+[System.IO.Compression.ZipFile]::CreateFromDirectory("dist\ElmoSimulator-0.1.7",
+    "dist\ElmoSimulator-0.1.7.zip", [System.IO.Compression.CompressionLevel]::Optimal, $true)
 ```
 
 The build script publishes the server and the app, prunes the PostgreSQL archive, zips the tables, overlays the gacha
