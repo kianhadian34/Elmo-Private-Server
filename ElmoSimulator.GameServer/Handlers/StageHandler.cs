@@ -2109,6 +2109,21 @@ namespace ElmoSimulator.GameServer.Handlers
 
         private static byte[] LenDelim(int field, byte[] payload) => Concat(Tag(field, 2), Varint((ulong)payload.Length), payload);
 
+        /// <summary>
+        /// Answers <c>CS_StageUsableGuns</c> — the list the deployment screen opens with.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// P541: the lineup is left **empty** so a stage opens with an unpopulated field. It used to be filled with
+        /// the roster's first `GunLimit` dolls (five on target practice), which pre-placed a squad the player never
+        /// chose and forced them to withdraw it doll by doll before deploying their own.
+        /// </para>
+        /// <para>
+        /// Retail fills this field with the **player's last-used team** — the captured target-practice reply carries
+        /// the same five ids as the camp record (`1055, 1047, 1025, 1069, 1029`) — so an empty lineup is the
+        /// first-visit state, not a shape retail never sends.
+        /// </para>
+        /// </remarks>
         public override void HandleStageUsableGuns(CS_StageUsableGuns request, Connection connection)
         {
             if (connection.Account is null) return;
@@ -2129,16 +2144,9 @@ namespace ElmoSimulator.GameServer.Handlers
             int slots = (int)(config?.GunLimit ?? 0);
             if (slots <= 0) slots = points.Count;
 
-            int assigned = 0;
-            foreach (GunEntity gun in guns.Take(Math.Min(slots, guns.Length)))
-            {
-                reply.Lineup.Add(gun.GunId);
-                assigned++;
-            }
-
             Serilog.Log.Information(
-                "StageUsableGuns: uid {Uid} stage {Stage} -> lineup [{Lineup}] of {Count} dolls ({Slots} slots, {Points} points)",
-                connection.Account.Uid, request.StageId, string.Join(",", reply.Lineup), guns.Length, slots, points.Count);
+                "StageUsableGuns: uid {Uid} stage {Stage} -> lineup [] of {Count} dolls ({Slots} slots, {Points} points; P541: empty on purpose)",
+                connection.Account.Uid, request.StageId, guns.Length, slots, points.Count);
 
             connection.Send(reply);
         }

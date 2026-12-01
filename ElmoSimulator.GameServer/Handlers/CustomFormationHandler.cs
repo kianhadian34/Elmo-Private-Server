@@ -3,7 +3,6 @@ using ElmoSimulator.Common.Proto;
 using ElmoSimulator.Database.Entities;
 using ElmoSimulator.GameServer.Services;
 using Serilog;
-using System.Linq;
 
 namespace ElmoSimulator.GameServer.Handlers
 {
@@ -13,14 +12,19 @@ namespace ElmoSimulator.GameServer.Handlers
     /// enemies acted, and no doll ever appeared (P162).
     /// </summary>
     /// <remarks>
+    /// <para>
     /// Each <c>BattleAiGun</c> is a doll *with its loadout* — weapon, weapon mods and talents — which is what
     /// the battle spawns. Values come straight off <see cref="GunEntity"/> so the formation matches the roster.
-    /// The client's deployment limit is five slots, so at most five dolls are offered.
+    /// </para>
+    /// <para>
+    /// **P541: the group is served with no guns.** The formation is what pre-placed a squad on the deployment screen,
+    /// so it is now empty and the player picks whom to deploy; <c>CS_StageInto</c> carries the team they commit and the
+    /// camps are built from that request, not from here. The group keeps a real id and name — the P165 note below still
+    /// applies — and an empty `Guns` list is the "no saved team" state the client already handles.
+    /// </para>
     /// </remarks>
     public sealed class CustomFormationHandler(IInventoryService inventoryService) : CustomFormationHandlerBase
     {
-        private const int MaxFormationSlots = 5;
-
         public override void HandleGetCustomFormation(CS_GetCustomFormation request, Connection connection)
         {
             if (connection.Account is null) return;
@@ -31,23 +35,8 @@ namespace ElmoSimulator.GameServer.Handlers
             // formation and it goes on to send an empty formation in CS_StageInto (P165).
             CLHJOEOIFHP group = new() { Name = "Default", DCKBFGJJMFG = 1 };
 
-            foreach (GunEntity gun in guns.Take(MaxFormationSlots))
-            {
-                BattleAiGun entry = new()
-                {
-                    GunId = gun.GunId,
-                    WeaponId = gun.WeaponId,
-                };
-
-                entry.PrivateTalentSkillItems.AddRange(gun.PrivateTalentSkillItems);
-                entry.PublicTalentSkillItemsUid.AddRange(gun.PublicTalentSkillItemsUid);
-
-                group.Guns.Add(entry);
-            }
-
-            Log.Information("CustomFormation: uid {Uid} -> {Count} dolls [{Guns}]",
-                connection.Account.Uid, group.Guns.Count,
-                string.Join(",", group.Guns.Select(g => g.GunId)));
+            Log.Information("CustomFormation: uid {Uid} -> 0 dolls (P541: empty on purpose, {Count} in the roster)",
+                connection.Account.Uid, guns.Length);
 
             connection.Send(new SC_GetCustomFormation
             {
