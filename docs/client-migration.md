@@ -371,6 +371,49 @@ nothing. What moved was `StcTableVersion` `1199858 → 1212770`, `CodeResVersion
 (150,483) and `LevelPropertyData` (151,020) **unchanged**; `EnemyData` +1, `us/GachaData` +9 banners. The clock moved to
 `2026-11-19 17:30` because the new rotation opened at 16:30 that day. Full record: audit P502.
 
+### Steam table set `1212770 -> 1229935`, 2026-12-10 (P542)
+
+Again **not a new build**: the Haoplay install's `GameAssembly.dll` (85,782,000 B), `GF2_Exilium.exe` and
+`UnityPlayer.dll` all still date from 2026-10-29 and hash unchanged. Only the table set moved — `StcVersion`
+`1212770 -> 1229935`, `bv_version` `1211079 -> 1225284` — and the ~200-300 MB the operator saw was the compressed
+download: **5,323 files / 1.78 GB** were rewritten on disk.
+
+**Byte-by-byte is useless here**: **2,409 of 4,201** table files differ, because the exporter re-emits rows, strings
+and ordering on a version bump. The layer that matters is the id layer, and it is small:
+
+```
+python scripts/table-diff.py <old-tables-dir> <new-tables-dir>
+```
+
+| table | rows old -> new | delta |
+|---|---|---|
+| `us/GachaData` | 228 -> 234 | **+6 banners** |
+| `us/ItemData` | 8,411 -> 8,439 | **+28 items** (ids `21311, 21314, 23235, 24416, 26003, 31137, 110096-110099, 1570061, 1650143, ...`) |
+| `GunData` / `GunWeaponData` / `WeaponModData` / `CostumeData` | 67 / 194 / 782 / 53 | unchanged |
+| `EnemyData` / `CoreData` / `SkillGroupData` | 2,346 / 67 / 816 | unchanged |
+| `us/StageData` | 4,810 | unchanged |
+
+One layout move: `ItemLimitData` and `LobbyConfigData` left the table root and now live in **all six region folders**
+(`us/`, `intl/`, `jp/`, `kr/`, `tw/`, `vn/`) — 12 added files, 2 removed, and nothing else added or removed.
+
+The six banners, all `2026-12-10 13:00 -> 2026-12-30 22:59 UTC`:
+
+| banner | type | featured |
+|---|---|---|
+| `222001` | character | **Soppo `1076`** (+1017/1009 standard) |
+| `255001` | character | **Asteria `1080`** (+1022/1026) |
+| `259001` | character | **Lainie `1058`** (+1017/1009) |
+| `223001`, `256001`, `260001` | weapon | - |
+
+**Our Darkwinter client did not move** (`1212770`; its newest files are the 2026-12-01 `ClientRes_Windows/3.0.5400/Codes`
+re-fetch and its own logs), so the server still matches it and no action was taken. When Darkwinter ships this set,
+§0.1 applies as written - it is pure data - and because the gacha now reads the server's own table (P539) the new
+banners surface as soon as the table set is re-staged; no message changes.
+
+**Caveat to keep:** this comparison is Darkwinter `1212770` against Haoplay `1229935` - two publishers. The id-level
+equality across every entity table makes the delta trustworthy; the 1,389 same-size content differences are export
+noise and must not be read as edits.
+
 ---
 
 ## 11. The two things to remember

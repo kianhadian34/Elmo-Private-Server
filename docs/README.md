@@ -95,9 +95,9 @@ line numbers; this table is a copy of its summary:**
 | [`audit/03-phases-100-149.md`](audit/03-phases-100-149.md) | 100–149 | 42 |
 | [`audit/04-phases-150-199.md`](audit/04-phases-150-199.md) | 150–199 | 23 |
 | [`audit/05-phases-200-240.md`](audit/05-phases-200-240.md) | 200–240 | 24 |
-| [`audit/06-phases-241-332.md`](audit/06-phases-241-332.md) | **241–541** | **287** |
+| [`audit/06-phases-241-332.md`](audit/06-phases-241-332.md) | **241–542** | **288** |
 
-Total **461 chapters** (recounted 2026-12-01 at Phase 540; the file kept growing past its original 300 ceiling, hence the
+Total **462 chapters** (recounted 2026-12-10 at Phase 542; the file kept growing past its original 300 ceiling, hence the
 name).
 
 The split was verified lossless — 15,855 non-blank lines, 0 missing, 0 extra, original order preserved.
@@ -154,6 +154,7 @@ table row, or an in-game observation with the screen it came from.
 | scheduled task `ElmoSimulator Launcher` | runs the watchdog at logon (`wscript.exe //nologo`, auto-restart on failure) | the reason a killed launcher heals within ~1 s |
 | `scripts\verify-client-patch.cmd` | **run before playing**: launcher present, watchdog present, game carries `goon.dll`, binaries match `artifacts/client-baseline.txt` | `RESULT: OK` or the exact line that failed |
 | `scripts\weapon-coverage.py` | **run after touching the weapon record**: proves all 194 weapon definitions resolve and that the id space is consistent across `GunWeaponData` / `BattleWeaponData` / `ItemData` | `RESULT: OK`, exit 0; writes `artifacts/weapon-coverage.csv` (P453) |
+| `scripts\table-diff.py` | **run on patch day**: diffs two table sets on two layers — files (added/removed/resized/content) and ids per entity table | answers "re-export or content drop?"; `--json` writes the file lists, `--no-hash` skips the content pass (P542) |
 | `scripts\reset-starter.cmd` | backup → starter account → 666-row stage baseline → verify counts | any new account-scoped table must be added to `starter-account.sql` |
 | `scripts\build-release.ps1` | publishes the server + setup, drops the patcher pair into the payload, writes the README | produces `dist/ElmoSimulator-<version>/`; see P521 |
 
