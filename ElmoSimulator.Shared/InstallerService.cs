@@ -1264,7 +1264,35 @@ public sealed class InstallerService
             }
         }
 
-        if (stopped == 0) return new StepResult(false, "no server process was running");
+        if (stopped == 0)
+        {
+            // P549: the image scan cannot see a server started from an elevated console (MainModule throws for a
+            // process owned by another integrity level), yet it holds the port — and the panel then claimed "no
+            // server process was running" while the headline read "listening on 7001".
+            int pid = ListenerPid(GamePort);
+            if (pid > 0)
+            {
+                try
+                {
+                    using Process owner = Process.GetProcessById(pid);
+                    if (string.Equals(owner.ProcessName, Path.GetFileNameWithoutExtension(ServerExe), StringComparison.OrdinalIgnoreCase))
+                    {
+                        owner.Kill(entireProcessTree: true);
+                        owner.WaitForExit(5000);
+                        log($"server stopped (pid {pid}, started outside this panel)");
+                        return new StepResult(true, "server stopped (it was started outside the panel)");
+                    }
+                }
+                catch
+                {
+                    return new StepResult(false,
+                        $"the server on port {GamePort} runs with higher rights (pid {pid}) — close its console window");
+                }
+            }
+
+            return new StepResult(false, "no server process was running");
+        }
+
         log($"server stopped ({stopped} process)");
         return new StepResult(true, "server stopped");
     }
@@ -1443,6 +1471,45 @@ public sealed class InstallerService
     /// of omission as the clock pin.
     /// </remarks>
     public const string SecondUp = "257001:1082";
+
+    /// <summary>The game server's TCP port.</summary>
+    public const int GamePort = 7001;
+
+    /// <summary>
+    /// The PID listening on a TCP port, or 0 when nothing is. A server started from its own console has no
+    /// handle here, and if that console was elevated its `MainModule` is unreadable to a non-elevated panel —
+    /// the port is the only thing that still names it.
+    /// </summary>
+    public static int ListenerPid(int port)
+    {
+        try
+        {
+            var info = new ProcessStartInfo("netstat", "-ano")
+            {
+                RedirectStandardOutput = true,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+            };
+            using Process? netstat = Process.Start(info);
+            if (netstat is null) return 0;
+            string output = netstat.StandardOutput.ReadToEnd();
+            netstat.WaitForExit(5000);
+            foreach (string line in output.Split('\n'))
+            {
+                string[] parts = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+                if (parts.Length < 5) continue;
+                if (!parts[1].EndsWith($":{port}", StringComparison.Ordinal)) continue;
+                if (!parts[3].Equals("LISTENING", StringComparison.OrdinalIgnoreCase)) continue;
+                if (int.TryParse(parts[4], out int pid)) return pid;
+            }
+        }
+        catch
+        {
+            // netstat missing or refused — no answer is not an error here.
+        }
+
+        return 0;
+    }
 
     /// <summary>
     /// The version pins a client can answer for itself — read from the files the launcher and the client

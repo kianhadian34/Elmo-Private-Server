@@ -22,11 +22,15 @@ public sealed class PanelWindow : Window
     private readonly InstallerService service = new();
     private readonly TextBlock headline = new() { FontSize = 15, FontWeight = FontWeights.SemiBold, Foreground = Theme.Fg, Margin = new Thickness(0, 0, 0, 10) };
     private readonly TextBlock message = new() { Foreground = Theme.Muted, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0) };
-    private readonly TextBlock serverLine = new() { Foreground = Theme.Muted, Margin = new Thickness(0, 0, 0, 2) };
-    private readonly TextBlock gameLine = new() { Foreground = Theme.Muted, Margin = new Thickness(0, 0, 0, 2) };
-    private readonly TextBlock dbLine = new() { Foreground = Theme.Muted, Margin = new Thickness(0, 0, 0, 12) };
+    private readonly TextBlock gameLine = new() { Foreground = Theme.Fg, TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock tablesLine = new() { Foreground = Theme.Muted, TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock dbLine = new() { Foreground = Theme.Muted, TextWrapping = TextWrapping.Wrap };
+    private Button startButton = null!, stopButton = null!, launchButton = null!;
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(1) };
     private string lastState = "";
+
+    /// <summary>When the current message line should clear itself — a stale error under a green headline lies.</summary>
+    private DateTime messageExpires;
 
     /// <summary>When the last "Start server" was pressed — the panel reports how long the server took to listen.</summary>
     private DateTime? started;
@@ -70,9 +74,9 @@ public sealed class PanelWindow : Window
         if (service.IsInstalled)
         {
             root.Children.Add(headline);
-            root.Children.Add(serverLine);
-            root.Children.Add(gameLine);
-            root.Children.Add(dbLine);
+            AddFact(root, "game", gameLine);
+            AddFact(root, "tables", tablesLine);
+            AddFact(root, "database", dbLine, last: true);
             root.Children.Add(RunRow());
             root.Children.Add(ToolsRow());
             root.Children.Add(message);
@@ -137,7 +141,7 @@ public sealed class PanelWindow : Window
         {
             e.Cancel = true;
             message.Foreground = Theme.Bad;
-            message.Text = "the game is still running — close it first, the server has to stay up while it does";
+            Say("the game is still running — close it first, the server has to stay up while it does", Theme.Bad);
             return;
         }
 
@@ -148,17 +152,55 @@ public sealed class PanelWindow : Window
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
 
+    /// <summary>A labelled fact row: a narrow muted label, then the value. Three of them read as a state block.</summary>
+    /// <summary>Show a message with a lifetime, so the next state change cannot inherit it.</summary>
+    private void Say(string text, Brush colour, double seconds = 12)
+    {
+        message.Text = text;
+        message.Foreground = colour;
+        messageExpires = DateTime.Now.AddSeconds(seconds);
+    }
+
+    private static void AddFact(Panel root, string label, TextBlock value, bool last = false)
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, last ? 14 : 2) };
+        row.Children.Add(new TextBlock
+        {
+            Text = label,
+            Width = 74,
+            FontSize = 11,
+            Foreground = Theme.Muted,
+            Margin = new Thickness(0, 2, 0, 0),
+        });
+        row.Children.Add(value);
+        root.Children.Add(row);
+    }
+
     private UIElement RunRow()
     {
         // Equal-height buttons on one line: the primary action wider than the rest, a fixed gutter between, and no
         // wrapping — three buttons fit the 640 px minimum by design, not by accident.
         var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6) };
-        var start = MakeButton("Start server", StartServer, primary: true);
-        start.MinWidth = 176;
-        row.Children.Add(start);
-        row.Children.Add(MakeButton("Stop server", StopServer));
-        row.Children.Add(MakeButton("Launch game", LaunchGame));
+        startButton = MakeButton("Start server", StartServer, primary: true);
+        startButton.MinWidth = 176;
+        stopButton = MakeButton("Stop server", StopServer);
+        launchButton = MakeButton("Launch game", LaunchGame);
+        row.Children.Add(startButton);
+        row.Children.Add(stopButton);
+        row.Children.Add(launchButton);
         return row;
+    }
+
+    /// <summary>
+    /// The highlighted button is always the action that makes sense now: Start while the server is down, Launch
+    /// game while it is up, and the one that does not apply is disabled rather than inviting a no-op.
+    /// </summary>
+    private void ApplyButtonState(bool up, bool starting)
+    {
+        startButton.IsEnabled = !up && !starting;
+        stopButton.IsEnabled = up || starting;
+        startButton.Style = up || starting ? Theme.ButtonStyle : Theme.PrimaryButtonStyle;
+        launchButton.Style = up ? Theme.PrimaryButtonStyle : Theme.ButtonStyle;
     }
 
     private UIElement ToolsRow()
@@ -218,14 +260,37 @@ public sealed class PanelWindow : Window
         string? folder = InstallerService.LoadLastFolder();
         GameInstall? game = folder is null ? null : InstallerService.Inspect(folder);
         gameLine.Text = game is null
-            ? "game: no folder remembered — run Setup / repair"
-            : $"game: {game.Path}  ({game.Version}{(game.Supported ? "" : ", unsupported")})";
-        gameLine.Foreground = game is { Supported: true } ? Theme.Muted : Theme.Bad;
+            ? "no folder remembered — run Setup / repair"
+            : $"{game.Path}   ({game.Version}{(game.Supported ? "" : " — unsupported")})";
+        gameLine.Foreground = game is { Supported: true } ? Theme.Fg : Theme.Bad;
+
+        // The build is not the content: say which table set the client holds, and when it is older than the one
+        // this release ships — that is what decides the banners and whether 705 MB download on the first start.
+        string? held = game?.TableVersion;
+        string? bundled = service.BundledTableVersion;
+        if (held is { Length: > 0 })
+        {
+            if (bundled is { Length: > 0 } && bundled != held)
+            {
+                tablesLine.Text = $"{held} — this release ships {bundled}; the server will download {held} at first start";
+                tablesLine.Foreground = Theme.Accent;
+            }
+            else
+            {
+                tablesLine.Text = bundled is null ? held : $"{held} — matches this release";
+                tablesLine.Foreground = Theme.Muted;
+            }
+        }
+        else
+        {
+            tablesLine.Text = bundled is null ? "unknown" : $"not readable — this release ships {bundled}";
+            tablesLine.Foreground = Theme.Muted;
+        }
 
         Dictionary<string, string>? parts = ParseConnection(service.ConnectionString);
         if (parts is null)
         {
-            dbLine.Text = "database: not configured";
+            dbLine.Text = "not configured";
             dbLine.Foreground = Theme.Bad;
         }
         else
@@ -234,7 +299,7 @@ public sealed class PanelWindow : Window
             string port = parts.GetValueOrDefault("port", "5432");
             string name = parts.GetValueOrDefault("database", "elmosimulator");
             string flavour = PostgresPortable.IsInstalled ? "private" : "installed";
-            dbLine.Text = $"database: {flavour} PostgreSQL {host}:{port} / {name}";
+            dbLine.Text = $"{flavour} PostgreSQL {host}:{port} / {name}";
         }
     }
 
@@ -257,9 +322,9 @@ public sealed class PanelWindow : Window
     private void StartServer()
     {
         started = DateTime.Now;
-        InstallerService.StepResult result = service.StartServer(line => message.Text = line);
+        InstallerService.StepResult result = service.StartServer(line => Say(line, Theme.Muted, 120));
         message.Foreground = result.Ok ? Theme.Ok : Theme.Bad;
-        message.Text = result.Message;
+        Say(result.Message, result.Ok ? Theme.Muted : Theme.Bad);
         timer.Start();
         Poll();
     }
@@ -267,9 +332,9 @@ public sealed class PanelWindow : Window
     private void StopServer()
     {
         started = null;
-        InstallerService.StepResult result = service.StopServer(line => message.Text = line);
+        InstallerService.StepResult result = service.StopServer(line => Say(line, Theme.Muted, 120));
         message.Foreground = result.Ok ? Theme.Ok : Theme.Bad;
-        message.Text = result.Message;
+        Say(result.Message, result.Ok ? Theme.Muted : Theme.Bad);
     }
 
     private async void LaunchGame()
@@ -279,19 +344,19 @@ public sealed class PanelWindow : Window
         if (game is null)
         {
             message.Foreground = Theme.Bad;
-            message.Text = "no game folder — run Setup / repair and pick the game folder";
+            Say("no game folder — run Setup / repair and pick the game folder", Theme.Bad);
             return;
         }
 
         // P547: never launch the client into a server that is not listening. On a first start (migrations) the
         // client came up with nothing to talk to and closed itself — which reads as "the client disappeared".
-        if (!InstallerService.IsServerUp(7001))
+        if (!InstallerService.IsServerUp(InstallerService.GamePort))
         {
             message.Foreground = Theme.Muted;
-            message.Text = "waiting for the server to listen on 7001 before launching the game…";
+            Say($"waiting for the server to listen on {InstallerService.GamePort} before launching the game…", Theme.Muted, 300);
             started ??= DateTime.Now;
 
-            InstallerService.StepResult start = service.StartServer(line => message.Text = line);
+            InstallerService.StepResult start = service.StartServer(line => Say(line, Theme.Muted, 300));
             if (!start.Ok)
             {
                 message.Foreground = Theme.Bad;
@@ -301,18 +366,18 @@ public sealed class PanelWindow : Window
 
             timer.Start();
 
-            bool up = await Task.Run(() => InstallerService.WaitForServer(7001, TimeSpan.FromSeconds(150)));
+            bool up = await Task.Run(() => InstallerService.WaitForServer(InstallerService.GamePort, TimeSpan.FromSeconds(150)));
             if (!up)
             {
                 message.Foreground = Theme.Bad;
-                message.Text = "the server did not come up — Open log shows why";
+                Say("the server did not come up — Open log shows why", Theme.Bad, 30);
                 return;
             }
         }
 
-        InstallerService.StepResult result = service.LaunchGame(game, line => message.Text = line);
+        InstallerService.StepResult result = service.LaunchGame(game, line => Say(line, Theme.Muted, 120));
         message.Foreground = result.Ok ? Theme.Ok : Theme.Bad;
-        message.Text = result.Message;
+        Say(result.Message, result.Ok ? Theme.Muted : Theme.Bad);
     }
 
     private void OpenLog()
@@ -321,7 +386,7 @@ public sealed class PanelWindow : Window
         if (!File.Exists(log))
         {
             message.Foreground = Theme.Muted;
-            message.Text = "no log yet — start the server first";
+            Say("no log yet — start the server first", Theme.Bad);
             return;
         }
 
@@ -338,7 +403,7 @@ public sealed class PanelWindow : Window
         if (answer != MessageBoxResult.Yes) return;
 
         message.Foreground = Theme.Muted;
-        message.Text = "resetting the starter account…";
+        Say("resetting the starter account…", Theme.Muted, 300);
         var lines = new List<string>();
 
         Task.Run(() => service.ResetStarter(line => { lock (lines) lines.Add(line); }))
@@ -351,16 +416,17 @@ public sealed class PanelWindow : Window
                 string detail;
                 lock (lines) detail = string.Join(" · ", lines);
                 message.Foreground = result.Ok ? Theme.Ok : Theme.Bad;
-                message.Text = result.Ok
-                    ? $"starter account restored{(detail.Length > 0 ? $" — {detail}" : "")}"
-                    : $"reset failed: {result.Message}";
+                Say(result.Ok
+                        ? $"starter account restored{(detail.Length > 0 ? $" — {detail}" : "")}"
+                        : $"reset failed: {result.Message}",
+                    result.Ok ? Theme.Muted : Theme.Bad);
             }, TaskScheduler.FromCurrentSynchronizationContext());
     }
 
     /// <summary>Stop the private database without deleting it — frees the data folder, keeps the account.</summary>
     private void StopDatabase()
     {
-        InstallerService.StepResult stopped = service.StopServer(line => message.Text = line);
+        InstallerService.StepResult stopped = service.StopServer(line => Say(line, Theme.Muted, 120));
         (bool ok, string detail) = PostgresPortable.Stop();
         message.Foreground = ok ? Theme.Ok : Theme.Bad;
         message.Text = ok
@@ -380,7 +446,7 @@ public sealed class PanelWindow : Window
         if (answer != MessageBoxResult.Yes) return;
 
         message.Foreground = Theme.Muted;
-        message.Text = "removing the private PostgreSQL…";
+        Say("removing the private PostgreSQL…", Theme.Muted, 300);
         var lines = new List<string>();
 
         Task.Run(() => service.RemovePortablePostgres(line => { lock (lines) lines.Add(line); }))
@@ -393,9 +459,10 @@ public sealed class PanelWindow : Window
                 string detail;
                 lock (lines) detail = string.Join(" · ", lines);
                 message.Foreground = result.Ok ? Theme.Ok : Theme.Bad;
-                message.Text = result.Ok
-                    ? $"private PostgreSQL removed{(detail.Length > 0 ? $" — {detail}" : "")} — run Setup / repair to reinstall"
-                    : $"removal failed: {result.Message}";
+                Say(result.Ok
+                        ? $"private PostgreSQL removed{(detail.Length > 0 ? $" — {detail}" : "")} — run Setup / repair to reinstall"
+                        : $"removal failed: {result.Message}",
+                    result.Ok ? Theme.Muted : Theme.Bad);
                 RefreshFacts();
             }, TaskScheduler.FromCurrentSynchronizationContext());
     }
@@ -412,7 +479,7 @@ public sealed class PanelWindow : Window
     {
         if (!service.IsInstalled) return;
 
-        bool up = InstallerService.IsServerUp(7001);
+        bool up = InstallerService.IsServerUp(InstallerService.GamePort);
         string state;
 
         if (service.Server is { HasExited: true } dead)
@@ -422,8 +489,7 @@ public sealed class PanelWindow : Window
             {
                 headline.Foreground = Theme.Bad;
                 headline.Text = $"Server exited (code {dead.ExitCode}) — Open log";
-                serverLine.Text = "server: stopped";
-                serverLine.Foreground = Theme.Bad;
+                ApplyButtonState(false, false);
             }
         }
         else if (up)
@@ -432,19 +498,21 @@ public sealed class PanelWindow : Window
             if (state != lastState)
             {
                 headline.Foreground = Theme.Ok;
-                headline.Text = "Server is listening on 7001";
-                serverLine.Text = started is null
-                    ? "server: running"
-                    : $"server: running — up {DateTime.Now - started.Value:0.0}s after Start server";
-                serverLine.Foreground = Theme.Ok;
+                headline.Text = service.Server is null
+                    ? $"Server running — port {InstallerService.GamePort} (started outside this panel)"
+                    : $"Server running — port {InstallerService.GamePort}";
+                headline.Foreground = Theme.Ok;
+                ApplyButtonState(true, false);
+                if (started is not null)
+                {
+                    Say($"server took {(DateTime.Now - started.Value).TotalSeconds:0.0}s from Start server to listening",
+                        Theme.Muted, 20);
+                }
 
                 // The headline and the status line say "listening"; the small line below still showed the
                 // last action's message ("server starting") forever because nothing replaced it.
                 if (message.Text.Contains("starting", StringComparison.OrdinalIgnoreCase))
-                {
-                    message.Foreground = Theme.Muted;
-                    message.Text = "server ready — press Launch game";
-                }
+                    Say("server ready — press Launch game", Theme.Muted, 8);
             }
         }
         else if (service.Server is { HasExited: false })
@@ -453,9 +521,8 @@ public sealed class PanelWindow : Window
             if (state != lastState)
             {
                 headline.Foreground = Theme.Muted;
-                headline.Text = "Server starting…";
-                serverLine.Text = "server: starting (the first start also migrates the database)";
-                serverLine.Foreground = Theme.Muted;
+                headline.Text = "Server starting — the first start also migrates the database";
+                ApplyButtonState(false, true);
             }
         }
         else
@@ -465,11 +532,11 @@ public sealed class PanelWindow : Window
             {
                 headline.Foreground = Theme.Fg;
                 headline.Text = "Server stopped";
-                serverLine.Text = "server: not running";
-                serverLine.Foreground = Theme.Muted;
+                ApplyButtonState(false, false);
             }
         }
 
+        if (message.Text.Length > 0 && DateTime.Now > messageExpires) message.Text = "";
         lastState = state;
     }
 }
