@@ -1,32 +1,40 @@
-# ElmoSimulator — GF2 Exilium Global private server
+# ELMO-Simulator
 
-A server emulator for *Girls' Frontline 2: Exilium*, targeting the **Global** client
-build `2.0.3936.0.14631`, together with `goon-patcher` — a Rust DLL that identifies
-the loaded client build, verifies every hook site's bytes, and then redirects the
-client's SDK traffic to a server running on localhost.
+This project is a fork of **[NTRSimulator](https://github.com/raphaeIl/NTRSimulator)** by
+**[raphaeIl](https://github.com/raphaeIl)**. It exists only because of their work: the protocol framing, the table
+format, the SDK endpoints and the patcher approach that everything here builds on were reverse-engineered and
+published by them first, and this repository started from that foundation. Thank you, raphaeIl — none of this would
+exist without you.
+
+ELMO-Simulator is a private server for *Girls' Frontline 2: Exilium*, targeting the **Global** client build
+`2.0.3936.0.14631`, together with `goon-patcher` — a Rust DLL that identifies the loaded client build, verifies every
+hook site's bytes, and then redirects the client's SDK traffic to a server running on localhost.
 
 This repository is a private working baseline, not a release.
 
 > ### Status: built and running against the Global client
 >
-> The current state — what works in game, what is still open, and the exact commands to restart the
-> server and relaunch the client — lives in [`docs/handoff-global-standalone.md`](docs/handoff-global-standalone.md).
-> The phase-by-phase record, with the evidence for each claim, is
-> [`docs/global-compatibility-audit.md`](docs/global-compatibility-audit.md). Read those two before
-> trusting anything in this file's verification table, which records the baseline commit only.
+> Start at [`docs/README.md`](docs/README.md) — the index of every document here. The current state, what is open
+> and the exact restart commands are split by area: [`docs/handoff-release.md`](docs/handoff-release.md) for the
+> packaged release, [`docs/handoff-combat-and-deployment.md`](docs/handoff-combat-and-deployment.md) for combat,
+> [`docs/refitting-room.md`](docs/refitting-room.md) for the refitting room, and
+> [`docs/handoff-global-standalone.md`](docs/handoff-global-standalone.md) for the chronological log (history, not
+> current state). The phase-by-phase record, with the evidence for each claim, is
+> [`docs/audit/README.md`](docs/audit/README.md).
 
 ## Provenance
 
-Forked from **<https://github.com/kianhadian34/Elmopserver>** at commit:
+The chain this repository comes from:
 
 ```
-1226493f27edec67803f479b9d870968e3257228
-2026-09-01 — "[proto v0.1.8] update protos to 4.0.5136.13967.27078, set ga…"
+raphaeIl/NTRSimulator          the original work, credited above
+        └─ kianhadian34/Elmopserver   1226493f27edec67803f479b9d870968e3257228  (2026-09-01)
+                └─ this repository    fresh history, started from that commit
 ```
 
-This repository starts a **fresh history**. The upstream commit is pinned above as
-provenance and as the reference point for the compatibility work; it is not an
-ancestor of these commits.
+This repository starts a **fresh history**. The upstream commit `1226493f` ("[proto v0.1.8] update protos to
+4.0.5136.13967.27078, set ga…") is pinned as provenance and as the reference point for the compatibility work; it is
+not an ancestor of these commits.
 
 Relationship to that commit, exactly:
 
