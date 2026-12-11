@@ -139,6 +139,46 @@ namespace ElmoSimulator
                     }
                 }
 
+                // Probe (P555): what the accounts actually own, so "skin locked" can be checked against ownership
+                // instead of guessed. Not part of a normal run; exits immediately.
+                // --grant-costumes: run the login grant once and report what it inserted. Same services, same
+                // difference — used to prove P555 without a client and to hand the operator a single command.
+                if (args.Contains("--grant-costumes"))
+                {
+                    using var scope = app.Services.CreateScope();
+                    var costumes = scope.ServiceProvider.GetRequiredService<ElmoSimulator.GameServer.Services.ICostumeService>();
+                    var db = scope.ServiceProvider.GetRequiredService<ElmoSimulator.Database.Core.ElmoSimulatorDbContext>();
+                    foreach (uint uid in db.Accounts.Select(a => a.Uid).ToList())
+                    {
+                        int before = db.Costumes.Count(c => Microsoft.EntityFrameworkCore.EF.Property<uint>(c, "AccountUid") == uid);
+                        costumes.AddAllCostumes(uid);
+                        int after = db.Costumes.Count(c => Microsoft.EntityFrameworkCore.EF.Property<uint>(c, "AccountUid") == uid);
+                        Console.WriteLine($"uid {uid}: costumes {before} -> {after} (+{after - before})");
+                    }
+                    return;
+                }
+
+                if (args.Contains("--dump-costumes"))
+                {
+                    using var scope = app.Services.CreateScope();
+                    var db = scope.ServiceProvider.GetRequiredService<ElmoSimulator.Database.Core.ElmoSimulatorDbContext>();
+                    var rows = db.Costumes.Select(r => new
+                    {
+                        Uid = Microsoft.EntityFrameworkCore.EF.Property<uint>(r, "AccountUid"),
+                        r.CostumeId,
+                    }).ToList();
+                    var byAccount = rows.GroupBy(r => r.Uid)
+                        .Select(g => new { uid = g.Key, count = g.Count(), ids = g.Select(r => r.CostumeId).OrderBy(i => i).ToList() })
+                        .ToList();
+                    Console.WriteLine($"accounts with costumes: {byAccount.Count}");
+                    foreach (var a in byAccount)
+                    {
+                        var interesting = a.ids.Where(i => i is >= 534120 and <= 534140 or >= 1107900 and <= 1108300).ToList();
+                        Console.WriteLine($"  uid {a.uid}: {a.count} costumes | near ids: {string.Join(",", interesting)}");
+                    }
+                    return;
+                }
+
                 app.Services.GetRequiredService<ITableService>().EnsureTables();
 
                 // P489: resolve every doll's Imagoform core at boot, so a name mismatch between `CoreData`'s icons and

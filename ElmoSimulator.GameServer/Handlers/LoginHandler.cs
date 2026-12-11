@@ -68,27 +68,34 @@ namespace ElmoSimulator.GameServer.Handlers
             // Runs only when the account is short, so it is a single count on a normal login.
             if (Environment.GetEnvironmentVariable("ELMO_ALL_COSTUMES") != "0")
             {
+                // P555: this used to run only when `owned < CostumeData.Count`. The count is not the population
+                // that matters — the account owns the union of CostumeData ids AND every id a doll lists in
+                // GunData.f39, so `owned` (177 here) exceeded `CostumeData.Count` (53) and the grant was skipped
+                // on every login. Anything added to GunData afterwards — Asteria 1080 and Cecilia 1082 list
+                // 1108000/1108001 and 1108200/1108201 — was therefore never granted: the outfit renders locked
+                // with a price tag because the account does not own the id the client asks about.
+                // AddAll inserts only what is missing, so calling it every login is a set difference, not work.
                 int owned = inventoryService.GetPlayerInventory<CostumeEntity>(account.Uid).Length;
-                int available = tableService.GetTable<CostumeData>().Count;
+                inventoryService.AddAll<CostumeEntity>(account.Uid);
+                int after = inventoryService.GetPlayerInventory<CostumeEntity>(account.Uid).Length;
 
-                if (owned < available)
+                if (after != owned)
                 {
-                    inventoryService.AddAll<CostumeEntity>(account.Uid);
-                    Log.Information("Login: granted all costumes to uid {Uid} ({Before} -> {After})",
-                        account.Uid, owned, tableService.GetTable<CostumeData>().Count);
+                    Log.Information("Login: granted {Added} missing costume(s) to uid {Uid} ({Before} -> {After})",
+                        after - owned, account.Uid, owned, after);
                 }
 
                 // Accessories are a separate inventory: the "Costume Accessories" grid (Headwear / Top /
                 // Legwear) is fed by CostumePartData, not by the costume grant. Without this the outfit is
                 // owned but every accessory under it stays padlocked (P155).
                 int ownedParts = inventoryService.GetPlayerInventory<CostumePartEntity>(account.Uid).Length;
-                int availableParts = tableService.GetTable<PartsListData>().Count;
+                inventoryService.AddAll<CostumePartEntity>(account.Uid);
+                int partsAfter = inventoryService.GetPlayerInventory<CostumePartEntity>(account.Uid).Length;
 
-                if (ownedParts < availableParts)
+                if (partsAfter != ownedParts)
                 {
-                    inventoryService.AddAll<CostumePartEntity>(account.Uid);
-                    Log.Information("Login: granted all costume accessories to uid {Uid} ({Before} -> {After})",
-                        account.Uid, ownedParts, tableService.GetTable<PartsListData>().Count);
+                    Log.Information("Login: granted {Added} missing costume accessory(ies) to uid {Uid} ({Before} -> {After})",
+                        partsAfter - ownedParts, account.Uid, ownedParts, partsAfter);
                 }
             }
 
