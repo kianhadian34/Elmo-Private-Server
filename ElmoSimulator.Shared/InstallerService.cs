@@ -1418,52 +1418,195 @@ public sealed class InstallerService
     /// </remarks>
     public const string SecondUp = "257001:1082";
 
+    /// <summary>
+    /// The version pins a client can answer for itself — read from the files the launcher and the client
+    /// already wrote, so the server is pinned to what this machine actually holds.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// P545: these used to be two hardcoded branches (Darkwinter 3.0.5400 / HaoPlay 3.0.5388), and both carried
+    /// guesses: the HaoPlay branch advertised the **Darkwinter** resource bucket `29578` while the HaoPlay
+    /// launcher's own `config.ini` names `3.0.5388.15383.29764` (bucket `29764`), and neither branch could follow a
+    /// client update without a rebuild.
+    /// </para>
+    /// <para>
+    /// The sources, all on disk before the installer runs: `…\LocalCache\Data\Table\version.txt` (the table set),
+    /// the `ClientRes_Windows\&lt;version&gt;` folder (the code-res version), and the launcher's `config.ini`
+    /// one level above the game folder — `f_c_v` installed client, `f_ab_v` installed resource version, `f_r_*`
+    /// what retail currently offers. `f_c_v` is empty until a client has downloaded, so `f_r_c_v` is the fallback,
+    /// then the folder name, then the build profile's own version.
+    /// </para>
+    /// </remarks>
+    public sealed record ClientFacts(
+        string GameClientVersion,
+        string CodeResVersion,
+        string StcVersion,
+        string ResVersion,
+        string ClientSource,
+        string CodeResSource,
+        string StcSource,
+        string ResSource);
+
+    /// <summary>Reads the four version pins a client folder can answer for itself, with the source of each.</summary>
+    public static ClientFacts ReadClientFacts(string gameFolder, string fallbackVersion = "3.0.5400")
+    {
+        string data = Path.Combine(gameFolder, "GF2_Exilium_Data", "LocalCache", "Data");
+        string stc = ReadTrimmed(Path.Combine(data, "Table", "version.txt"));
+
+        string codeRes = "";
+        string codeResDir = Path.Combine(data, "ClientRes_Windows");
+        if (Directory.Exists(codeResDir))
+        {
+            codeRes = Directory.GetDirectories(codeResDir)
+                .Select(Path.GetFileName)
+                .Where(name => !string.IsNullOrWhiteSpace(name))
+                .OrderByDescending(name => name, StringComparer.OrdinalIgnoreCase)
+                .FirstOrDefault() ?? "";
+        }
+
+        Dictionary<string, string> ini = ReadIni(
+            Path.Combine(Directory.GetParent(gameFolder)?.FullName ?? gameFolder, "config.ini"));
+
+        string client = ini.GetValueOrDefault("f_c_v", "");
+        string clientSource = "config.ini f_c_v";
+        if (client.Length == 0)
+        {
+            client = ini.GetValueOrDefault("f_r_c_v", "");
+            clientSource = "config.ini f_r_c_v";
+        }
+
+        if (client.Length == 0 && codeRes.Length > 0)
+        {
+            client = codeRes;
+            clientSource = "ClientRes_Windows folder";
+        }
+
+        if (client.Length == 0)
+        {
+            client = fallbackVersion;
+            clientSource = "build profile";
+        }
+
+        string res = ini.GetValueOrDefault("f_ab_v", "");
+        string resSource = "config.ini f_ab_v";
+        if (res.Length == 0)
+        {
+            res = ini.GetValueOrDefault("f_r_ab_v", "");
+            resSource = "config.ini f_r_ab_v";
+        }
+
+        if (res.Length == 0) resSource = "none";
+
+        if (codeRes.Length == 0) codeRes = client;
+
+        return new ClientFacts(
+            client,
+            codeRes,
+            stc,
+            res,
+            clientSource,
+            codeResDir.Length > 0 && Directory.Exists(codeResDir) ? "ClientRes_Windows folder" : "client version",
+            stc.Length > 0 ? @"Table\version.txt" : "none",
+            resSource);
+    }
+
+    private static string ReadTrimmed(string path)
+    {
+        try
+        {
+            return File.Exists(path) ? File.ReadAllText(path).Trim() : "";
+        }
+        catch
+        {
+            return "";
+        }
+    }
+
+    /// <summary>Minimal INI reader for the launcher's <c>config.ini</c>: <c>key=value</c>, sections ignored, keys case-insensitive.</summary>
+    private static Dictionary<string, string> ReadIni(string path)
+    {
+        Dictionary<string, string> values = new(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            if (!File.Exists(path)) return values;
+
+            foreach (string line in File.ReadAllLines(path))
+            {
+                string trimmed = line.Trim();
+                if (trimmed.Length == 0 || trimmed.StartsWith(';') || trimmed.StartsWith('#') || trimmed.StartsWith('['))
+                    continue;
+
+                int split = trimmed.IndexOf('=');
+                if (split <= 0) continue;
+
+                values[trimmed[..split].Trim()] = trimmed[(split + 1)..].Trim();
+            }
+        }
+        catch
+        {
+            // An unreadable ini means no facts, which every caller falls back from.
+        }
+
+        return values;
+    }
+
     public StepResult WriteRunScript(GameInstall game, int gamePort, Action<string> log)
     {
         string cmdPath = Path.Combine(InstallRoot, "run-server.cmd");
-        bool steam = game.BuildId?.StartsWith("haoplay", StringComparison.OrdinalIgnoreCase) == true;
+        bool haoplay = game.BuildId?.StartsWith("haoplay", StringComparison.OrdinalIgnoreCase) == true;
+
+        // P545: the pins come from the client, not from a per-publisher branch. See ClientFacts for the sources;
+        // the only values left hardcoded are the two fallbacks and the must-update thresholds below.
+        ClientFacts facts = ReadClientFacts(game.Path, game.Version);
+
+        string resVersion = facts.ResVersion;
+        string resSource = facts.ResSource;
+        if (resVersion.Length == 0)
+        {
+            resVersion = haoplay ? "3.0.5388.15383.29764" : "3.0.5400.15383.29578";
+            resSource = "build profile (config.ini carried no resource version)";
+        }
+
+        string stcVersion = facts.StcVersion.Length > 0 ? facts.StcVersion : "1229935";
+        string stcSource = facts.StcVersion.Length > 0 ? facts.StcSource : "build profile (Table\\version.txt unreadable)";
 
         var env = new List<string>
         {
             "set \"HTTPS_PROXY=\"",
             "set \"HTTP_PROXY=\"",
             "set \"ALL_PROXY=\"",
+            $"set ELMO_CLIENT_VERSION={facts.GameClientVersion}.0.0",
+            $"set ELMO_GAME_CLIENT_VERSION={facts.GameClientVersion}",
+            $"set ELMO_STC_VERSION={stcVersion}",
+            $"set ELMO_CODE_RES_VERSION={facts.CodeResVersion}",
+            $"set ELMO_RES_VERSION={resVersion}",
+            $"set ELMO_BINARY_VERSION={facts.GameClientVersion}.3378",
         };
 
-        if (steam)
+        // Must-update thresholds stay per family: 0 means "no update required", which HaoPlay needs outright
+        // (a newer advertised version hands the client off to Steam), while the Darkwinter values are below what
+        // its client already holds, so they never fire either.
+        if (haoplay)
         {
             env.AddRange(new[]
             {
-                "set ELMO_CLIENT_VERSION=3.0.5388.0.0",
-                "set ELMO_GAME_CLIENT_VERSION=3.0.5388",
-                "set ELMO_STC_VERSION=1229935",
-                "set ELMO_CODE_RES_VERSION=3.0.5388",
-                "set ELMO_RES_VERSION=3.0.5388.15383.29578",
-                "set ELMO_BINARY_VERSION=3.0.5388.3378",
                 "set ELMO_MUST_UPDATE_CLIENT=0",
                 "set ELMO_MUST_UPDATE_BIN=0",
                 "set ELMO_MUST_UPDATE_STC=0",
             });
-            log("HaoPlay 3.0.5388 pins written (derived — treat as unverified until played)");
         }
         else
         {
             env.AddRange(new[]
             {
-                "set ELMO_CLIENT_VERSION=3.0.5400.0.0",
-                "set ELMO_GAME_CLIENT_VERSION=3.0.5400",
-                "set ELMO_STC_VERSION=1229935",
-                "set ELMO_CODE_RES_VERSION=3.0.5400",
-                "set ELMO_RES_VERSION=3.0.5400.15383.29578",
-                "set ELMO_BINARY_VERSION=3.0.5400.3378",
                 "set ELMO_MUST_UPDATE_CLIENT=15368.29578",
                 "set ELMO_MUST_UPDATE_BIN=3378",
                 "set ELMO_MUST_UPDATE_STC=1212472",
             });
         }
 
-        // The CDN pair is not optional: without it StaticConfig falls back to the CN CDN, which does
-        // not host the table version these builds pin (404 → the server dies while fetching tables).
+        log($"client {facts.GameClientVersion} ({facts.ClientSource}) · code-res {facts.CodeResVersion} " +
+            $"({facts.CodeResSource}) · tables {stcVersion} ({stcSource}) · resources {resVersion} ({resSource})");
         env.Add("set ELMO_RES_CDN=https://gf2-us-cdn.sunborngame.com/prod");
         env.Add("set ELMO_RES_OSS=https://gf2-us-cdn.sunborngame.com/prod");
 
@@ -1481,7 +1624,7 @@ public sealed class InstallerService
         env.Add($"{ServerExe}");
 
         File.WriteAllLines(cmdPath, env);
-        log($"run-server.cmd written for {(steam ? "HaoPlay 3.0.5388" : "Darkwinter 3.0.5400")}");
+        log($"run-server.cmd written — {facts.GameClientVersion}, table set {stcVersion}, resource {resVersion}");
         return new StepResult(true, "launch script written");
     }
 
