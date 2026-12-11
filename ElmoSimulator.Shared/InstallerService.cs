@@ -20,7 +20,8 @@ public sealed record GameInstall(
     string? BuildId,
     string Version,
     bool Supported,
-    string Detail);
+    string Detail,
+    string? TableVersion = null);
 
 /// <summary>
 /// Everything the setup does, with no UI dependency: discovery, validation, certificate, database,
@@ -407,7 +408,17 @@ public sealed class InstallerService
             return new GameInstall(folder, source, null, "?", false,
                 "incomplete copy — GF2_Exilium_Data is missing");
 
+        string? tableVersion = null;
         uint? size = SizeOfImage(assembly);
+
+        // P548: the build is not the content. `SizeOfImage` identifies the binary; the table set can be older than
+        // the release (a copied client that never ran the update), and that is what decides which banners exist.
+        if (size is not null)
+        {
+            string held = ReadClientFacts(folder).StcVersion;
+            if (held.Length > 0) tableVersion = held;
+        }
+
         return size switch
         {
             0x05E1C000 => new GameInstall(folder, source, "global-3.0.5400-mica-us", "3.0.5400", true,
@@ -423,7 +434,9 @@ public sealed class InstallerService
             null => new GameInstall(folder, source, null, "?", false, "GameAssembly.dll could not be read"),
             _ => new GameInstall(folder, source, null, "?", false,
                 $"Unrecognised GameAssembly.dll (SizeOfImage 0x{size:X}) — the patcher would refuse it"),
-        };
+        } is { } install
+            ? install with { TableVersion = tableVersion }
+            : null;
     }
 
     /// <summary>PE SizeOfImage — the patcher's own build discriminator.</summary>
@@ -958,7 +971,7 @@ public sealed class InstallerService
     /// The server refuses to start without Resources\Tables, and it would otherwise fetch 204 MB from the
     /// CDN. The release carries that data zipped in payload\Tables; this unpacks it once.
     /// </summary>
-    public StepResult EnsureTables(Action<string> log)
+    public StepResult EnsureTables(Action<string> log, string? clientFolder = null)
     {
         string tablesDir = Path.Combine(InstallRoot, "Resources", "Tables");
         string versionFile = Path.Combine(tablesDir, "version.txt");
@@ -995,6 +1008,19 @@ public sealed class InstallerService
 
         File.WriteAllText(versionFile, version);
         log($"tables: {Directory.GetFiles(tablesDir, "*.bytes", SearchOption.AllDirectories).Length} files, version {version}");
+
+        // P548: the table set the release bundles and the set the client actually holds can differ — a copied
+        // client that never ran the update is the common case, and the server would then delete these 705 MB at
+        // first start and re-download the client's older set, silently losing the new content. Say it at install.
+        string? folder = clientFolder ?? LoadLastFolder();
+        InstallerService.ClientFacts? client = folder is null ? null : ReadClientFacts(folder);
+        if (client is { StcVersion.Length: > 0 } && client.StcVersion != version)
+        {
+            log($"tables: WARNING — this client is on table set {client.StcVersion}, the release bundles {version}. " +
+                $"The server will download {client.StcVersion} at first start, so the new content will not appear " +
+                $"until that client copy is updated.");
+        }
+
         return new StepResult(true, $"tables installed (version {version})");
     }
 
@@ -1686,6 +1712,18 @@ public sealed class InstallerService
         });
         log($"launcher started from {game.Path}");
         return new StepResult(true, "game launching");
+    }
+
+    /// <summary>The table set this release bundles (`payload\Tables	ables-*.zip`), or null.</summary>
+    public string? BundledTableVersion
+    {
+        get
+        {
+            string dir = Path.Combine(PayloadRoot, "Tables");
+            if (!Directory.Exists(dir)) return null;
+            string? zip = Directory.GetFiles(dir, "tables-*.zip").FirstOrDefault();
+            return zip is null ? null : Path.GetFileNameWithoutExtension(zip)["tables-".Length..];
+        }
     }
 
     /// <summary>True when the game is running from the remembered folder — the panel must not shut the server down then.</summary>

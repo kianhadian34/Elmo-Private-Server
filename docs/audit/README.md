@@ -25,9 +25,9 @@ those chapters are byte-faithful history — fixing them would mean editing the 
 | [`03-phases-100-149.md`](03-phases-100-149.md) | 100–149 | 42 |
 | [`04-phases-150-199.md`](04-phases-150-199.md) | 150–199 | 23 |
 | [`05-phases-200-240.md`](05-phases-200-240.md) | 200–240 | 24 |
-| [`06-phases-241-332.md`](06-phases-241-332.md) | 241–547 | 293 |
+| [`06-phases-241-332.md`](06-phases-241-332.md) | 241–548 | 294 |
 
-Total: **467 chapter headings** across the six era files — 50 + 35 + 42 + 23 + 24 + 293, counted with `grep -cE '^#{1,2} Phases? '` (the plural matters: `06` has one `## Phases 250–257` chapter). Recounted 2026-12-10 at Phase 542 — the total had not followed the chapters added after 521; 374 when this file was re-split at Phase 451. The counts include the duplicate-numbered chapters (19,
+Total: **468 chapter headings** across the six era files — 50 + 35 + 42 + 23 + 24 + 294, counted with `grep -cE '^#{1,2} Phases? '` (the plural matters: `06` has one `## Phases 250–257` chapter). Recounted 2026-12-10 at Phase 542 — the total had not followed the chapters added after 521; 374 when this file was re-split at Phase 451. The counts include the duplicate-numbered chapters (19,
 108, 110, 165), because both copies were written, which is why they exceed the number of distinct phase numbers. The `06`
 file mixes `#` and `##` chapter headings (everything from Phase 358 on is `#`), so a `^## (Phase|Phases)` count reads
 110 there and understates the total. It is named `241-332` because it kept growing past its original 300 ceiling.
@@ -513,6 +513,7 @@ file mixes `#` and `##` chapter headings (everything from Phase 358 on is `#`), 
 | 545 | The installer asks the client for its versions | 18170 |
 | 546 | The panel clipped its own buttons, and now reports how long a start took | 18210 |
 | 547 | The panel gets a layout, and the game no longer launches into nothing | 18240 |
+| 548 | The installer tells you when the client's content is old | 18274 |
 
 ## 06-phases-241-332.md
 

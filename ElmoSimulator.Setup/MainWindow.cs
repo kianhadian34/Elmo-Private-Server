@@ -454,6 +454,27 @@ public sealed class MainWindow : Window
         if (dialog.ShowDialog(this) == true) AdoptFolder(dialog.FolderName);
     }
 
+    /// <summary>The build line, plus the table set the client holds and how it compares to the release.</summary>
+    private string FolderDetail(GameInstall install)
+    {
+        string text = $"{install.Detail}\nBuild: {install.BuildId ?? "unknown"}";
+        if (install.TableVersion is { Length: > 0 } held)
+        {
+            string? bundled = service.BundledTableVersion;
+            text += $"\nTables: {held}";
+            if (bundled is { Length: > 0 } && bundled != held)
+                text += $"     this release ships {bundled} — update the game, or the server will download {held} at first start";
+        }
+
+        return text;
+    }
+
+    /// <summary>True when the client's table set differs from the one this release bundles.</summary>
+    private bool TablesStale(GameInstall install) =>
+        install.TableVersion is { Length: > 0 } held &&
+        service.BundledTableVersion is { Length: > 0 } bundled &&
+        bundled != held;
+
     /// <summary>
     /// Adopt a folder chosen by Browse or drag-and-drop. A copied install has no registry trace, and
     /// users naturally pick the install root (…\GF2Exilium) rather than …\GF2 Game — the resolver
@@ -829,7 +850,7 @@ public sealed class MainWindow : Window
                 InstallerService.StepResult script = service.WriteRunScript(target, 7001, Log);
                 if (!script.Ok) throw new InvalidOperationException(script.Message);
 
-                InstallerService.StepResult tables = service.EnsureTables(Log);
+                InstallerService.StepResult tables = service.EnsureTables(Log, target.Path);
                 if (!tables.Ok) throw new InvalidOperationException(tables.Message);
 
                 installOk = true;
