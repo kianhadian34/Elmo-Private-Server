@@ -27,6 +27,9 @@ public sealed class PanelWindow : Window
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(1) };
     private string lastState = "";
 
+    /// <summary>When the last "Start server" was pressed — the panel reports how long the server took to listen.</summary>
+    private DateTime? started;
+
     public PanelWindow()
     {
         Title = "ElmoSimulator";
@@ -146,7 +149,9 @@ public sealed class PanelWindow : Window
 
     private UIElement RunRow()
     {
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
+        // WrapPanel, not StackPanel: the tools row grew past the window at 640 px and the last button was
+        // clipped ("Remov…"). Buttons wrap onto a second line instead of disappearing.
+        var row = new WrapPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
         var start = MakeButton("Start server", StartServer, primary: true);
         start.Margin = new Thickness(0);
         row.Children.Add(start);
@@ -157,7 +162,7 @@ public sealed class PanelWindow : Window
 
     private UIElement ToolsRow()
     {
-        var row = new StackPanel { Orientation = Orientation.Horizontal };
+        var row = new WrapPanel { Orientation = Orientation.Horizontal };
         var reset = MakeButton("Reset starter account", ResetStarter);
         reset.Margin = new Thickness(0);
         row.Children.Add(reset);
@@ -225,6 +230,7 @@ public sealed class PanelWindow : Window
 
     private void StartServer()
     {
+        started = DateTime.Now;
         InstallerService.StepResult result = service.StartServer(line => message.Text = line);
         message.Foreground = result.Ok ? Theme.Ok : Theme.Bad;
         message.Text = result.Message;
@@ -234,6 +240,7 @@ public sealed class PanelWindow : Window
 
     private void StopServer()
     {
+        started = null;
         InstallerService.StepResult result = service.StopServer(line => message.Text = line);
         message.Foreground = result.Ok ? Theme.Ok : Theme.Bad;
         message.Text = result.Message;
@@ -373,7 +380,9 @@ public sealed class PanelWindow : Window
             {
                 headline.Foreground = Theme.Ok;
                 headline.Text = "Server is listening on 7001";
-                serverLine.Text = "server: running";
+                serverLine.Text = started is null
+                    ? "server: running"
+                    : $"server: running — up {DateTime.Now - started.Value:0.0}s after Start server";
                 serverLine.Foreground = Theme.Ok;
 
                 // The headline and the status line say "listening"; the small line below still showed the
