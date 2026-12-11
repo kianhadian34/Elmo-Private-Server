@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using System.Security.Cryptography.X509Certificates;
@@ -13,6 +14,8 @@ using ElmoSimulator.Command;
 using ElmoSimulator.SDKServer;
 using ElmoSimulator.Common.Table;
 using Serilog;
+using System.Net;
+using System.Net.Sockets;
 
 
 namespace ElmoSimulator
@@ -109,6 +112,27 @@ namespace ElmoSimulator
 
                 var app = builder.Build();
 
+                // P550: EnsureTables() rewrites Resources\Tables when the version moves, and it runs BEFORE the
+                // listeners bind — so a second instance launched on top of a live one deleted the tables out from
+                // under the running server (the client then lost its socket and closed). The listeners are the
+                // instance-exclusivity check, and it has to happen before any table or database work.
+                var ports = new List<int> { app.Configuration.GetValue("GameServer:Port", 7001) };
+                foreach (IConfigurationSection endpoint in app.Configuration.GetSection("Kestrel:EndPoints").GetChildren())
+                {
+                    if (Uri.TryCreate(endpoint["Url"], UriKind.Absolute, out Uri? uri)) ports.Add(uri.Port);
+                }
+
+                foreach (int port in ports.Distinct())
+                {
+                    if (IsListening(port))
+                    {
+                        Log.Fatal("port {Port} is already in use — another ElmoSimulator server is running; " +
+                                  "refusing to start a second instance", port);
+                        Environment.ExitCode = 2;
+                        return;
+                    }
+                }
+
                 app.Services.GetRequiredService<ITableService>().EnsureTables();
 
                 // P489: resolve every doll's Imagoform core at boot, so a name mismatch between `CoreData`'s icons and
@@ -132,6 +156,24 @@ namespace ElmoSimulator
             finally
             {
                 Log.CloseAndFlush();
+            }
+        }
+
+        /// <summary>
+        /// True when something is already accepting connections on a loopback port. Used before any table or
+        /// database work so a second instance cannot disturb a live one (P550).
+        /// </summary>
+        private static bool IsListening(int port)
+        {
+            try
+            {
+                using var client = new TcpClient();
+                Task connect = client.ConnectAsync(IPAddress.Loopback, port);
+                return connect.Wait(400) && client.Connected;
+            }
+            catch
+            {
+                return false;
             }
         }
     }

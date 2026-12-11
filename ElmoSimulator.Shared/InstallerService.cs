@@ -1729,6 +1729,14 @@ public sealed class InstallerService
     {
         if (Server is { HasExited: false }) return new StepResult(true, "server already running");
 
+        // P550: never spawn a second instance over a live one. It binds nothing, but it runs EnsureTables() first,
+        // which rewrites Resources\Tables when the version moves — and the running server dies mid-session.
+        if (IsServerUp(GamePort))
+        {
+            log($"a server is already listening on {GamePort} — not starting another");
+            return new StepResult(true, $"server already running (port {GamePort} is busy)");
+        }
+
         // A portable PostgreSQL does not run as a Windows service — it must be up before the server is.
         if (PostgresPortable.IsInstalled)
         {
