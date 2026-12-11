@@ -15,16 +15,17 @@ client's SDK traffic to a server on localhost.
 
 ## Quick start
 
-Requirements: **.NET 8 SDK**, **PostgreSQL 16**, and Rust **≥ 1.80** only if you rebuild the patcher.
+Requirements: **.NET 8 SDK**, **PostgreSQL 16**, and Rust **≥ 1.80** only if you rebuild the patcher. The database
+defaults to `postgres` / `password` on `localhost:5432` and is created on first run.
 
 ```powershell
 dotnet build ElmoSimulator.sln        # a clean clone needs two runs: the .proto files are copied in by the first
-scripts\run-server-global-3.0.cmd     # game server :7001, SDK :443/:80 — creates the database on first run
+scripts\run-server-global-3.0.cmd     # game server :7001, SDK :443/:80
 scripts\launch-client.cmd             # patches and starts the client
 ```
 
-The connection string defaults to `postgres` / `password` on `localhost:5432`. A packaged build — wizard, bundled
-PostgreSQL, tables, patcher — comes from `scripts\build-release.ps1 -Version <x.y.z>`.
+A packaged build — wizard, bundled PostgreSQL, tables, patcher — comes from
+`scripts\build-release.ps1 -Version <x.y.z>`.
 
 ## Layout
 
@@ -38,16 +39,6 @@ PostgreSQL, tables, patcher — comes from `scripts\build-release.ps1 -Version <
 | `goon-patcher-0.2.0/` | Rust hook patcher (`goon.dll` + `launcher.exe`) |
 | `tools/` | capture, table and client inspection tooling |
 | `docs/` | everything else — start at [`docs/README.md`](docs/README.md) |
-
-## Before you run it anywhere but localhost
-
-- **The certificate must be trusted by the client's machine.** The patcher no longer bypasses certificate validation,
-  so it must be a self-signed certificate with `SAN IP:127.0.0.1`, installed in `CurrentUser\Root`; otherwise the
-  client fails closed.
-- **The database password is the placeholder `password`** and Kestrel binds `0.0.0.0:443`. Change both before the
-  server is exposed.
-- **No client binaries or credentials are in this repository.** The one deliberate exception is `tools/captures/` —
-  protocol captures kept as evidence, which is also why the repository stays private.
 
 ## Documentation
 
