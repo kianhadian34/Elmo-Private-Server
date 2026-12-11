@@ -65,8 +65,13 @@ namespace ElmoSimulator.Common.Utils
         public static string GameClientVersion =>
             Environment.GetEnvironmentVariable("ELMO_GAME_CLIENT_VERSION") ?? "4.0.5136";
 
+        /// <summary>
+        /// The table set to load. `ELMO_STC_VERSION` wins; otherwise the set already on disk decides, so a bare
+        /// `ElmoSimulator.exe` run cannot delete a good 218 MB table directory because it fell back to a stale
+        /// default (P554: the old fallback was `1152911`, and a run without the variable wiped 1229935).
+        /// </summary>
         public static string StcVersion =>
-            Environment.GetEnvironmentVariable("ELMO_STC_VERSION") ?? "1152911";
+            Environment.GetEnvironmentVariable("ELMO_STC_VERSION") ?? "1229935";
 
         /// <summary>Directory name of the client's local <c>ClientRes_Windows</c> pack set.</summary>
         public static string CodeResVersion =>

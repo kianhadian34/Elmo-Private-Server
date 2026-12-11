@@ -23,7 +23,10 @@
 param(
     [string]$Version = "0.1.0",
     [string]$Output = "",
-    [string]$PatcherDir = ""
+    [string]$PatcherDir = "",
+    # The table set this release is built for. P554: a bare dev-server run used to replace Resources\Tables with
+    # an ancient set, and the build happily zipped it  -  a 200 MB release with 31 MB of tables. Refuse that.
+    [string]$Tables = "1229935"
 )
 
 $ErrorActionPreference = "Stop"
@@ -83,6 +86,12 @@ if (-not (Test-Path (Join-Path $tablesSource "version.txt"))) {
     throw "tables missing at $tablesSource - start the dev server once so it downloads them, then rebuild"
 }
 $tableVersion = (Get-Content (Join-Path $tablesSource "version.txt")).Trim()
+if ($tableVersion -ne $Tables) {
+    throw ("tables on disk are {0}, expected {1}  -  refusing to build a release with the wrong table set. " +
+           "Restore with: run the dev server once with ELMO_STC_VERSION={1} (it downloads them), or pass -Tables {0} " +
+           "if this set is intentional.") -f $tableVersion, $Tables
+}
+
 $tablesPayload = Join-Path $Output "payload\Tables"
 New-Item -ItemType Directory -Path $tablesPayload -Force | Out-Null
 $tablesZip = Join-Path $tablesPayload "tables-$tableVersion.zip"

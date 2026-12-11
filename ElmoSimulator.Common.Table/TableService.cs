@@ -18,11 +18,30 @@ namespace ElmoSimulator.Common.Table
 
         public static string ResourceDir = Path.Join(Path.GetDirectoryName(AppContext.BaseDirectory), "Resources");
 
+        /// <summary>
+        /// The version to serve: the environment when it names one, otherwise whatever is installed. Only a fresh
+        /// install (no version file at all) falls back to <see cref="StaticConfig.StcVersion"/>, which is the one
+        /// case where a download is the right answer (P554).
+        /// </summary>
+        private static string ResolveVersion(string versionPath)
+        {
+            string? configured = Environment.GetEnvironmentVariable("ELMO_STC_VERSION");
+            if (!string.IsNullOrWhiteSpace(configured)) return configured.Trim();
+
+            if (File.Exists(versionPath))
+            {
+                string onDisk = File.ReadAllText(versionPath).Trim();
+                if (onDisk.Length > 0) return onDisk;
+            }
+
+            return StaticConfig.StcVersion;
+        }
+
         public void EnsureTables()
         {
             var tablesDir = Path.Combine(ResourceDir, "Tables");
             var versionPath = Path.Combine(tablesDir, "version.txt");
-            var expectedVersion = StaticConfig.StcVersion;
+            var expectedVersion = ResolveVersion(versionPath);
 
             if (File.Exists(versionPath)
                 && string.Equals(File.ReadAllText(versionPath).Trim(), expectedVersion, StringComparison.Ordinal))
@@ -39,7 +58,7 @@ namespace ElmoSimulator.Common.Table
         {
             var tablesDir = Path.Combine(ResourceDir, "Tables");
             var versionPath = Path.Combine(tablesDir, "version.txt");
-            var expectedVersion = StaticConfig.StcVersion;
+            var expectedVersion = ResolveVersion(versionPath);
             var zipPath = Path.Combine(Path.GetTempPath(), $"bk_stc_pb_{expectedVersion}.zip");
 
             if (Directory.Exists(tablesDir))
