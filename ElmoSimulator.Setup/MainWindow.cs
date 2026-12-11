@@ -778,6 +778,11 @@ public sealed class MainWindow : Window
             {
                 Log($"target: {target.Path} ({target.Version}, {target.BuildId})");
 
+                // P544: a repair must not run against a live server — `appsettings.json` and
+                // `run-server.cmd` are rewritten below, and a running server holds both.
+                InstallerService.StepResult stopped = service.StopServer(_ => { });
+                Log($"server: {stopped.Message}");
+
                 thumbprint = InstallerService.EnsureCertificate(out bool reused, out string trustMessage);
                 if (!trustMessage.Contains("trusted", StringComparison.OrdinalIgnoreCase))
                     throw new InvalidOperationException(trustMessage);

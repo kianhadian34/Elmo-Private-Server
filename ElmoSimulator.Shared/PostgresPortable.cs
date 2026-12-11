@@ -289,6 +289,11 @@ public static class PostgresPortable
     {
         var info = new ProcessStartInfo(exe)
         {
+            // P544: never inherit the caller's working directory. `pg_ctl start` hands its CWD to the
+            // postmaster, and a process's working directory holds a handle that blocks deletion of that
+            // folder for as long as the process lives — which is why an extracted release could not be
+            // deleted even after the server was stopped: the private PostgreSQL was still running out of it.
+            WorkingDirectory = Path.GetDirectoryName(exe) ?? Root,
             UseShellExecute = false,
             RedirectStandardOutput = true,
             RedirectStandardError = true,

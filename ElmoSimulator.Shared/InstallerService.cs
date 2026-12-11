@@ -587,6 +587,8 @@ public sealed class InstallerService
         var info = new ProcessStartInfo
         {
             FileName = psql,
+            // P544: same rule as PostgresPortable.Run — never inherit the caller's working directory.
+            WorkingDirectory = Path.GetDirectoryName(psql) ?? Environment.CurrentDirectory,
             RedirectStandardInput = true,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
@@ -610,6 +612,8 @@ public sealed class InstallerService
         var info = new ProcessStartInfo
         {
             FileName = psql,
+            // P544: same rule as PostgresPortable.Run — never inherit the caller's working directory.
+            WorkingDirectory = Path.GetDirectoryName(psql) ?? Environment.CurrentDirectory,
             RedirectStandardInput = true,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
@@ -667,6 +671,7 @@ public sealed class InstallerService
         var info = new ProcessStartInfo
         {
             FileName = exe,
+            WorkingDirectory = Path.GetDirectoryName(exe) ?? Environment.CurrentDirectory,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             UseShellExecute = false,
@@ -1153,7 +1158,14 @@ public sealed class InstallerService
         string command = "/c timeout /t 2 /nobreak >nul & rmdir /s /q \"" + releaseRoot + "\"";
         try
         {
-            Process.Start(new ProcessStartInfo("cmd.exe", command) { CreateNoWindow = true, UseShellExecute = false });
+            // P544: cmd must not start inside the folder it is about to delete — its working directory is a
+            // handle on that folder and rmdir fails with "being used by another process".
+            Process.Start(new ProcessStartInfo("cmd.exe", command)
+            {
+                CreateNoWindow = true,
+                UseShellExecute = false,
+                WorkingDirectory = Path.GetTempPath(),
+            });
             log($"deleting {releaseRoot} in two seconds");
         }
         catch (Exception ex)
@@ -1204,13 +1216,18 @@ public sealed class InstallerService
             return new StepResult(true, "server stopped");
         }
 
+        // P544: match the server image EXACTLY. The old filter was "image path starts with InstallRoot",
+        // which also describes this installer — `ElmoSimulator.exe` sits at the release root — so a panel
+        // that had not started the server itself could kill itself here.
+        string serverImage = Path.GetFullPath(Path.Combine(InstallRoot, "Server", ServerExe));
         int stopped = 0;
         foreach (Process process in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(ServerExe)))
         {
             try
             {
                 string? path = process.MainModule?.FileName;
-                if (path is null || !path.StartsWith(InstallRoot, StringComparison.OrdinalIgnoreCase)) continue;
+                if (path is null) continue;
+                if (!string.Equals(Path.GetFullPath(path), serverImage, StringComparison.OrdinalIgnoreCase)) continue;
                 process.Kill(entireProcessTree: true);
                 process.WaitForExit(5000);
                 stopped++;
@@ -1526,6 +1543,13 @@ public sealed class InstallerService
         });
         log($"launcher started from {game.Path}");
         return new StepResult(true, "game launching");
+    }
+
+    /// <summary>True when the game is running from the remembered folder — the panel must not shut the server down then.</summary>
+    public static bool GameRunning()
+    {
+        string? folder = LoadLastFolder();
+        return folder is not null && RunningFrom("GF2_Exilium", folder);
     }
 
     /// <summary>True when a process of that name runs with its image inside the game folder.</summary>

@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -118,6 +119,26 @@ public sealed class PanelWindow : Window
             RefreshFacts();
             timer.Start();
         }
+
+        // P544: closing the panel used to leave the server (and the private PostgreSQL) running — the server
+        // kept :7001 and its folder, and the database kept the extracted folder as its working directory, so
+        // neither could be deleted. Stop both on the way out; refuse while the game is up, because the game
+        // needs the server it is talking to.
+        Closing += OnClosing;
+    }
+
+    private void OnClosing(object? sender, CancelEventArgs e)
+    {
+        if (InstallerService.GameRunning())
+        {
+            e.Cancel = true;
+            message.Foreground = Theme.Bad;
+            message.Text = "the game is still running — close it first, the server has to stay up while it does";
+            return;
+        }
+
+        service.StopServer(_ => { });
+        if (PostgresPortable.IsInstalled) PostgresPortable.Stop();
     }
 
     [DllImport("dwmapi.dll")]
@@ -143,6 +164,7 @@ public sealed class PanelWindow : Window
         row.Children.Add(MakeButton("Open server folder", () =>
             Process.Start(new ProcessStartInfo("explorer.exe", $"\"{service.InstallRoot}\"") { UseShellExecute = true })));
         row.Children.Add(MakeButton("Open log", OpenLog));
+        if (PostgresPortable.IsInstalled) row.Children.Add(MakeButton("Stop database", StopDatabase));
         if (PostgresPortable.IsInstalled) row.Children.Add(MakeButton("Remove PostgreSQL", RemovePostgres));
         row.Children.Add(MakeButton("Setup / repair", LaunchInstaller));
         return row;
@@ -273,6 +295,18 @@ public sealed class PanelWindow : Window
                     ? $"starter account restored{(detail.Length > 0 ? $" — {detail}" : "")}"
                     : $"reset failed: {result.Message}";
             }, TaskScheduler.FromCurrentSynchronizationContext());
+    }
+
+    /// <summary>Stop the private database without deleting it — frees the data folder, keeps the account.</summary>
+    private void StopDatabase()
+    {
+        InstallerService.StepResult stopped = service.StopServer(line => message.Text = line);
+        (bool ok, string detail) = PostgresPortable.Stop();
+        message.Foreground = ok ? Theme.Ok : Theme.Bad;
+        message.Text = ok
+            ? $"database stopped — {detail}{(stopped.Ok ? " (server stopped first)" : "")}"
+            : $"could not stop the database: {detail}";
+        RefreshFacts();
     }
 
     /// <summary>Remove the private cluster the installer unpacked, so the user is not stuck with it.</summary>
