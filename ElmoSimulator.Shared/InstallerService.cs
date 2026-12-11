@@ -1387,20 +1387,19 @@ public sealed class InstallerService
     /// Per-build server pins. Darkwinter 3.0.5400 values are the ones the project ships; the HaoPlay
     /// 3.0.5388 pins are derived from its own build string and are marked unverified in the log.
     /// </summary>
-    /// <summary>Unix time the served banner rotation is pinned to (2027-01-04 08:30 UTC).</summary>
-    public const long ServerClockPin = 1799051400;
+    /// <summary>Unix time the served banner rotation is pinned to (2026-12-15 12:00 UTC, table set 1229935).</summary>
+    public const long ServerClockPin = 1797336000;
 
     /// <summary>
     /// The second rate-up doll per banner — `ELMO_SECOND_UP` as `scripts/run-server-global-3.0.cmd` sets it.
     /// </summary>
     /// <remarks>
-    /// P539: the banner table's `f27` lists two dolls inside the featured class (246001 → `1080:1079`,
-    /// 257001 → `1063:1082`) but the server takes only `f30` as featured unless this variable names the second
-    /// one, so an installed build could never drop **Koleda 1079** or **Cecilia 1082** as rate-ups while the dev
-    /// script could. The generated `run-server.cmd` never wrote it — the same class of omission as the clock pin,
-    /// one line, invisible until a player pulls on those banners.
+    /// P539: the server takes only `f30` as featured unless this variable names a second doll. The 1229935 set
+    /// releases Asteria on her own banner (255001), so the only custom rate-up left is **Cecilia 1082** beside
+    /// Welrod 1063 on `257001` (P543). The generated `run-server.cmd` never wrote this line at all — the same class
+    /// of omission as the clock pin.
     /// </remarks>
-    public const string SecondUp = "246001:1079,257001:1082";
+    public const string SecondUp = "257001:1082";
 
     public StepResult WriteRunScript(GameInstall game, int gamePort, Action<string> log)
     {
@@ -1420,7 +1419,7 @@ public sealed class InstallerService
             {
                 "set ELMO_CLIENT_VERSION=3.0.5388.0.0",
                 "set ELMO_GAME_CLIENT_VERSION=3.0.5388",
-                "set ELMO_STC_VERSION=1212770",
+                "set ELMO_STC_VERSION=1229935",
                 "set ELMO_CODE_RES_VERSION=3.0.5388",
                 "set ELMO_RES_VERSION=3.0.5388.15383.29578",
                 "set ELMO_BINARY_VERSION=3.0.5388.3378",
@@ -1436,7 +1435,7 @@ public sealed class InstallerService
             {
                 "set ELMO_CLIENT_VERSION=3.0.5400.0.0",
                 "set ELMO_GAME_CLIENT_VERSION=3.0.5400",
-                "set ELMO_STC_VERSION=1212770",
+                "set ELMO_STC_VERSION=1229935",
                 "set ELMO_CODE_RES_VERSION=3.0.5400",
                 "set ELMO_RES_VERSION=3.0.5400.15383.29578",
                 "set ELMO_BINARY_VERSION=3.0.5400.3378",
@@ -1452,7 +1451,7 @@ public sealed class InstallerService
         env.Add("set ELMO_RES_OSS=https://gf2-us-cdn.sunborngame.com/prod");
 
         // The server clock is pinned, not read from the host: the banner schedule is a real calendar and
-        // this server serves the rotation at a fixed point (2027-01-04 08:30 UTC = 1799051400). The dev
+        // this server serves the rotation at a fixed point (2026-12-15 12:00 UTC = 1797336000). The dev
         // script always set this; the generated script did not, so a release ran on the host's clock and
         // every banner outside today's windows was closed. ELMO_SERVER_TIME=0 restores the host clock.
         env.Add($"set ELMO_SERVER_TIME={ServerClockPin}");

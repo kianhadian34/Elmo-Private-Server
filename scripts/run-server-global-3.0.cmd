@@ -218,7 +218,7 @@ set ELMO_GAME_CLIENT_VERSION=3.0.5400
 
 
 
-set ELMO_STC_VERSION=1212770
+set ELMO_STC_VERSION=1229935
 
 
 
@@ -304,7 +304,7 @@ rem Date pin: the client gates doll/banner/activity visibility on SC_Sync.timest
 
 
 
-set ELMO_SERVER_TIME=1799051400
+set ELMO_SERVER_TIME=1797336000
 
 
 
@@ -318,7 +318,7 @@ rem A second doll shares the featured slot, so one card can carry both rate-ups 
 rem Remove this line to go back to a single featured doll.
 
 
-set ELMO_SECOND_UP=246001:1079,257001:1082
+set ELMO_SECOND_UP=257001:1082
 
 
 
