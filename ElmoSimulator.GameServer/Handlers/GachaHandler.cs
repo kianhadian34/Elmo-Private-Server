@@ -419,6 +419,30 @@ namespace ElmoSimulator.GameServer.Handlers
                 };
             }
 
+            // P552: a configured second rate-up is a promise, not a hint. The table's f22 pool can lose the
+            // doll — the 1229935 rebuild dropped 1082 from row 257001 while keeping her in f27 — and
+            // SecondUpFor then quietly returned 0, which reads to the operator as "you removed her". Put her
+            // back into the elite pool here (blocked list still wins, she must be a real GunData row) and say
+            // once that the table and the setting disagree.
+            if (!isWeaponBanner && pools.Featured != 0)
+            {
+                uint second = SecondUpByBanner.TryGetValue(gachaId, out uint mapped)
+                    ? mapped
+                    : SecondUpByBanner.GetValueOrDefault(0u);
+
+                if (second != 0 && second != pools.Featured && dollIds.Contains(second) &&
+                    !blocked.Contains(second) && !pools.Elite.Contains(second))
+                {
+                    pools = pools with { Elite = [.. pools.Elite.Append(second)] };
+                    if (SecondUpWarned.Add((gachaId, second)))
+                    {
+                        Log.Warning(
+                            "Gacha: second rate-up {Doll} was missing from banner {Banner}'s own pool — added it " +
+                            "(the table drifted from ELMO_SECOND_UP; she still drops)", second, gachaId);
+                    }
+                }
+            }
+
             HashSet<uint> owned = inventoryService.GetPlayerInventory<GunEntity>(account.Uid)
                 .Select(g => g.GunId).ToHashSet();
 
@@ -859,6 +883,9 @@ namespace ElmoSimulator.GameServer.Handlers
         /// it shares, and a bare id (`ELMO_SECOND_UP=1079`) still means "any banner whose pool contains it".
         /// </summary>
         private static readonly Dictionary<uint, uint> SecondUpByBanner = ReadSecondUp();
+
+        /// <summary>One warning per (banner, doll) when the table's pool had to be repaired (P552).</summary>
+        private static readonly HashSet<(uint Banner, uint Doll)> SecondUpWarned = [];
 
         private static Dictionary<uint, uint> ReadSecondUp()
         {
