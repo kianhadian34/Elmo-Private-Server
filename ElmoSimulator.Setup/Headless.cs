@@ -48,6 +48,15 @@ internal static class Headless
             case "--reset-starter":
                 ResetStarter(args);
                 return true;
+            case "--patch-gacha":
+                PatchGacha(args);
+                return true;
+            case "--banners":
+                Banners(args);
+                return true;
+            case "--write-script":
+                WriteScript(args);
+                return true;
         }
 
         // QA: pretend the machine has no PostgreSQL, then continue into the window.
@@ -207,11 +216,94 @@ internal static class Headless
         }, Pretty));
     }
 
+    /// <summary>
+    /// --patch-gacha &lt;table.bytes&gt; [--years N] [--now unix] [--dry-run] [out.json]
+    ///
+    /// Extends the client's gacha windows in place (P551). `--now` should be the clock the client is served
+    /// (`ELMO_SERVER_TIME`), not the host clock: a window that ends before the pin is not live to the client.
+    /// </summary>
+    private static void PatchGacha(string[] args)
+    {
+        string table = args.Length > 1 && !args[1].StartsWith("--", StringComparison.Ordinal) ? args[1] : "";
+        int years = 2;
+        long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        bool dry = args.Contains("--dry-run", StringComparer.OrdinalIgnoreCase);
+
+        for (int i = 1; i < args.Length - 1; i++)
+        {
+            if (args[i] == "--years" && int.TryParse(args[i + 1], out int y)) years = y;
+            if (args[i] == "--now" && long.TryParse(args[i + 1], out long n)) now = n;
+        }
+
+        GachaWindowPatcher.Report report = GachaWindowPatcher.Patch(table, years, now, dry);
+        string outPath = args.LastOrDefault(a => a.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
+                         ?? "setup-gacha.json";
+
+        File.WriteAllText(outPath, JsonSerializer.Serialize(new
+        {
+            ok = report.Ok,
+            rows = report.Rows,
+            modelled = report.Modelled,
+            liveBefore = report.LiveBefore,
+            liveAfter = report.LiveAfter,
+            changed = report.Changed,
+            backup = report.Backup,
+            message = report.Message,
+        }));
+    }
+
+    /// <summary>
+    /// --write-script &lt;gameFolder&gt; [out.json] — regenerate `run-server.cmd` for this install root and print
+    /// its ELMO_* lines, so the generated environment can be inspected without running the wizard.
+    /// </summary>
+    private static void WriteScript(string[] args)
+    {
+        string folder = args.Length > 1 && !args[1].StartsWith("--", StringComparison.Ordinal) ? args[1] : "";
+        GameInstall? game = InstallerService.Inspect(folder);
+        if (game is null)
+        {
+            File.WriteAllText(args.LastOrDefault(a => a.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
+                              ?? "setup-script.json", JsonSerializer.Serialize(new { ok = false, message = "not a game folder" }));
+            return;
+        }
+
+        var service = new InstallerService();
+        var lines = new List<string>();
+        InstallerService.StepResult result = service.WriteRunScript(game, 7001, lines.Add);
+
+        string path = Path.Combine(service.InstallRoot, "run-server.cmd");
+        string[] env = File.Exists(path) ? File.ReadAllLines(path) : [];
+        File.WriteAllText(args.LastOrDefault(a => a.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
+                          ?? "setup-script.json", JsonSerializer.Serialize(new
+        {
+            ok = result.Ok,
+            message = result.Message,
+            path,
+            env = env.Where(line => line.StartsWith("set ELMO_", StringComparison.Ordinal)).ToArray(),
+        }));
+    }
+
+    /// <summary>--banners &lt;gameFolder&gt; [out.json] — the same call the panel's "Extend banner windows" makes.</summary>
+    private static void Banners(string[] args)
+    {
+        string folder = args.Length > 1 && !args[1].StartsWith("--", StringComparison.Ordinal) ? args[1] : "";
+        var service = new InstallerService();
+        var lines = new List<string>();
+        InstallerService.StepResult result = service.RefreshBanners(folder, lines.Add);
+
+        string outPath = args.LastOrDefault(a => a.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
+                         ?? "setup-banners.json";
+        File.WriteAllText(outPath, JsonSerializer.Serialize(new
+        {
+            ok = result.Ok,
+            message = result.Message,
+            lines,
+        }));
+    }
+
     private static void ResetStarter(string[] args)
     {
         string? database = null;
-        for (int i = 1; i < args.Length - 1; i++)
-            if (args[i] == "--database") database = args[i + 1];
 
         var service = new InstallerService();
         var lines = new List<string>();

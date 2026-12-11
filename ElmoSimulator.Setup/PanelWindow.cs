@@ -76,6 +76,14 @@ public sealed class PanelWindow : Window
             root.Children.Add(headline);
             AddFact(root, "game", gameLine);
             AddFact(root, "tables", tablesLine);
+
+            // The rail obeys the client's own windows, and every client update closes them. The action that
+            // reopens them belongs next to the fact it changes, not in the maintenance grid.
+            var bannerRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 2, 0, 10) };
+            bannerRow.Children.Add(new TextBlock { Width = 74 });
+            bannerRow.Children.Add(MakeButton("Extend banner windows", ExtendBannerWindows));
+            root.Children.Add(bannerRow);
+
             AddFact(root, "database", dbLine, last: true);
             root.Children.Add(RunRow());
             root.Children.Add(ToolsRow());
@@ -153,6 +161,21 @@ public sealed class PanelWindow : Window
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
 
     /// <summary>A labelled fact row: a narrow muted label, then the value. Three of them read as a state block.</summary>
+    /// <summary>P551: reopen every banner window in the client's own gacha table, at the clock the server serves.</summary>
+    private void ExtendBannerWindows()
+    {
+        string? folder = InstallerService.LoadLastFolder();
+        if (folder is null)
+        {
+            Say("no game folder — run Setup / repair and pick the game folder", Theme.Bad);
+            return;
+        }
+
+        InstallerService.StepResult result = service.RefreshBanners(folder, line => Say(line, Theme.Muted, 120));
+        Say(result.Message, result.Ok ? Theme.Muted : Theme.Bad, 20);
+        RefreshFacts();
+    }
+
     /// <summary>Show a message with a lifetime, so the next state change cannot inherit it.</summary>
     private void Say(string text, Brush colour, double seconds = 12)
     {

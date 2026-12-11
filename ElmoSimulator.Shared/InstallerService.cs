@@ -1712,6 +1712,18 @@ public sealed class InstallerService
         // P539: without this the second featured doll of a banner is not in the pool at all (see SecondUp).
         env.Add($"set ELMO_SECOND_UP={SecondUp}");
 
+        // P551: point the server at the client's own gacha table. The rail is drawn from the client's copy and a
+        // banner outside its window is not drawn even when named (P379), so both halves must read the same
+        // windows — the ones "Extend banner windows" reopens. Without this the server reads the payload copy,
+        // which a table-set download replaces, and the two drift apart again.
+        // Six region folders ship a GachaData.bytes (us, intl, jp, kr, tw, vn); the standalone Global client
+        // reads `us` (docs/gacha-and-banners.md), so point there first and fall back to whatever exists.
+        IReadOnlyList<string> gachaTables = ClientGachaTables(game.Path);
+        string? clientGacha = gachaTables.FirstOrDefault(path => path.Contains(
+                                  $"{Path.DirectorySeparatorChar}us{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase))
+                              ?? gachaTables.FirstOrDefault();
+        if (clientGacha is not null) env.Add($"set ELMO_GACHA_TABLE={clientGacha}");
+
         env.Add($"set RUST_LOG=Information");
         env.Add($"cd /d \"{InstallRoot}\"");
         env.Add($"{ServerExe}");
@@ -1787,6 +1799,54 @@ public sealed class InstallerService
         });
         log($"launcher started from {game.Path}");
         return new StepResult(true, "game launching");
+    }
+
+    /// <summary>
+    /// Every gacha table inside a game folder:
+    /// <c>&lt;game&gt;\GF2_Exilium_Data\LocalCache\Data\Table\&lt;region&gt;\GachaData.bytes</c>. The Procurement
+    /// rail is drawn from this file, so its windows are what decides which banners exist at all
+    /// (`docs/gacha-and-banners.md` §1). One per region folder, normally just `us`.
+    /// </summary>
+    public static IReadOnlyList<string> ClientGachaTables(string gameFolder)
+    {
+        string table = Path.Combine(gameFolder, "GF2_Exilium_Data", "LocalCache", "Data", "Table");
+        if (!Directory.Exists(table)) return [];
+
+        return Directory.GetFiles(table, "GachaData.bytes", SearchOption.AllDirectories);
+    }
+
+    /// <summary>
+    /// Extend every banner window in the client's gacha table to the pinned clock (P551).
+    /// </summary>
+    /// <remarks>
+    /// This used to be `scripts/patch-gacha-window.py`, run by hand after every client update — the reason the
+    /// rail reverted to retail's live set "again and again". The rule the port keeps: only timestamps move, in
+    /// place, at their original width, so no record ever shifts.
+    /// </remarks>
+    public StepResult RefreshBanners(string gameFolder, Action<string> log)
+    {
+        IReadOnlyList<string> tables = ClientGachaTables(gameFolder);
+        if (tables.Count == 0) return new StepResult(false, @"no GachaData.bytes under LocalCache\Data\Table");
+
+        int live = 0, before = 0, changed = 0, failures = 0;
+        foreach (string table in tables)
+        {
+            GachaWindowPatcher.Report report = GachaWindowPatcher.Patch(table, years: 2, ServerClockPin);
+            log($"banners: {Path.GetFileName(Path.GetDirectoryName(table))}/{Path.GetFileName(table)} — {report.Message}");
+            if (!report.Ok) failures++;
+
+            before += report.LiveBefore;
+            live += report.LiveAfter;
+            changed += report.Changed;
+        }
+
+        if (failures == tables.Count)
+            return new StepResult(false, $"none of the {tables.Count} gacha tables could be patched — close the game and retry");
+
+        return changed == 0
+            ? new StepResult(true, $"{live} banners live across {tables.Count} region table(s) — nothing to extend")
+            : new StepResult(true,
+                $"banners: {before} live → {live} live across {tables.Count} region table(s) ({changed} windows extended)");
     }
 
     /// <summary>The table set this release bundles (`payload\Tables	ables-*.zip`), or null.</summary>

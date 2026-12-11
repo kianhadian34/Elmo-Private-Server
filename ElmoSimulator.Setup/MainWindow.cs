@@ -833,6 +833,11 @@ public sealed class MainWindow : Window
                 InstallerService.StepResult deploy = service.DeployPatcher(target, Log);
                 if (!deploy.Ok) throw new InvalidOperationException(deploy.Message);
 
+                // P551: the banner rail obeys the client's own table windows, and a client update closes them all.
+                // Extending them here is what keeps the back catalogue live without a manual script afterwards.
+                InstallerService.StepResult banners = service.RefreshBanners(target.Path, Log);
+                if (!banners.Ok) Log($"banners: {banners.Message} (the rail will show retail's live set only)");
+
                 // Defender removes the pair the moment it sees it; say so instead of reporting success.
                 foreach (string deployed in new[] { InstallerService.PatcherDll, InstallerService.LauncherExe })
                 {
