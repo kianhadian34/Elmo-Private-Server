@@ -304,7 +304,7 @@ rem Date pin: the client gates doll/banner/activity visibility on SC_Sync.timest
 
 
 
-set ELMO_SERVER_TIME=1797336000
+set ELMO_SERVER_TIME=1801483200
 
 
 

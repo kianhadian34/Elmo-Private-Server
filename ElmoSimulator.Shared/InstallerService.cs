@@ -1458,8 +1458,18 @@ public sealed class InstallerService
     /// Per-build server pins. Darkwinter 3.0.5400 values are the ones the project ships; the HaoPlay
     /// 3.0.5388 pins are derived from its own build string and are marked unverified in the log.
     /// </summary>
-    /// <summary>Unix time the served banner rotation is pinned to (2026-12-15 12:00 UTC, table set 1229935).</summary>
-    public const long ServerClockPin = 1797336000;
+    /// <summary>Unix time the client is served (2027-02-01 12:00 UTC — past Cecilia's gate, table set 1229935).</summary>
+    /// <summary>
+    /// The clock the client is served (SC_Sync.timestamp), 2027-02-01 12:00 UTC.
+    /// </summary>
+    /// <remarks>
+    /// P553: this was 1797336000 (2026-12-15), which sits **44 days before Cecilia `1082`'s own visibility
+    /// gate** — P243 measured her appearing at +90 d from 2026-10-30, i.e. 2027-01-28 12:00 UTC. The refitting
+    /// room hides her by date, so "the clock is not ahead" and "Cecilia is missing from the dolls list" were
+    /// the same fact. The pin now sits four days past that gate; Eagletta and the doll after her never appear
+    /// at any date, so there is nothing further to gain by moving it again.
+    /// </remarks>
+    public const long ServerClockPin = 1801483200;
 
     /// <summary>
     /// The second rate-up doll per banner — `ELMO_SECOND_UP` as `scripts/run-server-global-3.0.cmd` sets it.
@@ -1703,10 +1713,11 @@ public sealed class InstallerService
         env.Add("set ELMO_RES_CDN=https://gf2-us-cdn.sunborngame.com/prod");
         env.Add("set ELMO_RES_OSS=https://gf2-us-cdn.sunborngame.com/prod");
 
-        // The server clock is pinned, not read from the host: the banner schedule is a real calendar and
-        // this server serves the rotation at a fixed point (2026-12-15 12:00 UTC = 1797336000). The dev
-        // script always set this; the generated script did not, so a release ran on the host's clock and
-        // every banner outside today's windows was closed. ELMO_SERVER_TIME=0 restores the host clock.
+        // The server clock is pinned, not read from the host: the banner schedule and every doll's release gate
+        // are a real calendar, and this server serves them at a fixed point (2027-02-01 12:00 UTC — four days
+        // past Cecilia 1082's gate, so she exists in the refitting room). The dev script always set this; the
+        // generated script did not, so a release ran on the host's clock and every banner outside today's
+        // windows was closed. ELMO_SERVER_TIME=0 restores the host clock.
         env.Add($"set ELMO_SERVER_TIME={ServerClockPin}");
 
         // P539: without this the second featured doll of a banner is not in the pool at all (see SecondUp).

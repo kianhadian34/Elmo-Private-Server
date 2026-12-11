@@ -110,6 +110,12 @@ namespace ElmoSimulator
                 // ---- Command system: attribute-driven commands from console & in-game chat ----
                 builder.Services.AddCommandSystem();
 
+                // P553: "is the clock actually pinned?" cost a session of guessing. Say it once, in UTC, with the
+                // source, before anything else can fail.
+                Log.Information("clock: {Now:yyyy-MM-dd HH:mm} UTC (ELMO_SERVER_TIME={Pin})",
+                    DateTimeOffset.FromUnixTimeSeconds(ElmoSimulator.Common.Utils.StaticConfig.ServerTimeUnix).UtcDateTime,
+                    Environment.GetEnvironmentVariable("ELMO_SERVER_TIME") ?? "unset — host clock");
+
                 var app = builder.Build();
 
                 // P550: EnsureTables() rewrites Resources\Tables when the version moves, and it runs BEFORE the

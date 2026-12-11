@@ -25,6 +25,7 @@ public sealed class PanelWindow : Window
     private readonly TextBlock gameLine = new() { Foreground = Theme.Fg, TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock tablesLine = new() { Foreground = Theme.Muted, TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock dbLine = new() { Foreground = Theme.Muted, TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock clockLine = new() { Foreground = Theme.Muted, TextWrapping = TextWrapping.Wrap };
     private Button startButton = null!, stopButton = null!, launchButton = null!;
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(1) };
     private string lastState = "";
@@ -84,7 +85,8 @@ public sealed class PanelWindow : Window
             bannerRow.Children.Add(MakeButton("Extend banner windows", ExtendBannerWindows));
             root.Children.Add(bannerRow);
 
-            AddFact(root, "database", dbLine, last: true);
+            AddFact(root, "database", dbLine, last: false);
+            AddFact(root, "clock", clockLine, last: true);
             root.Children.Add(RunRow());
             root.Children.Add(ToolsRow());
             root.Children.Add(message);
@@ -279,6 +281,15 @@ public sealed class PanelWindow : Window
     }
 
     private void RefreshFacts()
+    {
+        // The client's clock is the server's (SC_Sync.timestamp), and every date gate — doll visibility, banner
+        // windows — is judged against it. P553: 2027-02-01 12:00 UTC, four days past Cecilia's gate.
+        DateTime pin = DateTimeOffset.FromUnixTimeSeconds(InstallerService.ServerClockPin).UtcDateTime;
+        clockLine.Text = $"{pin:yyyy-MM-dd HH:mm} UTC (pinned — doll release gates and banner windows use this)";
+        RefreshFactsCore();
+    }
+
+    private void RefreshFactsCore()
     {
         string? folder = InstallerService.LoadLastFolder();
         GameInstall? game = folder is null ? null : InstallerService.Inspect(folder);
