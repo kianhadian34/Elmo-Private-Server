@@ -1,9 +1,9 @@
-# Release handoff — ElmoSimulator 0.1.8 (2026-12-01)
+# Release handoff — ElmoSimulator 0.1.9 (2026-12-11)
 
 Everything a fresh session needs to ship, rebuild, install or debug the packaged release. The reasoning behind each
 decision is in the audit, **Phases 522–539** of [`audit/06-phases-241-332.md`](audit/06-phases-241-332.md).
 
-**0.1.8 adds P541:** the deployment screen opens with an empty field — `SC_StageUsableGuns.lineup`/`sequence` and the `Default` formation carry no dolls, so the player picks whom to deploy instead of withdrawing a pre-placed squad. **0.1.7 added P540:** `StageBattle.battle_level` was the constant `6`, so target practice spawned its dummy at level 6; it now carries the stage's own `StageData.recommanded_playerlevel` (27108 → 58, the tier family 23…58). **0.1.6 is the release that made an installed build behave like this checkout.** P539: the gacha read its banner
+**0.1.9 adds P543:** the client moved to table set `1229935` and the server follows — new banners (Soppo, Asteria, Lainie + three weapon banners), `ELMO_STC_VERSION 1229935`, the clock pin moved to 2026-12-15, and the gacha overlay regenerated from the staged table (Cecilia kept on 257001; Asteria retired from the custom edit). **0.1.8 added P541:** the deployment screen opens with an empty field — `SC_StageUsableGuns.lineup`/`sequence` and the `Default` formation carry no dolls, so the player picks whom to deploy instead of withdrawing a pre-placed squad. **0.1.7 added P540:** `StageBattle.battle_level` was the constant `6`, so target practice spawned its dummy at level 6; it now carries the stage's own `StageData.recommanded_playerlevel` (27108 → 58, the tier family 23…58). **0.1.6 is the release that made an installed build behave like this checkout.** P539: the gacha read its banner
 schedule from an absolute `F:\` client path, so a machine that is not the dev box had rate-ups on the four hardcoded
 banners and none of the rest — and the table the release ships was only 104/228 readable because its header index is
 short. P537/P538: the wizard no longer demands a .NET runtime the self-contained build does not use, prints a green
@@ -15,10 +15,10 @@ short. P537/P538: the wizard no longer demands a .NET runtime the self-contained
 | | |
 |---|---|
 | install | **verified end to end at 0.1.5 from an empty machine** (Phase 536), and **0.1.6 installed and played by the operator** (Phase 539) — banners resolve their rate-up dolls in game on the fresh install |
-| artifact | `dist\ElmoSimulator-0.1.8\` (536 MB) and `dist\ElmoSimulator-0.1.8.zip` (**380,023,554 B**, 382 entries, `testzip` clean, `ElmoSimulator-0.1.8/` prefix) |
-| exe | `ElmoSimulator.exe`, 162,434,160 B single self-contained WPF file, `sha256 4483d935…`; self-signed certificate prompt + Defender exclusion are the only user prompts |
+| artifact | `dist\ElmoSimulator-0.1.9\` (539 MB) and `dist\ElmoSimulator-0.1.9.zip` (**383,107,278 B**, 382 entries, `testzip` clean, `ElmoSimulator-0.1.9/` prefix) |
+| exe | `ElmoSimulator.exe`, 162,434,160 B single self-contained WPF file, `sha256 5c1461e5…`; self-signed certificate prompt + Defender exclusion are the only user prompts |
 | patcher payload | `goon.dll` (`sha256 8f6825f8…`) + `launcher.exe` (`sha256 82b307e0…`, unchanged since 0.1.4) |
-| dependency payload | `payload\PostgreSQL\postgresql-16.15-server-only.zip` (42 MB, pruned), `payload\Tables\tables-1212770.zip` (205 MB), `payload\sql\starter-account.sql` (+ `seed-stage-records.sql`) |
+| dependency payload | `payload\PostgreSQL\postgresql-16.15-server-only.zip` (42 MB, pruned), `payload\Tables\tables-1229935.zip` (218 MB), `payload\sql\starter-account.sql` (+ `seed-stage-records.sql`) |
 | shipped config | `Server\appsettings.json` connection string and both thumbprints **blank** — that blank *is* the "not installed" signal. Verified by reading it back **from inside the zip** |
 | not shipped | `run-server.cmd` and `Data\mod-lock-plans.json` are install-owned; 0.1.4's zip carried a `run-server.cmd` because it captured an installed tree |
 | shipped server table | `Server\Resources\Tables\us\GachaData.bytes` is the copy `GachaBannerTable` reads — **never** an absolute client path (P539) |
@@ -26,8 +26,8 @@ short. P537/P538: the wizard no longer demands a .NET runtime the self-contained
 ## 2. Build and run
 
 ```
-scripts\build-release.ps1 -Version 0.1.8      # or a new version; never build over a running install
-dist\ElmoSimulator-0.1.8\ElmoSimulator.exe    # wizard when not installed, panel afterwards, --setup forces the wizard
+scripts\build-release.ps1 -Version 0.1.9      # or a new version; never build over a running install
+dist\ElmoSimulator-0.1.9\ElmoSimulator.exe    # wizard when not installed, panel afterwards, --setup forces the wizard
 Server\run-server.cmd                          # from the panel's Start server; log at Server\logs\server.log
 ```
 
@@ -36,8 +36,8 @@ base directory included so the layout matches 0.1.4:
 
 ```powershell
 Add-Type -AssemblyName System.IO.Compression.FileSystem
-[System.IO.Compression.ZipFile]::CreateFromDirectory("dist\ElmoSimulator-0.1.8",
-    "dist\ElmoSimulator-0.1.8.zip", [System.IO.Compression.CompressionLevel]::Optimal, $true)
+[System.IO.Compression.ZipFile]::CreateFromDirectory("dist\ElmoSimulator-0.1.9",
+    "dist\ElmoSimulator-0.1.9.zip", [System.IO.Compression.CompressionLevel]::Optimal, $true)
 ```
 
 The build script publishes the server and the app, prunes the PostgreSQL archive, zips the tables, overlays the gacha
