@@ -4,6 +4,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -149,11 +150,11 @@ public sealed class PanelWindow : Window
 
     private UIElement RunRow()
     {
-        // WrapPanel, not StackPanel: the tools row grew past the window at 640 px and the last button was
-        // clipped ("Remov…"). Buttons wrap onto a second line instead of disappearing.
-        var row = new WrapPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
+        // Equal-height buttons on one line: the primary action wider than the rest, a fixed gutter between, and no
+        // wrapping — three buttons fit the 640 px minimum by design, not by accident.
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6) };
         var start = MakeButton("Start server", StartServer, primary: true);
-        start.Margin = new Thickness(0);
+        start.MinWidth = 176;
         row.Children.Add(start);
         row.Children.Add(MakeButton("Stop server", StopServer));
         row.Children.Add(MakeButton("Launch game", LaunchGame));
@@ -162,17 +163,38 @@ public sealed class PanelWindow : Window
 
     private UIElement ToolsRow()
     {
-        var row = new WrapPanel { Orientation = Orientation.Horizontal };
-        var reset = MakeButton("Reset starter account", ResetStarter);
-        reset.Margin = new Thickness(0);
-        row.Children.Add(reset);
-        row.Children.Add(MakeButton("Open server folder", () =>
+        var section = new StackPanel();
+
+        section.Children.Add(new Border
+        {
+            Height = 1,
+            Background = Theme.BorderColor,
+            Margin = new Thickness(0, 10, 0, 14),
+        });
+
+        section.Children.Add(new TextBlock
+        {
+            Text = "MAINTENANCE",
+            FontSize = 10.5,
+            FontWeight = FontWeights.SemiBold,
+            Foreground = Theme.Muted,
+            Margin = new Thickness(0, 0, 0, 10),
+        });
+
+        // A grid, not a wrap panel: six buttons in three aligned columns look deliberate at any window width,
+        // where wrapping produced ragged rows with an orphan on the second line.
+        var grid = new UniformGrid { Columns = 3 };
+
+        grid.Children.Add(MakeButton("Reset starter account", ResetStarter));
+        grid.Children.Add(MakeButton("Open server folder", () =>
             Process.Start(new ProcessStartInfo("explorer.exe", $"\"{service.InstallRoot}\"") { UseShellExecute = true })));
-        row.Children.Add(MakeButton("Open log", OpenLog));
-        if (PostgresPortable.IsInstalled) row.Children.Add(MakeButton("Stop database", StopDatabase));
-        if (PostgresPortable.IsInstalled) row.Children.Add(MakeButton("Remove PostgreSQL", RemovePostgres));
-        row.Children.Add(MakeButton("Setup / repair", LaunchInstaller));
-        return row;
+        grid.Children.Add(MakeButton("Open log", OpenLog));
+        if (PostgresPortable.IsInstalled) grid.Children.Add(MakeButton("Stop database", StopDatabase));
+        if (PostgresPortable.IsInstalled) grid.Children.Add(MakeButton("Remove PostgreSQL", RemovePostgres));
+        grid.Children.Add(MakeButton("Setup / repair", LaunchInstaller));
+
+        section.Children.Add(grid);
+        return section;
     }
 
     private static Button MakeButton(string text, Action action, bool primary = false)
@@ -180,7 +202,11 @@ public sealed class PanelWindow : Window
         var button = new Button
         {
             Content = text,
-            Margin = new Thickness(8, 0, 0, 0),
+            Margin = new Thickness(0, 0, 8, 8),
+            MinWidth = 150,
+            MinHeight = 34,
+            Padding = new Thickness(14, 6, 14, 6),
+            HorizontalContentAlignment = HorizontalAlignment.Center,
             Style = primary ? Theme.PrimaryButtonStyle : Theme.ButtonStyle,
         };
         button.Click += (_, _) => action();
@@ -246,7 +272,7 @@ public sealed class PanelWindow : Window
         message.Text = result.Message;
     }
 
-    private void LaunchGame()
+    private async void LaunchGame()
     {
         string? folder = InstallerService.LoadLastFolder();
         GameInstall? game = folder is null ? null : InstallerService.Inspect(folder);
@@ -255,6 +281,33 @@ public sealed class PanelWindow : Window
             message.Foreground = Theme.Bad;
             message.Text = "no game folder — run Setup / repair and pick the game folder";
             return;
+        }
+
+        // P547: never launch the client into a server that is not listening. On a first start (migrations) the
+        // client came up with nothing to talk to and closed itself — which reads as "the client disappeared".
+        if (!InstallerService.IsServerUp(7001))
+        {
+            message.Foreground = Theme.Muted;
+            message.Text = "waiting for the server to listen on 7001 before launching the game…";
+            started ??= DateTime.Now;
+
+            InstallerService.StepResult start = service.StartServer(line => message.Text = line);
+            if (!start.Ok)
+            {
+                message.Foreground = Theme.Bad;
+                message.Text = start.Message;
+                return;
+            }
+
+            timer.Start();
+
+            bool up = await Task.Run(() => InstallerService.WaitForServer(7001, TimeSpan.FromSeconds(150)));
+            if (!up)
+            {
+                message.Foreground = Theme.Bad;
+                message.Text = "the server did not come up — Open log shows why";
+                return;
+            }
         }
 
         InstallerService.StepResult result = service.LaunchGame(game, line => message.Text = line);

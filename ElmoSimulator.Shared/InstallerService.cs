@@ -1727,4 +1727,24 @@ public sealed class InstallerService
             return false;
         }
     }
+
+    /// <summary>
+    /// Waits until the game server accepts a connection on <paramref name="port"/>, or the timeout expires.
+    /// </summary>
+    /// <remarks>
+    /// P547: "Launch game" used to start the client whatever the server was doing. On a first start — which runs the
+    /// database migrations and can take a minute or more — the client came up with nothing to talk to and closed
+    /// itself, which reads as "the client disappeared". The panel now waits for the port before launching.
+    /// </remarks>
+    public static bool WaitForServer(int port, TimeSpan timeout)
+    {
+        DateTime deadline = DateTime.UtcNow + timeout;
+        while (DateTime.UtcNow < deadline)
+        {
+            if (IsServerUp(port)) return true;
+            Thread.Sleep(500);
+        }
+
+        return IsServerUp(port);
+    }
 }
