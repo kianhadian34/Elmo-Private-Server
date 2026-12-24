@@ -1548,7 +1548,8 @@ public sealed class InstallerService
         string ClientSource,
         string CodeResSource,
         string StcSource,
-        string ResSource);
+        string ResSource,
+        string Region = "");
 
     /// <summary>Reads the four version pins a client folder can answer for itself, with the source of each.</summary>
     public static ClientFacts ReadClientFacts(string gameFolder, string fallbackVersion = "3.0.5400")
@@ -1602,6 +1603,12 @@ public sealed class InstallerService
 
         if (codeRes.Length == 0) codeRes = client;
 
+        // P556: the launcher names its region (HaoPlay's config.ini says `server_region=intl`, Darkwinter's
+        // says `us`/nothing). The client renders the gacha table of THAT region folder, so the server has to
+        // read the same one — it used to prefer `us` for every publisher.
+        string region = ini.GetValueOrDefault("server_region", "");
+        if (region.Length == 0) region = "us";
+
         return new ClientFacts(
             client,
             codeRes,
@@ -1610,7 +1617,8 @@ public sealed class InstallerService
             clientSource,
             codeResDir.Length > 0 && Directory.Exists(codeResDir) ? "ClientRes_Windows folder" : "client version",
             stc.Length > 0 ? @"Table\version.txt" : "none",
-            resSource);
+            resSource,
+            region);
     }
 
     private static string ReadTrimmed(string path)
@@ -1727,11 +1735,17 @@ public sealed class InstallerService
         // banner outside its window is not drawn even when named (P379), so both halves must read the same
         // windows — the ones "Extend banner windows" reopens. Without this the server reads the payload copy,
         // which a table-set download replaces, and the two drift apart again.
-        // Six region folders ship a GachaData.bytes (us, intl, jp, kr, tw, vn); the standalone Global client
-        // reads `us` (docs/gacha-and-banners.md), so point there first and fall back to whatever exists.
+        // Six region folders ship a GachaData.bytes (us, intl, jp, kr, tw, vn). The client draws the one for the
+        // region its launcher names — Darkwinter standalone is `us`, HaoPlay's config.ini says `server_region=intl`
+        // — so prefer that folder (P556) and fall back to `us`, then to whatever exists.
         IReadOnlyList<string> gachaTables = ClientGachaTables(game.Path);
+        string region = facts.Region.Length > 0 ? facts.Region : "us";
         string? clientGacha = gachaTables.FirstOrDefault(path => path.Contains(
-                                  $"{Path.DirectorySeparatorChar}us{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase))
+                                  $"{Path.DirectorySeparatorChar}{region}{Path.DirectorySeparatorChar}",
+                                  StringComparison.OrdinalIgnoreCase))
+                              ?? gachaTables.FirstOrDefault(path => path.Contains(
+                                  $"{Path.DirectorySeparatorChar}us{Path.DirectorySeparatorChar}",
+                                  StringComparison.OrdinalIgnoreCase))
                               ?? gachaTables.FirstOrDefault();
         if (clientGacha is not null) env.Add($"set ELMO_GACHA_TABLE={clientGacha}");
 
