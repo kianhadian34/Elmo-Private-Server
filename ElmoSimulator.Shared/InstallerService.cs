@@ -1606,8 +1606,9 @@ public sealed class InstallerService
         // P556: the launcher names its region (HaoPlay's config.ini says `server_region=intl`, Darkwinter's
         // says `us`/nothing). The client renders the gacha table of THAT region folder, so the server has to
         // read the same one — it used to prefer `us` for every publisher.
+        // Empty means "the launcher did not say": a Steam install has no config.ini at all, so WriteRunScript
+        // decides by build family (HaoPlay intl, Darkwinter us) rather than assuming us here.
         string region = ini.GetValueOrDefault("server_region", "");
-        if (region.Length == 0) region = "us";
 
         return new ClientFacts(
             client,
@@ -1739,7 +1740,7 @@ public sealed class InstallerService
         // region its launcher names — Darkwinter standalone is `us`, HaoPlay's config.ini says `server_region=intl`
         // — so prefer that folder (P556) and fall back to `us`, then to whatever exists.
         IReadOnlyList<string> gachaTables = ClientGachaTables(game.Path);
-        string region = facts.Region.Length > 0 ? facts.Region : "us";
+        string region = facts.Region.Length > 0 ? facts.Region : (haoplay ? "intl" : "us");
         string? clientGacha = gachaTables.FirstOrDefault(path => path.Contains(
                                   $"{Path.DirectorySeparatorChar}{region}{Path.DirectorySeparatorChar}",
                                   StringComparison.OrdinalIgnoreCase))
