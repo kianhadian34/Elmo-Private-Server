@@ -22,16 +22,16 @@ namespace ElmoSimulator.Common.Utils
 
         public static string PcapDir = Path.Join(ResourceDir, "Packets");
 
-        // The values below default to the CN build this server was originally written for. Each can
-        // be overridden per channel without a rebuild, which is what the standalone Global (Mica,
-        // US) client needs: it reports channel 5 and version 2.7.4330, and fetches its packs from
-        // the `-us` CDN rather than the CN one.
+        // P557: the defaults describe the build this release ships for — standalone Global 3.0.5400 —
+        // instead of the CN 4.0.5136 build the server was first written for. run-server.cmd overrides all of
+        // them from the client (P545), so these only matter on a bare run — which is exactly when a CN
+        // version and the CN CDN were the wrong answer.
 
         public static string ClientVersion =>
-            Environment.GetEnvironmentVariable("ELMO_CLIENT_VERSION") ?? "4.0.5136.0.0";
+            Environment.GetEnvironmentVariable("ELMO_CLIENT_VERSION") ?? "3.0.5400.0.0";
 
         public static string AbResourceVersion =>
-            Environment.GetEnvironmentVariable("ELMO_RES_VERSION") ?? "4.0.5136.13967.27078";
+            Environment.GetEnvironmentVariable("ELMO_RES_VERSION") ?? "3.0.5400.15383.29578";
 
         /// <summary>
         /// Resource version advertised by <c>/zone/client_res_v1</c>. Empty means "echo the
@@ -47,7 +47,7 @@ namespace ElmoSimulator.Common.Utils
             Environment.GetEnvironmentVariable("ELMO_RES_VERSION") ?? string.Empty;
 
         public static string BinaryVersion =>
-            Environment.GetEnvironmentVariable("ELMO_BINARY_VERSION") ?? "4.0.5136.2988";
+            Environment.GetEnvironmentVariable("ELMO_BINARY_VERSION") ?? "3.0.5400.3378";
 
         /// <summary>
         /// "Must update to" thresholds advertised to the client. Empty means "0" (no update
@@ -63,7 +63,7 @@ namespace ElmoSimulator.Common.Utils
             Environment.GetEnvironmentVariable("ELMO_MUST_UPDATE_STC") ?? string.Empty;
 
         public static string GameClientVersion =>
-            Environment.GetEnvironmentVariable("ELMO_GAME_CLIENT_VERSION") ?? "4.0.5136";
+            Environment.GetEnvironmentVariable("ELMO_GAME_CLIENT_VERSION") ?? "3.0.5400";
 
         /// <summary>
         /// The table set to load. `ELMO_STC_VERSION` wins; otherwise the set already on disk decides, so a bare
@@ -75,7 +75,7 @@ namespace ElmoSimulator.Common.Utils
 
         /// <summary>Directory name of the client's local <c>ClientRes_Windows</c> pack set.</summary>
         public static string CodeResVersion =>
-            Environment.GetEnvironmentVariable("ELMO_CODE_RES_VERSION") ?? "2.0.3936";
+            Environment.GetEnvironmentVariable("ELMO_CODE_RES_VERSION") ?? "3.0.5400";
 
         /// <summary>
         /// "Now" for the game clock, in Unix <b>seconds</b>.
@@ -102,11 +102,11 @@ namespace ElmoSimulator.Common.Utils
 
         public static string ResUrlCdn =>
             Environment.GetEnvironmentVariable("ELMO_RES_CDN")
-            ?? "https://gf2-cn.cdn.sunborngame.com/game_resources";
+            ?? "https://gf2-us-cdn.sunborngame.com/prod";
 
         public static string ResUrlOss =>
             Environment.GetEnvironmentVariable("ELMO_RES_OSS")
-            ?? "https://gf2.oss-cn-beijing.aliyuncs.com/game_resources";
+            ?? "https://gf2-us-cdn.sunborngame.com/prod";
 
         public static string StcTableZipUrl => $"{ResUrlCdn}/data/{StcVersion}/bk_stc_pb.zip";
 

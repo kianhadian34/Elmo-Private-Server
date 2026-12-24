@@ -393,8 +393,7 @@ public sealed class PanelWindow : Window
             InstallerService.StepResult start = service.StartServer(line => Say(line, Theme.Muted, 300));
             if (!start.Ok)
             {
-                message.Foreground = Theme.Bad;
-                message.Text = start.Message;
+                Say(start.Message, Theme.Bad);
                 return;
             }
 
@@ -462,10 +461,10 @@ public sealed class PanelWindow : Window
     {
         InstallerService.StepResult stopped = service.StopServer(line => Say(line, Theme.Muted, 120));
         (bool ok, string detail) = PostgresPortable.Stop();
-        message.Foreground = ok ? Theme.Ok : Theme.Bad;
-        message.Text = ok
-            ? $"database stopped — {detail}{(stopped.Ok ? " (server stopped first)" : "")}"
-            : $"could not stop the database: {detail}";
+        Say(ok
+                ? $"database stopped — {detail}{(stopped.Ok ? " (server stopped first)" : "")}"
+                : $"could not stop the database: {detail}",
+            ok ? Theme.Ok : Theme.Bad, 20);
         RefreshFacts();
     }
 

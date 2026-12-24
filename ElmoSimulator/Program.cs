@@ -118,31 +118,9 @@ namespace ElmoSimulator
 
                 var app = builder.Build();
 
-                // P550: EnsureTables() rewrites Resources\Tables when the version moves, and it runs BEFORE the
-                // listeners bind — so a second instance launched on top of a live one deleted the tables out from
-                // under the running server (the client then lost its socket and closed). The listeners are the
-                // instance-exclusivity check, and it has to happen before any table or database work.
-                var ports = new List<int> { app.Configuration.GetValue("GameServer:Port", 7001) };
-                foreach (IConfigurationSection endpoint in app.Configuration.GetSection("Kestrel:EndPoints").GetChildren())
-                {
-                    if (Uri.TryCreate(endpoint["Url"], UriKind.Absolute, out Uri? uri)) ports.Add(uri.Port);
-                }
-
-                foreach (int port in ports.Distinct())
-                {
-                    if (IsListening(port))
-                    {
-                        Log.Fatal("port {Port} is already in use — another ElmoSimulator server is running; " +
-                                  "refusing to start a second instance", port);
-                        Environment.ExitCode = 2;
-                        return;
-                    }
-                }
-
-                // Probe (P555): what the accounts actually own, so "skin locked" can be checked against ownership
-                // instead of guessed. Not part of a normal run; exits immediately.
-                // --grant-costumes: run the login grant once and report what it inserted. Same services, same
-                // difference — used to prove P555 without a client and to hand the operator a single command.
+                // Probes (P555): what the accounts own, and a way to run the login grant by hand. They touch the
+                // database only, so they sit BEFORE the port guard — the server being up is no reason to refuse
+                // them. Each returns immediately; a normal run never enters either branch.
                 if (args.Contains("--grant-costumes"))
                 {
                     using var scope = app.Services.CreateScope();
@@ -177,6 +155,27 @@ namespace ElmoSimulator
                         Console.WriteLine($"  uid {a.uid}: {a.count} costumes | near ids: {string.Join(",", interesting)}");
                     }
                     return;
+                }
+
+                // P550: EnsureTables() rewrites Resources\Tables when the version moves, and it runs BEFORE the
+                // listeners bind — so a second instance launched on top of a live one deleted the tables out from
+                // under the running server (the client then lost its socket and closed). The listeners are the
+                // instance-exclusivity check, and it has to happen before any table or database work.
+                var ports = new List<int> { app.Configuration.GetValue("GameServer:Port", 7001) };
+                foreach (IConfigurationSection endpoint in app.Configuration.GetSection("Kestrel:EndPoints").GetChildren())
+                {
+                    if (Uri.TryCreate(endpoint["Url"], UriKind.Absolute, out Uri? uri)) ports.Add(uri.Port);
+                }
+
+                foreach (int port in ports.Distinct())
+                {
+                    if (IsListening(port))
+                    {
+                        Log.Fatal("port {Port} is already in use — another ElmoSimulator server is running; " +
+                                  "refusing to start a second instance", port);
+                        Environment.ExitCode = 2;
+                        return;
+                    }
                 }
 
                 app.Services.GetRequiredService<ITableService>().EnsureTables();
