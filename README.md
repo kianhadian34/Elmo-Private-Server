@@ -1,5 +1,10 @@
 # ElmoSimulator — Girls' Frontline 2: Exilium private server (GFL2 / GF2)
 
+> **A fork of [NTRSimulator](https://github.com/raphaeIl/NTRSimulator) by [raphaeIl](https://github.com/raphaeIl).**
+> The protocol framing, the table format, the SDK endpoints and the patcher approach all started there — this
+> repository builds on that foundation. Thank you, raphaeIl. (The upstream project in turn credits rafi1212122 and
+> wazuin.)
+
 **ElmoSimulator is an offline private server for Girls' Frontline 2: Exilium (GFL2 / GF2)** — a self-hosted GFL2
 private server that runs on your own Windows PC against your own game client. One self-contained installer sets up
 the game server, a private PostgreSQL, the game tables and the client patcher, then launches the game: login, lobby,
@@ -87,10 +92,3 @@ The shipped installer is produced by `scripts\build-release.ps1 -Version <x.y.z>
 | work on combat | [`docs/handoff-combat-and-deployment.md`](docs/handoff-combat-and-deployment.md) |
 | work on the refitting room | [`docs/refitting-room.md`](docs/refitting-room.md) |
 | see how a claim was proven | [`docs/audit/README.md`](docs/audit/README.md) |
-
-## Credits
-
-This project is a fork of **[NTRSimulator](https://github.com/raphaeIl/NTRSimulator)** by
-**[raphaeIl](https://github.com/raphaeIl)**. It exists because of their work — the protocol framing, the table format,
-the SDK endpoints and the patcher approach all started there, and this repository builds on that foundation. Thank
-you, raphaeIl. (The upstream project in turn credits rafi1212122 and wazuin.)
