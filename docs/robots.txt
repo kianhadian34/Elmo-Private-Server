@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://kianhadian34.github.io/Elmo-Private-Server/sitemap.xml
