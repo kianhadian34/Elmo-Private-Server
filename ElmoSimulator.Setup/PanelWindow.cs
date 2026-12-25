@@ -30,6 +30,12 @@ public sealed class PanelWindow : Window
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(1) };
     private string lastState = "";
 
+    /// <summary>Last write time of setup-state.json we rendered — the panel refreshes when it changes (P560).</summary>
+    private DateTime stateStamp;
+
+    /// <summary>True between the Start server click and the StartServer call returning (P560).</summary>
+    private bool starting;
+
     /// <summary>When the current message line should clear itself — a stale error under a green headline lies.</summary>
     private DateTime messageExpires;
 
@@ -334,9 +340,11 @@ public sealed class PanelWindow : Window
     {
         string? folder = InstallerService.LoadLastFolder();
         GameInstall? game = folder is null ? null : InstallerService.Inspect(folder);
-        gameLine.Text = game is null
+        gameLine.Text = folder is null
             ? "no folder remembered — run Setup / repair"
-            : $"{game.Path}   ({game.Version}{(game.Supported ? "" : " — unsupported")})";
+            : game is null
+                ? $"{folder} — GF2_Exilium.exe not found there (moved or deleted?) — run Setup / repair"
+                : $"{game.Path}   ({game.Version}{(game.Supported ? "" : " — unsupported")})";
         gameLine.Foreground = game is { Supported: true } ? Theme.Fg : Theme.Bad;
 
         // The build is not the content: say which table set the client holds, and when it is older than the one
@@ -394,18 +402,41 @@ public sealed class PanelWindow : Window
         }
     }
 
-    private void StartServer()
+    private async void StartServer()
     {
         started = DateTime.Now;
-        InstallerService.StepResult result = service.StartServer(line => Say(line, Theme.Muted, 120));
-        message.Foreground = result.Ok ? Theme.Ok : Theme.Bad;
-        Say(result.Message, result.Ok ? Theme.Muted : Theme.Bad);
+
+        // P560: the click must answer immediately. StartServer can sit for seconds in PostgreSQL's
+        // EnsureRunning before the process is spawned; doing that on the UI thread froze the window with no
+        // visible change. Say what is happening, disable Start, and do the work off the UI thread.
+        starting = true;
+        headline.Text = "Server starting…";
+        headline.Foreground = Theme.Accent;
+        Say("server is starting — the first start also migrates the database", Theme.Muted, 300);
+        ApplyButtonState(false, starting: true);
         timer.Start();
+
+        InstallerService.StepResult result;
+        try
+        {
+            result = await Task.Run(() =>
+                service.StartServer(line => Dispatcher.Invoke(() => Say(line, Theme.Muted, 120))));
+        }
+        catch (Exception ex)
+        {
+            starting = false;
+            Say($"could not start the server: {ex.Message}", Theme.Bad, 30);
+            return;
+        }
+
+        starting = false;
+        Say(result.Message, result.Ok ? Theme.Muted : Theme.Bad);
         Poll();
     }
 
     private void StopServer()
     {
+        starting = false;
         started = null;
         InstallerService.StepResult result = service.StopServer(line => Say(line, Theme.Muted, 120));
         message.Foreground = result.Ok ? Theme.Ok : Theme.Bad;
@@ -553,6 +584,18 @@ public sealed class PanelWindow : Window
     {
         if (!service.IsInstalled) return;
 
+        // P560: the facts were read once at construction. The panel outlives an install/repair — the installer
+        // writes setup-state.json while this window is open — so a stale snapshot kept saying "no folder
+        // remembered" after the folder had been saved. Refresh whenever the file changes.
+        DateTime stamp = File.Exists(InstallerService.StatePath)
+            ? File.GetLastWriteTimeUtc(InstallerService.StatePath)
+            : DateTime.MinValue;
+        if (stamp != stateStamp)
+        {
+            stateStamp = stamp;
+            RefreshFacts();
+        }
+
         bool up = InstallerService.IsServerUp(InstallerService.GamePort);
         string state;
 
@@ -589,12 +632,14 @@ public sealed class PanelWindow : Window
                     Say("server ready — press Launch game", Theme.Muted, 8);
             }
         }
-        else if (service.Server is { HasExited: false })
+        else if (service.Server is { HasExited: false } || starting)
         {
+            // `starting` covers the window between the click and the process being spawned (PostgreSQL
+            // EnsureRunning can take seconds); without it the poll would flash "Server stopped" mid-start.
             state = "starting";
             if (state != lastState)
             {
-                headline.Foreground = Theme.Muted;
+                headline.Foreground = Theme.Accent;
                 headline.Text = "Server starting — the first start also migrates the database";
                 ApplyButtonState(false, true);
             }
