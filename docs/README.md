@@ -33,7 +33,7 @@ Consequences:
 
 | If you want to… | Read |
 |---|---|
-| **ship, rebuild or install the packaged release (wizard, panel, installer, uninstall)** | **[`handoff-release.md`](handoff-release.md) — current state of 0.1.20: build/run commands, architecture in one screen, what was verified, what is open, and the traps that already cost time** |
+| **ship, rebuild or install the packaged release (wizard, panel, installer, uninstall)** | **[`handoff-release.md`](handoff-release.md) — current state of 0.1.24: build/run commands, architecture in one screen, what was verified, what is open, and the traps that already cost time** |
 | run the server and client | [`handoff-global-standalone.md`](handoff-global-standalone.md) — the chronological phase log: startup, the launcher/watchdog, and the full history. It is **history, not current state** — each entry is true as of its phase |
 | **work on Combat and deployment — stage messages, the camp unit, battle stats** | **[`handoff-combat-and-deployment.md`](handoff-combat-and-deployment.md) — read this first: one page, the verified stat formula, the code map, the open items in order, and the traps.** Then [`Combat-and-deployment.md`](Combat-and-deployment.md) for the message loop, the 3.0 camp record field by field, and the deployment screen's client-side rules |
 | **work on the Refitting Room — dolls, weapons, attachments, keys, the Pattern Remoulder** | [`refitting-room.md`](refitting-room.md) — the panel-by-panel inventory: what is implemented, what is only canned, which message ids are missing (they hang the client), and **§1.1: why the doll rail goes blank** (one unresolvable costume aborts the whole grid, 4-5 fps, `Combat Start` greyed) |
