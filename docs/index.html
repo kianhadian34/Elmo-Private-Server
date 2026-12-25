@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GFL2 Private Server — Girls' Frontline 2: Exilium private server (ElmoSimulator)</title>
+<meta name="description" content="ElmoSimulator is a free, offline GFL2 private server for Girls' Frontline 2: Exilium. One Windows installer — game server, bundled PostgreSQL, game tables and client patcher. Works with Darkwinter standalone 3.0.5400 and HaoPlay / Steam 3.0.5388.">
+<meta name="keywords" content="GFL2 private server, Girls' Frontline 2 private server, Girls' Frontline 2 Exilium private server, GF2 private server, Exilium private server, GFL2 server emulator, Girls Frontline 2 offline server, ElmoSimulator">
+<meta property="og:title" content="GFL2 Private Server — Girls' Frontline 2: Exilium (ElmoSimulator)">
+<meta property="og:description" content="Free offline private server for Girls' Frontline 2: Exilium. One Windows installer, no dependencies.">
+<meta property="og:type" content="website">
+<style>
+  :root { color-scheme: dark; }
+  body { margin:0; background:#0f1216; color:#e6e6e6; font:16px/1.6 "Segoe UI", system-ui, sans-serif; }
+  main { max-width: 820px; margin: 0 auto; padding: 56px 24px 64px; }
+  h1 { font-size: 34px; margin: 0 0 8px; color:#d8a24a; }
+  h2 { margin-top: 40px; font-size: 20px; }
+  p.lead { font-size: 18px; color:#c9cdd3; }
+  a { color:#e8b45f; }
+  .buttons { margin: 28px 0 8px; display:flex; gap:12px; flex-wrap:wrap; }
+  .btn { display:inline-block; padding: 12px 22px; border-radius: 6px; background:#d8a24a; color:#14171c; font-weight:600; text-decoration:none; }
+  .btn.secondary { background:transparent; color:#e6e6e6; border:1px solid #39424e; }
+  code, pre { background:#161b22; border-radius:4px; }
+  code { padding: 1px 5px; }
+  pre { padding: 12px 14px; overflow:auto; }
+  table { border-collapse: collapse; width:100%; }
+  th, td { text-align:left; padding: 6px 10px; border-bottom: 1px solid #232c38; }
+  footer { margin-top: 56px; color:#8b949e; font-size: 14px; }
+</style>
+</head>
+<body>
+<main>
+<h1>ElmoSimulator — GFL2 private server</h1>
+<p class="lead">A free, offline <strong>private server for Girls' Frontline 2: Exilium</strong> (GFL2 / GF2).
+One self-contained Windows installer sets up the game server, a private PostgreSQL, the game tables and the client
+patcher — then launches the game.</p>
+
+<div class="buttons">
+  <a class="btn" href="https://github.com/kianhadian34/Elmo-Private-Server/releases/latest">Download the latest release</a>
+  <a class="btn secondary" href="https://github.com/kianhadian34/Elmo-Private-Server">Source on GitHub</a>
+</div>
+
+<h2>What it is</h2>
+<p>ElmoSimulator emulates the Girls' Frontline 2: Exilium game server on your own PC: login, lobby, the refitting
+room, gacha, combat and the installer. The client connects to <code>127.0.0.1</code>; no official servers are
+needed. It is a fork of <a href="https://github.com/raphaeIl/NTRSimulator">NTRSimulator</a>.</p>
+
+<h2>Supported clients</h2>
+<table>
+  <tr><th>Client</th><th>Build</th><th>Status</th></tr>
+  <tr><td>Darkwinter standalone (Global)</td><td>3.0.5400</td><td>fully supported</td></tr>
+  <tr><td>HaoPlay / Steam (Global)</td><td>3.0.5388</td><td>supported</td></tr>
+</table>
+
+<h2>Install</h2>
+<ol>
+  <li>Download <code>ElmoSimulator-&lt;version&gt;.zip</code> from <a href="https://github.com/kianhadian34/Elmo-Private-Server/releases">Releases</a> and extract it.</li>
+  <li>Run <code>ElmoSimulator.exe</code>.</li>
+  <li>Pick the game folder — the one holding <code>GF2_Exilium.exe</code> (e.g. <code>…\GF2Exilium\GF2 Game</code>).</li>
+  <li>Accept the Windows Defender exclusion (unsigned <code>launcher.exe</code>).</li>
+  <li>Install, then <em>Start server</em> and <em>Launch game</em>.</li>
+</ol>
+<p>Nothing else to install: the runtime, PostgreSQL and the game tables are bundled.</p>
+
+<h2>FAQ</h2>
+<p><strong>Is there a GFL2 private server?</strong> Yes — this one. It runs offline on your own machine.</p>
+<p><strong>Does it need the official servers?</strong> No.</p>
+<p><strong>Is it free?</strong> Yes, and open source.</p>
+
+<footer>
+  <p><a href="https://github.com/kianhadian34/Elmo-Private-Server">GitHub repository</a> ·
+     <a href="https://github.com/kianhadian34/Elmo-Private-Server/tree/main/docs">Documentation</a></p>
+</footer>
+</main>
+</body>
+</html>
