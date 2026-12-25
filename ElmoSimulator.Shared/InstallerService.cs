@@ -1606,9 +1606,12 @@ public sealed class InstallerService
         // P556: the launcher names its region (HaoPlay's config.ini says `server_region=intl`, Darkwinter's
         // says `us`/nothing). The client renders the gacha table of THAT region folder, so the server has to
         // read the same one — it used to prefer `us` for every publisher.
-        // Empty means "the launcher did not say": a Steam install has no config.ini at all, so WriteRunScript
-        // decides by build family (HaoPlay intl, Darkwinter us) rather than assuming us here.
-        string region = ini.GetValueOrDefault("server_region", "");
+        // P558: the launcher's `server_region` is a download region, not the game's server — the Haoplay
+        // launcher says `asia` while GameConfig.cfg selects `intl`, and there is no `Tablesia` folder at all
+        // (only intl, jp, kr, tw, us, vn). The game's own choice is SelectedServerName; read that first and keep
+        // the ini value only as a fallback.
+        string region = ReadSelectedServer(Path.Combine(data, "GameConfig.cfg"));
+        if (region.Length == 0) region = ini.GetValueOrDefault("server_region", "");
 
         return new ClientFacts(
             client,
@@ -1620,6 +1623,28 @@ public sealed class InstallerService
             stc.Length > 0 ? @"Table\version.txt" : "none",
             resSource,
             region);
+    }
+
+    /// <summary>Reads <c>SelectedServerName:</c> from <c>LocalCache\Data\GameConfig.cfg</c>, or "".</summary>
+    private static string ReadSelectedServer(string path)
+    {
+        try
+        {
+            if (!File.Exists(path)) return "";
+            foreach (string line in File.ReadLines(path))
+            {
+                int colon = line.IndexOf(':');
+                if (colon <= 0) continue;
+                if (!line[..colon].Trim().Equals("SelectedServerName", StringComparison.OrdinalIgnoreCase)) continue;
+                return line[(colon + 1)..].Trim();
+            }
+        }
+        catch
+        {
+            // An unreadable config is "no answer", which every caller falls back from.
+        }
+
+        return "";
     }
 
     private static string ReadTrimmed(string path)
