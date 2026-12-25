@@ -21,7 +21,7 @@ public sealed class PanelWindow : Window
 {
     private readonly InstallerService service = new();
     private readonly TextBlock headline = new() { FontSize = 15, FontWeight = FontWeights.SemiBold, Foreground = Theme.Fg, Margin = new Thickness(0, 0, 0, 10) };
-    private readonly TextBlock message = new() { Foreground = Theme.Muted, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0) };
+    private readonly TextBlock message = new() { Foreground = Theme.Muted, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0), MinHeight = 18 };
     private readonly TextBlock gameLine = new() { Foreground = Theme.Fg, TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock tablesLine = new() { Foreground = Theme.Muted, TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock dbLine = new() { Foreground = Theme.Muted, TextWrapping = TextWrapping.Wrap };
@@ -51,9 +51,9 @@ public sealed class PanelWindow : Window
             // Keep the default icon.
         }
         Width = 700;
-        Height = 470;
+        Height = 500;
         MinWidth = 640;
-        MinHeight = 440;
+        MinHeight = 460;
         Background = Theme.Bg;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
 
@@ -75,18 +75,7 @@ public sealed class PanelWindow : Window
         if (service.IsInstalled)
         {
             root.Children.Add(headline);
-            AddFact(root, "game", gameLine);
-            AddFact(root, "tables", tablesLine);
-
-            // The rail obeys the client's own windows, and every client update closes them. The action that
-            // reopens them belongs next to the fact it changes, not in the maintenance grid.
-            var bannerRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 2, 0, 10) };
-            bannerRow.Children.Add(new TextBlock { Width = 74 });
-            bannerRow.Children.Add(MakeButton("Extend banner windows", ExtendBannerWindows));
-            root.Children.Add(bannerRow);
-
-            AddFact(root, "database", dbLine, last: false);
-            AddFact(root, "clock", clockLine, last: true);
+            root.Children.Add(BuildFactsCard());
             root.Children.Add(RunRow());
             root.Children.Add(ToolsRow());
             root.Children.Add(message);
@@ -162,7 +151,6 @@ public sealed class PanelWindow : Window
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
 
-    /// <summary>A labelled fact row: a narrow muted label, then the value. Three of them read as a state block.</summary>
     /// <summary>P551: reopen every banner window in the client's own gacha table, at the clock the server serves.</summary>
     private void ExtendBannerWindows()
     {
@@ -186,34 +174,88 @@ public sealed class PanelWindow : Window
         messageExpires = DateTime.Now.AddSeconds(seconds);
     }
 
-    private static void AddFact(Panel root, string label, TextBlock value, bool last = false)
+    /// <summary>
+    /// The state block: a two-column grid (label | value) inside a subtle card, so every value starts at the
+    /// same x and a long path wraps inside its own column instead of running past the label of the next row.
+    /// </summary>
+    private UIElement BuildFactsCard()
     {
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, last ? 14 : 2) };
-        row.Children.Add(new TextBlock
+        var grid = new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(84) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+        // The tables row carries its own action: "Extend banners" sits at the right edge of the value it
+        // changes, instead of a floating button between two fact rows (P559).
+        var tablesPanel = new DockPanel { LastChildFill = true };
+        Button extend = MakeSmallButton("Extend banners", ExtendBannerWindows);
+        DockPanel.SetDock(extend, Dock.Right);
+        tablesPanel.Children.Add(extend);
+        tablesPanel.Children.Add(tablesLine);
+
+        AddFactRow(grid, 0, "game", gameLine);
+        AddFactRow(grid, 1, "tables", tablesPanel);
+        AddFactRow(grid, 2, "database", dbLine);
+        AddFactRow(grid, 3, "clock", clockLine);
+
+        return new Border
+        {
+            Background = Theme.Panel,
+            CornerRadius = new CornerRadius(6),
+            Padding = new Thickness(14, 12, 14, 12),
+            Margin = new Thickness(0, 0, 0, 14),
+            Child = grid,
+        };
+    }
+
+    private static void AddFactRow(Grid grid, int row, string label, FrameworkElement value)
+    {
+        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+        var caption = new TextBlock
         {
             Text = label,
-            Width = 74,
             FontSize = 11,
             Foreground = Theme.Muted,
             Margin = new Thickness(0, 2, 0, 0),
-        });
-        row.Children.Add(value);
-        root.Children.Add(row);
+        };
+        Grid.SetRow(caption, row);
+        Grid.SetColumn(caption, 0);
+        grid.Children.Add(caption);
+
+        value.Margin = new Thickness(0, 0, 0, row == 3 ? 0 : 6);
+        Grid.SetRow(value, row);
+        Grid.SetColumn(value, 1);
+        grid.Children.Add(value);
+    }
+
+    private static Button MakeSmallButton(string text, Action action)
+    {
+        var button = new Button
+        {
+            Content = text,
+            MinHeight = 24,
+            Padding = new Thickness(9, 2, 9, 2),
+            FontSize = 11.5,
+            Margin = new Thickness(10, 0, 0, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+            Style = Theme.ButtonStyle,
+        };
+        button.Click += (_, _) => action();
+        return button;
     }
 
     private UIElement RunRow()
     {
-        // Equal-height buttons on one line: the primary action wider than the rest, a fixed gutter between, and no
-        // wrapping — three buttons fit the 640 px minimum by design, not by accident.
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6) };
+        // Three equal columns — the primary action no longer carries a different width, so the row reads as one
+        // set of three choices and only the highlight moves between them.
+        var grid = new UniformGrid { Columns = 3, Margin = new Thickness(0, 0, 0, 4) };
         startButton = MakeButton("Start server", StartServer, primary: true);
-        startButton.MinWidth = 176;
         stopButton = MakeButton("Stop server", StopServer);
         launchButton = MakeButton("Launch game", LaunchGame);
-        row.Children.Add(startButton);
-        row.Children.Add(stopButton);
-        row.Children.Add(launchButton);
-        return row;
+        grid.Children.Add(startButton);
+        grid.Children.Add(stopButton);
+        grid.Children.Add(launchButton);
+        return grid;
     }
 
     /// <summary>
@@ -270,7 +312,6 @@ public sealed class PanelWindow : Window
         {
             Content = text,
             Margin = new Thickness(0, 0, 8, 8),
-            MinWidth = 150,
             MinHeight = 34,
             Padding = new Thickness(14, 6, 14, 6),
             HorizontalContentAlignment = HorizontalAlignment.Center,

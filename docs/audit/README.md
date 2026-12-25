@@ -25,9 +25,9 @@ those chapters are byte-faithful history — fixing them would mean editing the 
 | [`03-phases-100-149.md`](03-phases-100-149.md) | 100–149 | 42 |
 | [`04-phases-150-199.md`](04-phases-150-199.md) | 150–199 | 23 |
 | [`05-phases-200-240.md`](05-phases-200-240.md) | 200–240 | 24 |
-| [`06-phases-241-332.md`](06-phases-241-332.md) | 241–558 | 304 |
+| [`06-phases-241-332.md`](06-phases-241-332.md) | 241–559 | 305 |
 
-Total: **478 chapter headings** across the six era files — 50 + 35 + 42 + 23 + 24 + 304, counted with `grep -cE '^#{1,2} Phases? '` (the plural matters: `06` has one `## Phases 250–257` chapter). Recounted 2026-12-10 at Phase 542 — the total had not followed the chapters added after 521; 374 when this file was re-split at Phase 451. The counts include the duplicate-numbered chapters (19,
+Total: **479 chapter headings** across the six era files — 50 + 35 + 42 + 23 + 24 + 305, counted with `grep -cE '^#{1,2} Phases? '` (the plural matters: `06` has one `## Phases 250–257` chapter). Recounted 2026-12-10 at Phase 542 — the total had not followed the chapters added after 521; 374 when this file was re-split at Phase 451. The counts include the duplicate-numbered chapters (19,
 108, 110, 165), because both copies were written, which is why they exceed the number of distinct phase numbers. The `06`
 file mixes `#` and `##` chapter headings (everything from Phase 358 on is `#`), so a `^## (Phase|Phases)` count reads
 110 there and understates the total. It is named `241-332` because it kept growing past its original 300 ceiling.
@@ -524,6 +524,7 @@ file mixes `#` and `##` chapter headings (everything from Phase 358 on is `#`), 
 | 556 | The gacha hand-off followed the wrong region for a HaoPlay client | 18640 |
 | 557 | Pre-HaoPlay audit: three quiet defects and a list of things to watch | 18673 |
 | 558 | HaoPlay's region is the game's SelectedServerName, not the launcher's download region | 18707 |
+| 559 | The panel's layout, rebuilt instead of patched | 18733 |
 
 ## 06-phases-241-332.md
 
