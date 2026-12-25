@@ -10,7 +10,7 @@ private server that runs on your own Windows PC against your own game client. On
 the game server, a private PostgreSQL, the game tables and the client patcher, then launches the game: login, lobby,
 refitting room, gacha, combat — no connection to the official servers.
 
-**Download:** [latest release](https://github.com/kianhadian34/Elmo-Private-Server/releases/latest) — one zip,
+**Download:** [latest release](https://github.com/kianhadian34/gfl2-private-server/releases/latest) — one zip,
 one `ElmoSimulator.exe`, no dependencies to install.
 
 > **Status:** login, lobby, refitting room, gacha, combat and the installer are all live on table set `1229935`.
@@ -18,7 +18,7 @@ one `ElmoSimulator.exe`, no dependencies to install.
 
 ## Download and install
 
-1. Download `ElmoSimulator-<version>.zip` from [Releases](https://github.com/kianhadian34/Elmo-Private-Server/releases)
+1. Download `ElmoSimulator-<version>.zip` from [Releases](https://github.com/kianhadian34/gfl2-private-server/releases)
    and extract it anywhere.
 2. Run **`ElmoSimulator.exe`**.
 3. Pick the game folder — the one holding `GF2_Exilium.exe` (`…\EXILIUM`, `…\GF2Exilium`, or a copy).

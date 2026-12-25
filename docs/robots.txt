@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://kianhadian34.github.io/Elmo-Private-Server/sitemap.xml
+Sitemap: https://kianhadian34.github.io/gfl2-private-server/sitemap.xml
