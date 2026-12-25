@@ -1,32 +1,47 @@
 # Release handoff — ElmoSimulator 0.1.24 (2026-12-25)
 
 Everything a fresh session needs to ship, rebuild, install or debug the packaged release. The reasoning behind each
-decision is in the audit, **Phases 522–539** of [`audit/06-phases-241-332.md`](audit/06-phases-241-332.md).
+decision is in the audit, **Phases 522–561** of [`audit/06-phases-241-332.md`](audit/06-phases-241-332.md).
 
-**0.1.24 adds P561:** a duplicate pull no longer un-owns the doll — the reply re-sends `SC_NewGun` for every doll a conversion drop converted (Asteria/Vepley showed in Doll(s) Not Obtained with 270/30 and Unlock after duplicate pulls). **0.1.23 adds P560:** the panel re-reads `setup-state.json` while open (it kept showing a stale "no folder remembered") and Start server immediately shows "Server starting…" while the work runs off the UI thread. **0.1.22 adds P559:** panel layout rebuilt — fact card grid, inline Extend banners, equal primary buttons, 500 px window. **0.1.21 adds P556-P558:** region comes from the game's `SelectedServerName` (`intl` for HaoPlay, not the launcher's download region `asia`); StaticConfig defaults moved from CN 4.0.5136 to Global 3.0.5400; `--dump-costumes`/`--grant-costumes` moved before the port guard. **0.1.20 added P555:** the costume grant runs on every login instead of only while `owned < CostumeData.Count` — that guard was true once, so dolls added later (Asteria `1080`, Cecilia `1082`) never had their outfit ids granted and their skins rendered as priced, locked cards. `--grant-costumes` and `--dump-costumes` expose the same path headlessly. **0.1.19 added P553-P554:** the clock is pinned to **2027-02-01 12:00 UTC**, four days past Cecilia `1082`'s own visibility gate (P243 measured it at 2027-01-28), and the server logs its clock before anything can fail — the pin was previously 2026-12-15, i.e. 44 days *before* her gate, which is why she was absent from the refitting room. A bare server run can no longer replace `Resources\Tables` (the fallback was a hardcoded `1152911`), and `build-release.ps1 -Tables` refuses to build a release whose table directory disagrees with the expected set — 0.1.19's first build shipped 31 MB of tables instead of 218 MB. **0.1.18 added P552:** a configured second rate-up is no longer overruled by the table — when `ELMO_SECOND_UP` names a doll the banner's own pool lost (Cecilia `1082` on `257001` after the 1229935 rebuild), she is appended to the elite pool with one warning instead of the drop silently becoming impossible. **0.1.17 added P549-P551:** one server state in the panel (no "listening on 7001" over a red "no server process running"), the client's table set shown against the release's, Stop working on a console-started server; a **second server can no longer start** (`EnsureTables()` ran before the bind and rewrote tables under a live session, killing the client); and the banner windows are extended by the installer, a panel button and `ELMO_GACHA_TABLE`, so the rail no longer reverts on every client update. **0.1.14 added P548:** the game-folder page names the table set the client actually holds and warns in amber when it lags the release (`Tables: 1212770     this release ships 1229935 …`), and the install log records the same — a copied client with the supported binaries but eight-day-old content used to pass as "fully supported" and then quietly trigger a 705 MB download at first start. **0.1.13 adds P547:** the panel row is a real layout (primary row, a rule and a `MAINTENANCE` label, three equal columns for the tools) instead of a wrap with clipped buttons, and **Launch game waits for the server to listen** (up to 150 s) instead of starting the client into a server that is still migrating — which is what made "the client disappear". **0.1.12 added P546:** the panel reports how long a start took (`server: running — up 12.3s after Start server`), measured here at 0.40 s for PostgreSQL and 4.1 s for the server. **0.1.11 added P545:** the version pins are read from the client and its launcher `config.ini` instead of two per-publisher branches — HaoPlay finally gets its own resource bucket (`29764`, not Darkwinter's `29578`) and a client update no longer needs a rebuild. **0.1.10 added P544:** the installer no longer hands its working directory to PostgreSQL (an extracted folder could not be deleted while the database ran), the panel stops the server and the database when it closes, "Stop server" can no longer kill the panel, the uninstaller deletes its own folder, and a repair stops a live server first. **0.1.9 added P543:** the client moved to table set `1229935` and the server follows — new banners (Soppo, Asteria, Lainie + three weapon banners), `ELMO_STC_VERSION 1229935`, the clock pin moved to 2026-12-15, and the gacha overlay regenerated from the staged table (Cecilia kept on 257001; Asteria retired from the custom edit). **0.1.8 added P541:** the deployment screen opens with an empty field — `SC_StageUsableGuns.lineup`/`sequence` and the `Default` formation carry no dolls, so the player picks whom to deploy instead of withdrawing a pre-placed squad. **0.1.7 added P540:** `StageBattle.battle_level` was the constant `6`, so target practice spawned its dummy at level 6; it now carries the stage's own `StageData.recommanded_playerlevel` (27108 → 58, the tier family 23…58). **0.1.6 is the release that made an installed build behave like this checkout.** P539: the gacha read its banner
-schedule from an absolute `F:\` client path, so a machine that is not the dev box had rate-ups on the four hardcoded
-banners and none of the rest — and the table the release ships was only 104/228 readable because its header index is
-short. P537/P538: the wizard no longer demands a .NET runtime the self-contained build does not use, prints a green
-"Installation complete. Press Next to finish.", writes a desktop shortcut that points at the panel, and
-`DisplayVersion` follows the build. Gameplay from 0.1.5 (P532 fortification, P533 key gate, P534 auto-lock) is unchanged.
+## Release history
+
+| Version | Phase | Change |
+|---|---|---|
+| 0.1.24 | P561 | duplicate pull no longer un-owns the doll — reply re-sends `SC_NewGun` for converted dolls |
+| 0.1.23 | P560 | panel re-reads `setup-state.json` while open; Start server shows "Server starting…" |
+| 0.1.22 | P559 | panel layout rebuilt (fact card, inline Extend banners, equal buttons) |
+| 0.1.21 | P556–P558 | region from `SelectedServerName`; StaticConfig defaults Global 3.0.5400; probes before the port guard |
+| 0.1.20 | P555 | costume grant runs every login (Asteria/Vepley skins) |
+| 0.1.19 | P553–P554 | clock pinned 2027-02-01; tables never replaced by a bare run; `-Tables` build guard |
+| 0.1.18 | P552 | second rate-up appended when the banner pool lost her |
+| 0.1.17 | P549–P551 | one panel state; Stop by port; no second server; banner windows extended at install |
+| 0.1.14 | P548 | installer warns when the client table set lags the release |
+| 0.1.13 | P547 | panel layout; Launch game waits for the server to listen |
+| 0.1.12 | P546 | panel reports start time |
+| 0.1.11 | P545 | version pins read from the client and its `config.ini` |
+| 0.1.10 | P544 | installer/PG cleanup fixes; uninstaller deletes its folder |
+| 0.1.9 | P543 | table set 1229935, banners, clock pin |
+| 0.1.8 | P541 | deployment screen opens empty |
+| 0.1.7 | P540 | `StageBattle.battle_level` from the stage row |
+| 0.1.6 | P537–P539 | wizard polish; gacha path fixed; 228/228 rows parsed |
 
 ## 1. Where it stands
 
 | | |
 |---|---|
-| install | **verified end to end at 0.1.5 from an empty machine** (Phase 536), and **0.1.6 installed and played by the operator** (Phase 539) — banners resolve their rate-up dolls in game on the fresh install |
+| install | **verified end to end at 0.1.5 from an empty machine** (Phase 536), **0.1.6 installed and played by the operator** (Phase 539); **0.1.21→0.1.24 clean-installed over the HaoPlay 3.0.5388 client after the Phase 557 cleanup** — operator confirmed the P561 duplicate fix works in game |
 | artifact | `dist\ElmoSimulator-0.1.24\` (539 MB) and `dist\ElmoSimulator-0.1.24.zip` (**387,065,652 B**, 382 entries, `testzip` clean, `ElmoSimulator-0.1.24/` prefix) |
-| exe | `ElmoSimulator.exe`, 162,474,615 B single self-contained WPF file, `sha256 99b1e4bd…`; `Server\ElmoSimulator.GameServer.dll` carries P561 (SC_NewGun for converted dolls); the self-signed certificate prompt + Defender exclusion are the only user prompts |
+| exe | `ElmoSimulator.exe`, 162,479,735 B single self-contained WPF file, `sha256 99b1e4bd…`; `Server\ElmoSimulator.GameServer.dll` carries P561 (SC_NewGun for converted dolls); the self-signed certificate prompt + Defender exclusion are the only user prompts |
 | patcher payload | `goon.dll` (`sha256 8f6825f8…`) + `launcher.exe` (`sha256 82b307e0…`, unchanged since 0.1.4) |
 | dependency payload | `payload\PostgreSQL\postgresql-16.15-server-only.zip` (42 MB, pruned), `payload\Tables\tables-1229935.zip` (218 MB), `payload\sql\starter-account.sql` (+ `seed-stage-records.sql`) |
 | shipped config | `Server\appsettings.json` connection string and both thumbprints **blank** — that blank *is* the "not installed" signal. Verified by reading it back **from inside the zip** |
 | not shipped | `run-server.cmd` and `Data\mod-lock-plans.json` are install-owned; 0.1.4's zip carried a `run-server.cmd` because it captured an installed tree |
-| shipped server table | `Server\Resources\Tables\us\GachaData.bytes` is the copy `GachaBannerTable` reads — **never** an absolute client path (P539) |
+| shipped server table | `Server\Resources\Tables\us\GachaData.bytes` is the fallback; `run-server.cmd` sets `ELMO_GACHA_TABLE` to the client's own region table (`SelectedServerName`, e.g. `intl\GachaData.bytes` — P551/P556) so both sides read the same windows |
 
 ## 2. Build and run
 
 ```
-scripts\build-release.ps1 -Version 0.1.18     # or a new version; never build over a running install
+scripts\build-release.ps1 -Version 0.1.24 -Tables 1229935   # or a new version; never build over a running install
 dist\ElmoSimulator-0.1.24\ElmoSimulator.exe   # wizard when not installed, panel afterwards, --setup forces the wizard
 Server\run-server.cmd                          # from the panel's Start server; log at Server\logs\server.log
 ```
@@ -41,9 +56,10 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 ```
 
 The build script publishes the server and the app, prunes the PostgreSQL archive, zips the tables, overlays the gacha
-rows from `artifacts\GachaData.koleda-asteria-welrod-cecilia.bytes`, blanks install-owned config, copies
+rows from `artifacts\GachaData.1229935-cecilia.bytes`, blanks install-owned config, copies
 `payload\sql`, and writes the README. Headless switches: `--check`, `--resolve`, `--prereq`, `--install-postgres`,
-`--prune-postgres`, `--register-uninstall`, `--uninstall`, `--uninstall-postgres`, `--reset-starter`, `--page`.
+`--prune-postgres`, `--register-uninstall`, `--uninstall`, `--uninstall-postgres`, `--reset-starter`, `--page`,
+`--patch-gacha`, `--banners`, `--write-script`, `--dump-costumes`, `--grant-costumes`.
 
 ## 3. Architecture in one screen
 
@@ -54,7 +70,7 @@ rows from `artifacts\GachaData.koleda-asteria-welrod-cecilia.bytes`, blanks inst
 | `payload\` | patcher pair, pruned PostgreSQL, table archive, starter SQL |
 | database | private PostgreSQL 16.15 under `%LOCALAPPDATA%\ElmoSimulator\postgres`, trust auth on 127.0.0.1, port = first free of 5432–5435, remembered in `setup-state.json` |
 | account | created by the SDK server on first sign-in; `AccountService.CreateAccount` applies the starter snapshot for uid 1 (campaign progress, 25 items, 698 stage records) so the tutorial does not replay |
-| clock | `ELMO_SERVER_TIME=1799051400` (2027-01-04 08:30 UTC) written into the generated `run-server.cmd` — the banner calendar is pinned, not the host clock |
+| clock | `ELMO_SERVER_TIME=1801483200` (2027-02-01 12:00 UTC) written into the generated `run-server.cmd` — the banner calendar and doll release gates are pinned, not the host clock; the server logs it at boot |
 
 ## 4. Open items
 
@@ -65,7 +81,11 @@ rows from `artifacts\GachaData.koleda-asteria-welrod-cecilia.bytes`, blanks inst
 | Microsoft false-positive submission | pending; submit `82b307e0…` (launcher) as incorrectly detected |
 | code signing | **declined** (Phase 529); the installer's Defender exclusion is the supported path |
 | 50/50 guarantee (`GachaProgress.SsrUp`) | instrumented in Phase 522 §4; the `Gacha pick:` lines stay in the log until a second occurrence is captured |
-| Steam 3.0.5388 login | builds and installs; never played end to end |
+| HaoPlay 3.0.5388 (launcher) | recognised (`0x05525000` → `haoplay-3.0.5388`), pins from `config.ini` (bucket `30356`, region `intl` from `SelectedServerName`), installed and played by the operator (0.1.21–0.1.24) |
+| Steam 3.0.5388 login | builds and installs; never played end to end. No `steam://` launch handling — the panel launches our `launcher.exe`; the launcher's watch mode covers a Steam relaunch |
+| `NEP2.dll` (NetEase Protect) | present in the HaoPlay client (`GF2_Exilium.exe` references it) — injection past it worked in the operator's session; untested on a cold NEP2 state |
+| 8th+ duplicate copy | retail converts it to Redundant Pieces (`tran_items {47:18}`); this server keeps granting 30 archives — unmodelled |
+| uninstaller can hang | seen once (first `--uninstall --yes` blocked >300 s after removing PostgreSQL and the My-store cert; a second run completed in 5 s) — cause not pinned |
 
 ## 5. Traps that already cost time — do not re-learn them
 
@@ -94,7 +114,7 @@ the `HKCU\…\Uninstall\ElmoSimulator` key, and `goon.dll`/`launcher.exe`/`.bak-
 cluster **before** deleting its directory, filter processes by path (Steam's client is also `GF2_Exilium.exe`), and
 remember that the game's own `LocalCache\Data\Table\us\GachaData.bytes` carries a same-length patch that must survive.
 
-**Last exercised 2026-11-30 for the 0.1.5 install pass (P536)** — it produced a machine the wizard could not distinguish
+**Last exercised 2026-12-25 for the 0.1.21/0.1.23/0.1.24 clean passes** — it produced a machine the wizard could not distinguish
 from a fresh one, and the pass succeeded. Two refinements from doing it:
 
 - **Dump the database first.** `pg_dump -Fc` while the cluster still runs; the account survives the wipe as

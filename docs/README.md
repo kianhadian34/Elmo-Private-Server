@@ -10,7 +10,7 @@ time and produced wrong conclusions in this documentation:
 | Name | What it is | Version | Path | Role |
 |---|---|---|---|---|
 | **Darkwinter** | the build we **emulate** | `3.0.5400.15383.29578.3378` (was `3.0.5400.15024.28917.3300`, and `2.7.4330` before that) — patcher, login and the server's root table set re-staged and **byte-identical (1,565 root + 439 `us/`, re-checked 2026-11-19 at P502)**; subsystem behaviour has since been **re-verified on this client** across combat/deployment, the Dispatch Room buff, keys, affinity, the Refitting Room and the Remoulding Pattern (P380–P501) | `F:\Exilium Standalone Global\GF2Exilium\GF2 Game` | the target — all compatibility work is against this |
-| **Haoplay** | Steam retail | `3.0.5388.15383.29578.3378` (was `2.0.3936` when our captures were made) — 12 builds behind Darkwinter, same `3.0` protocol generation, same table set (`StcVersion 1212770`) | `C:\Personal Programs\Steam\steamapps\common\EXILIUM` | reference only, for protocol captures |
+| **Haoplay** | launcher (PCLauncher) / Steam retail | `3.0.5388` — 12 builds behind Darkwinter, same `3.0` protocol generation; the launcher-delivered client holds the **same table set `1229935`** as Darkwinter, region `intl`, resource bucket `30356` (`f_r_ab_v = 3.0.5388.15706.30356`). Earlier captures were `2.0.3936` | `F:\haoplay\GF2Exilium\GF2 Game` | supported by the installer (0.1.21+); reference for protocol captures |
 | **CN** | Chinese client | `4.0.5136` | `F:\EXILIUM CN\GF2Exilium\GF2 Game` | explicitly out of scope |
 
 Consequences:
@@ -25,9 +25,10 @@ Consequences:
   panels — see [`handoff-combat-and-deployment.md`](handoff-combat-and-deployment.md). The dorm, gacha and Target Study
   were verified on their own pages; anything *not* listed there is still 2.7-era. Launch with
   `scripts/run-server-global-3.0.cmd`.
-* **Both retailers have moved to `3.0`.** Our reference captures are `2.0`, and our emulated target *was*
-  `2.7` — so every message id and payload shape derived from those captures must be re-verified against `3.0`
-  before being trusted. Nothing in the 2.0 or 2.7 findings is proven for 3.0 yet.
+* **Both retailers are on `3.0`, and 3.0 is what this project runs.** The Global 3.0.5400 client has been the target
+  since P380 and behaviour has been re-verified on it across the login/lobby, combat/deployment, refitting room, gacha
+  and installer (P380–P561). The 2.0 captures remain as history only — each document says what is verified on 3.0 and
+  what is not.
 
 ## Start here, by question
 
@@ -38,7 +39,7 @@ Consequences:
 | **work on Combat and deployment — stage messages, the camp unit, battle stats** | **[`handoff-combat-and-deployment.md`](handoff-combat-and-deployment.md) — read this first: one page, the verified stat formula, the code map, the open items in order, and the traps.** Then [`Combat-and-deployment.md`](Combat-and-deployment.md) for the message loop, the 3.0 camp record field by field, and the deployment screen's client-side rules |
 | **work on the Refitting Room — dolls, weapons, attachments, keys, the Pattern Remoulder** | [`refitting-room.md`](refitting-room.md) — the panel-by-panel inventory: what is implemented, what is only canned, which message ids are missing (they hang the client), and **§1.1: why the doll rail goes blank** (one unresolvable costume aborts the whole grid, 4-5 fps, `Combat Start` greyed) |
 | **work on the Dormitory — rooms, poses, outfits, affinity** | [`dorm.md`](dorm.md) — the dorm hub: the six routed messages, the pose gate (**closed in game, P373**), the displayed doll, room skins, and affinity → [`affinity.md`](affinity.md) |
-| **work on gacha banners — windows, reruns, the Procurement rail, or the pull reply** | [`gacha-and-banners.md`](gacha-and-banners.md) — the client's banner table, what the server names, the window patch and the dedupe (**verified in game, P379**), and **§7: the five rules of the pull reply** (drops before roster, one `SC_NewGun` per granted doll, no hardcoded ids, send after filling, conversion before acquisition) |
+| **work on gacha banners — windows, reruns, the Procurement rail, or the pull reply** | [`gacha-and-banners.md`](gacha-and-banners.md) — the client's banner table, what the server names, the window patch and the dedupe (**verified in game, P379**), and **§7: the six rules of the pull reply** (drops before roster, one `SC_NewGun` per granted doll, no hardcoded ids, send after filling, conversion before acquisition, `SC_NewGun` for every converted doll after the drops) |
 | **work on universal key evolution — Common Key stat arrays, levels, `locked`** | [`key-evolution.md`](key-evolution.md) — the evolve page end to end: the three rows, `11191`, the three 16-bit state words, and the store-and-echo rule (**works in game, P377**) |
 | **work on a doll's affinity — gifts, levels, rewards, the Affinity Key** | [`affinity.md`](affinity.md) — the gift message, the exp curve, the per-level stat/item rewards, the **level-9 override**, and the key's install/switch/uninstall |
 | **work on the Remoulding Pattern (Growth Data)** | [`remoulding.md`](remoulding.md) — the `grass_group` model (f3 is the doll's **core id**), the six 1-based slots, the captured plugin instances, the echo-only reply rule, and the combat side: plugin skills, the Imagoform entries with their class-node gate, and the flats from the core row |
@@ -95,9 +96,9 @@ line numbers; this table is a copy of its summary:**
 | [`audit/03-phases-100-149.md`](audit/03-phases-100-149.md) | 100–149 | 42 |
 | [`audit/04-phases-150-199.md`](audit/04-phases-150-199.md) | 150–199 | 23 |
 | [`audit/05-phases-200-240.md`](audit/05-phases-200-240.md) | 200–240 | 24 |
-| [`audit/06-phases-241-332.md`](audit/06-phases-241-332.md) | **241–561** | **307** |
+| [`audit/06-phases-241-332.md`](audit/06-phases-241-332.md) | **241–562** | **308** |
 
-Total **481 chapters** (recounted 2026-12-10 at Phase 542; the file kept growing past its original 300 ceiling, hence the
+Total **482 chapters** (recounted 2026-12-10 at Phase 542; the file kept growing past its original 300 ceiling, hence the
 name).
 
 The split was verified lossless — 15,855 non-blank lines, 0 missing, 0 extra, original order preserved.
@@ -147,7 +148,7 @@ table row, or an in-game observation with the screen it came from.
 
 | Script | What it does | Notes |
 |---|---|---|
-| `scripts\run-server-global-3.0.cmd` | starts the 3.0 server (clears `HTTPS_PROXY`/`HTTP_PROXY`/`ALL_PROXY`, sets `ELMO_STC_VERSION=1199858`) | the **only** correct launcher for this client; the 2.7 script advertises wrong versions |
+| `scripts\run-server-global-3.0.cmd` | starts the 3.0 server (clears `HTTPS_PROXY`/`HTTP_PROXY`/`ALL_PROXY`, sets `ELMO_STC_VERSION=1229935` and `ELMO_SERVER_TIME=1801483200` = 2027-02-01 12:00 UTC) | the **only** correct launcher for this client; the 2.7 script advertises wrong versions |
 | `scripts\launch-client.cmd` | ensures exactly one hidden goon launcher is running | wraps `launch-client-hidden.vbs` |
 | `scripts\launch-client-hidden.vbs` | starts `launcher.exe` with `WshShell.Run(..., 0, False)` so no console window appears; quits if one already runs | starting the launcher **also starts the game** |
 | `scripts\launcher-watchdog.vbs` | every 1 s: if the **standalone** client is running — matched by executable **path**, not image name (Steam's build is also `GF2_Exilium.exe`, P478) — and no `launcher.exe` exists, start the launcher so it injects | repair-only; does nothing when no game runs. Logs to `%LOCALAPPDATA%\ElmoSimulator\launcher-watchdog.log`, including a line when it ignores a foreign client. `cscript scripts\launcher-watchdog.vbs /selftest` prints what the filter sees |

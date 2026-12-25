@@ -117,8 +117,8 @@ Result: **90 live banners = 45 character (45 distinct dolls) + 45 weapon**, 104 
 
 ## 7. The pull reply — what must be sent, and in what order
 
-Five separate defects in this path all produced the same two symptoms (a blank doll rail and a doll stuck in
-*Doll(s) Not Obtained*), so the contract is written down here rather than rediscovered (P503/P504).
+Six separate defects in this path all produced the same two symptoms (a blank doll rail and a doll stuck in
+*Doll(s) Not Obtained*), so the contract is written down here rather than rediscovered (P503/P504/P561).
 
 | Rule | Why it is not optional |
 |---|---|
@@ -127,6 +127,7 @@ Five separate defects in this path all produced the same two symptoms (a blank d
 | **Never a hardcoded doll id.** | The bundle used to carry a replayed `SC_NewGun` for `1082` (Cecilia, unreleased) on every pull. It registered a doll with no content, which blanked the room's grid and greyed `Combat Start`, and it is why a drawn doll was never announced. |
 | **Send the acquisition object after the draw has filled it.** | It is constructed with a canned drop list. Sending it before the loop hands the client the fixture — the result screen showed Cecilia while the roster granted Koleda. |
 | **Same-pull duplicate: the conversion entry goes *before* the acquisition.** | Otherwise the conversion is the last thing the client reads for that id and the doll lands at 30/30 with an Unlock button (Krolik `1001`, Welrod `1063`). |
+| **A duplicate conversion needs an `SC_NewGun` for the converted doll after the drops.** | The conversion drop (doll id, no `item_num`) un-owns her client-side; only `SC_NewGun` re-registers ownership (P561). Without it a pull that converts her leaves her in *Doll(s) Not Obtained* with her archives and an Unlock button until a relog. |
 
 **The costume rule belongs to the grant, not the reply.** A newly created doll must keep `GunData.f38`; substituting a
 `CostumeData` row can produce a costume the client cannot resolve a portrait for, which blanks the whole rail. See
@@ -172,8 +173,10 @@ ELMO_SECOND_UP=1079                        # bare id = any banner that pools tha
 ```
 
 The featured share (50 % of elite hits) flips a coin between `f30` and the paired doll, which puts each at ~30 % of
-elites against ~5.5 % for the other eight, and the 50-access guarantee alternates between them. The doll must already be
-in the banner's `f22` pool, so a stale variable cannot invent one.
+elites against ~5.5 % for the other eight, and the 50-access guarantee alternates between them. The doll must be a
+real `GunData` row. If the banner's own `f22` pool lost her — the 1229935 rebuild dropped `1082` from `257001` while
+`f27` kept it (P552) — the server appends her to the elite pool and logs one warning, so a configured second rate-up
+still drops.
 
 It is set in `scripts\run-server-global-3.0.cmd`, so it survives a restart; **delete the line** to return every card to
 a single featured doll. The server logs the mode on the first gacha message of a session (at login, not at boot, because
