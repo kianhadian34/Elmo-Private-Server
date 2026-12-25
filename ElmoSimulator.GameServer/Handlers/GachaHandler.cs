@@ -513,6 +513,11 @@ namespace ElmoSimulator.GameServer.Handlers
             // Dolls actually created by this draw. Each one needs its own SC_NewGun: the roster push alone does
             // not register a doll as owned, and the client keeps her in "Doll(s) Not Obtained" until a relog (P504).
             List<GunEntity> grantedDolls = [];
+            // P561: dolls whose duplicate conversion is in this draw's drop list. The conversion entry
+            // (doll id, no item_num) makes the client drop her from the collection — she shows in
+            // "Doll(s) Not Obtained" with her archives and an Unlock button — and only SC_NewGun
+            // re-registers ownership (LoginHandler: "SC_Guns alone is only the list screenshot").
+            HashSet<uint> convertedDolls = [];
 
             // The lost-50/50 flag is per banner and outlives the draw, so it is carried through the whole
             // ten-pull and written back with the counter.
@@ -538,6 +543,7 @@ namespace ElmoSimulator.GameServer.Handlers
                 if (!isWeaponBanner && tier <= 1 && owned.Contains(itemId))
                 {
                     uint archiveId = ArchiveItemId(itemId, allDolls);
+                    convertedDolls.Add(itemId);
 
                     // Same doll twice in ONE pull. The acquisition entry for her was already added earlier in
                     // this loop; appending a doll-keyed conversion AFTER it leaves the client holding the
@@ -739,6 +745,12 @@ namespace ElmoSimulator.GameServer.Handlers
                 // Unlock button until a relog, which is exactly what a test pull of Qiongjiu 1027 did (P504).
                 .. grantedDolls.Where(g => !SuppressNewGun.Contains(g.GunId))
                               .Select(g => (IMessage)new SC_NewGun { Gun = g.ToProtoGunCharacter(tableService) }),
+                // P561: re-assert ownership for every doll converted in this draw. Without this the conversion
+                // drop is the last thing the client reads for her id and she stays "Not Obtained" until a
+                // relog, even though the database (and the roster above) has her. A doll granted in the same
+                // pull is already announced by the line above, so skip her here.
+                .. ownedGuns.Where(g => convertedDolls.Contains(g.GunId) && !grantedDolls.Exists(d => d.GunId == g.GunId))
+                            .Select(g => (IMessage)new SC_NewGun { Gun = g.ToProtoGunCharacter(tableService) }),
                 roster, gunSetting, unlockMap, keyList, weaponsMsg, itemsMsg, cumulative
             ];
 
